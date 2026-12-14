@@ -711,8 +711,7 @@ export function renderWorld(ctx, g, uiState = null) {
     breached: g.breached,
     rebuildProgress: g.rebuildProgress,
     keepHpPct: g.keepHp / g.keepMaxHp,
-    keepHp: g.keepHp,
-    keepMaxHp: g.keepMaxHp,
+    keepHit: !!g.keepHit,
   });
   if (g.debug) {
     drawDebugGeometry(ctx, g.castle);

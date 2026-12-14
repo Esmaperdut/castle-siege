@@ -367,6 +367,14 @@ function drawFrostPineCluster(ctx, cx, cy, count, rng) {
 }
 
 function drawCliffs(ctx, cliffs, rng) {
+  const waterRects = cliffs.filter((c) => (c.kind || 'cliff') === 'water');
+  const inAnyWater = (px, py) => {
+    for (const w of waterRects) {
+      if (px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h) return true;
+    }
+    return false;
+  };
+
   for (const c of cliffs) {
     ctx.save();
     const kind = c.kind || 'cliff';
@@ -377,12 +385,13 @@ function drawCliffs(ctx, cliffs, rng) {
       grad.addColorStop(0.5, '#2b6a84');
       grad.addColorStop(1, '#1a4458');
       ctx.fillStyle = grad;
-      ctx.strokeStyle = '#14303e';
-      ctx.lineWidth = 2.4;
       ctx.fillRect(c.x, c.y, c.w, c.h);
-      ctx.strokeRect(c.x, c.y, c.w, c.h);
 
-      // Subtle bank shelf and shimmering water ripples
+      // Subtle shimmering water ripples (clipped to water rect)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(c.x, c.y, c.w, c.h);
+      ctx.clip();
       ctx.strokeStyle = 'rgba(186, 230, 253, 0.26)';
       ctx.lineWidth = 1.6;
       const rows = Math.max(2, Math.floor(c.h / 26));
@@ -396,6 +405,34 @@ function drawCliffs(ctx, cliffs, rng) {
           ctx.stroke();
         }
       }
+      ctx.restore();
+
+      // Stroke only exposed bank edges so joined river pools have no interior grid seam
+      ctx.strokeStyle = '#14303e';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      const step = 6;
+      for (const [ey, ny] of [[c.y, -2], [c.y + c.h, 2]]) {
+        let on = false;
+        for (let px = c.x; px < c.x + c.w; px += step) {
+          const xEnd = Math.min(c.x + c.w, px + step);
+          if (!inAnyWater((px + xEnd) * 0.5, ey + ny)) {
+            if (!on) { ctx.moveTo(px, ey); on = true; }
+            ctx.lineTo(xEnd, ey);
+          } else on = false;
+        }
+      }
+      for (const [ex, nx] of [[c.x, -2], [c.x + c.w, 2]]) {
+        let on = false;
+        for (let py = c.y; py < c.y + c.h; py += step) {
+          const yEnd = Math.min(c.y + c.h, py + step);
+          if (!inAnyWater(ex + nx, (py + yEnd) * 0.5)) {
+            if (!on) { ctx.moveTo(ex, py); on = true; }
+            ctx.lineTo(ex, yEnd);
+          } else on = false;
+        }
+      }
+      ctx.stroke();
       ctx.restore();
       continue;
     }
@@ -411,33 +448,31 @@ function drawCliffs(ctx, cliffs, rng) {
       ctx.fillStyle = grad;
       ctx.strokeStyle = '#241918';
       ctx.lineWidth = 3;
-      ctx.beginPath();
+      const lavaPts = [];
       if (c.edge === 'top') {
-        ctx.moveTo(c.x, c.y);
-        ctx.lineTo(c.x + c.w, c.y);
-        ctx.lineTo(c.x + c.w, c.y + c.h - 14);
+        lavaPts.push([c.x, c.y], [c.x + c.w, c.y], [c.x + c.w, c.y + c.h - 14]);
         const steps = Math.max(4, Math.floor(c.w / 46));
         for (let i = steps; i >= 0; i--) {
-          const px = c.x + (i / steps) * c.w;
-          const py = c.y + c.h - 8 + (rng() - 0.5) * 18;
-          ctx.lineTo(px, py);
+          lavaPts.push([c.x + (i / steps) * c.w, c.y + c.h - 8 + (rng() - 0.5) * 18]);
         }
       } else {
-        ctx.moveTo(c.x, c.y + c.h);
-        ctx.lineTo(c.x + c.w, c.y + c.h);
-        ctx.lineTo(c.x + c.w, c.y + 14);
+        lavaPts.push([c.x, c.y + c.h], [c.x + c.w, c.y + c.h], [c.x + c.w, c.y + 14]);
         const steps = Math.max(4, Math.floor(c.w / 46));
         for (let i = steps; i >= 0; i--) {
-          const px = c.x + (i / steps) * c.w;
-          const py = c.y + 8 + (rng() - 0.5) * 18;
-          ctx.lineTo(px, py);
+          lavaPts.push([c.x + (i / steps) * c.w, c.y + 8 + (rng() - 0.5) * 18]);
         }
       }
-      ctx.closePath();
+      const traceLavaPath = () => {
+        ctx.beginPath();
+        lavaPts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.closePath();
+      };
+      traceLavaPath();
       ctx.fill();
-      ctx.stroke();
+      ctx.save();
+      ctx.clip();
 
-      // Bright yellow-orange magma veins + cooled basalt crust plates
+      // Bright yellow-orange magma veins + cooled basalt crust plates (strictly inside pit)
       ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
       ctx.lineWidth = 2.2;
       for (let i = 0; i < 6; i++) {
@@ -458,6 +493,9 @@ function drawCliffs(ctx, cliffs, rng) {
         ctx.fill();
       }
       ctx.restore();
+      traceLavaPath();
+      ctx.stroke();
+      ctx.restore();
       continue;
     }
 
@@ -465,31 +503,31 @@ function drawCliffs(ctx, cliffs, rng) {
     ctx.fillStyle = '#7e837c';
     ctx.strokeStyle = '#2c2f2c';
     ctx.lineWidth = 2;
-    ctx.beginPath();
+    const cliffPts = [];
     if (c.edge === 'top') {
-      ctx.moveTo(c.x, c.y);
-      ctx.lineTo(c.x + c.w, c.y);
+      cliffPts.push([c.x, c.y], [c.x + c.w, c.y]);
       const steps = Math.max(5, Math.floor(c.w / 48));
       for (let i = steps; i >= 0; i--) {
-        const px = c.x + (i / steps) * c.w;
-        const py = c.y + c.h - 10 + (rng() - 0.5) * 26;
-        ctx.lineTo(px, py);
+        cliffPts.push([c.x + (i / steps) * c.w, c.y + c.h - 10 + (rng() - 0.5) * 26]);
       }
     } else {
-      ctx.moveTo(c.x, c.y + c.h);
-      ctx.lineTo(c.x + c.w, c.y + c.h);
+      cliffPts.push([c.x, c.y + c.h], [c.x + c.w, c.y + c.h]);
       const steps = Math.max(5, Math.floor(c.w / 48));
       for (let i = steps; i >= 0; i--) {
-        const px = c.x + (i / steps) * c.w;
-        const py = c.y + 12 + (rng() - 0.5) * 26;
-        ctx.lineTo(px, py);
+        cliffPts.push([c.x + (i / steps) * c.w, c.y + 12 + (rng() - 0.5) * 26]);
       }
     }
-    ctx.closePath();
+    const traceCliffPath = () => {
+      ctx.beginPath();
+      cliffPts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.closePath();
+    };
+    traceCliffPath();
     ctx.fill();
-    ctx.stroke();
+    ctx.save();
+    ctx.clip();
 
-    // Faceted highlights & rock cracks
+    // Faceted highlights (clipped cleanly inside the crag boundary)
     ctx.fillStyle = 'rgba(225, 232, 224, 0.22)';
     for (let i = 0; i < 6; i++) {
       const rx = c.x + 20 + rng() * (c.w - 40);
@@ -503,31 +541,15 @@ function drawCliffs(ctx, cliffs, rng) {
       ctx.fill();
     }
     ctx.restore();
+    traceCliffPath();
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
 function getBiomePalette(biome) {
   if (biome === 'highlands') {
-    if (biome === 'frost') {
     return {
-      bgTop: '#dce6ee',
-      bgBot: '#c6d5e2',
-      mottleA: 'rgba(155, 178, 198, 0.12)',
-      mottleB: 'rgba(248, 252, 255, 0.16)',
-      road: '#bfb8a8',
-      roadEdge: 'rgba(104, 118, 132, 0.28)',
-      courtyard: '#aebbc6',
-      cobble: '#cedae3',
-      wallTop: '#c2ccd4',
-      wallFace: '#7c8b98',
-      merlon: '#dce5ec',
-      towerTop: '#cfd8e0',
-      keepRoof: '#b5c1cb',
-      keepWall: '#6f7e8b',
-      ink: '#1e2730',
-    };
-  }
-  return {
       bgTop: '#9aa476',
       bgBot: '#869165',
       mottleA: 'rgba(130, 145, 96, 0.20)',
@@ -546,26 +568,7 @@ function getBiomePalette(biome) {
     };
   }
   if (biome === 'river') {
-    if (biome === 'frost') {
     return {
-      bgTop: '#dce6ee',
-      bgBot: '#c6d5e2',
-      mottleA: 'rgba(155, 178, 198, 0.12)',
-      mottleB: 'rgba(248, 252, 255, 0.16)',
-      road: '#bfb8a8',
-      roadEdge: 'rgba(104, 118, 132, 0.28)',
-      courtyard: '#aebbc6',
-      cobble: '#cedae3',
-      wallTop: '#c2ccd4',
-      wallFace: '#7c8b98',
-      merlon: '#dce5ec',
-      towerTop: '#cfd8e0',
-      keepRoof: '#b5c1cb',
-      keepWall: '#6f7e8b',
-      ink: '#1e2730',
-    };
-  }
-  return {
       bgTop: '#8da989',
       bgBot: '#779575',
       mottleA: 'rgba(110, 145, 108, 0.22)',
@@ -584,26 +587,7 @@ function getBiomePalette(biome) {
     };
   }
   if (biome === 'volcanic') {
-    if (biome === 'frost') {
     return {
-      bgTop: '#dce6ee',
-      bgBot: '#c6d5e2',
-      mottleA: 'rgba(155, 178, 198, 0.12)',
-      mottleB: 'rgba(248, 252, 255, 0.16)',
-      road: '#bfb8a8',
-      roadEdge: 'rgba(104, 118, 132, 0.28)',
-      courtyard: '#aebbc6',
-      cobble: '#cedae3',
-      wallTop: '#c2ccd4',
-      wallFace: '#7c8b98',
-      merlon: '#dce5ec',
-      towerTop: '#cfd8e0',
-      keepRoof: '#b5c1cb',
-      keepWall: '#6f7e8b',
-      ink: '#1e2730',
-    };
-  }
-  return {
       bgTop: '#564947',
       bgBot: '#433837',
       mottleA: 'rgba(34, 26, 26, 0.26)',
@@ -691,26 +675,7 @@ export function bakeCastleBase(castle, scale = 2) {
     ctx.fill();
   }
 
-  // 3. Causeway Bridges & Dirt Approach Roads
-  if (castle.bridges && castle.bridges.length) {
-    ctx.save();
-    for (const b of castle.bridges) {
-      ctx.fillStyle = '#6c4d2d';
-      ctx.strokeStyle = '#2b1d0f';
-      ctx.lineWidth = 2;
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.strokeRect(b.x, b.y, b.w, b.h);
-      ctx.strokeStyle = 'rgba(32, 20, 10, 0.45)';
-      ctx.lineWidth = 1.2;
-      for (let px = b.x + 12; px < b.x + b.w; px += 14) {
-        ctx.beginPath();
-        ctx.moveTo(px, b.y + 2);
-        ctx.lineTo(px, b.y + b.h - 2);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-  }
+  // 3. Dirt Approach Roads & Wooden Causeway Bridges (bridges sit cleanly over road ends)
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -730,6 +695,31 @@ export function bakeCastleBase(castle, scale = 2) {
     ctx.stroke();
   }
   ctx.restore();
+  if (castle.bridges && castle.bridges.length) {
+    ctx.save();
+    for (const b of castle.bridges) {
+      ctx.fillStyle = 'rgba(20, 26, 32, 0.30)';
+      ctx.fillRect(b.x + 2, b.y + 4, b.w, b.h + 2);
+      ctx.fillStyle = '#6c4d2d';
+      ctx.strokeStyle = '#2b1d0f';
+      ctx.lineWidth = 2;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = 'rgba(32, 20, 10, 0.45)';
+      ctx.lineWidth = 1.2;
+      for (let px = b.x + 12; px < b.x + b.w; px += 14) {
+        ctx.beginPath();
+        ctx.moveTo(px, b.y + 2);
+        ctx.lineTo(px, b.y + b.h - 2);
+        ctx.stroke();
+      }
+      // Side stringer rails on bridge deck
+      ctx.fillStyle = '#4f361e';
+      ctx.fillRect(b.x, b.y, b.w, 4);
+      ctx.fillRect(b.x, b.y + b.h - 4, b.w, 4);
+    }
+    ctx.restore();
+  }
 
   // 4. Scattered small stones & grass tufts on outer map
   for (let i = 0; i < 95; i++) {
@@ -946,16 +936,32 @@ export function bakeCastleBase(castle, scale = 2) {
 
       if (seg.hasTurrets) {
         for (const tx of [seg.x + 8, seg.x + seg.w - 8]) {
+          const ty = seg.y + seg.h * 0.52;
+          ctx.fillStyle = 'rgba(32, 26, 18, 0.24)';
+          ctx.beginPath();
+          ctx.arc(tx + 2, ty + 4.5, 16.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pal.wallFace;
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(tx - 16, ty);
+          ctx.lineTo(tx - 16, ty + 3);
+          ctx.arc(tx, ty + 3, 16, Math.PI, 0, true);
+          ctx.lineTo(tx + 16, ty);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
           ctx.fillStyle = pal.towerTop;
           ctx.strokeStyle = pal.ink;
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(tx, seg.y + seg.h * 0.52, 16, 0, Math.PI * 2);
+          ctx.arc(tx, ty, 16, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
           ctx.strokeStyle = 'rgba(42,36,28,0.35)';
           ctx.beginPath();
-          ctx.arc(tx, seg.y + seg.h * 0.52, 10, 0, Math.PI * 2);
+          ctx.arc(tx, ty, 10, 0, Math.PI * 2);
           ctx.stroke();
         }
       }
@@ -976,16 +982,32 @@ export function bakeCastleBase(castle, scale = 2) {
 
       if (seg.hasTurrets) {
         for (const ty of [seg.y + 8, seg.y + seg.h - 8]) {
+          const tx = seg.x + seg.w * 0.48;
+          ctx.fillStyle = 'rgba(32, 26, 18, 0.24)';
+          ctx.beginPath();
+          ctx.arc(tx + 2, ty + 4.5, 17.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pal.wallFace;
+          ctx.strokeStyle = pal.ink;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(tx - 17, ty);
+          ctx.lineTo(tx - 17, ty + 3);
+          ctx.arc(tx, ty + 3, 17, Math.PI, 0, true);
+          ctx.lineTo(tx + 17, ty);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
           ctx.fillStyle = pal.towerTop;
           ctx.strokeStyle = pal.ink;
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(seg.x + seg.w * 0.48, ty, 17, 0, Math.PI * 2);
+          ctx.arc(tx, ty, 17, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
           ctx.strokeStyle = 'rgba(42,36,28,0.35)';
           ctx.beginPath();
-          ctx.arc(seg.x + seg.w * 0.48, ty, 11, 0, Math.PI * 2);
+          ctx.arc(tx, ty, 11, 0, Math.PI * 2);
           ctx.stroke();
         }
       }
@@ -993,30 +1015,46 @@ export function bakeCastleBase(castle, scale = 2) {
     ctx.restore();
   }
 
-  // 10. Round Watchtowers (2.5D stone cylinder drum base + crenellated roof deck)
+  // 10. Round Watchtowers (elevation-aware 2.5D drum height + crenellated roof deck)
+  const onRampartDeck = (px, py) => isInOuterFootprint(castle, px, py, 0) && !isInCourtyardArea(castle, px, py, 0);
+  const TOWER_OVER_WALL_H = 3.5;
+
   for (const t of castle.towers) {
     ctx.save();
-    // Tower shadow (underneath the 2.5D cylinder base)
-    ctx.fillStyle = 'rgba(32, 26, 18, 0.30)';
-    ctx.beginPath();
-    ctx.arc(t.x + 6, t.y + 7 + TOWER_FACE_H, t.r + 1, 0, Math.PI * 2);
+    // Sample the lower-rim drop across the southern arc so portions resting over elevated
+    // ramparts drop ~3.5px above the wall deck, while outer/courtyard drops keep full 12px height.
+    const N = 96;
+    const rimDrops = [];
+    for (let i = 0; i <= N; i++) {
+      const a = Math.PI * (1 - i / N); // PI (left) -> PI/2 (bottom) -> 0 (right)
+      const px = t.x + Math.cos(a) * t.r;
+      const py = t.y + Math.sin(a) * t.r;
+      const drop = onRampartDeck(px, py + 2.5) ? TOWER_OVER_WALL_H : TOWER_FACE_H;
+      rimDrops.push({ px, py, drop });
+    }
+    const drawDrumPath = (ox = 0, oy = 0) => {
+      ctx.beginPath();
+      ctx.moveTo(t.x - t.r + ox, t.y + oy);
+      for (let i = 0; i < rimDrops.length; i++) {
+        const pt = rimDrops[i];
+        ctx.lineTo(pt.px + ox, pt.py + pt.drop + oy);
+      }
+      ctx.lineTo(t.x + t.r + ox, t.y + oy);
+      ctx.closePath();
+    };
+
+    // Elevation-aware drop shadow underneath the drum skirt
+    ctx.fillStyle = 'rgba(32, 26, 18, 0.28)';
+    drawDrumPath(5, 5);
     ctx.fill();
 
     // 2.5D vertical stone drum extending downward below tower rim
-    const drawDrumPath = () => {
-      ctx.beginPath();
-      ctx.moveTo(t.x - t.r, t.y);
-      ctx.lineTo(t.x - t.r, t.y + TOWER_FACE_H);
-      ctx.arc(t.x, t.y + TOWER_FACE_H, t.r, Math.PI, 0, true);
-      ctx.lineTo(t.x + t.r, t.y);
-      ctx.closePath();
-    };
-    drawDrumPath();
+    drawDrumPath(0, 0);
     ctx.fillStyle = pal.wallFace;
     ctx.fill();
 
     ctx.save();
-    drawDrumPath();
+    drawDrumPath(0, 0);
     ctx.clip();
     const drumGrad = ctx.createLinearGradient(t.x - t.r, 0, t.x + t.r, 0);
     drumGrad.addColorStop(0, 'rgba(255, 252, 240, 0.08)');
@@ -1034,7 +1072,7 @@ export function bakeCastleBase(castle, scale = 2) {
     }
     ctx.restore();
 
-    drawDrumPath();
+    drawDrumPath(0, 0);
     ctx.strokeStyle = pal.ink;
     ctx.lineWidth = 2.2;
     ctx.stroke();
@@ -1152,7 +1190,7 @@ export function bakeCastleBase(castle, scale = 2) {
 export function drawCastleDynamic(ctx, castle, state = {}) {
   const {
     time = 0, segmentHp = {}, breached = null, rebuildProgress = {},
-    keepHpPct = 1, keepHp = null, keepMaxHp = null,
+    keepHpPct = 1, keepHit = false,
   } = state;
   const pal = getBiomePalette(castle.biome);
 
@@ -1422,33 +1460,19 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     ctx.restore();
   }
 
-  // Always-visible Keep health bar directly above the Keep
-  {
-    const maxHpVal = keepMaxHp || k.maxHp || 2500;
-    const curHpVal = keepHp !== null ? Math.max(0, Math.ceil(keepHp)) : Math.round(maxHpVal * kPct);
-    const barW = 78;
-    const barH = 8;
-    const barX = k.x + k.w * 0.5 - barW * 0.5;
-    const barY = k.y - 12;
+  // Keep health bar (hidden until first hit, then matches wall/gate HP bar style without text/numbers)
+  if (keepHit || kPct < 0.999) {
+    const bw = 54;
+    const bh = 4;
+    const bx = k.x + k.w * 0.5 - bw * 0.5;
+    const by = k.y - 8;
     ctx.save();
-    ctx.fillStyle = 'rgba(14, 11, 8, 0.90)';
-    ctx.fillRect(barX - 1.5, barY - 1.5, barW + 3, barH + 3);
+    ctx.fillStyle = 'rgba(20, 16, 12, 0.78)';
+    ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
     if (kPct > 0) {
-      ctx.fillStyle = kPct > 0.6 ? '#6fbf5e' : kPct > 0.3 ? '#e8a838' : '#d9483b';
-      ctx.fillRect(barX, barY, barW * kPct, barH);
+      ctx.fillStyle = kPct > 0.5 ? '#5cb85c' : kPct > 0.25 ? '#e8a838' : '#d9483b';
+      ctx.fillRect(bx, by, bw * kPct, bh);
     }
-    ctx.strokeStyle = 'rgba(240, 202, 114, 0.80)';
-    ctx.lineWidth = 1.1;
-    ctx.strokeRect(barX - 0.5, barY - 0.5, barW + 1, barH + 1);
-    ctx.font = 'bold 8px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillStyle = kPct > 0 ? '#f6ecd2' : '#ff8e7a';
-    ctx.strokeStyle = 'rgba(14, 11, 8, 0.92)';
-    ctx.lineWidth = 2.2;
-    const hpTxt = kPct > 0 ? `KEEP ${curHpVal}` : 'KEEP FALLEN';
-    ctx.strokeText(hpTxt, k.x + k.w * 0.5, barY - 2);
-    ctx.fillText(hpTxt, k.x + k.w * 0.5, barY - 2);
     ctx.restore();
   }
 

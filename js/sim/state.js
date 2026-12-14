@@ -229,6 +229,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     breached: new Set(),
     keepHp: castle.keep.maxHp,
     keepMaxHp: castle.keep.maxHp,
+    keepHit: false,
 
     segmentById,
     slotById,
@@ -378,6 +379,7 @@ export function buildSnapshot(g) {
     rebuildProgress: Object.fromEntries(Object.entries(g.rebuildProgress || {}).map(([k, v]) => [k, Math.round(v)])),
     keepHp: Math.round(g.keepHp),
     keepMaxHp: g.keepMaxHp,
+    keepHit: !!g.keepHit,
     wallIntegrityPct: +(
       (Object.values(g.segmentHp).reduce((a, v) => a + v, 0) /
         g.castle.segments.reduce((a, s) => a + s.maxHp, 0)) * 100

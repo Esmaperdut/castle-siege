@@ -544,6 +544,7 @@ export function damageSegment(g, segId, amount) {
 
 export function damageKeep(g, amount) {
   if (g.phase !== 'playing') return;
+  if (amount > 0) g.keepHit = true;
   g.keepHp = Math.max(0, g.keepHp - amount);
   g.redFlash = Math.min(0.6, g.redFlash + 0.2);
   sfx(g, 'keepHit');
