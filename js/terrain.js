@@ -3,7 +3,10 @@
 // Bakes static terrain + intact castle into a 2x offscreen canvas for 60 FPS blitting,
 // and draws dynamic cracks, breaches, waving banners, beacons, and aura overlays per-frame.
 
-import { WORLD_W, WORLD_H, getOuterRects, getCourtyardRects, isInOuterFootprint, isInCourtyardArea } from './castles.js';
+import {
+  WORLD_W, WORLD_H, WALL_FACE_H, TOWER_FACE_H, INNER_NORTH_FACE_H,
+  getOuterRects, getCourtyardRects, isInOuterFootprint, isInCourtyardArea,
+} from './castles.js';
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -65,6 +68,50 @@ function drawStoneBlocks(ctx, x, y, w, h, horizontal, rng, tone) {
     }
   }
   ctx.restore();
+}
+
+function drawHorizontalMasonryBand(ctx, x, y, w, h, pal, rng) {
+  if (w <= 1 || h <= 1) return;
+  ctx.save();
+  ctx.fillStyle = pal.wallFace;
+  ctx.fillRect(x, y, w, h);
+
+  // Subtle vertical depth gradient darker toward the ground base
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, 'rgba(255, 252, 240, 0.06)');
+  grad.addColorStop(1, 'rgba(18, 14, 10, 0.24)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  drawStoneBlocks(ctx, x, y, w, h, true, rng, pal.wallFace);
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = pal.ink;
+  ctx.lineWidth = 2.0;
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+
+function drawExposedHorizontalBand(ctx, x0, x1, y, h, isExposed, pal, rng) {
+  const step = 4;
+  let start = null;
+  for (let px = x0; px < x1; px += step) {
+    const xEnd = Math.min(x1, px + step);
+    const midX = (px + xEnd) * 0.5;
+    if (isExposed(midX)) {
+      if (start === null) start = px;
+    } else if (start !== null) {
+      drawHorizontalMasonryBand(ctx, start, y, px - start, h, pal, rng);
+      start = null;
+    }
+  }
+  if (start !== null) {
+    drawHorizontalMasonryBand(ctx, start, y, x1 - start, h, pal, rng);
+  }
 }
 
 function drawCrenellations(ctx, x, y, w, h, side, palette, castle) {
@@ -695,10 +742,10 @@ export function bakeCastleBase(castle, scale = 2) {
     ctx.fill();
   }
 
-  // 5. Castle Ground Drop Shadow (supports compound footprints)
+  // 5. Castle Ground Drop Shadow (supports compound footprints + 2.5D south facade)
   ctx.fillStyle = 'rgba(38, 32, 22, 0.26)';
   for (const o of getOuterRects(castle)) {
-    ctx.fillRect(o.x + 10, o.y + 12, o.w, o.h);
+    ctx.fillRect(o.x + 10, o.y + 12, o.w, o.h + WALL_FACE_H);
   }
 
   // 6. Inner Courtyard + Cobblestone Plaza (supports compound courtyards)
@@ -733,6 +780,15 @@ export function bakeCastleBase(castle, scale = 2) {
     ctx.stroke();
   }
   ctx.restore();
+
+  // 6b. Interior Courtyard North Wall Vertical Masonry Faces
+  for (const cr of courtRects) {
+    drawExposedHorizontalBand(
+      ctx, cr.x, cr.x + cr.w, cr.y, INNER_NORTH_FACE_H,
+      (mx) => !isInCourtyardArea(castle, mx, cr.y - 2, 0),
+      pal, rng,
+    );
+  }
 
   // 7. Interior Stone Staircases
   for (const s of castle.stairs) {
@@ -770,11 +826,12 @@ export function bakeCastleBase(castle, scale = 2) {
   }
 
   // 8. Walkable Outer Ramparts (2.5D vertical outer masonry face + seamless flat stone walkway)
-  for (const r of castle.ramparts) {
-    if (r.side === 'S' || r.side === 'N') {
-      ctx.fillStyle = pal.wallFace;
-      ctx.fillRect(r.x, r.y + r.h - 10, r.w, 12);
-    }
+  for (const o of getOuterRects(castle)) {
+    drawExposedHorizontalBand(
+      ctx, o.x, o.x + o.w, o.y + o.h, WALL_FACE_H,
+      (mx) => !isInOuterFootprint(castle, mx, o.y + o.h + 2, 0),
+      pal, rng,
+    );
   }
   for (const r of castle.ramparts) {
     ctx.save();
@@ -807,18 +864,60 @@ export function bakeCastleBase(castle, scale = 2) {
     if (isHoriz) {
       const gx = seg.x + seg.w * 0.24;
       const gw = seg.w * 0.52;
-      const gy = seg.side === 'S' ? seg.y + seg.h - 16 : seg.y + 2;
-      ctx.fillRect(gx, gy, gw, 14);
-      ctx.strokeRect(gx, gy, gw, 14);
-      // Gate double-door seam & iron straps
-      ctx.beginPath();
-      ctx.moveTo(gx + gw * 0.5, gy);
-      ctx.lineTo(gx + gw * 0.5, gy + 14);
-      ctx.moveTo(gx, gy + 5);
-      ctx.lineTo(gx + gw, gy + 5);
-      ctx.moveTo(gx, gy + 10);
-      ctx.lineTo(gx + gw, gy + 10);
-      ctx.stroke();
+      if (seg.side === 'S') {
+        // Murder-hole / portcullis grate on the gatehouse roof walkway
+        ctx.fillStyle = '#332b22';
+        ctx.strokeStyle = pal.ink;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(gx + 6, seg.y + seg.h - 15, gw - 12, 8);
+        ctx.strokeRect(gx + 6, seg.y + seg.h - 15, gw - 12, 8);
+        ctx.strokeStyle = '#6c737a';
+        ctx.lineWidth = 1.1;
+        for (let bx = gx + 10; bx < gx + gw - 7; bx += 6) {
+          ctx.beginPath();
+          ctx.moveTo(bx, seg.y + seg.h - 15);
+          ctx.lineTo(bx, seg.y + seg.h - 7);
+          ctx.stroke();
+        }
+
+        // Arched iron-bound double gate doors on the vertical South masonry facade
+        const dy = seg.y + seg.h + WALL_FACE_H - 1;
+        const doorMid = gx + gw * 0.5;
+        const archR = Math.min(11, gw * 0.22);
+        const topY = seg.y + seg.h + 2;
+        ctx.fillStyle = '#6c492b';
+        ctx.strokeStyle = '#2a1b0e';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(gx, dy);
+        ctx.lineTo(gx, topY + archR * 0.5);
+        ctx.quadraticCurveTo(doorMid, topY - 2, gx + gw, topY + archR * 0.5);
+        ctx.lineTo(gx + gw, dy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(doorMid, topY + 1);
+        ctx.lineTo(doorMid, dy);
+        ctx.moveTo(gx + 1, topY + 6);
+        ctx.lineTo(gx + gw - 1, topY + 6);
+        ctx.moveTo(gx + 1, topY + 11);
+        ctx.lineTo(gx + gw - 1, topY + 11);
+        ctx.stroke();
+      } else {
+        const gy = seg.y + 2;
+        ctx.fillRect(gx, gy, gw, 14);
+        ctx.strokeRect(gx, gy, gw, 14);
+        // Gate double-door seam & iron straps
+        ctx.beginPath();
+        ctx.moveTo(gx + gw * 0.5, gy);
+        ctx.lineTo(gx + gw * 0.5, gy + 14);
+        ctx.moveTo(gx, gy + 5);
+        ctx.lineTo(gx + gw, gy + 5);
+        ctx.moveTo(gx, gy + 10);
+        ctx.lineTo(gx + gw, gy + 10);
+        ctx.stroke();
+      }
 
       if (seg.hasTurrets) {
         for (const tx of [seg.x + 8, seg.x + seg.w - 8]) {
@@ -869,14 +968,51 @@ export function bakeCastleBase(castle, scale = 2) {
     ctx.restore();
   }
 
-  // 10. Round Watchtowers (elevated with crenellated ring)
+  // 10. Round Watchtowers (2.5D stone cylinder drum base + crenellated roof deck)
   for (const t of castle.towers) {
     ctx.save();
-    // Tower shadow
+    // Tower shadow (underneath the 2.5D cylinder base)
     ctx.fillStyle = 'rgba(32, 26, 18, 0.30)';
     ctx.beginPath();
-    ctx.arc(t.x + 6, t.y + 7, t.r + 1, 0, Math.PI * 2);
+    ctx.arc(t.x + 6, t.y + 7 + TOWER_FACE_H, t.r + 1, 0, Math.PI * 2);
     ctx.fill();
+
+    // 2.5D vertical stone drum extending downward below tower rim
+    const drawDrumPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(t.x - t.r, t.y);
+      ctx.lineTo(t.x - t.r, t.y + TOWER_FACE_H);
+      ctx.arc(t.x, t.y + TOWER_FACE_H, t.r, Math.PI, 0, true);
+      ctx.lineTo(t.x + t.r, t.y);
+      ctx.closePath();
+    };
+    drawDrumPath();
+    ctx.fillStyle = pal.wallFace;
+    ctx.fill();
+
+    ctx.save();
+    drawDrumPath();
+    ctx.clip();
+    const drumGrad = ctx.createLinearGradient(t.x - t.r, 0, t.x + t.r, 0);
+    drumGrad.addColorStop(0, 'rgba(255, 252, 240, 0.08)');
+    drumGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.02)');
+    drumGrad.addColorStop(1, 'rgba(18, 14, 10, 0.28)');
+    ctx.fillStyle = drumGrad;
+    ctx.fillRect(t.x - t.r, t.y, t.r * 2, t.r + TOWER_FACE_H);
+    ctx.strokeStyle = 'rgba(42, 36, 28, 0.28)';
+    ctx.lineWidth = 1;
+    for (let sx = t.x - t.r + 10; sx < t.x + t.r - 4; sx += 12) {
+      ctx.beginPath();
+      ctx.moveTo(sx, t.y);
+      ctx.lineTo(sx, t.y + t.r + TOWER_FACE_H);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    drawDrumPath();
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
 
     // Outer stone cylinder rim
     ctx.fillStyle = pal.wallFace;
@@ -1001,21 +1137,22 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
 
     ctx.save();
     if (isBreached) {
+      const breachH = seg.side === 'S' ? seg.h + WALL_FACE_H : seg.h;
       // BREACHED! Replace wall/gate section with dark scorched earth + jagged broken stone rubble
       ctx.fillStyle = pal.road;
-      ctx.fillRect(seg.x + 2, seg.y + 2, seg.w - 4, seg.h - 4);
+      ctx.fillRect(seg.x + 2, seg.y + 2, seg.w - 4, breachH - 4);
 
       // Dark breach crater shadow
       ctx.fillStyle = 'rgba(34, 26, 18, 0.52)';
       ctx.beginPath();
-      ctx.ellipse(seg.x + seg.w * 0.5, seg.y + seg.h * 0.5, seg.w * 0.42, seg.h * 0.42, 0, 0, Math.PI * 2);
+      ctx.ellipse(seg.x + seg.w * 0.5, seg.y + breachH * 0.5, seg.w * 0.42, breachH * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Deterministic rubble stones & broken gate planks along the breach edges
       const rng = mulberry32(seg.x * 31 + seg.y * 17);
       for (let i = 0; i < 18; i++) {
         const rx = seg.x + 6 + rng() * (seg.w - 12);
-        const ry = seg.y + 6 + rng() * (seg.h - 12);
+        const ry = seg.y + 6 + rng() * (breachH - 12);
         const rw = 5 + rng() * 9;
         const rh = 4 + rng() * 6;
         ctx.fillStyle = (seg.kind === 'gate' && i < 6) ? '#5a3b20' : (rng() < 0.5 ? '#888378' : '#69655c');
@@ -1039,21 +1176,21 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
           ctx.strokeStyle = '#5c5446';
           ctx.lineWidth = 1.2;
           if (buildW > 2) {
-            ctx.fillRect(seg.x + 2, seg.y + 4, buildW, seg.h - 8);
-            ctx.strokeRect(seg.x + 2, seg.y + 4, buildW, seg.h - 8);
-            ctx.fillRect(seg.x + seg.w - buildW - 2, seg.y + 4, buildW, seg.h - 8);
-            ctx.strokeRect(seg.x + seg.w - buildW - 2, seg.y + 4, buildW, seg.h - 8);
+            ctx.fillRect(seg.x + 2, seg.y + 4, buildW, breachH - 8);
+            ctx.strokeRect(seg.x + 2, seg.y + 4, buildW, breachH - 8);
+            ctx.fillRect(seg.x + seg.w - buildW - 2, seg.y + 4, buildW, breachH - 8);
+            ctx.strokeRect(seg.x + seg.w - buildW - 2, seg.y + 4, buildW, breachH - 8);
           }
         } else {
-          const buildH = Math.round(seg.h * rPct * 0.42);
+          const buildH = Math.round(breachH * rPct * 0.42);
           ctx.fillStyle = '#c8c1b1';
           ctx.strokeStyle = '#5c5446';
           ctx.lineWidth = 1.2;
           if (buildH > 2) {
             ctx.fillRect(seg.x + 4, seg.y + 2, seg.w - 8, buildH);
             ctx.strokeRect(seg.x + 4, seg.y + 2, seg.w - 8, buildH);
-            ctx.fillRect(seg.x + 4, seg.y + seg.h - buildH - 2, seg.w - 8, buildH);
-            ctx.strokeRect(seg.x + 4, seg.y + seg.h - buildH - 2, seg.w - 8, buildH);
+            ctx.fillRect(seg.x + 4, seg.y + breachH - buildH - 2, seg.w - 8, buildH);
+            ctx.strokeRect(seg.x + 4, seg.y + breachH - buildH - 2, seg.w - 8, buildH);
           }
         }
 
@@ -1062,9 +1199,9 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
         ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(seg.x + 6, seg.y + 6);
-        ctx.lineTo(seg.x + seg.w - 6, seg.y + seg.h - 6);
+        ctx.lineTo(seg.x + seg.w - 6, seg.y + breachH - 6);
         ctx.moveTo(seg.x + seg.w - 6, seg.y + 6);
-        ctx.lineTo(seg.x + 6, seg.y + seg.h - 6);
+        ctx.lineTo(seg.x + 6, seg.y + breachH - 6);
         ctx.stroke();
 
         // Pulsing sky-blue construction zone outline
@@ -1072,7 +1209,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
         ctx.strokeStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 4]);
-        ctx.strokeRect(seg.x + 3, seg.y + 3, seg.w - 6, seg.h - 6);
+        ctx.strokeRect(seg.x + 3, seg.y + 3, seg.w - 6, breachH - 6);
         ctx.setLineDash([]);
 
         // Distinct hatched sky-blue Rebuild Progress Bar (visually distinct from live HP bars)
@@ -1107,7 +1244,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
         ctx.strokeStyle = `rgba(210, 52, 42, ${pulse.toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 4]);
-        ctx.strokeRect(seg.x + 3, seg.y + 3, seg.w - 6, seg.h - 6);
+        ctx.strokeRect(seg.x + 3, seg.y + 3, seg.w - 6, breachH - 6);
         ctx.setLineDash([]);
       }
     } else {

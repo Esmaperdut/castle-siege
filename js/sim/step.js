@@ -2,7 +2,7 @@
 // Main fixed-timestep simulation step, safety post-passes, and dev test helpers.
 
 import { MATCH_SECONDS, GOLD_PER_SEC } from '../config.js';
-import { getOuterRects } from '../castles.js';
+import { getOuterRects, isInTowerFootprint } from '../castles.js';
 import { updateFx } from '../particles.js';
 import { reapEntities, endMatch } from './state.js';
 import {
@@ -126,18 +126,35 @@ export function stepGame(g, dt) {
   for (const s of g.sieges) {
     if (s.remove || s.state === 'destroyed') continue;
     if (!engineSolidAt(g, s.x, s.y)) continue;
-    const o = getOuterRects(g.castle).find((r) =>
-      s.x >= r.x && s.x <= r.x + r.w && s.y >= r.y && s.y <= r.y + r.h,
-    ) || g.castle.outerRect;
-    const left = s.x - o.x;
-    const right = o.x + o.w - s.x;
-    const top = s.y - o.y;
-    const bot = o.y + o.h - s.y;
-    const m = Math.min(left, right, top, bot);
-    if (m === left) s.x = o.x - 6;
-    else if (m === right) s.x = o.x + o.w + 6;
-    else if (m === top) s.y = o.y - 6;
-    else s.y = o.y + o.h + 6;
+    if (isInTowerFootprint(g.castle, s.x, s.y, 6, 16)) {
+      let bestT = null;
+      let bestD = Infinity;
+      for (const t of g.castle.towers) {
+        const dd = Math.hypot(s.x - t.x, s.y - t.y) - t.r;
+        if (dd < bestD) { bestD = dd; bestT = t; }
+      }
+      if (bestT) {
+        const dx = s.x - bestT.x;
+        const dy = s.y - bestT.y;
+        const d = Math.hypot(dx, dy) || 1;
+        s.x = bestT.x + (dx / d) * (bestT.r + 18);
+        s.y = bestT.y + (dy / d) * (bestT.r + 18) + (dy > 0 ? 12 : 0);
+      }
+    }
+    if (engineSolidAt(g, s.x, s.y)) {
+      const o = getOuterRects(g.castle).find((r) =>
+        s.x >= r.x - 8 && s.x <= r.x + r.w + 8 && s.y >= r.y - 8 && s.y <= r.y + r.h + 18,
+      ) || g.castle.outerRect;
+      const left = s.x - (o.x - 8);
+      const right = (o.x + o.w + 8) - s.x;
+      const top = s.y - (o.y - 8);
+      const bot = (o.y + o.h + 18) - s.y;
+      const m = Math.min(left, right, top, bot);
+      if (m === left) s.x = o.x - 10;
+      else if (m === right) s.x = o.x + o.w + 10;
+      else if (m === top) s.y = o.y - 10;
+      else s.y = o.y + o.h + 20;
+    }
     s.detour = null;
     g.ejectCount++;
   }

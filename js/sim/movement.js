@@ -2,7 +2,10 @@
 // Geometry predicates, collision checks (masonry, Keep, highland cliffs),
 // local boids crowd separation, flow-field / A* steering, and siege engine routing.
 
-import { WORLD_W, WORLD_H, isInOuterFootprint, isInCourtyardArea } from '../castles.js';
+import {
+  WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H,
+  isInOuterFootprintAsym, isInTowerFootprint, isInCourtyardArea,
+} from '../castles.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, dirVec } from '../utils.js';
 import { emitPopup } from '../particles.js';
 import { getSegment, setFacing } from './state.js';
@@ -26,6 +29,23 @@ export function isInBreachGap(g, x, y, pad = 2) {
   for (const id of g.breached) {
     const seg = getSegment(g, id);
     if (seg && pointInRectPad(x, y, seg, pad)) return true;
+  }
+  return false;
+}
+
+/** Extended breach corridor piercing the padded exterior/interior wall aprons. */
+export function isInBreachPass(g, x, y) {
+  if (!g.breached || g.breached.size === 0) return false;
+  for (const id of g.breached) {
+    const seg = getSegment(g, id);
+    if (!seg) continue;
+    if (seg.approachDir === 'up') {
+      if (x >= seg.x && x <= seg.x + seg.w && y >= seg.y - 12 && y <= seg.y + seg.h + WALL_FACE_H + 8) return true;
+    } else if (seg.approachDir === 'down') {
+      if (x >= seg.x && x <= seg.x + seg.w && y >= seg.y - 10 && y <= seg.y + seg.h + INNER_NORTH_FACE_H + 6) return true;
+    } else if (y >= seg.y && y <= seg.y + seg.h && x >= seg.x - 12 && x <= seg.x + seg.w + 12) {
+      return true;
+    }
   }
   return false;
 }
@@ -71,27 +91,23 @@ export function stepToward(g, u, tx, ty, speed, dt) {
 // =====================================================================
 //  invader movement with wall + cliff collision
 // =====================================================================
-/** True when the point lies inside solid castle masonry, Keep, or cliffs for a ground unit. */
+/** True when the point lies inside solid castle masonry, watchtower cylinders, Keep, or cliffs. */
 export function invaderSolidAt(g, x, y) {
   const c = g.castle;
   if (pointInCliffs(c, x, y, 0)) return true;
-  if (!isInOuterFootprint(c, x, y, 0)) return false;
+  const inBreach = isInBreachPass(g, x, y);
   const inCourt = isInCourtyardArea(c, x, y, 0);
-  if (!inCourt) {
-    for (const id of g.breached) {
-      const seg = getSegment(g, id);
-      if (seg && x >= seg.x && x <= seg.x + seg.w && y >= seg.y && y <= seg.y + seg.h) return false;
-    }
-    return true;
+  if (inCourt) {
+    const k = c.keep;
+    if (x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h) return true;
+    // Prevent courtyard units from clipping upward into interior North wall faces.
+    if (!inBreach && !isInCourtyardArea(c, x, y - INNER_NORTH_FACE_H, 0)) return true;
+    if (isInTowerFootprint(c, x, y, 2, 9)) return true;
+    return false;
   }
-  const k = c.keep;
-  if (x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h) return true;
-  for (const t of c.towers) {
-    const dx = x - t.x;
-    const dy = y - t.y;
-    if (dx * dx + dy * dy <= (t.r - 1) * (t.r - 1)) return true;
-  }
-  return false;
+  if (inBreach) return false;
+  if (isInTowerFootprint(c, x, y, 5, 15)) return true;
+  return isInOuterFootprintAsym(c, x, y, 6, 18, 7, 7);
 }
 
 /** Move an invader toward a point, sliding along solid obstacles. Returns moved bool if requested. */
@@ -343,7 +359,8 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
 export function engineSolidAt(g, x, y) {
   const c = g.castle;
   if (pointInCliffs(c, x, y, 0)) return true;
-  return isInOuterFootprint(c, x, y, 0);
+  if (isInTowerFootprint(c, x, y, 6, 16)) return true;
+  return isInOuterFootprintAsym(c, x, y, 8, 18, 8, 8);
 }
 
 export function engineToward(g, e, tx, ty, speed, dt) {
@@ -487,7 +504,7 @@ export function engineAdvance(g, s, targetPt, dt) {
     const tx = (repX !== 0 || repY !== 0) ? s.x + vx * reach : gx;
     const ty = (repX !== 0 || repY !== 0) ? s.y + vy * reach : gy;
 
-    if (usingWp) {
+    if (offScreenEntry) {
       moveEntity(s, tx, ty, s.rollSpeed * speedMul, dt);
     } else {
       engineToward(g, s, tx, ty, s.rollSpeed * speedMul, dt);
@@ -610,7 +627,11 @@ export function wallStandPoint(g, seg, inv) {
     -span * 0.5,
     span * 0.5,
   );
-  const depth = rank === 0 ? 10 : 23;
+  const d0 = seg.approachDir === 'up' ? 22 : 11;
+  const d1 = seg.approachDir === 'up' ? 34 : 24;
+  const df1 = seg.approachDir === 'up' ? 24 : 14;
+  const df2 = seg.approachDir === 'up' ? 30 : 20;
+  const depth = rank === 0 ? d0 : d1;
   const dv = dirVec(seg.approachDir);
   const cx = seg.x + seg.w * 0.5;
   const cy = seg.y + seg.h * 0.5;
@@ -621,10 +642,11 @@ export function wallStandPoint(g, seg, inv) {
       : { x: (seg.approachDir === 'right' ? seg.x : seg.x + seg.w) - dv.x * dep, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) }
   );
 
-  for (const pt of [makePt(spread, depth), makePt(spread * 0.5, 13), makePt(0, 13)]) {
+  for (const pt of [makePt(spread, depth), makePt(spread * 0.5, df1), makePt(0, df1), makePt(0, df2)]) {
     if (!invaderSolidAt(g, pt.x, pt.y)) return pt;
   }
-  return makePt(0, 13);
+  if (seg.dockPoint && !invaderSolidAt(g, seg.dockPoint.x, seg.dockPoint.y)) return { ...seg.dockPoint };
+  return makePt(0, df2);
 }
 
 function projectTangential(mx, my, rx, ry) {
@@ -817,7 +839,8 @@ export function relaxInvaderCrowds(g, dt) {
         }
       } else if (anc.kind === 'seg') {
         const seg = getSegment(g, anc.segId);
-        if (seg && (rectDist(a.x + mx, a.y + my, seg) > 26 || dist(a.x + mx, a.y + my, anc.standX, anc.standY) > 36)) {
+        const segMaxR = seg && seg.approachDir === 'up' ? 39 : 26;
+        if (seg && (rectDist(a.x + mx, a.y + my, seg) > segMaxR || dist(a.x + mx, a.y + my, anc.standX, anc.standY) > 36)) {
           const dv = dirVec(seg.approachDir);
           const t = projectTangential(mx, my, dv.x, dv.y);
           mx = t.x; my = t.y;
@@ -841,7 +864,8 @@ export function relaxInvaderCrowds(g, dt) {
         if (anc.kind === 'keep' && rectDist(nx, ny, g.castle.keep) > a.cfg.range + 3.5) return false;
         if (anc.kind === 'seg') {
           const seg = getSegment(g, anc.segId);
-          if (seg && (rectDist(nx, ny, seg) > 27 || dist(nx, ny, anc.standX, anc.standY) > 38)) return false;
+          const segMaxR = seg && seg.approachDir === 'up' ? 40 : 27;
+          if (seg && (rectDist(nx, ny, seg) > segMaxR || dist(nx, ny, anc.standX, anc.standY) > 38)) return false;
         }
       }
       return true;

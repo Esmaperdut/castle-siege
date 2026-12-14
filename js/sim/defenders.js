@@ -12,7 +12,7 @@ import { DEFENDERS, POST_LEASH, POST_MIN_SPACING, HEAVY_INVADERS } from '../conf
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, getSegment, registerDefender, toast, setFacing } from './state.js';
-import { computeSeparation, wallStandPoint, isReachableGroundInvader, isOnBattlefield } from './movement.js';
+import { computeSeparation, wallStandPoint, invaderSolidAt, isReachableGroundInvader, isOnBattlefield } from './movement.js';
 import { findDefenderPath, hasGridLOS, findGridPath } from './nav.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
@@ -872,7 +872,11 @@ function doRepair(g, d, seg) {
     if (g.nav) g.nav.markDirty();
     for (const inv of g.invaders) {
       if (inv.state === 'death' || inv.remove || inv.descending) continue;
-      if (!pointInRectPad(inv.x, inv.y, seg, 6)) continue;
+      const inGap = pointInRectPad(inv.x, inv.y, seg, 6);
+      const inApron = !inGap
+        && pointInRectPad(inv.x, inv.y, seg, seg.approachDir === 'up' ? 24 : 12)
+        && invaderSolidAt(g, inv.x, inv.y);
+      if (!inGap && !inApron) continue;
       const p = wallStandPoint(g, seg, inv);
       inv.x = p.x;
       inv.y = p.y;

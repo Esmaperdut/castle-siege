@@ -5,6 +5,9 @@
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
+export const WALL_FACE_H = 16;
+export const TOWER_FACE_H = 12;
+export const INNER_NORTH_FACE_H = 10;
 
 export const CASTLES = {
   stonekeep: {
@@ -440,7 +443,7 @@ export const CASTLES = {
         x: 312, y: 224, w: 72, h: 80, maxHp: 800,
         approachDir: 'right',
         dockPoint: { x: 276, y: 264 },
-        entryPoint: { x: 402, y: 264 },
+        entryPoint: { x: 402, y: 294 },
         rampartPoint: { x: 348, y: 264 },
       },
       {
@@ -448,7 +451,7 @@ export const CASTLES = {
         x: 896, y: 416, w: 72, h: 80, maxHp: 800,
         approachDir: 'left',
         dockPoint: { x: 1004, y: 456 },
-        entryPoint: { x: 878, y: 456 },
+        entryPoint: { x: 878, y: 426 },
         rampartPoint: { x: 932, y: 456 },
       },
     ],
@@ -643,6 +646,40 @@ export function isInCourtyardArea(castle, x, y, pad = 0) {
   const rects = getCourtyardRects(castle);
   for (let i = 0; i < rects.length; i++) {
     if (pointInRect(x, y, rects[i], pad)) return true;
+  }
+  return false;
+}
+
+/** Asymmetric outer-footprint hit test matching 2.5D vertical South masonry walls. */
+export function isInOuterFootprintAsym(castle, x, y, padN = 0, padS = 0, padW = 0, padE = 0) {
+  const rects = getOuterRects(castle);
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i];
+    if (x >= r.x - padW && x <= r.x + r.w + padE && y >= r.y - padN && y <= r.y + r.h + padS) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Capsule/cylinder footprint test matching each watchtower top rim plus its 2.5D south drum base. */
+export function isInTowerFootprint(castle, x, y, pad = 0, padS = 0) {
+  const towers = castle.towers;
+  const drop = Math.max(0, padS - pad);
+  for (let i = 0; i < towers.length; i++) {
+    const t = towers[i];
+    const rBase = t.r + pad;
+    if (rBase <= 0) continue;
+    const dx = x - t.x;
+    const dy = y - t.y;
+    if (dx * dx + dy * dy <= rBase * rBase) return true;
+    if (drop > 0 && y >= t.y) {
+      if (Math.abs(dx) <= rBase && y <= t.y + drop) return true;
+      if (y > t.y + drop) {
+        const dy2 = y - (t.y + drop);
+        if (dx * dx + dy2 * dy2 <= rBase * rBase) return true;
+      }
+    }
   }
   return false;
 }

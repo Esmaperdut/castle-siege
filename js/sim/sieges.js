@@ -320,8 +320,9 @@ export function updateSiege(g, s, dt) {
         if (band) {
           if (slot.approachDir === 'down' || slot.approachDir === 'up') {
             const edge = slot.approachDir === 'down' ? band.y : band.y + band.h;
+            const dockDist = slot.approachDir === 'up' ? 24 : 20;
             s.ax = slot.groundPt.x;
-            s.ay = edge - u.y * 20;
+            s.ay = edge - u.y * dockDist;
           } else {
             const edge = slot.approachDir === 'right' ? band.x : band.x + band.w;
             s.ay = slot.groundPt.y;

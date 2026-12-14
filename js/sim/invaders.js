@@ -165,14 +165,16 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
     const dd = dist(inv.x, inv.y, d.x, d.y);
     // Shieldbearers pull nearby melee aggro so they reliably hold choke points.
     const aggroBonus = (!keepRush && d.type === 'defender_shieldbearer' && dd <= 75) ? 42 : 0;
-    const score = dd - aggroBonus + slotPenalty(d);
+    const sticky = d.id === inv._meleeTargetId ? 14 : 0;
+    const score = dd - aggroBonus - sticky + slotPenalty(d);
     if (score < bestScore) { bestScore = score; best = { ref: d, kind: 'unit', x: d.x, y: d.y }; }
   });
 
   const c = g.commander;
   if (!c.dead && c.layer === inv.layer && (inv.layer === 1 || invInBreach || inCourtyard(g, c.x, c.y) === invInside)) {
     const dd = dist(inv.x, inv.y, c.x, c.y);
-    const score = dd + slotPenalty(c);
+    const sticky = c.id === inv._meleeTargetId ? 14 : 0;
+    const score = dd - sticky + slotPenalty(c);
     if (dd <= searchR && score < bestScore) {
       bestScore = score;
       best = { ref: c, kind: 'unit', x: c.x, y: c.y };
@@ -316,7 +318,7 @@ function findHuntTarget(g, inv) {
 }
 
 function invaderGoal(g, inv) {
-  if (invaderIsKeepRush(g, inv)) return Object.assign(keepGoal(g, inv), { keep: true });
+  if (invaderIsKeepRush(g, inv) || (inv.chaseCd || 0) > 0) return Object.assign(keepGoal(g, inv), { keep: true });
   const hunt = findHuntTarget(g, inv);
   if (hunt) return { x: hunt.x, y: hunt.y, keep: false };
   return Object.assign(keepGoal(g, inv), { keep: true });
@@ -710,15 +712,17 @@ export function updateInvader(g, inv, dt) {
     if (g.time - (inv._chaseTickT ?? -9) > 0.1) { inv._chaseSampleT = null; inv._chaseStall = 0; } // fresh approach
     inv._chaseTickT = g.time;
     if (g.time - (inv._chaseSampleT ?? -9) >= 1) {
-      // progress = how much closer to the target we got (crowd jostling doesn't count)
-      const progress = inv._chaseSampleT == null ? 99 : inv._chaseD - dd;
+      // progress = distance closed (or net physical displacement if target switched)
+      const sameTgt = inv._chaseTargetId === melee.ref.id;
+      const netMoved = inv._chaseSampleT == null ? 99 : Math.hypot(inv.x - (inv._chaseX ?? inv.x), inv.y - (inv._chaseY ?? inv.y));
+      const progress = inv._chaseSampleT == null ? 99 : (sameTgt ? (inv._chaseD - dd) : netMoved);
       // the crowd around one target grows outward roughly with √(attackers)
       const focusN = meleeFocusCounts(g).get(melee.ref.id) || 0;
       const tr = crowdTraits();
       const ring = Math.sqrt(focusN) * (bodyRadius(inv) * 2 * tr.open.space + tr.open.pad) * 0.75;
       const near = dd <= inv.cfg.range + bodyRadius(melee.ref) + ring + 30;
-      inv.crowdWait = near && progress < 3 && focusN >= 2;
-      if (!inv.crowdWait && inv._chaseSampleT != null && progress < 3) {
+      inv.crowdWait = near && progress < 6 && focusN >= 2;
+      if (!inv.crowdWait && inv._chaseSampleT != null && progress < 6) {
         inv._chaseStall = 0;
         inv.stuckT = 0;
         inv.chaseCd = 2.5;
@@ -728,7 +732,11 @@ export function updateInvader(g, inv, dt) {
       } else {
         inv._chaseStall = 0;
       }
-      inv._chaseD = dd; inv._chaseSampleT = g.time;
+      inv._chaseD = dd;
+      inv._chaseX = inv.x;
+      inv._chaseY = inv.y;
+      inv._chaseTargetId = melee.ref.id;
+      inv._chaseSampleT = g.time;
     }
     if (inv.crowdWait) {
       inv.dbg = 'melee-wait';
@@ -917,7 +925,8 @@ export function updateInvader(g, inv, dt) {
 
   const stand = wallStandPoint(g, seg, inv);
   const dd = dist(inv.x, inv.y, stand.x, stand.y);
-  const atHackSpot = dd <= 14 || (rectDist(inv.x, inv.y, seg) <= 25 && dd <= 28);
+  const segReach = seg.approachDir === 'up' ? 38 : 26;
+  const atHackSpot = dd <= 14 || (rectDist(inv.x, inv.y, seg) <= segReach && dd <= 28);
   // the hack line in front of a wall is a tight space: shoulder-to-shoulder spacing
   if (dd <= 70) inv._hackLineT = g.time;
   if (!atHackSpot) {

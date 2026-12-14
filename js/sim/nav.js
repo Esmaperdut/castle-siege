@@ -2,7 +2,10 @@
 // Dual-layer navigation grid, Dijkstra flow fields, and string-pulled A* pathfinding
 // for ground invaders, rampart units, defenders (across staircases), and siege engines.
 
-import { WORLD_W, WORLD_H, isOnCourtyardFloor, isOnRampartSurface, isInOuterFootprint } from '../castles.js';
+import {
+  WORLD_W, WORLD_H, isOnCourtyardFloor, isOnRampartSurface,
+  isInOuterFootprintAsym, isInTowerFootprint,
+} from '../castles.js';
 import { clamp, dist } from '../utils.js';
 import {
   invaderSolidAt, pointInCliffs, layer1Walkable,
@@ -620,11 +623,12 @@ export function createNav(g) {
             && !invaderSolidAt(game, x, y + 4)
           ) ? 1 : 0;
 
-          // 2. Siege engines (outside castle footprint + cliffs)
+          // 2. Siege engines (outside castle footprint + towers + cliffs)
           const inBoundsEng = x >= 16 && x <= WORLD_W - 16 && y >= 16 && y <= WORLD_H - 16;
           nav.engineGrid[i] = (
             inBoundsEng
-            && !insideOuterPadded(castle, x, y, 12)
+            && !isInOuterFootprintAsym(castle, x, y, 14, 22, 14, 14)
+            && !isInTowerFootprint(castle, x, y, 14, 20)
             && !pointInCliffs(castle, x, y, 8)
           ) ? 1 : 0;
 
@@ -712,17 +716,17 @@ export function getSegmentFlow(g, segId) {
   let maxY = seg.y + seg.h;
 
   if (seg.approachDir === 'down') {
-    minY = seg.y - 28;
-    maxY = seg.y - 8;
+    minY = seg.y - 32;
+    maxY = seg.y - 10;
   } else if (seg.approachDir === 'up') {
-    minY = seg.y + seg.h + 8;
-    maxY = seg.y + seg.h + 28;
+    minY = seg.y + seg.h + 20;
+    maxY = seg.y + seg.h + 44;
   } else if (seg.approachDir === 'right') {
-    minX = seg.x - 28;
-    maxX = seg.x - 8;
+    minX = seg.x - 32;
+    maxX = seg.x - 10;
   } else if (seg.approachDir === 'left') {
-    minX = seg.x + seg.w + 8;
-    maxX = seg.x + seg.w + 28;
+    minX = seg.x + seg.w + 10;
+    maxX = seg.x + seg.w + 32;
   }
 
   const c0 = worldToCell(minX, minY);

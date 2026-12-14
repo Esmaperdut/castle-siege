@@ -7,8 +7,11 @@
 
 import { dist } from './utils.js';
 import { AURA_RADIUS } from './config.js';
-import { getZoneById, isPointInZone, isInOuterFootprint, isInCourtyardArea } from './castles.js';
-import { engineSolidAt, pointInCliffs } from './game.js';
+import {
+  getZoneById, isPointInZone, isInOuterFootprint, isInOuterFootprintAsym,
+  isInTowerFootprint, isInCourtyardArea, WALL_FACE_H,
+} from './castles.js';
+import { engineSolidAt, pointInCliffs, isInBreachPass } from './game.js';
 import { findGridPath, hasGridLOS } from './sim/nav.js';
 
 function inRect(x, y, r, pad = 0) {
@@ -77,6 +80,7 @@ export function geometryViolations(g) {
     // interior staircases bridge both layers by design; a unit on (or walking
     // down) a stair is not clipping masonry
     const onStair = onStairRect(c, inv.x, inv.y) || !!inv.descending;
+    const inBreachP = isInBreachPass(g, inv.x, inv.y);
 
     // 2. ground invaders may never stand in intact masonry or highland cliffs
     if (inv.layer === 0 && ring && !onStair && !inBreachOpening(g, inv.x, inv.y)) {
@@ -84,6 +88,16 @@ export function geometryViolations(g) {
     }
     if (inv.layer === 0 && pointInCliffs(c, inv.x, inv.y, -2)) {
       push('invader-in-cliff', 'invader', inv, 'layer-0 unit inside impassable highland cliff');
+    }
+    // 2b. ground invaders may never clip into protruding watchtower cylinders or South wall facades
+    if (inv.layer === 0 && !onStair && !inBreachP
+        && ((inCourt && isInTowerFootprint(c, inv.x, inv.y, -1, 0))
+            || (!isInCourtyardArea(c, inv.x, inv.y, 0) && isInTowerFootprint(c, inv.x, inv.y, 1, 10)))) {
+      push('invader-in-tower', 'invader', inv, 'layer-0 unit clipping inside watchtower cylinder');
+    }
+    if (inv.layer === 0 && !onStair && !inBreachP && !isInOuterFootprint(c, inv.x, inv.y, 0)
+        && isInOuterFootprintAsym(c, inv.x, inv.y, 0, WALL_FACE_H - 2, 0, 0)) {
+      push('invader-wall-below', 'invader', inv, 'layer-0 unit clipping into south wall facade from below');
     }
     // 3. a breach-free castle keeps invaders out of the courtyard — unless
     // they earned it by walking down an interior staircase from the ramparts
@@ -247,7 +261,7 @@ export function createIdleTracker(windowSecs = 3) {
       // stationed defenders waiting at an empty post are by design — the
       // combat tracker's defender-passive check owns that case instead.
       // crowdWait = second-rank melee holding behind a full front rank (by design)
-      const skip = inv.role === 'archer' || inv.ladderId || inv.towerId || inv.ramId || inv.climbing || inv.crowdWait;
+      const skip = inv.role === 'archer' || inv.ladderId || inv.towerId || inv.ramId || inv.climbing || inv.descending || inv.crowdWait;
       consider(inv, skip);
     }
     return out;

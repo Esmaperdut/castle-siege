@@ -414,10 +414,10 @@ export function destroySiege(g, s, how) {
           ) || g.castle.outerRect;
           const dv = dirVec(s.dir || (slot ? slot.approachDir : 'down'));
           const jitter = (g.rng.next() - 0.5) * 10;
-          if (dv.y > 0.5) { inv.x = gp.x + jitter; inv.y = Math.min(inv.y, o.y - 6); }
-          else if (dv.y < -0.5) { inv.x = gp.x + jitter; inv.y = Math.max(inv.y, o.y + o.h + 6); }
-          else if (dv.x > 0.5) { inv.x = Math.min(inv.x, o.x - 6); inv.y = gp.y + jitter; }
-          else { inv.x = Math.max(inv.x, o.x + o.w + 6); inv.y = gp.y + jitter; }
+          if (dv.y > 0.5) { inv.x = gp.x + jitter; inv.y = Math.min(inv.y, o.y - 10); }
+          else if (dv.y < -0.5) { inv.x = gp.x + jitter; inv.y = Math.max(inv.y, o.y + o.h + 22); }
+          else if (dv.x > 0.5) { inv.x = Math.min(inv.x, o.x - 10); inv.y = gp.y + jitter; }
+          else { inv.x = Math.max(inv.x, o.x + o.w + 10); inv.y = gp.y + jitter; }
           inv.hp -= 26;
           inv.flash = 1;
           if (inv.hp <= 0) damageInvader(g, inv, 1);

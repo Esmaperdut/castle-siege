@@ -2000,6 +2000,94 @@ try {
     }
   }
 
+  // ---- Phase 11: Anti-wall-below & exterior-tower clipping across ALL 5 maps ----
+  {
+    const maps = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch'];
+    const p11Results = {};
+    let p11Ok = true;
+    for (let mi = 0; mi < maps.length; mi++) {
+      const castleId = maps[mi];
+      const orkSide = mi % 2 === 1 || castleId === 'frostmarch';
+      const g = window.__KR_AUDIT_API__.createGame({
+        castleId,
+        difficultyId: 'siege',
+        faction: orkSide ? 'ork' : 'human',
+        seed: 1100 + mi,
+      });
+      g.director.nextTrickle = 1e9;
+      g.director.pending.length = 0;
+
+      const sRoads = g.castle.approachRoads.filter((r) => r.side === 'S');
+      const r0 = sRoads[0]?.id || g.castle.approachRoads[0].id;
+      const r1 = sRoads[1]?.id || r0;
+      const southSeg = g.castle.segments.find((s) => s.side === 'S') || g.castle.segments[0];
+      const hpBefore = g.segmentHp[southSeg.id];
+
+      // Spawn South wave (mirroring Frostmarch Ork mix: goblins, shamans, savages, archers + engines)
+      const melees = orkSide
+        ? ['ork_night_goblin', 'ork_savage', 'ork_black', 'ork_troll', 'ork_night_goblin']
+        : ['invader_raider', 'invader_raider', 'invader_knight', 'invader_raider'];
+      const ranged = orkSide ? ['ork_forest_goblin', 'ork_shaman', 'ork_forest_goblin'] : ['invader_archer', 'invader_archer'];
+      for (const t of melees) window.__KR_AUDIT_API__.spawnInvader(g, t, r0, 'assault');
+      for (const t of ranged) window.__KR_AUDIT_API__.spawnInvader(g, t, r1, 'assault');
+      window.__KR_AUDIT_API__.spawnSiege(g, 'ram', r0);
+      window.__KR_AUDIT_API__.spawnSiege(g, 'ladder', r1);
+      window.__KR_AUDIT_API__.spawnSiege(g, 'tower', r0);
+
+      // Place one rampart defender above the South wall to draw ranged units & skirmishers close
+      g.commander.layer = 1;
+      g.commander.x = g.castle.towers[g.castle.towers.length - 1].x;
+      g.commander.y = g.castle.towers[g.castle.towers.length - 1].y;
+      A.station(g, 'defender_longbowman');
+
+      const idle = A.idleTracker(3);
+      const combat = A.combatTracker(6);
+      const viol = [];
+      for (let t = 0; t < 48; t += DT) {
+        A.stepGame(g, DT);
+        if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
+        if (g.phase !== 'playing') break;
+      }
+
+      // Now breach the South segment and spawn a fresh assault wave to verify clean passage through 16px facade
+      const hpAfterHack = g.segmentHp[southSeg.id];
+      A.damageSegment(g, southSeg.id, 9999);
+      for (let i = 0; i < 4; i++) {
+        window.__KR_AUDIT_API__.spawnInvader(g, orkSide ? 'ork_night_goblin' : 'invader_raider', r0, 'assault');
+      }
+      let enteredAfterBreach = false;
+      for (let t = 0; t < 28; t += DT) {
+        A.stepGame(g, DT);
+        if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, 48 + t);
+        if (g.invaders.some((inv) => !inv.remove && inv.state !== 'death' && inv.layer === 0 && inv.inCourt)) {
+          enteredAfterBreach = true;
+        }
+        if (g.phase !== 'playing') break;
+      }
+
+      const hardViol = viol.filter((v) =>
+        v.kind === 'invader-in-wall'
+        || v.kind === 'invader-in-tower'
+        || v.kind === 'invader-wall-below'
+        || v.kind === 'engine-in-footprint'
+        || v.kind === 'eject-used'
+        || v.kind === 'wall-attack-no-damage',
+      );
+      const mapOk = hardViol.length === 0 && g.ejectCount === 0 && hpAfterHack < hpBefore && enteredAfterBreach;
+      p11Results[castleId] = {
+        ok: mapOk,
+        southDamaged: hpBefore - hpAfterHack,
+        enteredAfterBreach,
+        eject: g.ejectCount,
+        hardViol: hardViol.slice(0, 4),
+        allViol: census(viol),
+      };
+      if (!mapOk) p11Ok = false;
+    }
+    out.P11 = p11Results;
+    if (!p11Ok) out.P11_FAIL = `South wall/tower anti-clipping failed: ${JSON.stringify(p11Results)}`;
+  }
+
   // self-test — injected violations must be caught
   {
     const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege' });
@@ -2166,7 +2254,7 @@ server.close();
 console.log(JSON.stringify(report, null, 2));
 if (consoleErrors.length) { console.error('CONSOLE ERRORS:', consoleErrors); process.exit(1); }
 const failed = report.A_FAIL || report.SELFTEST_FAIL || report.H_FAIL || report.K_FAIL || report.L_FAIL ||
-  report.T_FAIL || report.MAS_FAIL || report.DEF_FAIL || report.U_FAIL || report.P1_FAIL || report.P2_FAIL || report.P2_5_FAIL || report.P3_FAIL || report.P4_FAIL || report.P4_5_FAIL || report.P5_FAIL || report.P6_FAIL || report.P7_FAIL || report.P8_FAIL || report.P9_FAIL || report.P10_FAIL ||
+  report.T_FAIL || report.MAS_FAIL || report.DEF_FAIL || report.U_FAIL || report.P1_FAIL || report.P2_FAIL || report.P2_5_FAIL || report.P3_FAIL || report.P4_FAIL || report.P4_5_FAIL || report.P5_FAIL || report.P6_FAIL || report.P7_FAIL || report.P8_FAIL || report.P9_FAIL || report.P10_FAIL || report.P11_FAIL ||
   Object.keys(report.U_intel.viol).length > 0 ||
   Object.values(report.auto).some((r) => Object.keys(r.viol).length > 0) ||
   Object.keys(report.garrison.viol).length > 0 ||

@@ -10,7 +10,7 @@ import { tryStation, findPostSpot } from './sim/defenders.js';
 import { stepGame, devDamageSegment, devDestroySiege } from './sim/step.js';
 import { damageInvader } from './sim/combat.js';
 import {
-  invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, pointInCliffs, layer1Walkable,
+  invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, pointInCliffs, layer1Walkable, isInBreachPass,
 } from './sim/movement.js';
 import { attachAudio } from './sim/events.js';
 
@@ -37,6 +37,7 @@ export {
   nearestSegmentTo,
   pointInCliffs,
   layer1Walkable,
+  isInBreachPass,
   attachAudio,
   DEFENDER_ORDER,
   AURA_RADIUS,
