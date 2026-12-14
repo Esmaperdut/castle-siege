@@ -255,28 +255,26 @@ function findAdjacentSeamTarget(g, Z, d) {
 }
 
 export function assignZoneThreats(g) {
-  if (g.perfOpt) {
-    g.nav.ensureBuilt(g);
-    const needInit = g._zoneNavVer !== g.nav.version || (g.tick % 6) === 0;
-    let stale = false;
-    if (!needInit) {
-      for (let i = 0; i < g.defenders.length; i++) {
-        const d = g.defenders[i];
-        if (d.state === 'death' || d.remove || !isZoneCombatUnit(d.cfg)) continue;
-        const zt = d.zoneTarget;
-        if (zt && zt.ref) {
-          const dead = zt.isSiege
-            ? (zt.ref.remove || zt.ref.state === 'destroyed')
-            : (zt.ref.remove || zt.ref.state === 'death' || zt.ref.layer !== d.layer);
-          if (dead) { stale = true; break; }
-          zt.x = zt.isSiege ? (zt.ref.rampartX ?? zt.x) : zt.ref.x;
-          zt.y = zt.isSiege ? (zt.ref.rampartY ?? zt.y) : zt.ref.y;
-        }
+  g.nav.ensureBuilt(g);
+  const needInit = g._zoneNavVer !== g.nav.version || (g.tick % 6) === 0;
+  let stale = false;
+  if (!needInit) {
+    for (let i = 0; i < g.defenders.length; i++) {
+      const d = g.defenders[i];
+      if (d.state === 'death' || d.remove || !isZoneCombatUnit(d.cfg)) continue;
+      const zt = d.zoneTarget;
+      if (zt && zt.ref) {
+        const dead = zt.isSiege
+          ? (zt.ref.remove || zt.ref.state === 'destroyed')
+          : (zt.ref.remove || zt.ref.state === 'death' || zt.ref.layer !== d.layer);
+        if (dead) { stale = true; break; }
+        zt.x = zt.isSiege ? (zt.ref.rampartX ?? zt.x) : zt.ref.x;
+        zt.y = zt.isSiege ? (zt.ref.rampartY ?? zt.y) : zt.ref.y;
       }
-      if (!stale) return;
     }
-    g._zoneNavVer = g.nav.version;
+    if (!stale) return;
   }
+  g._zoneNavVer = g.nav.version;
 
   const zoneDefs = new Map();
   for (const d of g.defenders) {
@@ -446,48 +444,10 @@ export function assignZoneThreats(g) {
 
       for (let di = 0; di < remaining.length; di++) {
         const d = remaining[di];
-        if (g.perfOpt) {
-          const cands = [];
-          for (let ti = 0; ti < threats.length; ti++) {
-            const t = threats[ti];
-            if (t.antiSiegeOnly && !d.cfg.antiSiege) continue;
-            const satPenalty = t.assigned === 0
-              ? -220
-              : (t.assigned < t.capacity ? 55 : 280 + (t.assigned - t.capacity) * 160);
-            const stickyBonus = d.zoneTargetKey === t.key ? -85 : 0;
-            let roleBonus = 0;
-            if (d.type === 'defender_halberdier') {
-              if (t.isSiege) roleBonus -= 40;
-              else if (HEAVY_INVADERS.has(t.ref.type)) roleBonus -= 20;
-            } else if (d.type === 'defender_shieldbearer') {
-              if (t.isSiege && t.ref.kind === 'ladder') roleBonus -= 14;
-              else if (!t.isSiege && HEAVY_INVADERS.has(t.ref.type)) roleBonus -= 22;
-            }
-            const lb = dist(d.x, d.y, t.x, t.y) + satPenalty - t.urgency + stickyBonus + roleBonus;
-            if (lb < bestCost) cands.push({ t, lb, satPenalty, stickyBonus, roleBonus });
-          }
-          cands.sort((a, b) => a.lb - b.lb);
-          for (let ci = 0; ci < cands.length; ci++) {
-            const c = cands[ci];
-            if (c.lb >= bestCost) break;
-            const p = getZonePath(d, c.t);
-            if (!p) continue;
-            const dd = p.length === 1 ? dist(d.x, d.y, c.t.x, c.t.y) : pathDist(d.x, d.y, p);
-            const cost = dd + c.satPenalty - c.t.urgency + c.stickyBonus + c.roleBonus;
-            if (cost < bestCost) {
-              bestCost = cost;
-              bestPair = { di, d, t: c.t };
-            }
-          }
-          continue;
-        }
-
+        const cands = [];
         for (let ti = 0; ti < threats.length; ti++) {
           const t = threats[ti];
           if (t.antiSiegeOnly && !d.cfg.antiSiege) continue;
-          const p = getZonePath(d, t);
-          if (!p) continue;
-          const dd = p.length === 1 ? dist(d.x, d.y, t.x, t.y) : pathDist(d.x, d.y, p);
           const satPenalty = t.assigned === 0
             ? -220
             : (t.assigned < t.capacity ? 55 : 280 + (t.assigned - t.capacity) * 160);
@@ -500,10 +460,20 @@ export function assignZoneThreats(g) {
             if (t.isSiege && t.ref.kind === 'ladder') roleBonus -= 14;
             else if (!t.isSiege && HEAVY_INVADERS.has(t.ref.type)) roleBonus -= 22;
           }
-          const cost = dd + satPenalty - t.urgency + stickyBonus + roleBonus;
+          const lb = dist(d.x, d.y, t.x, t.y) + satPenalty - t.urgency + stickyBonus + roleBonus;
+          if (lb < bestCost) cands.push({ t, lb, satPenalty, stickyBonus, roleBonus });
+        }
+        cands.sort((a, b) => a.lb - b.lb);
+        for (let ci = 0; ci < cands.length; ci++) {
+          const c = cands[ci];
+          if (c.lb >= bestCost) break;
+          const p = getZonePath(d, c.t);
+          if (!p) continue;
+          const dd = p.length === 1 ? dist(d.x, d.y, c.t.x, c.t.y) : pathDist(d.x, d.y, p);
+          const cost = dd + c.satPenalty - c.t.urgency + c.stickyBonus + c.roleBonus;
           if (cost < bestCost) {
             bestCost = cost;
-            bestPair = { di, d, t };
+            bestPair = { di, d, t: c.t };
           }
         }
       }

@@ -114,9 +114,9 @@ function swapPop(arr, i) {
   arr.pop();
 }
 
-export function updateFx(fx, dt, fast = false) {
+export function updateFx(fx, dt) {
   fx.clock = (fx.clock || 0) + dt;
-  const rem = fast ? swapPop : (arr, idx) => arr.splice(idx, 1);
+  const rem = swapPop;
   if (fx.popupCooldowns && fx.popupCooldowns.length) {
     for (let i = fx.popupCooldowns.length - 1; i >= 0; i--) {
       if (fx.popupCooldowns[i].until <= fx.clock) rem(fx.popupCooldowns, i);

@@ -17,7 +17,6 @@ import {
   updateProjectiles, damageSegment, destroySiege, damageDefender, damageCommander,
 } from './combat.js';
 import { emitBurst } from '../particles.js';
-import { setNavFastMode } from './nav.js';
 
 /** Forest-goblin poison: ticks every 0.5s so the hit flash pulses instead of strobing. */
 function tickPoison(g, u, dt, isCmd) {
@@ -36,64 +35,68 @@ function tickPoison(g, u, dt, isCmd) {
 }
 
 export function stepGame(g, dt) {
-  setNavFastMode(!!g.perfOpt);
   if (g.phase !== 'playing') {
-    updateFx(g.fx, dt, !!g.perfOpt);
+    updateFx(g.fx, dt);
     return;
   }
 
+  const pace = Math.max(0.3, Math.min(1.0, g.worldPace ?? 1));
+  const cmdDt = dt;
+  const simDt = dt * pace;
+
   // Keep particles and red-flash fading smoothly even during brief impact hitstop.
   if (g.hitstop > 0) {
-    g.hitstop = Math.max(0, g.hitstop - dt);
-    g.redFlash = Math.max(0, g.redFlash - dt * 1.4);
-    updateFx(g.fx, dt, !!g.perfOpt);
+    g.hitstop = Math.max(0, g.hitstop - simDt);
+    g.redFlash = Math.max(0, g.redFlash - cmdDt * 1.4);
+    updateFx(g.fx, simDt);
     return;
   }
 
   g.tick = (g.tick || 0) + 1;
-  g.time += dt;
+  g.time += simDt;
   g.timeLeft = Math.max(0, FINAL_WAVE_SECONDS - g.time);
-  g.gold += GOLD_PER_SEC * dt;
+  g.gold += GOLD_PER_SEC * simDt;
 
   if (g.bark) {
-    g.bark.t -= dt;
+    g.bark.t -= simDt;
     if (g.bark.t <= 0) g.bark = null;
   }
   if (g.toast) {
-    g.toast.t -= dt;
+    g.toast.t -= cmdDt;
     if (g.toast.t <= 0) g.toast = null;
   }
   if (g.surgeWarn) {
-    g.surgeWarn.t -= dt;
+    g.surgeWarn.t -= simDt;
     if (g.surgeWarn.t <= 0) g.surgeWarn = null;
   }
   if (g.surgeBadge) {
-    g.surgeBadge.t -= dt;
+    g.surgeBadge.t -= simDt;
     if (g.surgeBadge.t <= 0) g.surgeBadge = null;
   }
   if (g.lastStationPreview) {
-    g.lastStationPreview.t -= dt;
+    g.lastStationPreview.t -= cmdDt;
     if (g.lastStationPreview.t <= 0) g.lastStationPreview = null;
   }
   if (g.zoneEnterFlash) {
-    g.zoneEnterFlash.t -= dt;
+    g.zoneEnterFlash.t -= cmdDt;
     if (g.zoneEnterFlash.t <= 0) g.zoneEnterFlash = null;
   }
 
-  g.redFlash = Math.max(0, g.redFlash - dt * 1.4);
+  g.redFlash = Math.max(0, g.redFlash - cmdDt * 1.4);
   while (g.flipLog.length && g.time - g.flipLog[0] > 1.2) g.flipLog.shift();
 
   // Refresh spatial hash grids before AI & combat updates.
   g.invaderGrid.rebuild(g.invaders);
   g.defenderGrid.rebuild(g.defenders);
 
-  g.director.update(dt);
+  g.director.update(simDt);
 
-  updateCommander(g, dt);
-  updateBuffs(g, dt);
+  // Commander always acts at full speed (100%) regardless of the world/unit pace multiplier.
+  updateCommander(g, cmdDt);
+  updateBuffs(g, cmdDt);
 
   assignZoneThreats(g);
-  for (const d of g.defenders) updateDefender(g, d, dt);
+  for (const d of g.defenders) updateDefender(g, d, simDt);
 
   let insideN = 0;
   for (const inv of g.invaders) {
@@ -101,13 +104,13 @@ export function stepGame(g, dt) {
   }
   g.insideCount = insideN;
 
-  for (const inv of g.invaders) updateInvader(g, inv, dt);
-  for (const s of g.sieges) updateSiege(g, s, dt);
+  for (const inv of g.invaders) updateInvader(g, inv, simDt);
+  for (const s of g.sieges) updateSiege(g, s, simDt);
   g.invaderGrid.rebuild(g.invaders);
-  relaxInvaderCrowds(g, dt);
-  updateProjectiles(g, dt);
-  for (const d of g.defenders) tickPoison(g, d, dt, false);
-  tickPoison(g, g.commander, dt, true);
+  relaxInvaderCrowds(g, simDt);
+  updateProjectiles(g, simDt);
+  for (const d of g.defenders) tickPoison(g, d, simDt, false);
+  tickPoison(g, g.commander, simDt, true);
 
   // Hard-rule safety post-pass for ground invaders.
   for (const inv of g.invaders) {
@@ -160,11 +163,11 @@ export function stepGame(g, dt) {
   }
 
   for (let i = g.puddles.length - 1; i >= 0; i--) {
-    g.puddles[i].life -= dt;
+    g.puddles[i].life -= simDt;
     if (g.puddles[i].life <= 0) g.puddles.splice(i, 1);
   }
 
-  updateFx(g.fx, dt, !!g.perfOpt);
+  updateFx(g.fx, simDt);
   reapEntities(g);
 
   let rem = 0;

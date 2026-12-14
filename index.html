@@ -35,11 +35,6 @@
         <div class="start-row">
           <button id="btnStart" class="btn-primary" type="button">BEGIN THE SIEGE</button>
           <button id="btnCodex" class="btn-ghost" type="button">FIELD CODEX [C]</button>
-          <div id="perfToggle" class="perf-toggle" role="group" aria-label="Engine mode">
-            <span class="perf-lbl">ENGINE</span>
-            <button type="button" class="perf-btn" data-perf="classic" title="Original simulation &amp; HUD pipeline">Classic</button>
-            <button type="button" class="perf-btn" data-perf="optimized" title="Chapters 2–6: throttled zone A*, stamp A*, cached roomOf, no live HUD blur, fast bars &amp; O(1) FX">Optimized</button>
-          </div>
           <div class="start-hint">
             <span><b>Enter</b> start</span>
             <span><b>&larr; &rarr;</b> castle</span>
@@ -57,10 +52,32 @@
         <h2>SIEGE PAUSED</h2>
         <p class="tagline">The horns fall silent&hellip; for now.</p>
         <div id="pauseLegend" class="legend"></div>
-        <div id="perfTogglePause" class="perf-toggle perf-toggle-pause" role="group" aria-label="Engine mode">
-          <span class="perf-lbl">ENGINE</span>
-          <button type="button" class="perf-btn" data-perf="classic">Classic</button>
-          <button type="button" class="perf-btn" data-perf="optimized">Optimized</button>
+        <div id="paceTogglePause" class="pace-control" role="group" aria-label="Units and world speed">
+          <div class="pace-head">
+            <span class="pace-lbl">UNITS &amp; WORLD SPEED</span>
+            <span class="pace-note">Commander remains 100%</span>
+          </div>
+          <div class="pace-group">
+            <button type="button" class="pace-btn selected" data-pace="1">100%</button>
+            <button type="button" class="pace-btn" data-pace="0.9">90%</button>
+            <button type="button" class="pace-btn" data-pace="0.8">80%</button>
+            <button type="button" class="pace-btn" data-pace="0.7">70%</button>
+            <button type="button" class="pace-btn" data-pace="0.6">60%</button>
+            <button type="button" class="pace-btn" data-pace="0.5">50%</button>
+            <button type="button" class="pace-btn" data-pace="0.4">40%</button>
+            <button type="button" class="pace-btn" data-pace="0.3">30%</button>
+          </div>
+        </div>
+        <div id="artTogglePause" class="pace-control" role="group" aria-label="Art style">
+          <div class="pace-head">
+            <span class="pace-lbl">ART STYLE</span>
+            <span class="pace-note">Units, castles &amp; maps · applies instantly</span>
+          </div>
+          <div class="pace-group">
+            <button type="button" class="pace-btn art-btn selected" data-art="classic">CURRENT</button>
+            <button type="button" class="pace-btn art-btn" data-art="woodcut">WOODCUT (A)</button>
+            <button type="button" class="pace-btn art-btn" data-art="woodcut_fx">WOODCUT (A) + ANIMATIONS</button>
+          </div>
         </div>
         <div class="start-row">
           <button id="btnResume" class="btn-primary" type="button">RESUME</button>

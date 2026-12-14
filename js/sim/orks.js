@@ -94,6 +94,12 @@ export function updateOrkTraits(g, inv, dt) {
     const hpPct = clamp(inv.hp / inv.maxHp, 0, 1);
     rate = Math.max(rate, 1 + (1 - hpPct) * (cfg.berserk.maxRate - 1));
   }
+  // wolf riders: distance run since the last bite charges the pounce
+  if (cfg.pounce) {
+    if (inv._px !== undefined && !inv.attacking) inv._runDist = (inv._runDist || 0) + Math.hypot(inv.x - inv._px, inv.y - inv._py);
+    inv._px = inv.x;
+    inv._py = inv.y;
+  }
   inv.buffRate = rate;
   inv.buffed = rate > 1.04;
   inv.speed = cfg.speed * INVADER_SPEED_MUL * spd;
@@ -160,7 +166,7 @@ export function updateOrkTraits(g, inv, dt) {
       return true;
     }
     const k = cfg.coward;
-    const panicReady = !g.perfOpt || (((g.tick || 0) + inv.id) % 6) === 0;
+    const panicReady = (((g.tick || 0) + inv.id) % 6) === 0;
     if (panicReady && inv.panicCd <= 0 && freeAgent(inv) && inv.hp < inv.maxHp * k.hpFrac && !blackOrkNear(g, inv)) {
       const threat = nearestThreat(g, inv, k.threatRadius);
       if (threat && countAllies(g, inv, k.allyRadius, isOrk) === 0) {
@@ -209,15 +215,19 @@ function pick(g, arr) {
   return arr[Math.floor(g.rng.next() * arr.length) % arr.length];
 }
 
-/** Damage multiplier from goblin mob courage. */
+const GOBLIN_KINDS = ['ork_night_goblin', 'ork_forest_goblin', 'ork_cave_goblin'];
+
+/** Damage multiplier from goblin mob courage (or Boyz safety in numbers). */
 export function orkDamageMul(g, inv) {
   const mob = inv.cfg.mob;
   if (!mob) return 1;
-  const n = countAllies(g, inv, mob.radius, (o) => o.type === 'ork_night_goblin' || o.type === 'ork_forest_goblin');
+  const kinds = mob.kinds || GOBLIN_KINDS;
+  const n = countAllies(g, inv, mob.radius, (o) => kinds.includes(o.type));
   if (n + 1 >= mob.count) {
     if (!inv._mobShown) {
       inv._mobShown = true;
-      emitPopup(g.fx, inv.x, inv.y - 26, 'MOB!', '#c8e86a', 9, { tag: 'mob', cooldown: 5, radius: 120 });
+      const boyz = inv.type === 'ork_boyz';
+      emitPopup(g.fx, inv.x, inv.y - (boyz ? 40 : 26), boyz ? 'MOAR BOYZ!' : 'MOB!', boyz ? '#e88a6a' : '#c8e86a', 9, { tag: boyz ? 'boyz' : 'mob', cooldown: 5, radius: 120 });
     }
     return mob.dmgMul;
   }

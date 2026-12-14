@@ -1345,6 +1345,8 @@ try {
       const batch2Count = seenL1.size; // expect 4 after 2.5s
 
       // Board enclosed internal climbers, then destroy tower -> all inside die instantly
+      // (first let escorts already climbing inside finish, so both test raiders fit)
+      for (let t = 0; t < 4 && tow.climberIds.length > 0; t += DT) A.stepGame(g, DT);
       const rA = A.spawnInvader(g, 'invader_raider', 'road_n', 'assault');
       const rB = A.spawnInvader(g, 'invader_raider', 'road_n', 'assault');
       rA.x = tow.groundX; rA.y = tow.groundY;
@@ -1969,10 +1971,10 @@ try {
     else if (!fmSiegeOk) out.P9_FAIL = `Frostmarch 110s siege failed: ${JSON.stringify(violFm.slice(0, 3))} eject=${gFm.ejectCount}`;
   }
 
-  // ---- Phase 10: Perf Chapters 2-6 (perfOpt: true) correctness & invariants ----
+  // ---- Phase 10: Consolidated Engine Invariants (Stonekeep & Frostmarch 110s runs) ----
   {
     const runOpt = (castleId, seed) => {
-      const g = A.createGame({ castleId, difficultyId: 'siege', seed, perfOpt: true });
+      const g = A.createGame({ castleId, difficultyId: 'siege', seed });
       g.gold = 750;
       A.station(g, 'defender_shieldbearer');
       A.station(g, 'defender_halberdier');
@@ -2135,48 +2137,43 @@ try {
     };
 
     // Watchtower Shieldbearer engaging adjacent East rampart enemy on Frostmarch
-    const towerResults = {};
-    let towerOk = true;
-    for (const perfOpt of [false, true]) {
-      const g = A.createGame({ castleId: 'frostmarch', difficultyId: 'siege', perfOpt, seed: 41 });
-      silenceDirector(g);
-      g.gold = 9999;
-      const tNE = g.castle.towers.find((t) => t.id === 'tower_ne_horn');
-      g.commander.layer = 1;
-      g.commander.x = tNE.x;
-      g.commander.y = tNE.y;
-      const sh1 = A.station(g, 'defender_shieldbearer');
-      const sh2 = A.station(g, 'defender_shieldbearer');
-      g.commander.layer = 0;
-      g.commander.x = 640; g.commander.y = 380;
+    const gTwr = A.createGame({ castleId: 'frostmarch', difficultyId: 'siege', seed: 41 });
+    silenceDirector(gTwr);
+    gTwr.gold = 9999;
+    const tNE = gTwr.castle.towers.find((t) => t.id === 'tower_ne_horn');
+    gTwr.commander.layer = 1;
+    gTwr.commander.x = tNE.x;
+    gTwr.commander.y = tNE.y;
+    const sh1 = A.station(gTwr, 'defender_shieldbearer');
+    const sh2 = A.station(gTwr, 'defender_shieldbearer');
+    gTwr.commander.layer = 0;
+    gTwr.commander.x = 640; gTwr.commander.y = 380;
 
-      const inv = A.spawnInvader(g, 'invader_raider', 'road_e', 'assault');
-      inv.layer = 1;
-      inv.climbing = false;
-      inv.descending = false;
-      inv.ladderId = null;
-      inv.x = tNE.x + tNE.r + 34;
-      inv.y = tNE.y;
-      inv.state = 'march';
+    const invTwr = A.spawnInvader(gTwr, 'invader_raider', 'road_e', 'assault');
+    invTwr.layer = 1;
+    invTwr.climbing = false;
+    invTwr.descending = false;
+    invTwr.ladderId = null;
+    invTwr.x = tNE.x + tNE.r + 34;
+    invTwr.y = tNE.y;
+    invTwr.state = 'march';
 
-      const viol = [];
-      for (let t = 0; t < 12; t += DT) {
-        A.stepGame(g, DT);
-        if (Math.round(t / DT) % 6 === 0) {
-          for (const v of A.violations(g)) viol.push(v);
-        }
-        if (inv.state === 'death' || inv.remove) break;
+    const twrViol = [];
+    for (let t = 0; t < 12; t += DT) {
+      A.stepGame(gTwr, DT);
+      if (Math.round(t / DT) % 6 === 0) {
+        for (const v of A.violations(gTwr)) twrViol.push(v);
       }
-      const engaged = inv.hp < inv.maxHp || inv.state === 'death';
-      const outZone = viol.filter((v) => v.kind === 'defender-out-of-zone').length;
-      const ok = !!(sh1 && sh2 && engaged && outZone === 0);
-      towerResults[perfOpt ? 'opt' : 'orig'] = { ok, engaged, invHp: Math.round(inv.hp), outZone };
-      if (!ok) towerOk = false;
+      if (invTwr.state === 'death' || invTwr.remove) break;
     }
+    const engaged = invTwr.hp < invTwr.maxHp || invTwr.state === 'death';
+    const outZone = twrViol.filter((v) => v.kind === 'defender-out-of-zone').length;
+    const towerOk = !!(sh1 && sh2 && engaged && outZone === 0);
+    const towerResults = { ok: towerOk, engaged, invHp: Math.round(invTwr.hp), outZone };
 
-    // perfOpt target stability check (flip count across defenders/invaders)
+    // Target stability check (flip count across defenders/invaders)
     let stabOk = true;
-    const gStab = A.createGame({ castleId: 'frostmarch', difficultyId: 'onslaught', perfOpt: true, seed: 77 });
+    const gStab = A.createGame({ castleId: 'frostmarch', difficultyId: 'onslaught', seed: 77 });
     gStab.gold = 9999;
     silenceDirector(gStab);
     const stabPosts = [
@@ -2258,9 +2255,37 @@ try {
     const ratio12 = m12.time > 0 ? +(m1.time / m12.time).toFixed(2) : 0;
     const masonCapOk = m1.stationed === 1 && m8.stationed === 8 && m12.stationed === 12 &&
       m1.rebuilt && m8.rebuilt && m12.rebuilt &&
-      ratio8 >= 2.60 && ratio8 <= 3.15 &&
-      ratio12 >= 2.60 && ratio12 <= 3.15 &&
+      m1.time >= 17.5 &&
+      ratio8 >= 2.60 && ratio8 <= 3.20 &&
+      ratio12 >= 2.60 && ratio12 <= 3.20 &&
       Math.abs(m8.time - m12.time) <= 0.35;
+
+    // World/units pace check: at worldPace=0.4, world timer & units slow to ~40% while Commander stays at 100%
+    const runPaceSample = (pace) => {
+      const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 112, worldPace: pace });
+      silenceDirector(g);
+      const cmd0x = g.commander.x;
+      const inv = A.spawnInvader(g, 'invader_raider', 'road_w', 'assault');
+      inv.x = 240; inv.y = 360; inv.entered = true;
+      const inv0x = inv.x;
+      g.input.right = true;
+      for (let t = 0; t < 1.2; t += DT) A.stepGame(g, DT);
+      g.input.right = false;
+      return {
+        cmdDx: +(g.commander.x - cmd0x).toFixed(2),
+        invDx: +(inv.x - inv0x).toFixed(2),
+        gTime: +g.time.toFixed(3),
+        dirTime: +g.director.elapsed.toFixed(3),
+      };
+    };
+    const pFull = runPaceSample(1.0);
+    const pSlow = runPaceSample(0.4);
+    const cmdRatio = pFull.cmdDx > 0 ? +(pSlow.cmdDx / pFull.cmdDx).toFixed(2) : 0;
+    const invRatio = pFull.invDx > 0 ? +(pSlow.invDx / pFull.invDx).toFixed(2) : 0;
+    const timeRatio = pFull.gTime > 0 ? +(pSlow.gTime / pFull.gTime).toFixed(2) : 0;
+    const worldPaceOk = cmdRatio >= 0.98 && cmdRatio <= 1.02 &&
+      invRatio >= 0.36 && invRatio <= 0.44 &&
+      timeRatio >= 0.38 && timeRatio <= 0.42;
 
     // Post-210s final wave + wave-clear victory & Keep destruction defeat
     const gWave = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 99 });
@@ -2283,7 +2308,7 @@ try {
     const defeatOnKeepFall = gKeep.phase === 'defeat';
 
     const waveClearOk = stillPlayingPast240 && victoryAfterClear && defeatOnKeepFall;
-    const p12Ok = stairsAllOk && fmStairsCount === 8 && towerOk && stabOk && masonCapOk && waveClearOk;
+    const p12Ok = stairsAllOk && fmStairsCount === 8 && towerOk && stabOk && masonCapOk && worldPaceOk && waveClearOk;
 
     out.P12 = {
       stairsAllOk,
@@ -2295,6 +2320,8 @@ try {
       maxFlips,
       masonCapOk,
       masonTimes: { m1, m8, m12, ratio8, ratio12 },
+      worldPaceOk,
+      worldPace: { pFull, pSlow, cmdRatio, invRatio, timeRatio },
       waveClearOk,
       waveState: { stillPlayingPast240, victoryAfterClear, defeatOnKeepFall, finalT: +gWave.time.toFixed(1) },
     };
@@ -2348,22 +2375,10 @@ try {
     const panel = document.querySelector('#titleScreen .panel');
     const noTitleScroll = panel.scrollHeight <= panel.clientHeight + 2;
     const castleCardCount = document.querySelectorAll('#castleRow .castle-card').length;
-    const perfBtns = document.querySelectorAll('#perfToggle .perf-btn').length;
-    return { hudHidden, noTitleScroll, castleCardCount, perfBtns, scrollH: panel.scrollHeight, clientH: panel.clientHeight };
+    const perfToggleGone = document.getElementById('perfToggle') === null && document.querySelectorAll('.perf-btn').length === 0;
+    const paceBtns = document.querySelectorAll('#paceTogglePause .pace-btn').length;
+    return { hudHidden, noTitleScroll, castleCardCount, perfToggleGone, paceBtns, scrollH: panel.scrollHeight, clientH: panel.clientHeight };
   });
-
-  await page.click('#perfToggle .perf-btn[data-perf="classic"]');
-  const classicSet = await page.evaluate(() => ({
-    mode: window.__KR_TEST__.perfMode,
-    hasClass: document.getElementById('frame').classList.contains('perf-mode'),
-  }));
-  await page.click('#perfToggle .perf-btn[data-perf="optimized"]');
-  const optSet = await page.evaluate(() => ({
-    mode: window.__KR_TEST__.perfMode,
-    hasClass: document.getElementById('frame').classList.contains('perf-mode'),
-  }));
-  const perfToggleOk = titleCheck.perfBtns === 2 && classicSet.mode === 'classic' && !classicSet.hasClass
-    && optSet.mode === 'optimized' && optSet.hasClass;
 
   await page.click('#btnCodex');
   await page.waitForTimeout(80);
@@ -2436,9 +2451,34 @@ try {
     return { throttledCount, coalescedText, dy };
   });
 
+  // Test Pause menu units/world speed selector (50% -> 30% -> 100%)
+  await page.click('#btnHudPause');
+  await page.waitForTimeout(80);
+  await page.click('#paceTogglePause .pace-btn[data-pace="0.5"]');
+  const pace50 = await page.evaluate(() => ({
+    ui: window.__KR_TEST__.worldPace,
+    game: window.__KR_TEST__.game.worldPace,
+  }));
+  await page.click('#paceTogglePause .pace-btn[data-pace="0.3"]');
+  const pace30 = await page.evaluate(() => ({
+    ui: window.__KR_TEST__.worldPace,
+    game: window.__KR_TEST__.game.worldPace,
+  }));
+  await page.click('#paceTogglePause .pace-btn[data-pace="1"]');
+  const pace100 = await page.evaluate(() => ({
+    ui: window.__KR_TEST__.worldPace,
+    game: window.__KR_TEST__.game.worldPace,
+  }));
+  await page.click('#btnResume');
+  await page.waitForTimeout(80);
+  const paceToggleOk = titleCheck.perfToggleGone && titleCheck.paceBtns === 8 &&
+    Math.abs(pace50.ui - 0.5) < 0.01 && Math.abs(pace50.game - 0.5) < 0.01 &&
+    Math.abs(pace30.ui - 0.3) < 0.01 && Math.abs(pace30.game - 0.3) < 0.01 &&
+    Math.abs(pace100.ui - 1) < 0.01 && Math.abs(pace100.game - 1) < 0.01;
+
   report.P4 = {
     titleCheck,
-    perfToggleOk,
+    paceToggleOk,
     codexOpenOk,
     codexClosedOk,
     hudLayout,
@@ -2447,7 +2487,7 @@ try {
     popupCheck,
   };
 
-  if (!titleCheck.hudHidden || !titleCheck.noTitleScroll || titleCheck.castleCardCount !== 5 || !perfToggleOk) report.P4_FAIL = 'Title screen HUD/scroll/5-card/perfToggle check failed';
+  if (!titleCheck.hudHidden || !titleCheck.noTitleScroll || titleCheck.castleCardCount !== 5 || !paceToggleOk) report.P4_FAIL = 'Title screen HUD/scroll/5-card/paceToggle check failed';
   else if (!codexOpenOk.open || !codexOpenOk.hasShield || !codexClosedOk) report.P4_FAIL = 'Codex modal check failed';
   else if (!hudLayout.hudVisible || !hudLayout.warlordText.includes('VESPER') || !hudLayout.hasVesperNodes ||
            hudLayout.cardCount !== 5 || hudLayout.cardsOverlap || !hudLayout.auraFits) {

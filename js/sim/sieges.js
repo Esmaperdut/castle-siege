@@ -472,6 +472,14 @@ export function updateSiege(g, s, dt) {
       s.pathGoal = null;
       s.wpIdx = isInsideNavBounds(s.x, s.y, 18) ? s.waypoints.length : Math.min(1, s.waypoints.length - 1);
       seg = next;
+      // the crew it docked with pick the ram back up for the new target — but only
+      // those still outside and close by; anyone already off fighting stays free
+      for (const id of s.carrierIds) {
+        const c = getInvader(g, id);
+        if (!c || c.state === 'death' || c.remove || c.ramId) continue;
+        if (c.layer !== 0 || c.inCourt || c.climbing || c.descending || c.ladderId || c.towerId) continue;
+        if (dist(c.x, c.y, s.x, s.y) <= 120) c.ramId = s.id;
+      }
       emitPopup(g.fx, s.x, s.y - 26, 'RAM REROUTES', '#e8a838', 11);
     }
 
@@ -480,18 +488,22 @@ export function updateSiege(g, s, dt) {
       .filter((c) => c && c.state !== 'death' && !c.remove);
 
     if (s.state === 'approach') {
-      const speedMul = liveCrew.length >= 2
+      // Only crew still attached push and are walked by the ram. Crew it released
+      // (at a dock, or when their own update dropped the link) run their own AI;
+      // steering them here as well made the two fight every frame.
+      const crew = liveCrew.filter((c) => c.ramId === s.id);
+      const speedMul = crew.length >= 2
         ? 1.0
-        : liveCrew.length === 1
+        : crew.length === 1
           ? SIEGE.ram.oneCrewSpeedMul
           : SIEGE.ram.noCrewSpeedMul;
-      const trollMul = s.trollPush && liveCrew.some((c) => c.type === 'ork_troll') ? ORK_SIEGE.ram.trollPush.speedMul : 1;
+      const trollMul = s.trollPush && crew.some((c) => c.type === 'ork_troll') ? ORK_SIEGE.ram.trollPush.speedMul : 1;
       s.rollSpeed = (s.baseRoll || SIEGE.ram.rollSpeed) * speedMul * trollMul;
 
       const arrived = engineAdvance(g, s, seg.dockPoint, dt);
       const dv = dirVec(s.dir);
       const pv = perpVec(s.dir);
-      liveCrew.forEach((c, i) => {
+      crew.forEach((c, i) => {
         const side = i % 2 === 0 ? -1 : 1;
         const back = 12 + Math.floor(i / 2) * 14;
         const cand = [

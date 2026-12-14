@@ -6,7 +6,7 @@
 // The shipped game never calls this; it is pure read-only inspection.
 
 import { dist } from './utils.js';
-import { AURA_RADIUS } from './config.js';
+import { AURA_RADIUS, bodyRadius } from './config.js';
 import {
   getZoneById, isPointInZone, isInOuterFootprint, isInOuterFootprintAsym,
   isInTowerFootprint, isInCourtyardArea, WALL_FACE_H,
@@ -238,8 +238,26 @@ export function geometryViolations(g) {
  */
 export function createIdleTracker(windowSecs = 3) {
   const hist = new Map(); // id -> [{t,x,y}]
+  const piledSince = new Map(); // id -> time the unit became buried in a heap
   return function check(g, now) {
     const out = [];
+    // unit-stacked: an attacker buried under 3+ others (closer than 80% of their
+    // combined body radii) for windowSecs straight — the crowd collapsed into a heap.
+    const live = g.invaders.filter((u) => u.state !== 'death' && !u.remove && u.entered && !u.climbing
+      && !u.descending && !u.insideTower && !(u.ladderId && u.role === 'carrier') && !u.ramId);
+    for (const u of live) {
+      let n = 0;
+      for (const o of live) {
+        if (o !== u && o.layer === u.layer && dist(u.x, u.y, o.x, o.y) < (bodyRadius(u) + bodyRadius(o)) * 0.8) n++;
+      }
+      if (n < 3) { piledSince.delete(u.id); continue; }
+      if (!piledSince.has(u.id)) piledSince.set(u.id, now);
+      else if (now - piledSince.get(u.id) >= windowSecs) out.push({
+        kind: 'unit-stacked', who: 'unit', id: u.id, type: u.type, x: Math.round(u.x), y: Math.round(u.y),
+        layer: u.layer, detail: `buried under ${n} units for ${(now - piledSince.get(u.id)).toFixed(1)}s`,
+      });
+    }
+    const anyTarget = !g.commander.dead || g.defenders.some((d) => d.state !== 'death' && !d.remove);
     const consider = (u, skip) => {
       if (skip || u.state === 'death' || u.remove || u.attacking) {
         // gaps in coverage (attacking/climbing/etc.) must not linger in the
@@ -263,11 +281,12 @@ export function createIdleTracker(windowSecs = 3) {
     };
 
     for (const inv of g.invaders) {
-      // archers hold a fire line on purpose; carriers/escorts follow engines;
+      // archers outside hold a fire line on purpose (but an archer up on the
+      // ramparts must shoot, walk or take the stairs); carriers/escorts follow engines;
       // stationed defenders waiting at an empty post are by design — the
       // combat tracker's defender-passive check owns that case instead.
       // crowdWait = second-rank melee holding behind a full front rank (by design)
-      const skip = inv.role === 'archer' || inv.ladderId || inv.towerId || inv.ramId || inv.climbing || inv.descending || inv.crowdWait;
+      const skip = (inv.role === 'archer' && (inv.layer === 0 || !anyTarget)) || inv.ladderId || inv.towerId || inv.ramId || inv.climbing || inv.descending || inv.crowdWait || inv.hackWait || inv.breachWait || inv._jamHold;
       consider(inv, skip);
     }
     return out;

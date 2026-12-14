@@ -3,7 +3,7 @@
 // and frozen read-only debug snapshots.
 
 import { WORLD_W, WORLD_H, getCastle, getZoneAt } from '../castles.js';
-import { bakeCastleBase } from '../terrain.js';
+import { bakeAnyCastleBase } from '../artStyle.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS,
   BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
@@ -164,7 +164,7 @@ export function endMatch(g, result) {
  * Creates a fresh simulation state. `spawnInvaderFn` and `spawnSiegeFn` are
  * injected by the top-level factory to avoid circular module initialization.
  */
-export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, perfOpt = false }, { spawnInvaderFn, spawnSiegeFn }) {
+export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1 }, { spawnInvaderFn, spawnSiegeFn }) {
   const castle = getCastle(castleId);
   const diff = getDifficulty(difficultyId);
   const matchSeed = seed !== undefined ? seed : ((castle.seed ^ 0x9e3779b9) >>> 0);
@@ -216,7 +216,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     phase: 'playing',           // playing | victory | defeat
     time: 0,
     tick: 0,
-    perfOpt: !!perfOpt,
+    worldPace: Math.max(0.3, Math.min(1.0, Number(worldPace) || 1)),
     timeLeft: FINAL_WAVE_SECONDS,
     finalStand: false,
     remainingAttackers: 0,
@@ -270,7 +270,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     flipLog: [],
 
     input: { up: false, down: false, left: false, right: false },
-    base: bakeCastleBase(castle, 2),
+    base: bakeAnyCastleBase(castle, 2),
     director: null,
     onEnd: null,
   };
@@ -333,6 +333,7 @@ export function buildSnapshot(g) {
     directorId: g.directorId,
     directorName: g.directorMeta ? g.directorMeta.name : g.directorId,
     phase: g.phase,
+    worldPace: g.worldPace ?? 1,
     time: +g.time.toFixed(2),
     timeLeft: +g.timeLeft.toFixed(2),
     finalStand: !!g.finalStand,

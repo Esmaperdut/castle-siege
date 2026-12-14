@@ -72,7 +72,7 @@ export const DEFENDERS = {
     id: 'defender_crossbowman', hotkey: '3', name: 'Crossbowman', cost: 80,
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.2, ork_giant: 2.5 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.2, ork_giant: 2.5, ork_boyz: 1.6 },
     blurb: 'Weak vs light troops, devastating armor-piercer: 3.6x vs Heavy Knights, 3x vs Black Orks, Towers & Rams.',
   },
   defender_halberdier: {
@@ -85,7 +85,7 @@ export const DEFENDERS = {
   defender_mason: {
     id: 'defender_mason', hotkey: '5', name: 'Castle Mason', cost: 150,
     hp: 210, dmg: 7, range: 26, atkDur: 1.20, ranged: false, cleave: 1,
-    marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 25, rebuildStep: 65, keepRepairAmount: 15,
+    marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 17, rebuildStep: 43, keepRepairAmount: 10,
     blurb: 'Master builder. Prioritizes assigned sector while mending all walls, rebuilding breaches to 100%, & repairing the Keep.',
   },
 };
@@ -158,6 +158,29 @@ export const INVADERS = {
     speed: 40, bounty: 20, chip: 0, arrowArc: 0.42, proj: 'greenbolt', splash: 30,
     chant: { cd: 8, radius: 105, dur: 5, rate: 1.3, speedMul: 1.25 },
     blurb: 'Lobs splashing green bolts and chants every 8s: orks within 105px FRENZY (+30% attack speed, +25% speed) for 5s.',
+  },
+  // Cave Goblins: tunnel-born sappers. They never climb: they dig into the wall with picks.
+  ork_cave_goblin: {
+    id: 'ork_cave_goblin', name: 'Cave Goblin', faction: 'ork', hp: 30, dmg: 5, range: 24, atkDur: 0.8,
+    speed: 58, bounty: 4, chip: 11, noClimb: true, aggroR: 46, sapper: true,
+    mob: { radius: 48, count: 4, dmgMul: 1.3 },
+    coward: { hpFrac: 0.6, allyRadius: 52, threatRadius: 70, fleeT: 1.6, cooldown: 6 },
+    blurb: 'Sappers with miner\'s picks: never climb, dig at the wall for 11 per blow (almost 4x a Night Goblin) and ignore defenders unless cornered. Flee when alone.',
+  },
+  // Wolf Riders: fast goblin cavalry. Too clumsy for ladders, deadly through a breach.
+  ork_wolf_rider: {
+    id: 'ork_wolf_rider', name: 'Goblin Wolf Rider', faction: 'ork', hp: 76, dmg: 12, range: 30, atkDur: 1.0,
+    speed: 86, bounty: 11, chip: 3, noClimb: true, aggroR: 210,
+    pounce: { dist: 70, mul: 2.2 },
+    blurb: 'Fastest thing on the field. Can\'t climb; hunts any defender within 210px. After a 70px run the first bite is a POUNCE (2.2x damage).',
+  },
+  // Orc Boyz: the shield-carrying mob between Savage and Black Orks.
+  ork_boyz: {
+    id: 'ork_boyz', name: 'Orc Boyz', faction: 'ork', hp: 124, dmg: 14, range: 30, atkDur: 1.1,
+    speed: 44, bounty: 14, chip: 8,
+    armor: { arrow: 0.3, melee: 0 },
+    mob: { radius: 60, count: 3, dmgMul: 1.25, kinds: ['ork_boyz'] },
+    blurb: 'Painted round shields stop 30% of arrow damage. Three or more Boyz together hit 1.25x harder ("MOAR BOYZ!").',
   },
 };
 
@@ -295,7 +318,7 @@ export const INVADER_SPEED_MUL = 0.9;
 // Physical footprint of each unit (px radius at the feet), used for crowd spacing.
 export const BODY_RADIUS = {
   ork_night_goblin: 6, ork_forest_goblin: 6, ork_shaman: 8, ork_savage: 9, ork_black: 10,
-  ork_troll: 13, ork_giant: 18,
+  ork_troll: 13, ork_giant: 18, ork_cave_goblin: 6, ork_wolf_rider: 11, ork_boyz: 9.5,
   invader_raider: 7.5, invader_archer: 7.5, invader_knight: 10,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,

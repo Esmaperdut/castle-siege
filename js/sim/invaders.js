@@ -16,7 +16,7 @@ import {
   inCourtyard, isInBreachGap, isOnBattlefield, isInsideNavBounds,
   invaderSolidAt, invaderToward, invaderSteer,
   layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo,
-  nearestStairTop, stepDescent, wallStandPoint, nearestSegmentTo,
+  nearestStairTop, stepDescent, wallStandPoint, hackSpotFor, nearestSegmentTo,
 } from './movement.js';
 import {
   hasGridLOS, findGridPath, sampleFlow, getKeepFlow, getStairFlow, getSegmentFlow,
@@ -37,8 +37,16 @@ export function hitPhaseOf(type) {
 
 /** Lands a melee blow from an invader on a unit target (mob courage, cleave, stomp). */
 function invaderStrikeUnit(g, inv, target) {
-  const heavy = inv.type === 'invader_knight' || inv.type === 'ork_black' || inv.type === 'ork_troll' || inv.type === 'ork_giant';
-  const dmg = inv.dmg * (isOrk(inv) ? orkDamageMul(g, inv) : 1);
+  const heavy = inv.type === 'invader_knight' || inv.type === 'ork_black' || inv.type === 'ork_troll' || inv.type === 'ork_giant' || inv.type === 'ork_boyz';
+  let dmg = inv.dmg * (isOrk(inv) ? orkDamageMul(g, inv) : 1);
+  // wolf riders: the first bite after a run is a pounce
+  if (inv.cfg.pounce) {
+    if ((inv._runDist || 0) >= inv.cfg.pounce.dist) {
+      dmg *= inv.cfg.pounce.mul;
+      emitPopup(g.fx, target.x, target.y - 28, 'POUNCE!', '#e8c88a', 10, { tag: 'pounce', cooldown: 1.5, radius: 90 });
+    }
+    inv._runDist = 0;
+  }
   emitBurst(g.fx, target.x, target.y - 12, { count: 5, kind: 'spark', color: '#ffd9a0', speed: 90, life: 0.25, size: 1.8 });
   sfx(g, inv.type === 'ork_giant' || inv.type === 'ork_troll' ? 'orkSmash' : 'clang', heavy);
   applyDamage(g, target, dmg, inv.type);
@@ -196,6 +204,48 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
   }
   inv._meleeTargetId = best ? best.ref.id : null;
   return best;
+}
+
+// Breach admission: how many melee attackers a breach gap holds before the
+// rest wait outside its mouth (about two loose ranks across the gap).
+function breachGapLoad(g) {
+  if (g._gapLoadT === g.time) return g._gapLoad;
+  const tr = crowdTraits();
+  const laneOf = (u) => 2 * bodyRadius(u) * tr.tight.space * tr.breach + 4;
+  const lane = 2 * 8 * tr.tight.space * tr.breach + 4;
+  const load = [];
+  for (const id of g.breached) {
+    const seg = getSegment(g, id);
+    if (!seg) continue;
+    const horiz = seg.approachDir === 'up' || seg.approachDir === 'down';
+    const lateral = horiz ? seg.w : seg.h;
+    const depth = horiz ? seg.h : seg.w;
+    // measured in body widths, so a troll fills the gap faster than a goblin
+    const cap = Math.max(lane * 3, lateral) * Math.max(1, Math.floor(depth / lane) - 1);
+    let n = 0;
+    for (const a of g.invaders) {
+      if (a.role === 'archer' || a.state === 'death' || a.remove || a.layer !== 0) continue;
+      if (pointInRectPad(a.x, a.y, seg, 4)) n += laneOf(a);
+    }
+    load.push({ seg, n, cap });
+  }
+  g._gapLoad = load;
+  g._gapLoadT = g.time;
+  return load;
+}
+
+/** Hold outside a full breach gap instead of cramming in. True while waiting. */
+function holdAtFullBreach(g, inv, dt, faceX) {
+  if (inv.layer !== 0 || inv.inCourt || g.breached.size === 0 || isInBreachGap(g, inv.x, inv.y, 4)) return false;
+  const gap = breachGapLoad(g).find((b) => rectDist(inv.x, inv.y, b.seg) <= 50);
+  if (!gap || gap.n < gap.cap) return false;
+  inv.dbg = 'breach-wait';
+  inv.breachWait = true;
+  endAttack(inv);
+  if (faceX < inv.x - 2) setFacing(g, inv, -1);
+  else if (faceX > inv.x + 2) setFacing(g, inv, 1);
+  tickLocomotion(inv, dt, false, 0);
+  return true;
 }
 
 // How many attackers of this size fit around a defender.
@@ -474,7 +524,9 @@ function updateArcher(g, inv, dt) {
   inv._aimTarget = null;
   endAttack(inv);
 
-  // If already on the ramparts (layer 1), stay up here and fire or patrol toward targets.
+  // On the ramparts (layer 1): hold and fire from up here while anything is in
+  // reach; once every target is out of range, take the nearest stairs down and
+  // carry on as a courtyard archer (never loiter on a stair top / tower).
   if (inv.layer === 1) {
     let targetPt = null;
     let minD = Infinity;
@@ -489,15 +541,27 @@ function updateArcher(g, inv, dt) {
     }
     if (targetPt && minD > inv.cfg.range * 0.85) {
       const stair = nearestStairTop(g, inv);
-      if (stair && dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y) > 12) {
-        const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y);
-        if (flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
-          layer1Steer(g, inv, flow.vx, flow.vy, inv.speed, dt, 0.5);
-          tickLocomotion(inv, dt, true, inv.speed);
+      if (stair) {
+        const sd = dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y);
+        if (sd <= 12) {
+          inv.dbg = 'archer-descend';
+          inv.descending = { top: stair.topPt, bot: stair.botPt, t: 0 };
+          inv.onRampart = false;
+          inv.state = 'walk';
           return;
         }
+        inv.dbg = 'archer-stair-walk';
+        const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y);
+        if (sd > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
+          layer1Steer(g, inv, flow.vx, flow.vy, inv.speed, dt, 0.5);
+        } else {
+          layer1Toward(g, inv, stair.topPt.x, stair.topPt.y, inv.speed, dt);
+        }
+        tickLocomotion(inv, dt, true, inv.speed);
+        return;
       }
     }
+    inv.dbg = 'archer-hold';
     tickLocomotion(inv, dt, false, 0);
     return;
   }
@@ -593,6 +657,8 @@ function updateArcher(g, inv, dt) {
 
 export function updateInvader(g, inv, dt) {
   inv.flash = Math.max(0, inv.flash - dt * 4);
+  inv.hackWait = false;
+  inv.breachWait = false;
   // second-rank waiting only lasts while the unit is still lining up on its target
   if (inv.crowdWait && g.time - (inv._chaseTickT ?? -9) > 0.1) inv.crowdWait = false;
 
@@ -725,6 +791,8 @@ export function updateInvader(g, inv, dt) {
     // closing in, hold just behind them instead of shoving into the melee.
     if (g.time - (inv._chaseTickT ?? -9) > 0.1) { inv._chaseSampleT = null; inv._chaseStall = 0; } // fresh approach
     inv._chaseTickT = g.time;
+    // A defended breach only takes so many bodies: the rest hold outside its mouth.
+    if (inCourtyard(g, melee.x, melee.y) !== inCourtyard(g, inv.x, inv.y) && holdAtFullBreach(g, inv, dt, melee.x)) return;
     if (g.time - (inv._chaseSampleT ?? -9) >= 1) {
       // progress = distance closed (or net physical displacement if target switched)
       const sameTgt = inv._chaseTargetId === melee.ref.id;
@@ -839,6 +907,8 @@ export function updateInvader(g, inv, dt) {
   }
 
   const seg = getSegment(g, inv.segId) || nearestSegmentTo(g, inv.x, inv.y);
+  // marching in through an open breach: wait outside if the gap is already packed
+  if (seg && g.breached.has(seg.id) && holdAtFullBreach(g, inv, dt, seg.x + seg.w * 0.5)) return;
   if (!seg) {
     endAttack(inv);
     const kf = sampleFlow(g.nav.invGround, getKeepFlow(g), inv.x, inv.y);
@@ -937,8 +1007,23 @@ export function updateInvader(g, inv, dt) {
     return;
   }
 
-  const stand = wallStandPoint(g, seg, inv);
+  // close to the wall, attackers claim a real hack spot (see hackSpotFor)
+  const claim = rectDist(inv.x, inv.y, seg) <= 90 ? hackSpotFor(g, seg, inv) : null;
+  const stand = claim ? claim.pt : wallStandPoint(g, seg, inv);
   const dd = dist(inv.x, inv.y, stand.x, stand.y);
+  if (claim && claim.wait) {
+    // every spot along this wall is taken: wait one step behind the hack line
+    inv.dbg = 'hack-wait';
+    inv.hackWait = true;
+    endAttack(inv);
+    if (dd > 20) {
+      invaderNavigateTo(g, inv, stand.x, stand.y, inv.speed, dt, 0.65);
+      tickLocomotion(inv, dt, true, inv.speed);
+    } else {
+      tickLocomotion(inv, dt, false, 0);
+    }
+    return;
+  }
   const segReach = seg.approachDir === 'up' ? 38 : 26;
   const atHackSpot = dd <= 14 || (rectDist(inv.x, inv.y, seg) <= segReach && dd <= 28);
   // the hack line in front of a wall is a tight space: shoulder-to-shoulder spacing
@@ -977,6 +1062,7 @@ export function updateInvader(g, inv, dt) {
     } else if (inv.cfg.chip > 0) {
       const big = inv.cfg.chip >= 20;
       damageSegment(g, seg.id, inv.cfg.chip * g.diff.dmgMul);
+      if (inv.cfg.sapper) g.events.emit('sapperDig', { inv, seg, amount: inv.cfg.chip * g.diff.dmgMul });
       emitBurst(g.fx, np.x, np.y, { count: big ? 12 : 4, kind: 'debris', color: '#8b8678', speed: big ? 120 : 60, life: 0.5, size: big ? 2.8 : 1.8, gravity: 190 });
       if (big) {
         emitBurst(g.fx, np.x, np.y, { count: 4, kind: 'dust', color: '#c9bb99', speed: 50, life: 0.6, size: 4, gravity: 30 });

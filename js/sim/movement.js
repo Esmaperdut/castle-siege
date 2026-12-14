@@ -136,6 +136,18 @@ export function invaderToward(g, u, tx, ty, speed, dt) {
 // =====================================================================
 // a walker stuck >1s in a crowd slips between allies at this fraction of normal spacing
 const JAM_SQUEEZE = 0.3;
+const JAM_LIMIT = 3; // seconds of full squeeze before a unit gives up and waits
+
+/** Another attacker within normal personal space of u (i.e. u is held up by a crowd). */
+function crowdedAround(g, u) {
+  const tr = crowdTraits();
+  let hit = false;
+  g.invaderGrid.forEachInRadius(u.x, u.y, 60, (o) => {
+    if (hit || o === u || o.state === 'death' || o.remove || o.layer !== u.layer) return;
+    if (Math.hypot(o.x - u.x, o.y - u.y) < (bodyRadius(u) + bodyRadius(o)) * tr.open.space + tr.open.pad + 4) hit = true;
+  });
+  return hit;
+}
 
 function onHackLine(g, u) { return g.time - (u._hackLineT ?? -1) < 0.1; }
 
@@ -308,18 +320,19 @@ export function layer1Steer(g, u, dirX, dirY, speed, dt, sepWeight = 0.7) {
 export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
   const dGoal = dist(u.x, u.y, tx, ty);
   if (dGoal < 1.5) return true;
+  const effSep = isInBreachPass(g, u.x, u.y) ? Math.min(sepWeight, 0.25) : sepWeight;
 
   g.nav.ensureBuilt(g);
   if (hasGridLOS(g.nav.invGround, u.x, u.y, tx, ty)) {
     u._navPath = null;
-    const sw = dGoal < 6 ? 0 : dGoal < 18 ? sepWeight * 0.45 : sepWeight;
+    const sw = dGoal < 6 ? 0 : dGoal < 18 ? effSep * 0.45 : effSep;
     invaderSteer(g, u, (tx - u.x) / dGoal, (ty - u.y) / dGoal, speed, dt, sw);
     return dist(u.x, u.y, tx, ty) < 4;
   }
 
-  const ttl = g.perfOpt ? (dGoal > 120 ? 0.90 : 0.55) : 0.45;
-  const dueReplan = !g.perfOpt || ((g.tick + (u.id || 0)) & 3) === 0 || (g.time - (u._navTime || 0)) > 1.2;
-  const movedRecently = g.perfOpt && (g.time - (u._navProgT || 0)) < 0.45;
+  const ttl = dGoal > 120 ? 0.90 : 0.55;
+  const dueReplan = ((g.tick + (u.id || 0)) & 3) === 0 || (g.time - (u._navTime || 0)) > 1.2;
+  const movedRecently = (g.time - (u._navProgT || 0)) < 0.45;
   const cacheValid = u._navPath
     && u._navPath.length > 0
     && u._navVer === g.nav.version
@@ -337,11 +350,15 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
   }
 
   if (!u._navPath || !u._navPath.length) {
-    invaderSteer(g, u, (tx - u.x) / dGoal, (ty - u.y) / dGoal, speed, dt, sepWeight);
+    invaderSteer(g, u, (tx - u.x) / dGoal, (ty - u.y) / dGoal, speed, dt, effSep);
     return dist(u.x, u.y, tx, ty) < 4;
   }
 
-  while (u._navPath.length > 1 && dist(u.x, u.y, u._navPath[0].x, u._navPath[0].y) < 10) {
+  const canPopWp = (wp0, wp1) => {
+    const d0 = dist(u.x, u.y, wp0.x, wp0.y);
+    return d0 < 5 || (d0 < 11 && hasGridLOS(g.nav.invGround, u.x, u.y, wp1.x, wp1.y));
+  };
+  while (u._navPath.length > 1 && canPopWp(u._navPath[0], u._navPath[1])) {
     u._navPath.shift();
     u._navProgT = g.time;
     u._navBestWpD = Infinity;
@@ -353,10 +370,10 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
     u._navProgT = g.time;
   }
   if (dw >= 1) {
-    const sw = u._navPath.length === 1 && dw < 6 ? 0 : (u._navPath.length === 1 && dw < 18 ? sepWeight * 0.45 : sepWeight);
+    const sw = u._navPath.length === 1 && dw < 6 ? 0 : (u._navPath.length === 1 && dw < 18 ? effSep * 0.45 : effSep);
     invaderSteer(g, u, (wp.x - u.x) / dw, (wp.y - u.y) / dw, speed, dt, sw);
   }
-  if (u._navPath.length > 1 && dist(u.x, u.y, wp.x, wp.y) < 10) {
+  if (u._navPath.length > 1 && canPopWp(wp, u._navPath[1])) {
     u._navPath.shift();
     u._navProgT = g.time;
     u._navBestWpD = Infinity;
@@ -625,39 +642,130 @@ export function stepDescent(g, inv, dt) {
   }
 }
 
-export function wallStandPoint(g, seg, inv) {
+function hackLane(inv) {
+  const tr = crowdTraits();
+  return Math.max(19, 2 * bodyRadius(inv) * tr.tight.space * tr.breach + 4);
+}
+
+function wallDepths(seg) {
+  const up = seg.approachDir === 'up';
+  return { d0: up ? 22 : 11, d1: up ? 34 : 24, df1: up ? 24 : 14, df2: up ? 30 : 20 };
+}
+
+/** Ground point `dep` px out from the wall face, `lat` px along it (with solid-ground fallbacks). */
+function wallPoint(g, seg, lat, dep) {
   const horiz = seg.approachDir === 'down' || seg.approachDir === 'up';
-  const span = Math.max(24, (horiz ? seg.w : seg.h) - 14);
-  const cols = Math.max(4, Math.floor(span / 19) + 1);
+  const { df1, df2 } = wallDepths(seg);
+  const dv = dirVec(seg.approachDir);
+  const cx = seg.x + seg.w * 0.5;
+  const cy = seg.y + seg.h * 0.5;
+  const makePt = (la, de) => (
+    horiz
+      ? { x: clamp(cx + la, seg.x + 8, seg.x + seg.w - 8), y: (seg.approachDir === 'down' ? seg.y : seg.y + seg.h) - dv.y * de }
+      : { x: (seg.approachDir === 'right' ? seg.x : seg.x + seg.w) - dv.x * de, y: clamp(cy + la, seg.y + 8, seg.y + seg.h - 8) }
+  );
+  for (const pt of [makePt(lat, dep), makePt(lat * 0.5, df1), makePt(0, df1), makePt(0, df2)]) {
+    if (!invaderSolidAt(g, pt.x, pt.y)) return pt;
+  }
+  if (seg.dockPoint && !invaderSolidAt(g, seg.dockPoint.x, seg.dockPoint.y)) return { ...seg.dockPoint };
+  return makePt(0, df2);
+}
+
+function wallSpan(seg) {
+  const horiz = seg.approachDir === 'down' || seg.approachDir === 'up';
+  return Math.max(24, (horiz ? seg.w : seg.h) - 14);
+}
+
+/** Default (unclaimed) hack spot: picked by unit id, spaced by body size. */
+export function wallStandPoint(g, seg, inv) {
+  const span = wallSpan(seg);
+  // spots are spaced by body size so big units (trolls, black orks, giants)
+  // get wider spots instead of overlapping on the 19px grid built for raiders
+  const lane = hackLane(inv);
+  const cols = Math.max(2, Math.floor(span / lane) + 1);
   const slot = inv.id % (cols * 2);
   const col = slot % cols;
   const rank = Math.floor(slot / cols);
   const step = cols > 1 ? span / (cols - 1) : 0;
   const spread = clamp(
-    -span * 0.5 + col * step + (rank === 1 ? Math.min(9, step * 0.45) : 0),
+    -span * 0.5 + col * step + (rank === 1 ? Math.min(lane * 0.47, step * 0.45) : 0),
     -span * 0.5,
     span * 0.5,
   );
-  const d0 = seg.approachDir === 'up' ? 22 : 11;
-  const d1 = seg.approachDir === 'up' ? 34 : 24;
-  const df1 = seg.approachDir === 'up' ? 24 : 14;
-  const df2 = seg.approachDir === 'up' ? 30 : 20;
-  const depth = rank === 0 ? d0 : d1;
-  const dv = dirVec(seg.approachDir);
-  const cx = seg.x + seg.w * 0.5;
-  const cy = seg.y + seg.h * 0.5;
+  const { d0, d1 } = wallDepths(seg);
+  const depth = rank === 0 ? d0 : d1 + (lane - 19) * 0.5; // big units' back rank stands a bit further out
+  return wallPoint(g, seg, spread, depth);
+}
 
-  const makePt = (lat, dep) => (
-    horiz
-      ? { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: (seg.approachDir === 'down' ? seg.y : seg.y + seg.h) - dv.y * dep }
-      : { x: (seg.approachDir === 'right' ? seg.x : seg.x + seg.w) - dv.x * dep, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) }
-  );
+/**
+ * Claimed hack spots: attackers close to the wall they hack are packed along it
+ * in arrival order, two ranks deep, each taking room for its own body size. Once
+ * both ranks are full, latecomers wait one step behind instead of stacking.
+ * Returns { pt, wait }.
+ */
+export function hackSpotFor(g, seg, inv) {
+  if (!g._hackReg) { g._hackReg = new Map(); g._hackLay = new Map(); }
+  let reg = g._hackReg.get(seg.id);
+  if (!reg) { reg = []; g._hackReg.set(seg.id, reg); }
+  inv._hackClaimT = g.time;
+  inv._hackSeg = seg.id;
+  if (!reg.includes(inv.id)) reg.push(inv.id);
 
-  for (const pt of [makePt(spread, depth), makePt(spread * 0.5, df1), makePt(0, df1), makePt(0, df2)]) {
-    if (!invaderSolidAt(g, pt.x, pt.y)) return pt;
+  let lay = g._hackLay.get(seg.id);
+  if (!lay || lay.t !== g.time || !lay.spots.has(inv.id) && !lay.wait.has(inv.id)) {
+    if (g._invByIdT !== g.time) { g._invById = new Map(g.invaders.map((u) => [u.id, u])); g._invByIdT = g.time; }
+    // drop claims from units that died or stopped hacking this wall
+    for (let i = reg.length - 1; i >= 0; i--) {
+      const u = g._invById.get(reg[i]);
+      if (!u || u.remove || u.state === 'death' || u._hackSeg !== seg.id || g.time - (u._hackClaimT ?? -9) > 0.3) reg.splice(i, 1);
+    }
+    const span = wallSpan(seg);
+    const { d0, d1 } = wallDepths(seg);
+    const spots = new Map();
+    const wait = new Set();
+    let rank = 0;
+    let cursor = -span * 0.5;
+    let rowMax = 19;
+    for (const id of reg) {
+      const u = g._invById.get(id);
+      const w = hackLane(u);
+      if (cursor + w * 0.5 > span * 0.5 + 0.01 && cursor > -span * 0.5) {
+        if (rank === 1) { wait.add(id); continue; }
+        rank = 1; cursor = -span * 0.5 + 9; rowMax = 19;
+      }
+      if (rank === 1 && cursor + w * 0.5 > span * 0.5 + 0.01) { wait.add(id); continue; }
+      rowMax = Math.max(rowMax, w);
+      spots.set(id, { spread: cursor + w * 0.5, rank, w });
+      cursor += w;
+    }
+    for (const sp of spots.values()) sp.depth = sp.rank === 0 ? d0 : d1 + (sp.w - 19) * 0.5;
+    lay = { t: g.time, spots, wait, back: d1 + 10 };
+    g._hackLay.set(seg.id, lay);
   }
-  if (seg.dockPoint && !invaderSolidAt(g, seg.dockPoint.x, seg.dockPoint.y)) return { ...seg.dockPoint };
-  return makePt(0, df2);
+  const spot = lay.spots.get(inv.id);
+  if (spot) {
+    const pt = wallPoint(g, seg, spot.spread, spot.depth);
+    // Blocked on the way to my spot by someone already hacking on it (hackers may
+    // work a little off their own spot)? Swap claims: they keep the spot they
+    // stand on and I take theirs, which is free.
+    if ((inv._jam || 0) >= 1 && dist(inv.x, inv.y, pt.x, pt.y) > 14) {
+      const occ = g.invaders.find((o) => o !== inv && o.dbg === 'hack' && o._hackSeg === seg.id && o.state !== 'death'
+        && dist(o.x, o.y, pt.x, pt.y) < (bodyRadius(o) + bodyRadius(inv)) * 1.2);
+      const ia = reg.indexOf(inv.id);
+      const ib = occ ? reg.indexOf(occ.id) : -1;
+      if (ia >= 0 && ib >= 0) {
+        reg[ia] = occ.id;
+        reg[ib] = inv.id;
+        g._hackLay.delete(seg.id);
+        inv._jam = 0;
+        return hackSpotFor(g, seg, inv);
+      }
+    }
+    return { pt, wait: false };
+  }
+  const span = wallSpan(seg);
+  const lat = ((((inv.id * 37) % 100) / 100) - 0.5) * span;
+  return { pt: wallPoint(g, seg, lat, lay.back + hackLane(inv) + 8), wait: true };
 }
 
 function projectTangential(mx, my, rx, ry) {
@@ -683,7 +791,7 @@ export function roomOf(g, u) {
     u._roomY = u.y;
     return 0;
   }
-  if (g.perfOpt && u._roomT !== undefined && (g.time - u._roomT) < 0.1
+  if (u._roomT !== undefined && (g.time - u._roomT) < 0.1
       && (Math.abs(u.x - u._roomX) + Math.abs(u.y - u._roomY)) < 10) {
     return u._room;
   }
@@ -738,13 +846,31 @@ export function relaxInvaderCrowds(g, dt) {
     if (a.state === 'death' || a.remove || !a.entered || a.climbing || a.descending || a.insideTower) continue;
     // Jam valve: a unit that is trying to walk but makes no progress (narrow
     // rampart, stair, corner) gradually drops to breach spacing until it is through.
+    // If it still hasn't got anywhere after JAM_LIMIT seconds of full squeeze it is
+    // queuing at a crowded destination, not passing through: it returns to normal
+    // spacing and waits there, so crowds never collapse into a heap.
     if (g.time - (a._jamT ?? -9) >= 0.5) {
       const chasing = g.time - (a._chaseTickT ?? -9) < 0.1; // chasers queue as a second rank instead
-      const walking = a.state === 'walk' && !a.attacking && !a.crowdWait && !a.waitClimb && !chasing;
+      const walking = a.state === 'walk' && !a.attacking && !a.crowdWait && !a.hackWait && !a.breachWait && !a.waitClimb && !chasing;
       // measured from an anchor so back-and-forth jostling doesn't count as progress
       const away = a._jamX == null ? 99 : Math.hypot(a.x - a._jamX, a.y - a._jamY);
-      if (walking && away < 8) a._jam = Math.min(1, (a._jam || 0) + 0.34);
-      else { a._jam = Math.max(0, (a._jam || 0) - 0.34); a._jamX = a.x; a._jamY = a.y; }
+      // a queuing unit only stops waiting once it has really moved on
+      if (a._jamHold && Math.hypot(a.x - a._holdX, a.y - a._holdY) >= 20) a._jamHold = false;
+      if (away >= 8 && !a._jamHold) {
+        a._jam = Math.max(0, (a._jam || 0) - 0.34);
+        a._jamX = a.x; a._jamY = a.y; a._jamFullT = null;
+      } else if (walking && !a._jamHold) {
+        a._jam = Math.min(1, (a._jam || 0) + 0.34);
+        if (a._jam >= 1) {
+          if (a._jamFullT == null) a._jamFullT = g.time;
+          else if (g.time - a._jamFullT >= JAM_LIMIT && crowdedAround(g, a)) {
+            // blocked by a crowd (not by terrain): queue here at normal spacing
+            a._jamHold = true; a._holdX = a.x; a._holdY = a.y; a._jamFullT = null;
+          }
+        }
+      } else {
+        a._jam = Math.max(0, (a._jam || 0) - 0.34);
+      }
       a._jamT = g.time;
     }
     if ((a.role === 'carrier' && a.ladderId) || a.ramId) continue;
@@ -817,6 +943,19 @@ export function relaxInvaderCrowds(g, dt) {
       mx = side.x * 0.65;
       my = side.y * 0.65;
       if (Math.hypot(mx, my) < 0.02) continue;
+    } else if (isActivelySteering && (a._steerVx || a._steerVy)) {
+      // Deep in a crowd a walker may be held up (second rank), but never thrown
+      // backwards faster than it walks — otherwise it bounces off the crowd and
+      // loops back and forth instead of settling into the queue.
+      const hl = Math.hypot(a._steerVx, a._steerVy);
+      const hx = a._steerVx / hl;
+      const hy = a._steerVy / hl;
+      const back = -(mx * hx + my * hy);
+      const cap = (a.speed || 40) * dt;
+      if (back > cap) {
+        mx += hx * (back - cap);
+        my += hy * (back - cap);
+      }
     }
 
     let aimCurD = Infinity;

@@ -4,7 +4,7 @@
 // canvases inside recruit cards, plus a 4:00 Warlord surge timeline, speed
 // controls, tooltips, surge banner, toast, and debug telemetry panel.
 
-import { drawUnitPortrait } from './unitArt.js';
+import { drawAnyPortrait } from './artStyle.js';
 import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS } from './config.js';
 import { fmtClock, fmtGold, clamp } from './utils.js';
 
@@ -32,7 +32,9 @@ function el(tag, className, text) {
   return node;
 }
 
-function paintPortraitCanvas(cv, type, size = 34) {
+export function paintPortraitCanvas(cv, type, size = 34) {
+  cv.dataset.type = type;
+  cv.dataset.size = String(size);
   const dpr = 2;
   cv.width = size * dpr;
   cv.height = size * dpr;
@@ -42,7 +44,7 @@ function paintPortraitCanvas(cv, type, size = 34) {
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
-  drawUnitPortrait(cx, type, size / 2, size / 2, size - 3);
+  drawAnyPortrait(cx, type, size / 2, size / 2, size - 3);
   cx.strokeStyle = 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
@@ -586,7 +588,7 @@ export function updateHud(g, uiState = {}) {
       `defenders ${g.defenders.length} · invaders ${g.invaders.length} · sieges ${g.sieges.length} · shots ${g.projectiles.length}`,
       `keep ${Math.ceil(g.keepHp)}/${g.keepMaxHp} · breaches [${[...g.breached].join(', ')}]`,
       `surges ${g.director.launchedCount}/4 · trickle ${g.director.trickleCount} · pending ${g.director.pending.length}`,
-      `fps ${g.fps || 0} · ${g.perfOpt ? 'OPT' : 'CLASSIC'} · particles ${g.fx.particles.length} · popups ${g.fx.popups.length}`,
+      `fps ${g.fps || 0} · pace ${Math.round((g.worldPace ?? 1) * 100)}% · particles ${g.fx.particles.length} · popups ${g.fx.popups.length}`,
     ].join('\n');
     if (prev.dbgShow !== true) {
       prev.dbgShow = true;

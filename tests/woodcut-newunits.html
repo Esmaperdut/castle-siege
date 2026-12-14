@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Woodcut — new Ork Horde units (proposal)</title>
+<style>
+  body { margin: 0; background: #17140f; color: #e8dcc0; font: 14px Georgia, serif; }
+  header { padding: 16px 22px 8px; display: flex; align-items: baseline; gap: 22px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 19px; letter-spacing: 0.08em; color: #e5c687; }
+  header p { margin: 0; color: #b8a986; }
+  .ctl { display: flex; gap: 6px; }
+  .ctl button { background: #2a241a; color: #e8dcc0; border: 1px solid #5a4a30; border-radius: 4px; padding: 5px 10px; font: 12px Georgia, serif; cursor: pointer; }
+  .ctl button.on { background: #c9a227; color: #17110a; border-color: #c9a227; }
+  .card { margin: 10px 22px 18px; padding: 12px 14px; background: #201b14; border: 1px solid #3a3022; border-radius: 8px; }
+  .card h2 { margin: 0 0 4px; font-size: 17px; color: #e5c687; letter-spacing: 0.05em; }
+  .card .pitch { margin: 0 0 6px; color: #d6c9a6; max-width: 1100px; }
+  .card ul { margin: 0 0 10px; padding-left: 18px; color: #b8a986; max-width: 1100px; }
+  .card li { margin: 2px 0; }
+  canvas { background: #dfd2a8; border-radius: 6px; display: block; width: 100% !important; max-width: 1100px; height: auto !important; }
+  .tag { font-size: 11px; color: #8f8164; letter-spacing: 0.1em; margin: 8px 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NEW ORK HORDE UNITS — WOODCUT (A) PROPOSAL</h1>
+  <p>Live loops. Not in the game yet.</p>
+  <div class="ctl" id="fxCtl">
+    <button data-fx="0">WOODCUT (A)</button>
+    <button data-fx="1" class="on">WOODCUT (A) + ANIMATIONS</button>
+  </div>
+  <div class="ctl" id="spdCtl">
+    <button data-s="1" class="on">1×</button>
+    <button data-s="0.4">0.4×</button>
+  </div>
+</header>
+<div id="cards"></div>
+<div class="card">
+  <h2>In-game scale, next to the current roster</h2>
+  <p class="pitch">Night Goblin · Cave Goblin · Forest Goblin · Wolf Rider · Savage Ork · Orc Boyz (3 looks) · Black Ork — walking, at the size they would appear on the battlefield (×2 zoom).</p>
+  <canvas id="lineup"></canvas>
+</div>
+<script type="module">
+import { drawWoodcutUnit } from '../js/woodcutArt.js';
+import { NEW_UNITS } from './woodcut-newunits.js';
+
+let fx = true, speed = 1;
+const bind = (id, attr, fn) => document.getElementById(id).addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  for (const o of e.currentTarget.children) o.classList.toggle('on', o === b);
+  fn(b.dataset[attr]);
+});
+bind('fxCtl', 'fx', (v) => { fx = v === '1'; });
+bind('spdCtl', 's', (v) => { speed = Number(v); });
+
+const STATES = ['walk', 'attack', 'idle', 'hit', 'death'];
+const W = 1100, H = 170;
+const views = [];
+const cards = document.getElementById('cards');
+for (const u of NEW_UNITS) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<h2>${u.meta.name}</h2><p class="pitch">${u.pitch}</p><ul>${u.anim.map((a) => `<li>${a}</li>`).join('')}</ul>`;
+  const cv = document.createElement('canvas');
+  cv.width = W * 2; cv.height = H * 2; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  card.append(cv);
+  if (u.type === 'ork_boyz') {
+    const tag = document.createElement('div');
+    tag.className = 'tag'; tag.textContent = 'THREE LOOKS (picked per unit) — walk · attack · idle';
+    const cv2 = document.createElement('canvas');
+    cv2.width = W * 2; cv2.height = H * 2; cv2.style.width = W + 'px'; cv2.style.height = H + 'px';
+    card.append(tag, cv2);
+    views.push({ kind: 'variants', type: u.type, meta: u.meta, ctx: cv2.getContext('2d') });
+  }
+  cards.append(card);
+  views.push({ kind: 'states', type: u.type, meta: u.meta, ctx: cv.getContext('2d') });
+}
+const LW = 1100, LH = 120;
+const lcv = document.getElementById('lineup');
+lcv.width = LW * 2; lcv.height = LH * 2; lcv.style.width = LW + 'px'; lcv.style.height = LH + 'px';
+const lctx = lcv.getContext('2d');
+const LINEUP = [['ork_night_goblin', 0], ['ork_cave_goblin', 0], ['ork_forest_goblin', 0], ['ork_wolf_rider', 0],
+  ['ork_savage', 0], ['ork_boyz', 0], ['ork_boyz', 1], ['ork_boyz', 2], ['ork_black', 0]];
+
+function label(ctx, txt, x, y) {
+  ctx.fillStyle = 'rgba(40,30,20,0.6)'; ctx.font = '11px Georgia'; ctx.textAlign = 'center'; ctx.fillText(txt, x, y);
+}
+function frame(now) {
+  const t = (now / 1000) * speed;
+  for (const v of views) {
+    const { ctx, type, meta } = v;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const sc = Math.min(3, (H - 34) / (meta.baseScale * 40));
+    if (v.kind === 'states') {
+      STATES.forEach((st, i) => {
+        const x = 110 + i * 215, y = H - 22;
+        let state = st, phase, flash = 0;
+        if (st === 'walk') phase = (t * 1.6) % 1;
+        else if (st === 'attack') phase = (t * 0.9) % 1;
+        else if (st === 'idle') phase = (t * 0.5) % 1;
+        else if (st === 'hit') { state = 'idle'; phase = 0.2; flash = Math.max(0, 1 - ((t * 0.8) % 1) * 3); }
+        else phase = Math.min(1, (t * 0.45) % 1.3);
+        drawWoodcutUnit(ctx, type, x - 20, y, { state, phase, facing: 1, time: t, scale: sc, seed: 2 + i * 3, flash, fx });
+        label(ctx, st, x, H - 5);
+      });
+    } else {
+      for (let s = 0; s < 3; s++) {
+        ['walk', 'attack', 'idle'].forEach((st, j) => {
+          const x = 70 + s * 360 + j * 110, y = H - 22;
+          const phase = st === 'walk' ? (t * 1.6) % 1 : st === 'attack' ? (t * 0.9) % 1 : (t * 0.5) % 1;
+          drawWoodcutUnit(ctx, type, x - 14, y, { state: st, phase, facing: 1, time: t, scale: sc * 0.82, seed: s, fx });
+        });
+        label(ctx, ['topknot · fang shield', 'iron pot-helm · skull bend', 'red bandana · checky shield'][s], 70 + s * 360 + 110, H - 5);
+      }
+    }
+  }
+  lctx.setTransform(2, 0, 0, 2, 0, 0);
+  lctx.clearRect(0, 0, LW, LH);
+  LINEUP.forEach(([type, seed], i) => {
+    const x = 70 + i * 118;
+    drawWoodcutUnit(lctx, type, x, LH - 24, { state: 'walk', phase: (t * 1.6 + i * 0.13) % 1, facing: 1, time: t, scale: 2, seed, fx });
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

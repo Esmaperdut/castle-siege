@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Woodcut maps &amp; castles — proposal</title>
+<style>
+  body { margin: 0; background: #17140f; color: #e8dcc0; font: 14px/1.45 Georgia, serif; }
+  header { padding: 16px 20px 4px; max-width: 1180px; }
+  h1 { margin: 0 0 6px; font-size: 19px; letter-spacing: 0.08em; }
+  h2 { margin: 26px 0 8px; font-size: 17px; letter-spacing: 0.06em; color: #e5c687; }
+  .wrap { padding: 0 20px 40px; max-width: 1180px; }
+  .notes { margin: 6px 0 0; padding: 0; list-style: none; }
+  .notes li { margin: 4px 0; color: #cdbf9e; }
+  .tag { display: inline-block; font-size: 10px; letter-spacing: 0.08em; padding: 1px 6px; border-radius: 3px; margin-right: 6px; vertical-align: 1px; }
+  .tag.Visual { background: #3c4a5e; color: #d6e2f2; }
+  .tag.Gameplay, .tag.Layout { background: #6b2b1f; color: #f6dcd2; }
+  .bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0 8px; }
+  .bar button { cursor: pointer; font: bold 11px Georgia, serif; letter-spacing: 0.05em; padding: 5px 10px; border-radius: 5px; border: 1px solid rgba(201,166,107,0.3); background: #232019; color: #cdbf9e; }
+  .bar button.on { background: linear-gradient(180deg, #e5c687, #b58d46); color: #14120e; border-color: #f4dcab; }
+  .bar label { margin-left: 10px; color: #b8a986; font-size: 12px; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; }
+  .sub { color: #b8a986; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MAPS &amp; CASTLES — WOODCUT PROPOSAL</h1>
+  <div class="sub">Each map: <b>Current</b> art, the <b>Woodcut</b> redesign on the exact same layout, and <b>Woodcut + proposals</b> with numbered improvements. Units are drawn at in-game size to check readability.</div>
+  <ul class="notes" id="general"></ul>
+</header>
+<div class="wrap" id="maps"></div>
+<script type="module">
+import { CASTLE_LIST } from '../js/castles.js';
+import { bakeCastleBase, drawCastleDynamic } from '../js/terrain.js';
+import { drawUnit } from '../js/unitArt.js';
+import { drawOrkUnit } from '../js/orkArt.js';
+import { drawWoodcutUnit } from '../js/woodcutArt.js';
+import { bakeWoodcutBase, CONCEPTS, GENERAL_NOTES } from './woodcut-terrain.js';
+
+const q = new URLSearchParams(location.search);
+const frozen = q.has('t') ? Number(q.get('t')) : null;
+const only = q.get('map');
+const startMode = q.get('mode') || 'woodcut';
+
+const tagFor = (k) => k.split(' ')[0];
+document.getElementById('general').innerHTML = GENERAL_NOTES.map(([k, t]) => `<li><span class="tag ${tagFor(k)}">${k.toUpperCase()}</span>${t}</li>`).join('');
+
+const views = [];
+for (const castle of CASTLE_LIST) {
+  if (only && castle.id !== only) continue;
+  const sec = document.createElement('section');
+  sec.innerHTML = `<h2>${castle.name} <span class="sub">· ${castle.subtitle}</span></h2>
+    <div class="bar"><button data-m="current">CURRENT</button><button data-m="woodcut">WOODCUT</button><button data-m="concept">WOODCUT + PROPOSALS</button>
+    <label><input type="checkbox" class="units" checked> units</label></div>`;
+  const cv = document.createElement('canvas');
+  cv.width = 1280 * 1.5; cv.height = 720 * 1.5;
+  sec.append(cv);
+  const ul = document.createElement('ul');
+  ul.className = 'notes';
+  ul.innerHTML = CONCEPTS[castle.id].map((n) => `<li><b>${n.n}. ${n.title}</b> <span class="tag ${tagFor(n.kind)}">${n.kind.toUpperCase()}</span>${n.text}</li>`).join('');
+  sec.append(ul);
+  document.getElementById('maps').append(sec);
+  const v = { castle, cv, ctx: cv.getContext('2d'), mode: startMode, bakes: {}, units: true, roster: roster(castle) };
+  for (const b of sec.querySelectorAll('button')) b.addEventListener('click', () => { v.mode = b.dataset.m; sync(); if (frozen !== null) requestAnimationFrame(frame); });
+  sec.querySelector('.units').addEventListener('change', (e) => { v.units = e.target.checked; if (frozen !== null) requestAnimationFrame(frame); });
+  const sync = () => { for (const b of sec.querySelectorAll('button')) b.classList.toggle('on', b.dataset.m === v.mode); };
+  sync();
+  views.push(v);
+}
+
+function bake(v) {
+  if (!v.bakes[v.mode]) {
+    v.bakes[v.mode] = v.mode === 'current' ? bakeCastleBase(v.castle, 1.5)
+      : bakeWoodcutBase(v.castle, 1.5, { concept: v.mode === 'concept' });
+  }
+  return v.bakes[v.mode];
+}
+
+// a small battle per map: defenders on ramparts/towers, attackers on the roads
+function roster(c) {
+  const list = [];
+  const defs = ['defender_shieldbearer', 'defender_longbowman', 'defender_crossbowman', 'defender_halberdier', 'defender_mason'];
+  c.segments.forEach((s, i) => { if (s.rampartPoint) list.push({ type: defs[i % defs.length], x: s.rampartPoint.x + 14, y: s.rampartPoint.y, facing: s.dockPoint.x < s.rampartPoint.x ? -1 : 1, st: 'idle' }); });
+  c.towers.slice(0, 3).forEach((t) => list.push({ type: 'defender_longbowman', x: t.x, y: t.y + 4, facing: t.x < 640 ? -1 : 1, st: 'attack' }));
+  list.push({ type: 'defender_commander', x: c.commanderStart.x, y: c.commanderStart.y, facing: 1, st: 'idle' });
+  list.push({ type: 'defender_mason', x: c.keepDoor.x + 30, y: c.keepDoor.y + 6, facing: -1, st: 'walk' });
+  const orks = ['ork_savage', 'ork_night_goblin', 'ork_black', 'ork_forest_goblin', 'ork_savage', 'ork_shaman', 'ork_night_goblin', 'ork_troll'];
+  const men = ['invader_raider', 'invader_knight', 'invader_archer'];
+  c.approachRoads.forEach((r, ri) => {
+    const w = r.waypoints;
+    const a = w[w.length - 2], b = w[w.length - 1];
+    for (let k = 0; k < 3; k++) {
+      const t = 0.15 + k * 0.32;
+      const x = b.x + (a.x - b.x) * t + (k - 1) * 6, y = b.y + (a.y - b.y) * t + (k % 2 ? 10 : -6);
+      const type = ri % 3 === 2 ? men[k % 3] : orks[(ri * 3 + k) % orks.length];
+      list.push({ type, x, y, facing: b.x - a.x >= 0 ? 1 : -1, st: k === 0 ? 'attack' : 'walk' });
+    }
+  });
+  if (c.approachRoads[0]) {
+    const w = c.approachRoads[0].waypoints;
+    const p = w[Math.max(0, w.length - 3)];
+    list.push({ type: 'ork_giant', x: p.x + 40, y: p.y + 30, facing: 1, st: 'walk' });
+  }
+  return list.sort((u1, u2) => u1.y - u2.y);
+}
+
+function frame(now) {
+  const t = frozen !== null ? frozen : now / 1000;
+  for (const v of views) {
+    const { ctx, castle } = v;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(bake(v), 0, 0);
+    ctx.setTransform(1.5, 0, 0, 1.5, 0, 0);
+    drawCastleDynamic(ctx, castle, { time: t });
+    if (v.units) {
+      v.roster.forEach((u, i) => {
+        const phase = ((t * (u.st === 'walk' ? 1.4 : 0.8)) + i * 0.137) % 1;
+        const o = { state: u.st, phase, facing: u.facing, time: t, scale: 1, seed: i };
+        if (v.mode === 'current') (u.type.startsWith('ork_') ? drawOrkUnit : drawUnit)(ctx, u.type, u.x, u.y, o);
+        else drawWoodcutUnit(ctx, u.type, u.x, u.y, { ...o, fx: true });
+      });
+    }
+    if (v.mode === 'concept') {
+      for (const n of CONCEPTS[castle.id]) {
+        const gp = n.kind !== 'Visual';
+        ctx.beginPath(); ctx.arc(n.x, n.y, 11, 0, Math.PI * 2);
+        ctx.fillStyle = gp ? '#9e2b1d' : '#2c4b80'; ctx.fill();
+        ctx.lineWidth = 2.4; ctx.strokeStyle = '#17110a'; ctx.stroke();
+        ctx.lineWidth = 1; ctx.strokeStyle = '#c9a227'; ctx.beginPath(); ctx.arc(n.x, n.y, 8.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#f4ecd6'; ctx.font = 'bold 13px Georgia'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(n.n), n.x, n.y + 0.5);
+      }
+    }
+  }
+  if (frozen === null) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

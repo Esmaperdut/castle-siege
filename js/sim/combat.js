@@ -313,6 +313,7 @@ export function damageDefender(g, d, amount, sourceType = null) {
     emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });
     emitPopup(g.fx, d.x, d.y - 30, `${d.cfg.name} fallen`, '#e8735c', 11);
     sfx(g, 'unitDeath');
+    if (g.events) g.events.emit('defenderDeath', { d, sourceType });
   }
 }
 

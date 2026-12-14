@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Woodcut — animation comparison</title>
+<style>
+  body { margin: 0; background: #17140f; color: #e8dcc0; font: 14px Georgia, serif; }
+  header { padding: 14px 20px 6px; }
+  h1 { margin: 0 0 4px; font-size: 18px; letter-spacing: 0.08em; }
+  p { margin: 0; color: #b8a986; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 6px 20px; }
+  .lbl { width: 150px; font-weight: bold; color: #e5c687; }
+  canvas { background: #dfd2a8; border-radius: 6px; }
+  .cols { display: flex; gap: 12px; padding: 8px 20px 0 182px; color: #b8a986; }
+  .cols span { width: 560px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>WOODCUT (A) vs WOODCUT (A) + ANIMATIONS</h1>
+  <p>Walk · attack · idle · hit · death, looping live. Add ?slow=0.5 to slow down.</p>
+</header>
+<div class="cols"><span>Woodcut (A)</span><span>Woodcut (A) + animations</span></div>
+<div id="rows"></div>
+<script type="module">
+import { drawWoodcutUnit } from '../js/woodcutArt.js';
+import { ORK_UNIT_TYPES } from '../js/orkArt.js';
+import { UNIT_TYPES } from '../js/unitArt.js';
+
+const q = new URLSearchParams(location.search);
+const slow = Number(q.get('slow')) || 1;
+const only = q.get('only');
+const TYPES = [...Object.keys(ORK_UNIT_TYPES), ...Object.keys(UNIT_TYPES)].filter((t) => !only || t.includes(only));
+const STATES = ['walk', 'attack', 'idle', 'hit', 'death'];
+const W = 560, H = 130;
+const rows = document.getElementById('rows');
+const items = [];
+for (const type of TYPES) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const l = document.createElement('div');
+  l.className = 'lbl';
+  l.textContent = (ORK_UNIT_TYPES[type] || UNIT_TYPES[type]).name;
+  row.append(l);
+  for (const fx of [false, true]) {
+    const cv = document.createElement('canvas');
+    cv.width = W * 2; cv.height = H * 2;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    row.append(cv);
+    items.push({ type, fx, ctx: cv.getContext('2d') });
+  }
+  rows.append(row);
+}
+const screenH = (type) => (ORK_UNIT_TYPES[type] ? ORK_UNIT_TYPES[type].baseScale : UNIT_TYPES[type].baseScale) * 34;
+function frame(now) {
+  const t = (now / 1000) * slow;
+  for (const it of items) {
+    const { ctx, type, fx } = it;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const sc = Math.min(2.2, (H - 26) / screenH(type));
+    STATES.forEach((st, i) => {
+      const x = 60 + i * 110, y = H - 16;
+      let state = st, phase, flash = 0;
+      if (st === 'walk') phase = (t * 1.6) % 1;
+      else if (st === 'attack') phase = (t * 0.9) % 1;
+      else if (st === 'idle') phase = (t * 0.5) % 1;
+      else if (st === 'hit') { state = 'idle'; phase = 0.2; flash = Math.max(0, 1 - ((t * 0.8) % 1) * 3); }
+      else phase = Math.min(1, ((t * 0.45) % 1.3));
+      drawWoodcutUnit(ctx, type, x, y, { state, phase, facing: 1, time: t, scale: sc, seed: 7 + i, flash, fx });
+      ctx.fillStyle = 'rgba(40,30,20,0.55)';
+      ctx.font = '10px Georgia';
+      ctx.textAlign = 'center';
+      ctx.fillText(st, x, H - 3);
+    });
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

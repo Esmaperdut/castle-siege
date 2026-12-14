@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Woodcut style — full roster review</title>
+<style>
+  body { margin: 0; background: #1a1712; color: #e8dcc0; font: 14px/1.45 Georgia, serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 10px 40px; }
+  header { padding: 18px 10px 4px; }
+  h1 { margin: 0; font-size: 21px; letter-spacing: 0.06em; }
+  header p { margin: 6px 0 0; color: #b9aa88; font-size: 13px; }
+  h2 { margin: 26px 10px 2px; font-size: 17px; letter-spacing: 0.08em; color: #c9a227; text-transform: uppercase; }
+  .sub { margin: 0 10px 6px; color: #b9aa88; font-size: 13px; font-style: italic; }
+  .row { margin: 10px 0 0; }
+  .row .name { padding: 0 10px; font-weight: bold; letter-spacing: 0.04em; color: #f1e2b8; }
+  .row .name span { color: #b9aa88; font-weight: normal; font-style: italic; margin-left: 8px; }
+  canvas { display: block; margin-top: 4px; border-radius: 3px; }
+  .cols { display: flex; justify-content: space-between; padding: 0 10px; color: #b9aa88; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>WOODCUT STYLE (A) — FULL ROSTER REVIEW</h1>
+  <p>Every unit numbered: <b>current</b> art on the left, <b>woodcut</b> on the right (walk · attack · idle · death, enlarged). The army strips below show everyone together at real in-game size on all five maps. Reply with the numbers you approve or want reworked.</p>
+</header>
+<h2>Armies at in-game size</h2>
+<p class="sub">Defenders on the left facing right; invaders and the horde on the right facing left.</p>
+<div class="cols"><span>Current</span></div>
+<div id="army-cur"></div>
+<div class="cols"><span>Woodcut</span></div>
+<div id="army-new"></div>
+<div id="rows"></div>
+</div>
+<script type="module">
+import { drawOrkUnit, ORK_UNIT_TYPES } from '../js/orkArt.js';
+import { drawUnit, UNIT_TYPES } from '../js/unitArt.js';
+import { drawStyledUnit } from './goblin-styles.js';
+import { drawWoodcutHuman } from './woodcut-art.js';
+
+const qs = new URLSearchParams(location.search);
+const freeze = qs.has('t') ? parseFloat(qs.get('t')) : null;
+const DPR = window.devicePixelRatio || 1;
+const W = 1160, COLW = 572;
+
+const GROUPS = [
+  ['The Ork Horde', 'Earthy skins, hatch shading, heraldic accents: gules (red), or (gold), azure (blue), vert (green) for shaman magic.', [
+    ['ork_night_goblin', 170], ['ork_forest_goblin', 170], ['ork_savage', 210], ['ork_black', 220],
+    ['ork_shaman', 220], ['ork_troll', 250], ['ork_giant', 320]]],
+  ['Defenders', 'Argent steel with azure and or: blue surcoats, gold trim and charges. Faceted helms, heater shield with an or chevron.', [
+    ['defender_commander', 220], ['defender_shieldbearer', 190], ['defender_longbowman', 190],
+    ['defender_crossbowman', 190], ['defender_halberdier', 200], ['defender_mason', 190]]],
+  ['Invaders (human)', 'Gules and sable: red tunics and hoods, dark steel, a gules-and-sable kite shield on the knight.', [
+    ['invader_raider', 190], ['invader_knight', 200], ['invader_archer', 190]]],
+];
+const STATES = [['walk', 0.9], ['attack', 1.1], ['idle', 0.5], ['death', 0.45]];
+const isOrk = (t) => !!ORK_UNIT_TYPES[t];
+const nameOf = (t) => (isOrk(t) ? ORK_UNIT_TYPES[t].name : UNIT_TYPES[t].name);
+
+function drawCur(ctx, type, x, y, o) {
+  if (isOrk(type)) drawOrkUnit(ctx, type, x, y, o); else drawUnit(ctx, type, x, y, o);
+}
+function drawNew(ctx, type, x, y, o) {
+  if (isOrk(type)) drawStyledUnit(ctx, 'A', type, x, y, o); else drawWoodcutHuman(ctx, type, x, y, o);
+}
+/** On-screen height at scale 1 (orks: health-bar offset; humans: helmet top, banner for the commander). */
+function screenH(type) {
+  if (isOrk(type)) return Math.abs(ORK_UNIT_TYPES[type].barY) * (type === 'ork_giant' ? 1.45 : 1);
+  return (type === 'defender_commander' ? 40 : 30) * UNIT_TYPES[type].baseScale;
+}
+
+function makeCanvas(parent, w, h) {
+  const c = document.createElement('canvas');
+  c.width = w * DPR; c.height = h * DPR;
+  c.style.width = w + 'px'; c.style.height = h + 'px';
+  parent.appendChild(c);
+  const ctx = c.getContext('2d');
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  return ctx;
+}
+function grain(ctx, x, y, w, h, a = 0.16) {
+  ctx.fillStyle = `rgba(90, 70, 40, ${a})`;
+  for (let i = 0; i < w / 6; i++) ctx.fillRect(x + ((i * 97) % w), y + ((i * 53) % h), 3, 2);
+}
+
+// ---- unit rows
+const rows = [];
+const rowsEl = document.getElementById('rows');
+let n = 0;
+for (const [title, sub, units] of GROUPS) {
+  const h2 = document.createElement('h2');
+  h2.textContent = title;
+  rowsEl.appendChild(h2);
+  const p = document.createElement('p');
+  p.className = 'sub';
+  p.textContent = sub;
+  rowsEl.appendChild(p);
+  for (const [type, h] of units) {
+    n++;
+    const div = document.createElement('div');
+    div.className = 'row';
+    div.innerHTML = `<div class="name">${n}. ${nameOf(type).toUpperCase()}<span>current  ·  woodcut</span></div>`;
+    rowsEl.appendChild(div);
+    rows.push({ type, h, ctx: makeCanvas(div, W, h) });
+  }
+}
+
+function drawRow({ type, h, ctx }, t) {
+  ctx.fillStyle = '#1a1712';
+  ctx.fillRect(0, 0, W, h);
+  const big = (h - 56) / screenH(type);
+  [drawCur, drawNew].forEach((fn, col) => {
+    const x0 = col * (COLW + 16);
+    ctx.fillStyle = '#c9b88e';
+    ctx.fillRect(x0, 0, COLW, h);
+    grain(ctx, x0, 0, COLW, h);
+    const footY = h - 24;
+    STATES.forEach(([state, rate], i) => {
+      const px = x0 + 72 + i * 138;
+      let phase = (t * rate + i * 0.13) % 1;
+      if (state === 'death') phase = Math.min(1, (t * 0.5) % 1.6);
+      fn(ctx, type, px, footY, {
+        state, phase, facing: 1, time: t, scale: big, seed: [3, 4, 6, 9][i],
+        buffed: state === 'attack' && type === 'ork_savage',
+      });
+      ctx.fillStyle = '#3a2d1c';
+      ctx.font = '11px Georgia';
+      ctx.fillText(state, px - 12, h - 7);
+    });
+  });
+}
+
+// ---- army strips
+const GROUNDS = [
+  ['Stonekeep · plains', '#dfd2a8', '#d2c295'],
+  ['Ironcrag · highland', '#9aa476', '#869165'],
+  ['Riverwatch · river', '#8da989', '#779575'],
+  ['Emberhold · volcanic', '#564947', '#433837'],
+  ['Frostmarch · snow', '#dce6ee', '#c6d5e2'],
+];
+const DEF = ['defender_commander', 'defender_shieldbearer', 'defender_longbowman', 'defender_crossbowman', 'defender_halberdier', 'defender_mason'];
+const ATK = ['invader_raider', 'invader_knight', 'invader_archer', 'ork_night_goblin', 'ork_forest_goblin', 'ork_savage', 'ork_black', 'ork_shaman', 'ork_troll', 'ork_giant'];
+const ARMY_H = 150;
+const armyCur = makeCanvas(document.getElementById('army-cur'), W, ARMY_H);
+const armyNew = makeCanvas(document.getElementById('army-new'), W, ARMY_H);
+
+function drawArmy(ctx, fn, t) {
+  const segW = W / GROUNDS.length;
+  GROUNDS.forEach(([name, top, bot], g) => {
+    const x0 = g * segW;
+    const grad = ctx.createLinearGradient(0, 0, 0, ARMY_H);
+    grad.addColorStop(0, top); grad.addColorStop(1, bot);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x0, 0, segW, ARMY_H);
+    grain(ctx, x0, 0, segW, ARMY_H, 0.1);
+    ctx.fillStyle = g === 3 ? 'rgba(240,230,210,0.75)' : 'rgba(40,32,20,0.7)';
+    ctx.font = 'italic 10px Georgia';
+    ctx.fillText(name, x0 + 6, 12);
+    const list = [];
+    for (let i = 0; i < 3; i++) list.push({ type: DEF[(g + i * 2) % DEF.length], x: x0 + 18 + (i % 2) * 14, y: 62 + i * 34, facing: 1 });
+    for (let i = 0; i < 5; i++) {
+      const type = ATK[(g * 2 + i) % ATK.length];
+      list.push({ type, x: x0 + 96 + (i % 3) * 44 + (i > 2 ? 22 : 0), y: (i > 2 ? 112 : 74) + (type === 'ork_giant' ? 8 : 0), facing: -1 });
+    }
+    list.sort((a, b) => a.y - b.y);
+    list.forEach((u, i) => {
+      const seed = g * 7 + i;
+      const atk = (i + g) % 3 === 0;
+      fn(ctx, u.type, u.x, u.y, { state: atk ? 'attack' : 'walk', phase: (t * 0.9 + seed * 0.21) % 1, facing: u.facing, time: t + seed, scale: 1, seed });
+    });
+  });
+}
+
+function frame(now) {
+  const t = freeze !== null ? freeze : now / 1000;
+  drawArmy(armyCur, drawCur, t);
+  drawArmy(armyNew, drawNew, t);
+  for (const r of rows) drawRow(r, t);
+  if (freeze === null) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

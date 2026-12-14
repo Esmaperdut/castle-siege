@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ork Horde — style directions</title>
+<style>
+  body { margin: 0; background: #1a1712; color: #e8dcc0; font: 14px/1.45 Georgia, serif; }
+  header { padding: 18px 24px 6px; max-width: 1180px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 21px; letter-spacing: 0.06em; }
+  header p { margin: 6px 0 0; color: #b9aa88; font-size: 13px; }
+  section { max-width: 1180px; margin: 18px auto 30px; padding: 0 10px; }
+  .title { display: flex; align-items: baseline; gap: 14px; padding: 0 10px; }
+  h2 { margin: 0; font-size: 18px; letter-spacing: 0.05em; color: #f1e2b8; white-space: nowrap; }
+  .tag { color: #b9aa88; font-style: italic; }
+  canvas { display: block; margin: 8px 0 0; border-radius: 3px; }
+  .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 10px 10px 0; font-size: 13px; color: #d7cba9; }
+  .notes h3 { margin: 0 0 4px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #c9a227; }
+  .notes ul { margin: 0; padding-left: 18px; }
+  .notes li { margin: 2px 0; }
+  hr { border: 0; border-top: 1px solid #3a3226; max-width: 1160px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ORK HORDE — STYLE DIRECTIONS (A &amp; C)</h1>
+  <p>Night Goblin, Forest Goblin, Savage Ork and Black Ork, all drawn at the same enlargement so their sizes compare: walk · attack · idle · death (the Savage Ork's attack shows the berserk frenzy ring). Strip below each style: a mixed warband at real in-game size on all five battlefield grounds. Style C's Night Goblin is the new v2 design. Add <code>?styles=current,A,B,C</code> to bring back style B.</p>
+</header>
+<main id="main"></main>
+<script type="module">
+import { drawOrkUnit } from '../js/orkArt.js';
+import { STYLES, drawStyledUnit } from './goblin-styles.js';
+
+const qs = new URLSearchParams(location.search);
+const freeze = qs.has('t') ? parseFloat(qs.get('t')) : null;
+const BIG = parseFloat(qs.get('big') || '4.2');
+const SHOW = (qs.get('styles') || 'current,A,C').split(',').filter((k) => STYLES[k]);
+const DPR = window.devicePixelRatio || 1;
+
+const NOTES = {
+  current: {
+    look: ['Flat colour, thick black ink, round blobby shapes.', 'Busy accessories that mush together at 1x.'],
+    horde: ['Baseline for comparison: the Troll, Giant, Shaman and siege engines still look like this.'],
+  },
+  A: {
+    look: ['Faceted polygons instead of ellipses: spiky, hunched silhouettes.', 'Shading is diagonal hatch on the back half, not a second colour.', 'Earthy base palette; accents only in heraldic tinctures: or (gold), gules (red), azure (blue).', 'Savage Ork: azure woad bars, gules mohawk, hatched flint axes. Black Ork: sable plate with gold trim, gules tusked-skull charge, mail drawn as engraved scallops.', 'Attack slashes are engraved double lines instead of a soft glow.'],
+    horde: ['Troll & Giant: dense hatching for mass, cross-hatch on the darkest side.', 'Shaman: magic as engraved rays rather than soft glow.', 'Each warlord could get his own blazon on Black Ork chests and banners.', 'Siege engines: wood grain as hatching, which suits the ladders and the Jaw Tower.'],
+  },
+  B: {
+    look: ['Big round heads, two-tone cel shading, shine dots, crimson team-colour sash.'],
+    horde: ['Goblins only (set aside).'],
+  },
+  C: {
+    look: ['No black outline: thin dark edges, gradient volumes and a cold rim light.', 'Desaturated olive skin, rust, grime, rags and bone; colour comes mostly from glowing eyes.', 'Night Goblin v2: crouched, skinny scavenger in a dented kettle-helm with a ragged neck-cloth, sickly glowing eyes, black tabard with a daubed moon, rusty bill-hook, barrel-lid shield.', 'Savage Ork: muscle shading, scars, faded woad, matted blood-red mohawk. Black Ork: scrap-iron plate with rust blooms, scratched glyph, ember eye in the visor.'],
+    horde: ['Troll & Giant: rocky, mossy hides with a strong rim light to keep the silhouette.', 'Shaman: his green magic becomes the most saturated colour on the battlefield.', 'Gradients are built once and cached per shape.', 'Weak spot: dark units on the dark volcanic map; the rim light and eye glow carry the read there.'],
+  },
+};
+
+const GROUNDS = [
+  ['Stonekeep · plains', '#dfd2a8', '#d2c295'],
+  ['Ironcrag · highland', '#9aa476', '#869165'],
+  ['Riverwatch · river', '#8da989', '#779575'],
+  ['Emberhold · volcanic', '#564947', '#433837'],
+  ['Frostmarch · snow', '#dce6ee', '#c6d5e2'],
+];
+const UNITS = [
+  ['ork_night_goblin', 'Night Goblin', 190],
+  ['ork_forest_goblin', 'Forest Goblin', 190],
+  ['ork_savage', 'Savage Ork', 280],
+  ['ork_black', 'Black Ork', 280],
+];
+const STATES = [['walk', 0.9], ['attack', 1.1], ['idle', 0.5], ['death', 0.45]];
+const W = 1160, PANEL_W = 576;
+const BIG_H = UNITS[0][2] + UNITS[2][2] + 8;
+const FIELD_H = 110;
+
+function draw(styleKey, ctx, type, x, y, opts) {
+  if (styleKey === 'current') drawOrkUnit(ctx, type, x, y, opts);
+  else drawStyledUnit(ctx, styleKey, type, x, y, opts);
+}
+
+function makeCanvas(parent, w, h) {
+  const c = document.createElement('canvas');
+  c.width = w * DPR; c.height = h * DPR;
+  c.style.width = w + 'px'; c.style.height = h + 'px';
+  parent.appendChild(c);
+  const ctx = c.getContext('2d');
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  return ctx;
+}
+
+const blocks = [];
+const main = document.getElementById('main');
+for (const key of SHOW) {
+  const st = STYLES[key];
+  const sec = document.createElement('section');
+  sec.innerHTML = `<div class="title"><h2>${key === 'current' ? '' : key + ' · '}${st.name.toUpperCase()}</h2><span class="tag">${st.tagline}</span></div>`;
+  const big = makeCanvas(sec, W, BIG_H);
+  const field = makeCanvas(sec, W, FIELD_H);
+  const n = NOTES[key];
+  const notes = document.createElement('div');
+  notes.className = 'notes';
+  notes.innerHTML = `<div><h3>The look</h3><ul>${n.look.map((l) => `<li>${l}</li>`).join('')}</ul></div>`
+    + `<div><h3>${key === 'current' ? 'Note' : 'How the rest of the horde would follow'}</h3><ul>${n.horde.map((l) => `<li>${l}</li>`).join('')}</ul></div>`;
+  sec.appendChild(notes);
+  main.appendChild(sec);
+  main.appendChild(document.createElement('hr'));
+  blocks.push({ key, big, field });
+}
+
+function grain(ctx, x, y, w, h, a = 0.16) {
+  ctx.fillStyle = `rgba(90, 70, 40, ${a})`;
+  for (let i = 0; i < w / 6; i++) ctx.fillRect(x + ((i * 97) % w), y + ((i * 53) % h), 3, 2);
+}
+
+function drawBig(key, ctx, t) {
+  ctx.fillStyle = '#1a1712';
+  ctx.fillRect(0, 0, W, BIG_H);
+  UNITS.forEach(([type, label, h], idx) => {
+    const x0 = (idx % 2) * (PANEL_W + 8);
+    const y0 = idx < 2 ? 0 : UNITS[0][2] + 8;
+    ctx.fillStyle = '#c9b88e';
+    ctx.fillRect(x0, y0, PANEL_W, h);
+    grain(ctx, x0, y0, PANEL_W, h);
+    ctx.fillStyle = '#3a2d1c';
+    ctx.font = 'bold 13px Georgia';
+    ctx.fillText(label.toUpperCase(), x0 + 12, y0 + 20);
+    STATES.forEach(([state, rate], i) => {
+      const px = x0 + 72 + i * 140;
+      let phase = (t * rate + i * 0.13) % 1;
+      if (state === 'death') phase = Math.min(1, (t * 0.5) % 1.6);
+      const seed = [3, 4, 6, 9][i]; // night goblins: shield on all but the attacking one
+      draw(key, ctx, type, px, y0 + h - 26, {
+        state, phase, facing: 1, time: t, scale: BIG, seed,
+        buffed: state === 'attack' && type === 'ork_savage',
+      });
+      ctx.fillStyle = '#3a2d1c';
+      ctx.font = '11px Georgia';
+      ctx.fillText(state, px - 12, y0 + h - 8);
+    });
+  });
+}
+
+const WARBAND = [
+  ['ork_night_goblin', 0, 0], ['ork_savage', 1, 0], ['ork_night_goblin', 2, 0], ['ork_forest_goblin', 3, 0],
+  ['ork_black', 0.5, 1], ['ork_night_goblin', 1.6, 1], ['ork_savage', 2.6, 1], ['ork_forest_goblin', 3.6, 1],
+];
+function drawField(key, ctx, t) {
+  const segW = W / GROUNDS.length;
+  GROUNDS.forEach(([name, top, bot], g) => {
+    const x0 = g * segW;
+    const grad = ctx.createLinearGradient(0, 0, 0, FIELD_H);
+    grad.addColorStop(0, top); grad.addColorStop(1, bot);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x0, 0, segW, FIELD_H);
+    grain(ctx, x0, 0, segW, FIELD_H, 0.1);
+    ctx.fillStyle = g === 3 ? 'rgba(240,230,210,0.75)' : 'rgba(40,32,20,0.7)';
+    ctx.font = 'italic 10px Georgia';
+    ctx.fillText(name, x0 + 6, 12);
+    WARBAND.forEach(([type, col, row], i) => {
+      const seed = g * 11 + i;
+      draw(key, ctx, type, x0 + 26 + col * 48 + row * 4, 58 + row * 40, {
+        state: i === 3 || i === 4 ? 'attack' : 'walk',
+        phase: (t * 0.9 + seed * 0.21) % 1, facing: 1, time: t + seed, scale: 1, seed,
+      });
+    });
+  });
+}
+
+function frame(now) {
+  const t = freeze !== null ? freeze : now / 1000;
+  for (const b of blocks) {
+    drawBig(b.key, b.big, t);
+    drawField(b.key, b.field, t);
+  }
+  if (freeze === null) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -7,16 +7,17 @@ import {
   isWalkableForDefender, resolveDefenderMovement, getTowerBonusAt,
   getZoneAt, getZoneById, isPointInZone,
 } from './castles.js';
-import { bakeCastleBase } from './terrain.js';
 import {
   createGame, stepGame, tryStation, buildSnapshot, devDamageSegment, spawnSiege, devDestroySiege, damageInvader,
   spawnInvader, invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, attachAudio, layer1Walkable,
 } from './game.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
 import { renderWorld, renderTitleBackdrop } from './render.js';
-import { initHud, setHudVisible, updateHud } from './hud.js';
-import { drawUnitPortrait } from './unitArt.js';
-import { drawOrkPortrait, ORK_UNIT_TYPES } from './orkArt.js';
+import { initHud, setHudVisible, updateHud, paintPortraitCanvas } from './hud.js';
+import { ORK_UNIT_TYPES } from './orkArt.js';
+import {
+  drawAnyPortrait, getArtStyle, setArtStyle, onArtStyleChange, bakeAnyCastleBase,
+} from './artStyle.js';
 import { audio } from './audio.js';
 import {
   FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES,
@@ -59,7 +60,8 @@ let selectedCastle = 'stonekeep';
 let selectedDiff = 'siege';
 let selectedDirector = 'random';
 let gameSpeed = 1;
-let selectedPerfMode = 'optimized';   // 'classic' | 'optimized'
+let selectedWorldPace = 1;
+const VALID_PACES = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
 let dprCap = 2;
 let lowFpsStreak = 0;
 let hoverUnitType = null;
@@ -73,7 +75,7 @@ let viewScale = 1;
 const LS_CASTLE = 'kr_castle';
 const LS_DIFF = 'kr_difficulty';
 const LS_DIRECTOR = 'kr_director';
-const LS_PERF = 'kr_perf_mode';
+const LS_PACE = 'kr_world_pace';
 
 // ---------------------------------------------------------------- canvas sizing
 function resize() {
@@ -110,6 +112,13 @@ function legendItems() {
 function makePortraitEl(type, size = 40) {
   const cvP = document.createElement('canvas');
   cvP.className = 'codex-portrait';
+  cvP.dataset.type = type;
+  cvP.dataset.size = String(size);
+  paintCodexPortrait(cvP, type, size);
+  return cvP;
+}
+
+function paintCodexPortrait(cvP, type, size) {
   const dpr = 2;
   cvP.width = size * dpr;
   cvP.height = size * dpr;
@@ -119,14 +128,12 @@ function makePortraitEl(type, size = 40) {
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
-  if (ORK_UNIT_TYPES[type]) drawOrkPortrait(cx, type, size / 2, size / 2, size - 4);
-  else drawUnitPortrait(cx, type, size / 2, size / 2, size - 4);
+  drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
   cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
   cx.stroke();
-  return cvP;
 }
 
 const CODEX_TABS = [
@@ -390,7 +397,7 @@ function buildCastleCards() {
     canvas.width = 640;
     canvas.height = 360;
     const tctx = canvas.getContext('2d');
-    const baked = bakeCastleBase(c, 0.5);
+    const baked = bakeAnyCastleBase(c, 0.5);
     tctx.drawImage(baked, 0, 0, 640, 360);
     thumbs[c.id] = baked;
 
@@ -486,25 +493,77 @@ function selectDirector(id) {
   try { localStorage.setItem(LS_DIRECTOR, id); } catch (e) { /* private mode */ }
 }
 
-function setPerfMode(mode) {
-  selectedPerfMode = mode === 'classic' ? 'classic' : 'optimized';
-  const opt = selectedPerfMode === 'optimized';
-  frameEl.classList.toggle('perf-mode', opt);
-  for (const b of document.querySelectorAll('.perf-btn')) {
-    b.classList.toggle('selected', b.dataset.perf === selectedPerfMode);
+function snapWorldPace(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 1;
+  let best = 1;
+  let bestDiff = Infinity;
+  for (const p of VALID_PACES) {
+    const d = Math.abs(p - n);
+    if (d < bestDiff) { bestDiff = d; best = p; }
   }
-  if (game) game.perfOpt = opt;
-  dprCap = 2;
-  lowFpsStreak = 0;
-  resize();
-  try { localStorage.setItem(LS_PERF, selectedPerfMode); } catch (e) { /* private mode */ }
+  return best;
 }
 
-function buildPerfToggle() {
-  for (const b of document.querySelectorAll('.perf-btn')) {
+function setWorldPace(pace) {
+  selectedWorldPace = snapWorldPace(pace);
+  for (const b of document.querySelectorAll('.pace-btn[data-pace]')) {
+    b.classList.toggle('selected', Math.abs(Number(b.dataset.pace) - selectedWorldPace) < 0.01);
+  }
+  if (game) game.worldPace = selectedWorldPace;
+  try { localStorage.setItem(LS_PACE, String(selectedWorldPace)); } catch (e) { /* private mode */ }
+}
+
+// ---------------------------------------------------------------- unit art style
+function syncArtToggle() {
+  const cur = getArtStyle();
+  for (const b of document.querySelectorAll('.art-btn')) b.classList.toggle('selected', b.dataset.art === cur);
+}
+
+function repaintPortraits() {
+  for (const cv of document.querySelectorAll('canvas.codex-portrait')) {
+    paintCodexPortrait(cv, cv.dataset.type, Number(cv.dataset.size) || 40);
+  }
+  for (const cv of document.querySelectorAll('canvas.recruit-portrait')) {
+    if (cv.dataset.type) paintPortraitCanvas(cv, cv.dataset.type, Number(cv.dataset.size) || 34);
+  }
+}
+
+function rebakeMaps() {
+  if (game) game.base = bakeAnyCastleBase(game.castle, 2);
+  for (const card of document.querySelectorAll('.castle-card')) {
+    const c = CASTLE_LIST.find((x) => x.id === card.dataset.id);
+    const cv = card.querySelector('canvas.thumb');
+    if (!c || !cv) continue;
+    thumbs[c.id] = bakeAnyCastleBase(c, 0.5);
+    const tctx = cv.getContext('2d');
+    tctx.clearRect(0, 0, cv.width, cv.height);
+    tctx.drawImage(thumbs[c.id], 0, 0, 640, 360);
+  }
+}
+
+function buildArtToggle() {
+  for (const b of document.querySelectorAll('.art-btn')) {
     b.addEventListener('click', () => {
       b.blur();
-      setPerfMode(b.dataset.perf);
+      setArtStyle(b.dataset.art);
+      audio.unlock();
+      audio.uiClick();
+    });
+  }
+  onArtStyleChange(() => {
+    syncArtToggle();
+    repaintPortraits();
+    rebakeMaps();
+  });
+  syncArtToggle();
+}
+
+function buildPaceToggle() {
+  for (const b of document.querySelectorAll('.pace-btn[data-pace]')) {
+    b.addEventListener('click', () => {
+      b.blur();
+      setWorldPace(Number(b.dataset.pace));
       audio.unlock();
       audio.uiClick();
     });
@@ -587,7 +646,7 @@ function startMatch() {
     castleId: selectedCastle,
     difficultyId: selectedDiff,
     directorId: selectedDirector,
-    perfOpt: selectedPerfMode === 'optimized',
+    worldPace: selectedWorldPace,
     seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
   });
   attachAudio(game, audio);
@@ -862,7 +921,7 @@ function frame(now) {
     const fps = Math.round(fpsFrames / fpsTimer);
     if (game) {
       game.fps = fps;
-      if (screen === 'playing' && selectedPerfMode === 'optimized') {
+      if (screen === 'playing') {
         if (fps > 0 && fps < 45) {
           lowFpsStreak++;
           if (lowFpsStreak >= 3 && dprCap > 1) {
@@ -882,9 +941,7 @@ function frame(now) {
   if (screen === 'playing' && game) {
     syncInput();
     acc += dt * gameSpeed;
-    const maxSteps = selectedPerfMode === 'optimized'
-      ? Math.max(3, Math.ceil(2.5 * gameSpeed))
-      : Math.max(6, Math.ceil(6 * gameSpeed));
+    const maxSteps = Math.max(3, Math.ceil(2.5 * gameSpeed));
     let steps = 0;
     while (acc >= FIXED_DT && steps < maxSteps) {
       stepGame(game, FIXED_DT);
@@ -944,8 +1001,8 @@ function installDebugHook() {
     },
     get speed() { return gameSpeed; },
     setSpeed: (s) => setGameSpeed(s),
-    get perfMode() { return selectedPerfMode; },
-    setPerfMode: (m) => setPerfMode(m),
+    get worldPace() { return selectedWorldPace; },
+    setWorldPace: (p) => setWorldPace(p),
     get hoverUnitType() { return hoverUnitType; },
     setHoverUnit: (t) => { hoverUnitType = t; },
     openCodex: (tab) => openCodex(tab),
@@ -992,11 +1049,11 @@ function boot() {
     const c = localStorage.getItem(LS_CASTLE);
     const d = localStorage.getItem(LS_DIFF);
     const w = localStorage.getItem(LS_DIRECTOR);
-    const p = localStorage.getItem(LS_PERF);
+    const wp = localStorage.getItem(LS_PACE);
     if (c && CASTLE_LIST.some((x) => x.id === c)) selectedCastle = c;
     if (d && DIFFICULTIES.some((x) => x.id === d)) selectedDiff = d;
     if (w && DIRECTORS.some((x) => x.id === w)) selectedDirector = w;
-    if (p === 'classic' || p === 'optimized') selectedPerfMode = p;
+    if (wp !== null) selectedWorldPace = snapWorldPace(wp);
   } catch (e) { /* private mode */ }
 
   initHud({
@@ -1014,13 +1071,14 @@ function boot() {
   buildCastleCards();
   buildDiffCards();
   buildDirectorCards();
-  buildPerfToggle();
+  buildPaceToggle();
+  buildArtToggle();
   buildLegend(pauseLegend);
   buildCodexModal();
   selectCastle(selectedCastle);
   selectDiff(selectedDiff);
   selectDirector(selectedDirector);
-  setPerfMode(selectedPerfMode);
+  setWorldPace(selectedWorldPace);
   installDebugHook();
   resize();
   requestAnimationFrame(frame);

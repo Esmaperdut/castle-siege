@@ -12,10 +12,10 @@ import {
   drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
 import { findPostSpot } from './game.js';
-import { drawUnit } from './unitArt.js';
+import { drawAnyUnit } from './artStyle.js';
 import { drawSiege, drawProjectile } from './siegeArt.js';
 import {
-  ORK_UNIT_TYPES, drawOrkUnit, drawOrkSiege, drawOrkProjectile,
+  ORK_UNIT_TYPES, drawOrkSiege, drawOrkProjectile,
 } from './orkArt.js';
 import { drawParticles, drawPopups } from './particles.js';
 import { POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
@@ -27,33 +27,17 @@ function hpColor(pct) {
   return '#d9483b';
 }
 
-function drawBar(ctx, x, y, w, h, pct, color, alpha = 1, fast = false) {
+function drawBar(ctx, x, y, w, h, pct, color, alpha = 1) {
   const fillW = Math.max(0, w * clamp(pct, 0, 1));
-  if (fast) {
-    const prevA = ctx.globalAlpha;
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(12, 9, 6, 0.82)';
-    ctx.fillRect(x - w * 0.5 - 1, y - 1, w + 2, h + 2);
-    if (fillW > 0.4) {
-      ctx.fillStyle = color;
-      ctx.fillRect(x - w * 0.5, y, fillW, h);
-    }
-    ctx.globalAlpha = prevA;
-    return;
-  }
-  ctx.save();
+  const prevA = ctx.globalAlpha;
   ctx.globalAlpha = alpha;
   ctx.fillStyle = 'rgba(12, 9, 6, 0.82)';
-  ctx.beginPath();
-  ctx.roundRect(x - w * 0.5 - 1, y - 1, w + 2, h + 2, 2);
-  ctx.fill();
+  ctx.fillRect(x - w * 0.5 - 1, y - 1, w + 2, h + 2);
   if (fillW > 0.4) {
     ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.roundRect(x - w * 0.5, y, fillW, h, 1.2);
-    ctx.fill();
+    ctx.fillRect(x - w * 0.5, y, fillW, h);
   }
-  ctx.restore();
+  ctx.globalAlpha = prevA;
 }
 
 // Readability add-on: a faction-tinted footprint under every unit, drawn
@@ -89,28 +73,16 @@ function drawUnitEntity(ctx, g, u, t) {
   }
 
   const orkMeta = ORK_UNIT_TYPES[u.type];
-  if (orkMeta) {
-    drawOrkUnit(ctx, u.type, u.x, u.y, {
-      state: u.state,
-      phase: u.phase,
-      facing: u.facing,
-      time: t,
-      buffed: !!u.buffed,
-      flash: u.flash,
-      scale: 1,
-      seed: u.id,
-    });
-  } else {
-    drawUnit(ctx, u.type, u.x, u.y, {
-      state: u.state,
-      phase: u.phase,
-      facing: u.facing,
-      time: t,
-      buffed: !!u.buffed,
-      flash: u.flash,
-      scale: 1,
-    });
-  }
+  drawAnyUnit(ctx, u.type, u.x, u.y, {
+    state: u.state,
+    phase: u.phase,
+    facing: u.facing,
+    time: t,
+    buffed: !!u.buffed,
+    flash: u.flash,
+    scale: 1,
+    seed: u.id,
+  });
 
   if (u.state === 'death') return;
 
@@ -141,7 +113,7 @@ function drawUnitEntity(ctx, g, u, t) {
   const h = isCmd ? 4 : (orkMeta && orkMeta.barW >= 28) ? 4.5 : (isDefender || isKnight || (orkMeta && orkMeta.barW >= 18) ? 3.5 : 3);
   const alpha = (!isDefender && pct > 0.85) ? 0.72 : 0.96;
   const barY = orkMeta ? orkMeta.barY : (isCmd ? -40 : -34);
-  drawBar(ctx, u.x, u.y + barY, w, h, pct, hpColor(pct), alpha, !!g.perfOpt);
+  drawBar(ctx, u.x, u.y + barY, w, h, pct, hpColor(pct), alpha);
   if (orkMeta && u.burnT > 0 && u.cfg && u.cfg.regen) {
     ctx.save();
     ctx.fillStyle = '#ffb43c';
@@ -165,7 +137,7 @@ function drawSiegeEntity(ctx, g, s, t) {
 
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
-  if (pct < 0.999) drawBar(ctx, s.x, s.y - 34, 30, 4, pct, hpColor(pct), 0.95, !!g.perfOpt);
+  if (pct < 0.999) drawBar(ctx, s.x, s.y - 34, 30, 4, pct, hpColor(pct), 0.95);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
     const queue = (s.squadQueue && s.squadQueue.length === s.squadLeft)
@@ -739,9 +711,9 @@ export function renderWorld(ctx, g, uiState = null) {
   drawRangePreview(ctx, g, uiState);
 
   // ---- collect renderables ---------------------------------------------
-  const ground = g.perfOpt ? _ground : [];
-  const towers = g.perfOpt ? _towers : [];
-  const upper = g.perfOpt ? _upper : [];
+  const ground = _ground;
+  const towers = _towers;
+  const upper = _upper;
   ground.length = 0;
   towers.length = 0;
   upper.length = 0;
