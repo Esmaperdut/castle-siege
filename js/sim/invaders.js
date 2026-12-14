@@ -17,6 +17,7 @@ import {
   invaderSolidAt, invaderToward, invaderSteer,
   layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo,
   nearestStairTop, stepDescent, wallStandPoint, hackSpotFor, nearestSegmentTo,
+  wallFaceDist, wallStrikePoint,
 } from './movement.js';
 import {
   hasGridLOS, findGridPath, sampleFlow, getKeepFlow, getStairFlow, getSegmentFlow,
@@ -29,6 +30,8 @@ import {
   isOrk, initOrkFields, updateOrkTraits, orkDamageMul, orkMeleeExtras,
   giantRampartTarget, orkMeleeRange,
 } from './orks.js';
+import { isFlickerFix } from '../flickerFix.js';
+import { isWideGateAssault } from '../gateAssault.js';
 
 export function hitPhaseOf(type) {
   const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type];
@@ -43,7 +46,6 @@ function invaderStrikeUnit(g, inv, target) {
   if (inv.cfg.pounce) {
     if ((inv._runDist || 0) >= inv.cfg.pounce.dist) {
       dmg *= inv.cfg.pounce.mul;
-      emitPopup(g.fx, target.x, target.y - 28, 'POUNCE!', '#e8c88a', 10, { tag: 'pounce', cooldown: 1.5, radius: 90 });
     }
     inv._runDist = 0;
   }
@@ -83,9 +85,10 @@ export function spawnInvader(g, type, roadId, role = 'assault') {
     sy = road.spawnPt.y;
   }
 
+  const id = nid(g);
   const maxHp = Math.round(cfg.hp * g.diff.hpMul);
   const inv = {
-    id: nid(g), type, cfg,
+    id, type, cfg,
     x: sx, y: sy,
     layer: 0,
     facing: 1, state: 'walk', phase: 0, animT: g.rng.next(),
@@ -107,6 +110,7 @@ export function spawnInvader(g, type, roadId, role = 'assault') {
     holdX: 0, holdY: 0,
     idleShootT: 0,
     keepRoll: g.rng.next(),
+    rampartRoll: (((id * 2654435761) >>> 0) % 1000) / 1000,
     _aimTarget: null,
     _meleeAnchor: null,
   };
@@ -150,13 +154,54 @@ export function spawnInvader(g, type, roadId, role = 'assault') {
   return inv;
 }
 
+function hasDirectGroundLOS(g, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return !invaderSolidAt(g, x2, y2);
+  const steps = Math.max(2, Math.ceil(len / 10));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const px = x1 + dx * t;
+    const py = y1 + dy * t;
+    if (invaderSolidAt(g, px, py) || !isOnBattlefield(px, py, 6)) return false;
+  }
+  return true;
+}
+
+function l1PathDist(g, sx, sy, tx, ty, maxWalk = 420) {
+  const straight = dist(sx, sy, tx, ty);
+  if (straight > maxWalk) return Infinity;
+  g.nav.ensureBuilt(g);
+  if (hasGridLOS(g.nav.invL1, sx, sy, tx, ty)) return straight;
+  const path = findGridPath(g.nav.invL1, sx, sy, tx, ty);
+  if (!path || !path.length) return Infinity;
+  let total = 0;
+  let px = sx;
+  let py = sy;
+  for (let i = 0; i < path.length; i++) {
+    total += dist(px, py, path[i].x, path[i].y);
+    px = path[i].x;
+    py = path[i].y;
+    if (total > maxWalk) return Infinity;
+  }
+  return total;
+}
+
 function findInvaderMeleeTarget(g, inv, maxD = 140) {
-  const searchR = inv.layer === 1 ? Math.max(maxD, 180) : maxD;
+  const rampartRaid = inv.layer === 1 && (inv.rampartRaidUntil || 0) > g.time;
+  const searchR = inv.layer === 1 ? Math.max(maxD, rampartRaid ? 380 : 180) : maxD;
   const keepRush = invaderIsKeepRush(g, inv);
   let best = null;
   let bestScore = Infinity;
   const invInside = inCourtyard(g, inv.x, inv.y);
   const invInBreach = inv.layer === 0 && isInBreachGap(g, inv.x, inv.y, 4);
+  const maxL1Walk = rampartRaid ? 420 : 240;
+  const resolveL1Dist = (tx, ty, dd) => {
+    if (inv.layer !== 1) return dd;
+    if (dd <= inv.cfg.range + 6 || (g.breached.size === 0 && dd <= 180)) return dd;
+    return l1PathDist(g, inv.x, inv.y, tx, ty, maxL1Walk);
+  };
 
   // Attack slots: a defender only has room for so many attackers around it;
   // once those slots are taken, the rest look for another defender.
@@ -171,31 +216,41 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
     if (d.layer !== inv.layer) return;
     if (inv.layer === 0 && !invInBreach && inCourtyard(g, d.x, d.y) !== invInside) return;
     const dd = dist(inv.x, inv.y, d.x, d.y);
+    const effD = resolveL1Dist(d.x, d.y, dd);
+    if (!Number.isFinite(effD)) return;
     // Shieldbearers pull nearby melee aggro so they reliably hold choke points.
-    const aggroBonus = (!keepRush && d.type === 'defender_shieldbearer' && dd <= 75) ? 42 : 0;
+    const aggroBonus = (!keepRush && d.type === 'defender_shieldbearer' && effD <= 75) ? 42 : 0;
     const sticky = d.id === inv._meleeTargetId ? 26 : 0;
-    const score = dd - aggroBonus - sticky + slotPenalty(d);
+    const score = effD - aggroBonus - sticky + slotPenalty(d);
     if (score < bestScore) { bestScore = score; best = { ref: d, kind: 'unit', x: d.x, y: d.y }; }
   });
 
   const c = g.commander;
   if (!c.dead && c.layer === inv.layer && (inv.layer === 1 || invInBreach || inCourtyard(g, c.x, c.y) === invInside)) {
     const dd = dist(inv.x, inv.y, c.x, c.y);
-    const sticky = c.id === inv._meleeTargetId ? 26 : 0;
-    const score = dd - sticky + slotPenalty(c);
-    if (dd <= searchR && score < bestScore) {
-      bestScore = score;
-      best = { ref: c, kind: 'unit', x: c.x, y: c.y };
+    if (dd <= searchR) {
+      const effD = resolveL1Dist(c.x, c.y, dd);
+      if (Number.isFinite(effD)) {
+        const sticky = c.id === inv._meleeTargetId ? 26 : 0;
+        const score = effD - sticky + slotPenalty(c);
+        if (score < bestScore) {
+          bestScore = score;
+          best = { ref: c, kind: 'unit', x: c.x, y: c.y };
+        }
+      }
     }
   }
   if (best && inv._meleeTargetId != null && best.ref.id !== inv._meleeTargetId && g.time < (inv._meleeLockUntil || 0)) {
     const lockedRef = (!c.dead && c.id === inv._meleeTargetId)
       ? c
       : g.defenders.find((d) => d.id === inv._meleeTargetId && d.state !== 'death' && !d.remove);
+    const lockedD = lockedRef ? dist(inv.x, inv.y, lockedRef.x, lockedRef.y) : Infinity;
+    const bestInMelee = dist(inv.x, inv.y, best.x, best.y) <= inv.cfg.range;
     if (lockedRef && lockedRef.layer === inv.layer
         && (inv.layer === 1 || invInBreach || inCourtyard(g, lockedRef.x, lockedRef.y) === invInside)
-        && dist(inv.x, inv.y, lockedRef.x, lockedRef.y) <= searchR + 24
-        && dist(inv.x, inv.y, best.x, best.y) > inv.cfg.range + 16) {
+        && lockedD <= searchR + 24
+        && Number.isFinite(resolveL1Dist(lockedRef.x, lockedRef.y, lockedD))
+        && !(lockedD > inv.cfg.range && bestInMelee)) {
       best = { ref: lockedRef, kind: 'unit', x: lockedRef.x, y: lockedRef.y };
     }
   }
@@ -266,6 +321,18 @@ function meleeFocusCounts(g) {
   return m;
 }
 
+function activeMeleeFocusCounts(g) {
+  if (g._activeFocusT === g.time && g._activeFocus) return g._activeFocus;
+  const m = new Map();
+  for (const a of g.invaders) {
+    if (a.role === 'archer' || a.remove || a.state === 'death' || a._meleeTargetId == null || a.crowdWait) continue;
+    m.set(a._meleeTargetId, (m.get(a._meleeTargetId) || 0) + 1);
+  }
+  g._activeFocus = m;
+  g._activeFocusT = g.time;
+  return m;
+}
+
 function invaderIsKeepRush(g, inv) {
   if (inv.layer !== 0 || !inCourtyard(g, inv.x, inv.y)) return false;
   if ((g.insideCount || 0) < KEEP_ASSAULT.minInside) return false;
@@ -299,8 +366,6 @@ export function startClimb(g, inv, ladder) {
   inv.insideTower = ladder.kind === 'tower';
   inv.attacking = false;
   ladder.climberIds.push(inv.id);
-  const label = ladder.kind === 'tower' ? 'ENTERING TOWER' : 'CLIMBING!';
-  emitPopup(g.fx, inv.x, inv.y - 28, label, '#e8a838', 9.5, { tag: 'climb', cooldown: 3.5, radius: 130 });
 }
 
 function ladderQueueSpot(g, ladder, inv) {
@@ -381,8 +446,90 @@ function findHuntTarget(g, inv) {
   return best;
 }
 
+function countActiveRampartRaiders(g) {
+  if (g._rampartRaidT === g.time) return g._rampartRaidCount || 0;
+  let n = 0;
+  for (const u of g.invaders) {
+    if (u.remove || u.state === 'death') continue;
+    if (u.stairAssaultId || (u.descending && u.descending.dir === 'up') || (u.layer === 1 && (u.rampartRaidUntil || 0) > g.time)) n++;
+  }
+  g._rampartRaidT = g.time;
+  g._rampartRaidCount = n;
+  return n;
+}
+
+function pickCourtyardAscentStair(g, inv) {
+  if (inv.layer !== 0 || !inv.inCourt || inv.routing || inv.cfg.noClimb || inv.cfg.sapper
+      || inv.role === 'archer' || invaderIsKeepRush(g, inv) || g.time < (inv.rampartClearCd || 0)) {
+    inv.stairAssaultId = null;
+    return null;
+  }
+
+  const l1Targets = [];
+  for (const d of g.defenders) {
+    if (d.state !== 'death' && !d.remove && d.layer === 1) l1Targets.push(d);
+  }
+  const c = g.commander;
+  if (!c.dead && c.layer === 1) l1Targets.push(c);
+  if (!l1Targets.length) {
+    inv.stairAssaultId = null;
+    return null;
+  }
+
+  let hasCourtDef = !c.dead && c.layer === 0 && inCourtyard(g, c.x, c.y);
+  if (!hasCourtDef) {
+    for (const d of g.defenders) {
+      if (d.state !== 'death' && !d.remove && d.layer === 0 && inCourtyard(g, d.x, d.y)) {
+        hasCourtDef = true;
+        break;
+      }
+    }
+  }
+
+  if (!inv.stairAssaultId) {
+    const share = hasCourtDef ? 0.30 : 0.45;
+    if ((inv.rampartRoll ?? 1) >= share) return null;
+    const cap = Math.min(10, Math.max(2, l1Targets.length * 2));
+    if (countActiveRampartRaiders(g) >= cap) return null;
+  }
+
+  g.nav.ensureBuilt(g);
+  const evalStair = (s) => {
+    if (!layer1Walkable(g, s.topPt.x, s.topPt.y) || invaderSolidAt(g, s.botPt.x, s.botPt.y)) return Infinity;
+    let bestTgtScore = Infinity;
+    for (const t of l1Targets) {
+      const td = l1PathDist(g, s.topPt.x, s.topPt.y, t.x, t.y, 420);
+      if (!Number.isFinite(td)) continue;
+      const rangedBonus = (t.cfg && t.cfg.ranged) ? 45 : 0;
+      const ts = td * 0.6 - rangedBonus;
+      if (ts < bestTgtScore) bestTgtScore = ts;
+    }
+    if (bestTgtScore === Infinity) return Infinity;
+    return dist(inv.x, inv.y, s.botPt.x, s.botPt.y) + bestTgtScore;
+  };
+
+  if (inv.stairAssaultId) {
+    const cur = g.castle.stairs.find((s) => s.id === inv.stairAssaultId);
+    if (cur && evalStair(cur) < Infinity) return cur;
+  }
+
+  let best = null;
+  let bestScore = Infinity;
+  for (const s of g.castle.stairs) {
+    const sc = evalStair(s);
+    if (sc < bestScore) { bestScore = sc; best = s; }
+  }
+  inv.stairAssaultId = best ? best.id : null;
+  return best;
+}
+
 function invaderGoal(g, inv) {
-  if (invaderIsKeepRush(g, inv) || (inv.chaseCd || 0) > 0) return Object.assign(keepGoal(g, inv), { keep: true });
+  if (invaderIsKeepRush(g, inv) || (inv.chaseCd || 0) > 0) {
+    inv.stairAssaultId = null;
+    return Object.assign(keepGoal(g, inv), { keep: true });
+  }
+  const climbStair = pickCourtyardAscentStair(g, inv);
+  if (climbStair) return { x: climbStair.botPt.x, y: climbStair.botPt.y, keep: false, climbStair };
   const hunt = findHuntTarget(g, inv);
   if (hunt) return { x: hunt.x, y: hunt.y, keep: false };
   return Object.assign(keepGoal(g, inv), { keep: true });
@@ -503,8 +650,10 @@ function updateArcher(g, inv, dt) {
   const c = g.commander;
   const best = pickArcherTarget(g, inv, dt);
 
+  const smooth = isFlickerFix();
   if (best) {
     inv.idleShootT = 0;
+    inv._holdWalk = false;
     inv._aimTarget = { x: best.x, y: best.y };
     if (best.x < inv.x - 2) setFacing(g, inv, -1);
     else if (best.x > inv.x + 2) setFacing(g, inv, 1);
@@ -604,9 +753,14 @@ function updateArcher(g, inv, dt) {
 
   // Nothing shootable from outside: hold skirmish line for ~15s, then seek a way inside/up.
   inv.idleShootT = (inv.idleShootT || 0) + dt;
+  const smoothHold = isFlickerFix();
   if (inv.idleShootT < ARCHER_IDLE_ASCENT) {
     const hd = dist(inv.x, inv.y, inv.holdX, inv.holdY);
-    if (hd > 18) {
+    const shouldWalk = smoothHold
+      ? (inv._holdWalk ? hd > 14 : hd > 26)
+      : hd > 18;
+    if (smoothHold) inv._holdWalk = shouldWalk;
+    if (shouldWalk) {
       invaderNavigateTo(g, inv, inv.holdX, inv.holdY, inv.speed, dt, 0.6);
       tickLocomotion(inv, dt, true, inv.speed);
     } else {
@@ -646,7 +800,10 @@ function updateArcher(g, inv, dt) {
   const seg = nearestSegmentTo(g, inv.x, inv.y);
   if (seg) {
     const p = wallStandPoint(g, seg, inv);
-    if (dist(inv.x, inv.y, p.x, p.y) > 16) {
+    const sd = dist(inv.x, inv.y, p.x, p.y);
+    const walkSeg = smoothHold ? (inv._holdWalk ? sd > 12 : sd > 24) : sd > 16;
+    if (smoothHold) inv._holdWalk = walkSeg;
+    if (walkSeg) {
       invaderNavigateTo(g, inv, p.x, p.y, inv.speed, dt, 0.6);
       tickLocomotion(inv, dt, true, inv.speed);
       return;
@@ -667,6 +824,59 @@ export function updateInvader(g, inv, dt) {
     inv.phase = clamp(inv.deathT / 0.85, 0, 1);
     if (inv.deathT > 1.5) inv.remove = true;
     return;
+  }
+
+  if (inv.routing) {
+    endAttack(inv);
+    inv.ramId = null;
+    inv.stairAssaultId = null;
+    if (inv.descending) { stepDescent(g, inv, dt); return; }
+    if (!inv.climbing) {
+      inv.ladderId = null;
+      inv.towerId = null;
+      inv.waitClimb = false;
+      inv.dbg = 'rout';
+      if (inv.layer === 1) {
+        const stair = nearestStairTop(g, inv);
+        if (stair && dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y) <= 14) {
+          inv.descending = { top: stair.topPt, bot: stair.botPt, t: 0 };
+          inv.onRampart = false;
+          return;
+        }
+        if (stair) {
+          g.nav.ensureBuilt(g);
+          const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y);
+          if (dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y) > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
+            layer1Steer(g, inv, flow.vx, flow.vy, inv.speed * 1.25, dt, 0.55);
+          } else {
+            layer1Toward(g, inv, stair.topPt.x, stair.topPt.y, inv.speed * 1.25, dt);
+          }
+          tickLocomotion(inv, dt, true, inv.speed * 1.25);
+          return;
+        }
+      }
+      const exitPts = [
+        { x: inv.x, y: -36 },
+        { x: inv.x, y: WORLD_H + 36 },
+        { x: -36, y: inv.y },
+        { x: WORLD_W + 36, y: inv.y },
+      ];
+      exitPts.sort((a, b) => dist(inv.x, inv.y, a.x, a.y) - dist(inv.x, inv.y, b.x, b.y));
+      const exit = exitPts[0];
+      if (!isInsideNavBounds(inv.x, inv.y, 0)) {
+        const dx = inv.x - WORLD_W * 0.5;
+        const dy = inv.y - WORLD_H * 0.5;
+        const dl = Math.hypot(dx, dy) || 1;
+        invaderSteer(g, inv, dx / dl, dy / dl, inv.speed * 1.35, dt, 0.3);
+      } else {
+        invaderNavigateTo(g, inv, exit.x, exit.y, inv.speed * 1.35, dt, 0.35);
+      }
+      tickLocomotion(inv, dt, true, inv.speed * 1.35);
+      if (inv.x < -28 || inv.x > WORLD_W + 28 || inv.y < -28 || inv.y > WORLD_H + 28) {
+        inv.remove = true;
+      }
+      return;
+    }
   }
 
   inv.inCourt = inCourtyard(g, inv.x, inv.y);
@@ -691,17 +901,31 @@ export function updateInvader(g, inv, dt) {
         const cap = ladder.kind === 'tower' ? (SIEGE.tower.capacity || 3) : (ladder.capacity || 2);
         if (ladder.climberIds.length < cap && dist(inv.x, inv.y, gp.x, gp.y) < 36) {
           inv.waitClimb = false;
+          inv._queueWalk = false;
           startClimb(g, inv, ladder);
         } else {
           const qSpot = ladderQueueSpot(g, ladder, inv);
           const qd = dist(inv.x, inv.y, qSpot.x, qSpot.y);
-          const arrived = qd <= 4 || invaderToward(g, inv, qSpot.x, qSpot.y, inv.speed * 0.75, dt);
-          tickLocomotion(inv, dt, !arrived, !arrived ? inv.speed * 0.75 : 0);
+          const smoothQ = isFlickerFix();
+          if (smoothQ) {
+            const wantWalk = inv._queueWalk ? qd > 5 : qd > 14;
+            let walked = false;
+            if (wantWalk) {
+              const arrived = invaderToward(g, inv, qSpot.x, qSpot.y, inv.speed * 0.75, dt);
+              walked = !arrived;
+            }
+            inv._queueWalk = walked;
+            tickLocomotion(inv, dt, walked, walked ? inv.speed * 0.75 : 0);
+          } else {
+            const arrived = qd <= 4 || invaderToward(g, inv, qSpot.x, qSpot.y, inv.speed * 0.75, dt);
+            tickLocomotion(inv, dt, !arrived, !arrived ? inv.speed * 0.75 : 0);
+          }
         }
       }
       return;
     }
     inv.ladderId = null;
+    inv.climbing = false;
     inv.waitClimb = false;
     inv.insideTower = false;
   }
@@ -766,7 +990,8 @@ export function updateInvader(g, inv, dt) {
   }
 
   if (inv.chaseCd > 0) inv.chaseCd = Math.max(0, inv.chaseCd - dt);
-  const meleeR = invaderIsKeepRush(g, inv) ? 36 : (isOrk(inv) ? orkMeleeRange(inv) : 140);
+  const baseMeleeR = invaderIsKeepRush(g, inv) ? 36 : (isOrk(inv) ? orkMeleeRange(inv) : 140);
+  const meleeR = inv.stairAssaultId ? Math.min(baseMeleeR, 64) : baseMeleeR;
   let melee = (inv.chaseCd || 0) > 0 ? null : findInvaderMeleeTarget(g, inv, meleeR);
   // Long berserker charges need a clear run: never chase around the Keep or a wall corner.
   if (melee && meleeR > 140 && inv.layer === 0 && dist(inv.x, inv.y, melee.x, melee.y) > 140) {
@@ -774,8 +999,12 @@ export function updateInvader(g, inv, dt) {
     if (!hasGridLOS(g.nav.invGround, inv.x, inv.y, melee.x, melee.y)) melee = findInvaderMeleeTarget(g, inv, 140);
   }
   if (melee) {
+    if (inv.layer === 1 && (inv.rampartRaidUntil || 0) > g.time) {
+      inv.rampartRaidUntil = Math.max(inv.rampartRaidUntil, g.time + 8);
+    }
     const dd = dist(inv.x, inv.y, melee.x, melee.y);
-    if (dd <= inv.cfg.range) {
+    const meleeHold = (isFlickerFix() && inv.attacking) ? 6 : 0;
+    if (dd <= inv.cfg.range + meleeHold) {
       inv.dbg = 'melee-unit';
       inv.stuckT = 0;
       inv._chaseStall = 0;
@@ -799,11 +1028,12 @@ export function updateInvader(g, inv, dt) {
       const netMoved = inv._chaseSampleT == null ? 99 : Math.hypot(inv.x - (inv._chaseX ?? inv.x), inv.y - (inv._chaseY ?? inv.y));
       const progress = inv._chaseSampleT == null ? 99 : (sameTgt ? (inv._chaseD - dd) : netMoved);
       // the crowd around one target grows outward roughly with √(attackers)
-      const focusN = meleeFocusCounts(g).get(melee.ref.id) || 0;
+      const activeN = activeMeleeFocusCounts(g).get(melee.ref.id) || 0;
       const tr = crowdTraits();
-      const ring = Math.sqrt(focusN) * (bodyRadius(inv) * 2 * tr.open.space + tr.open.pad) * 0.75;
+      const ring = Math.sqrt(activeN) * (bodyRadius(inv) * 2 * tr.open.space + tr.open.pad) * 0.75;
       const near = dd <= inv.cfg.range + bodyRadius(melee.ref) + ring + 30;
-      inv.crowdWait = near && progress < 6 && focusN >= 2;
+      inv.crowdWait = near && progress < 6 && activeN >= 2;
+      if (inv.crowdWait) inv._crowdProbeT = g.time;
       if (!inv.crowdWait && inv._chaseSampleT != null && progress < 6) {
         inv._chaseStall = 0;
         inv.stuckT = 0;
@@ -821,12 +1051,37 @@ export function updateInvader(g, inv, dt) {
       inv._chaseSampleT = g.time;
     }
     if (inv.crowdWait) {
+      const activeN = activeMeleeFocusCounts(g).get(melee.ref.id) || 0;
+      if (activeN < 1 || g.time - (inv._crowdProbeT ?? g.time) >= 1.5) {
+        inv.crowdWait = false;
+        inv._crowdProbeT = g.time;
+        inv._chaseSampleT = g.time;
+        inv._chaseD = dd;
+        inv._chaseX = inv.x;
+        inv._chaseY = inv.y;
+      }
+    }
+    if (inv.crowdWait) {
       inv.dbg = 'melee-wait';
       endAttack(inv);
       if (melee.x < inv.x - 2) setFacing(g, inv, -1);
       else if (melee.x > inv.x + 2) setFacing(g, inv, 1);
       // keep leaning in gently so the gap closes the moment a slot frees up
-      if (inv.layer === 0) invaderNavigateTo(g, inv, melee.x, melee.y, inv.speed * 0.25, dt, 0.8);
+      if (inv.layer === 0) {
+        invaderNavigateTo(g, inv, melee.x, melee.y, inv.speed * 0.25, dt, 0.8);
+      } else if (inv.layer === 1) {
+        g.nav.ensureBuilt(g);
+        if (hasGridLOS(g.nav.invL1, inv.x, inv.y, melee.x, melee.y)) {
+          layer1Steer(g, inv, (melee.x - inv.x) / Math.max(1, dd), (melee.y - inv.y) / Math.max(1, dd), inv.speed * 0.28, dt, 0.55);
+        } else {
+          const l1Path = findGridPath(g.nav.invL1, inv.x, inv.y, melee.x, melee.y);
+          if (l1Path && l1Path.length) {
+            const wp = l1Path[0];
+            const dw = dist(inv.x, inv.y, wp.x, wp.y);
+            if (dw > 0.5) layer1Steer(g, inv, (wp.x - inv.x) / dw, (wp.y - inv.y) / dw, inv.speed * 0.28, dt, 0.55);
+          }
+        }
+      }
       tickLocomotion(inv, dt, false, 0);
       return;
     }
@@ -942,9 +1197,38 @@ export function updateInvader(g, inv, dt) {
     }
 
     const goal = invaderGoal(g, inv);
+    if (goal.climbStair) {
+      const dd = dist(inv.x, inv.y, goal.climbStair.botPt.x, goal.climbStair.botPt.y);
+      if (dd <= 16) {
+        inv.descending = { top: goal.climbStair.topPt, bot: goal.climbStair.botPt, dir: 'up', t: 0 };
+        inv.attacking = false;
+        inv.state = 'walk';
+        inv._stairUpStall = 0;
+        return;
+      }
+      inv.dbg = 'stair-up-walk';
+      endAttack(inv);
+      const px = inv.x;
+      const py = inv.y;
+      invaderNavigateTo(g, inv, goal.x, goal.y, inv.speed, dt, 0.55);
+      const moved = Math.hypot(inv.x - px, inv.y - py);
+      inv._stairUpStall = moved < 0.3 ? (inv._stairUpStall || 0) + dt : 0;
+      if (inv._stairUpStall > 2.0) {
+        inv.stairAssaultId = null;
+        inv.rampartClearCd = g.time + 6;
+        inv._stairUpStall = 0;
+      }
+      tickLocomotion(inv, dt, true, inv.speed);
+      return;
+    }
     if (goal.keep) {
       const k = g.castle.keep;
-      if (rectDist(inv.x, inv.y, k) <= inv.cfg.range + 4) {
+      const keepDist = rectDist(inv.x, inv.y, k);
+      const keepHold = (isFlickerFix() && inv.attacking) ? 6 : 0;
+      if (keepDist <= inv.cfg.range + 4 + keepHold) {
+        inv.crowdWait = false;
+        inv._keepSampleT = null;
+        inv.dbg = 'keep-atk';
         inv._meleeAnchor = { kind: 'keep', maxR: inv.cfg.range + 3 };
         const np = nearestPointOnRect(inv.x, inv.y, k);
         if (np.x < inv.x - 2) setFacing(g, inv, -1);
@@ -957,6 +1241,48 @@ export function updateInvader(g, inv, dt) {
         return;
       }
 
+      if (isFlickerFix()) {
+        if (keepDist <= inv.cfg.range + 65) {
+          inv._chaseTickT = g.time;
+          if (inv.crowdWait) {
+            if (g.time - (inv._keepProbeT ?? 0) >= 1.2) {
+              inv._keepProbeT = g.time;
+              inv.crowdWait = false;
+              inv._keepSampleT = g.time;
+              inv._keepD = keepDist;
+            } else {
+              inv.dbg = 'keep-wait';
+              endAttack(inv);
+              const np = nearestPointOnRect(inv.x, inv.y, k);
+              if (np.x < inv.x - 2) setFacing(g, inv, -1);
+              else if (np.x > inv.x + 2) setFacing(g, inv, 1);
+              tickLocomotion(inv, dt, false, 0);
+              return;
+            }
+          }
+          if (inv._keepSampleT == null || g.time - inv._keepSampleT > 2.2) {
+            inv._keepSampleT = g.time;
+            inv._keepD = keepDist;
+          } else if (g.time - inv._keepSampleT >= 1.0) {
+            const prog = inv._keepD - keepDist;
+            inv._keepSampleT = g.time;
+            inv._keepD = keepDist;
+            if (prog < 6) {
+              inv.crowdWait = true;
+              inv._keepProbeT = g.time;
+              inv.dbg = 'keep-wait';
+              endAttack(inv);
+              tickLocomotion(inv, dt, false, 0);
+              return;
+            }
+          }
+        } else {
+          inv._keepSampleT = null;
+          inv.crowdWait = false;
+        }
+      }
+
+      inv.dbg = 'keep-walk';
       endAttack(inv);
       const dd = dist(inv.x, inv.y, goal.x, goal.y);
       if (hasGridLOS(g.nav.invGround, inv.x, inv.y, goal.x, goal.y)) {
@@ -1008,15 +1334,77 @@ export function updateInvader(g, inv, dt) {
   }
 
   // close to the wall, attackers claim a real hack spot (see hackSpotFor)
-  const claim = rectDist(inv.x, inv.y, seg) <= 90 ? hackSpotFor(g, seg, inv) : null;
+  const wide = isWideGateAssault();
+  const faceDistNow = wide ? wallFaceDist(g, seg, inv.x, inv.y) : rectDist(inv.x, inv.y, seg);
+  const claim = faceDistNow <= (wide ? 95 : 90) ? hackSpotFor(g, seg, inv) : null;
   const stand = claim ? claim.pt : wallStandPoint(g, seg, inv);
   const dd = dist(inv.x, inv.y, stand.x, stand.y);
   if (claim && claim.wait) {
+    // Overflow flank reroute:
+    // - ORIGINAL (W1): only noClimb non-sappers split off after 2.5s.
+    // - WIDE ASSAULT (G3): all non-sapper melee attackers spill over to nearby
+    //   ladders/towers or less-crowded walls/breaches so mobs don't idle behind gates.
+    const canOverflow = wide ? !inv.cfg.sapper : (inv.cfg.noClimb && !inv.cfg.sapper);
+    const waitGoal = wide ? (2.5 + (inv.id % 5) * 0.35) : 2.5;
+    if (canOverflow && (!wide || g.time >= (inv._rerouteCd || 0))) {
+      inv.hackWaitT = (inv.hackWaitT || 0) + dt;
+      if (inv.hackWaitT >= waitGoal && g.castle.segments.length > 1) {
+        inv.hackWaitT = 0;
+        if (wide && !inv.cfg.noClimb && (inv.seekCd || 0) <= 0) {
+          const altAsc = findClimbableAscent(g, inv, null, 360);
+          const altSlot = altAsc ? getSlot(g, altAsc.slotId) : null;
+          if (altAsc && altSlot) {
+            inv._rerouteCd = g.time + 6;
+            inv.hackWait = false;
+            endAttack(inv);
+            invaderNavigateTo(g, inv, altSlot.groundPt.x, altSlot.groundPt.y, inv.speed, dt, 0.55);
+            tickLocomotion(inv, dt, true, inv.speed);
+            return;
+          }
+        }
+        const curWaitCount = g._hackLay && g._hackLay.get(seg.id) ? g._hackLay.get(seg.id).wait.size : 0;
+        let bestAlt = null;
+        let bestAltScore = Infinity;
+        for (const s of g.castle.segments) {
+          if (s.id === seg.id) continue;
+          const isBr = g.breached.has(s.id) || g.segmentHp[s.id] <= 0;
+          const hasRam = g.sieges.some((e) => !e.remove && e.state !== 'destroyed' && e.kind === 'ram' && e.segId === s.id);
+          const waitCount = g._hackLay && g._hackLay.get(s.id) ? g._hackLay.get(s.id).wait.size : 0;
+          if (wide && !isBr && !hasRam && !(curWaitCount >= 2 && waitCount < curWaitCount)) continue;
+          const hpPct = g.segmentHp[s.id] / s.maxHp;
+          const sDist = dist(inv.x, inv.y, s.dockPoint.x, s.dockPoint.y);
+          const score = (isBr ? -2000 : hasRam ? -600 : 0) + waitCount * 300 + hpPct * 160 + sDist * 0.25;
+          if (score < bestAltScore) { bestAltScore = score; bestAlt = s; }
+        }
+        if (bestAlt) {
+          inv.segId = bestAlt.id;
+          inv._rerouteCd = g.time + 7;
+          inv._navPath = null;
+          inv.hackWait = false;
+          endAttack(inv);
+          const npt = wallStandPoint(g, bestAlt, inv);
+          invaderNavigateTo(g, inv, npt.x, npt.y, inv.speed, dt, 0.65);
+          tickLocomotion(inv, dt, true, inv.speed);
+          return;
+        }
+      }
+    }
     // every spot along this wall is taken: wait one step behind the hack line
     inv.dbg = 'hack-wait';
     inv.hackWait = true;
     endAttack(inv);
-    if (dd > 20) {
+    if (isFlickerFix()) {
+      inv._hackWaitWalk = inv._hackWaitWalk ? dd > 16 : dd > 28;
+      if (inv._hackWaitWalk) {
+        invaderNavigateTo(g, inv, stand.x, stand.y, inv.speed, dt, 0.65);
+        tickLocomotion(inv, dt, true, inv.speed);
+      } else {
+        const np = wide ? wallStrikePoint(g, seg, inv.x, inv.y) : nearestPointOnRect(inv.x, inv.y, seg);
+        if (np.x < inv.x - 2) setFacing(g, inv, -1);
+        else if (np.x > inv.x + 2) setFacing(g, inv, 1);
+        tickLocomotion(inv, dt, false, 0);
+      }
+    } else if (dd > 20) {
       invaderNavigateTo(g, inv, stand.x, stand.y, inv.speed, dt, 0.65);
       tickLocomotion(inv, dt, true, inv.speed);
     } else {
@@ -1024,15 +1412,21 @@ export function updateInvader(g, inv, dt) {
     }
     return;
   }
-  const segReach = seg.approachDir === 'up' ? 38 : 26;
-  const atHackSpot = dd <= 14 || (rectDist(inv.x, inv.y, seg) <= segReach && dd <= 28);
+  inv.hackWaitT = 0;
+  inv._hackWaitWalk = false;
+  const segReach = wide ? (seg.approachDir === 'up' ? 42 : 30) : (seg.approachDir === 'up' ? 38 : 26);
+  const hackHold = (isFlickerFix() && inv.attacking) ? 6 : 0;
+  const atHackSpot = dd <= (14 + hackHold) || (faceDistNow <= (segReach + hackHold) && dd <= ((wide ? 25 : 28) + hackHold));
   // the hack line in front of a wall is a tight space: shoulder-to-shoulder spacing
   if (dd <= 70) inv._hackLineT = g.time;
   if (!atHackSpot) {
     inv.dbg = 'stand-walk';
     endAttack(inv);
     g.nav.ensureBuilt(g);
-    if (dd <= 90 && hasGridLOS(g.nav.invGround, inv.x, inv.y, stand.x, stand.y)) {
+    const directWalk = dd <= (wide ? 115 : 90)
+      && (hasGridLOS(g.nav.invGround, inv.x, inv.y, stand.x, stand.y)
+          || (wide && hasDirectGroundLOS(g, inv.x, inv.y, stand.x, stand.y)));
+    if (directWalk) {
       invaderSteer(g, inv, (stand.x - inv.x) / dd, (stand.y - inv.y) / dd, inv.speed, dt, dd < 8 ? 0 : 0.65);
     } else {
       const sf = sampleFlow(g.nav.invGround, getSegmentFlow(g, seg.id), inv.x, inv.y);
@@ -1050,20 +1444,26 @@ export function updateInvader(g, inv, dt) {
 
   // Giants reach over the parapet and swat rampart defenders instead of stone.
   const swat = inv.cfg.reachUp ? giantRampartTarget(g, inv) : null;
-  const np = nearestPointOnRect(inv.x, inv.y, seg);
+  const np = wide ? wallStrikePoint(g, seg, inv.x, inv.y) : nearestPointOnRect(inv.x, inv.y, seg);
   const faceX = swat ? swat.x : np.x;
   if (faceX < inv.x - 2) setFacing(g, inv, -1);
   else if (faceX > inv.x + 2) setFacing(g, inv, 1);
   beginAttack(inv);
   if (tickAttack(inv, dt, hitPhaseOf(inv.type))) {
     if (swat) {
-      emitPopup(g.fx, swat.x, swat.y - 30, 'SWATTED!', '#e8c88a', 11, { tag: 'swat', cooldown: 2, radius: 100 });
       invaderStrikeUnit(g, inv, swat);
     } else if (inv.cfg.chip > 0) {
-      const big = inv.cfg.chip >= 20;
-      damageSegment(g, seg.id, inv.cfg.chip * g.diff.dmgMul);
-      if (inv.cfg.sapper) g.events.emit('sapperDig', { inv, seg, amount: inv.cfg.chip * g.diff.dmgMul });
-      emitBurst(g.fx, np.x, np.y, { count: big ? 12 : 4, kind: 'debris', color: '#8b8678', speed: big ? 120 : 60, life: 0.5, size: big ? 2.8 : 1.8, gravity: 190 });
+      let chipDmg = inv.cfg.chip * g.diff.dmgMul;
+      let pounceGate = false;
+      if (inv.cfg.pounce && seg.kind === 'gate' && (inv._runDist || 0) >= inv.cfg.pounce.dist) {
+        chipDmg *= inv.cfg.pounce.mul;
+        inv._runDist = 0;
+        pounceGate = true;
+      }
+      const big = chipDmg >= 20;
+      damageSegment(g, seg.id, chipDmg);
+      if (inv.cfg.sapper) g.events.emit('sapperDig', { inv, seg, amount: chipDmg });
+      emitBurst(g.fx, np.x, np.y, { count: big || pounceGate ? 10 : 4, kind: 'debris', color: seg.kind === 'gate' ? '#8c6137' : '#8b8678', speed: big ? 120 : 65, life: 0.5, size: big ? 2.8 : 1.8, gravity: 190 });
       if (big) {
         emitBurst(g.fx, np.x, np.y, { count: 4, kind: 'dust', color: '#c9bb99', speed: 50, life: 0.6, size: 4, gravity: 30 });
         sfx(g, 'ramImpact');

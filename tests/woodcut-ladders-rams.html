@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ladders &amp; rams — gallery</title>
+<style>
+  body { margin: 0; background: #17140f; color: #e8dcc0; font: 14px Georgia, serif; }
+  header { padding: 16px 22px 8px; display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 19px; letter-spacing: 0.08em; color: #e5c687; }
+  h2 { margin: 0 0 6px; font-size: 16px; color: #e5c687; letter-spacing: 0.05em; }
+  header p { margin: 0; color: #b8a986; }
+  .ctl { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ctl button { background: #2a241a; color: #e8dcc0; border: 1px solid #5a4a30; border-radius: 4px; padding: 5px 10px; font: 12px Georgia, serif; cursor: pointer; }
+  .ctl button.on { background: #c9a227; color: #17110a; border-color: #c9a227; }
+  .card { margin: 10px 22px 18px; padding: 12px 14px; background: #201b14; border: 1px solid #3a3022; border-radius: 8px; }
+  .card p { margin: 0 0 8px; color: #b8a986; }
+  canvas { display: block; border-radius: 6px; width: 100%; max-width: 1180px; height: auto; background: #dfd2a8; }
+  ul { margin: 0; padding-left: 18px; color: #d6c9a6; max-width: 1180px; }
+  li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LADDERS &amp; RAMS</h1>
+  <p>Live loops of the in-game art.</p>
+  <div class="ctl" id="mapCtl"></div>
+</header>
+<div class="card">
+  <h2>On the woodcut castle</h2>
+  <p>Ladders docked on every side (raised in a loop, with climbers' weight), more being carried in; rams striking every gate and wall segment, more rolling in. Human and orc alternate.</p>
+  <canvas id="map"></canvas>
+</div>
+<div class="card">
+  <h2>Ladders, close up (×1.9)</h2>
+  <p>Carried · raising · docked on a south wall · east wall · north wall · 50% HP · 25% HP · destroyed</p>
+  <canvas id="ladders"></canvas>
+</div>
+<div class="card">
+  <h2>Rams, close up (×1.6)</h2>
+  <p>Rolling · striking a south gate · an east wall · a north gate · 50% HP · 25% HP · destroyed</p>
+  <canvas id="rams"></canvas>
+</div>
+<div class="card">
+  <h2>Notes</h2>
+  <ul id="notes"></ul>
+</div>
+<script type="module">
+import { getCastle, CASTLE_LIST } from '../js/castles.js';
+import { bakeWoodcutBase } from '../js/woodcutTerrain.js';
+import { drawWoodcutLadder, drawWoodcutRam, LADDER_RAM_NOTES } from '../js/siegeLadderRamArt.js';
+
+const q = new URLSearchParams(location.search);
+let mapId = q.get('map') || 'stonekeep';
+document.getElementById('notes').innerHTML = LADDER_RAM_NOTES.map((n) => `<li>${n}</li>`).join('');
+
+const mapCtl = document.getElementById('mapCtl');
+for (const c of CASTLE_LIST) {
+  const b = document.createElement('button');
+  b.textContent = c.name.split(' ')[0].toUpperCase();
+  b.dataset.id = c.id;
+  b.classList.toggle('on', c.id === mapId);
+  mapCtl.append(b);
+}
+mapCtl.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  for (const o of mapCtl.children) o.classList.toggle('on', o === b);
+  setMap(b.dataset.id);
+});
+
+const DV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+let base, ladders, rams;
+function setMap(id) {
+  mapId = id;
+  const castle = getCastle(id);
+  base = bakeWoodcutBase(castle, 1);
+  ladders = []; rams = [];
+  const seen = {};
+  let i = 0;
+  for (const s of castle.dockSlots) {
+    if (!s.types.includes('ladder') || seen[s.side]) continue;
+    seen[s.side] = 1;
+    const [dx, dy] = DV[s.approachDir];
+    const edge = { x: s.rampartPt.x - dx * 17, y: s.rampartPt.y - dy * 17 };
+    const d = s.approachDir === 'up' ? 24 : 20;
+    const faction = i % 2 ? 'ork' : 'human';
+    ladders.push({ x: edge.x - dx * d, y: edge.y - dy * d, dir: s.approachDir, faction, off: i * 0.37, docked: true });
+    ladders.push({ x: s.groundPt.x - dx * 120 + dy * 30, y: s.groundPt.y - dy * 120 + dx * 30, dir: s.approachDir, faction: i % 2 ? 'human' : 'ork', off: i * 0.5, roll: [dx, dy] });
+    i++;
+  }
+  i = 0;
+  for (const sg of castle.segments) {
+    if (!sg.dockPoint) continue;
+    const dir = sg.approachDir;
+    const [dx, dy] = DV[dir];
+    const reach = dir === 'up' ? sg.dockPoint.y - (sg.y + sg.h) - 16
+      : dir === 'down' ? sg.y - sg.dockPoint.y
+      : dir === 'left' ? sg.dockPoint.x - (sg.x + sg.w) : sg.x - sg.dockPoint.x;
+    const faction = i % 2 ? 'human' : 'ork';
+    rams.push({ x: sg.dockPoint.x, y: sg.dockPoint.y, dir, reach, faction, off: i * 0.29, attack: true });
+    rams.push({ x: sg.dockPoint.x - dx * 150 - dy * 40, y: sg.dockPoint.y - dy * 150 + dx * 40, dir, reach, faction: i % 2 ? 'ork' : 'human', off: i * 0.6, roll: [dx, dy] });
+    i++;
+  }
+}
+setMap(mapId);
+
+function setup(id, w, h) {
+  const cv = document.getElementById(id);
+  cv.width = w * 2; cv.height = h * 2;
+  return { ctx: cv.getContext('2d'), w, h };
+}
+const M = setup('map', 1280, 720);
+const LS = setup('ladders', 1180, 470);
+const RS = setup('rams', 1180, 400);
+
+function drawLadder(ctx, x, y, faction, o) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(o.scale || 1, o.scale || 1);
+  drawWoodcutLadder(ctx, 0, 0, { ...o, faction });
+  ctx.restore();
+}
+function drawRam(ctx, x, y, faction, o) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(o.scale || 1, o.scale || 1);
+  drawWoodcutRam(ctx, 0, 0, { ...o, faction });
+  ctx.restore();
+}
+
+// a stub of woodcut wall for the close-ups: rampart top at the wall edge, face hanging south
+function wallStub(ctx, cx, cy, dir, dist, s, gate) {
+  const [dx, dy] = DV[dir];
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
+  const T = 26, W = 64;
+  let x0, y0, w, h;
+  if (dir === 'up') { x0 = -W / 2; y0 = -dist - T; w = W; h = T; }
+  else if (dir === 'down') { x0 = -W / 2; y0 = dist; w = W; h = T; }
+  else if (dir === 'left') { x0 = -dist - T; y0 = -W / 2; w = T; h = W; }
+  else { x0 = dist; y0 = -W / 2; w = T; h = W; }
+  ctx.fillStyle = '#d8c8a0'; ctx.fillRect(x0, y0, w, h);
+  ctx.strokeStyle = 'rgba(23,17,10,0.3)'; ctx.lineWidth = 0.6;
+  for (let yy = y0 + 6; yy < y0 + h; yy += 6) { ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x0 + w, yy); ctx.stroke(); }
+  ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.4; ctx.strokeRect(x0, y0, w, h);
+  if (dir === 'up') {
+    ctx.fillStyle = '#a99470'; ctx.fillRect(x0, y0 + h, w, 16);
+    ctx.strokeStyle = 'rgba(23,17,10,0.35)'; ctx.lineWidth = 0.6;
+    for (let yy = y0 + h + 5.5; yy < y0 + h + 16; yy += 5.5) { ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x0 + w, yy); ctx.stroke(); }
+    if (gate) { ctx.fillStyle = '#5a3a1e'; ctx.fillRect(-11, y0 + h + 1, 22, 15); ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.2; ctx.strokeRect(-11, y0 + h + 1, 22, 15); }
+    ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.4; ctx.strokeRect(x0, y0 + h, w, 16);
+  }
+  ctx.restore();
+}
+
+function frame(now) {
+  const time = now / 1000;
+  // ---- map
+  const m = M.ctx;
+  m.setTransform(2, 0, 0, 2, 0, 0);
+  m.drawImage(base, 0, 0, M.w, M.h);
+  const items = [];
+  for (const l of ladders) {
+    if (l.docked) {
+      const cyc = (time * 0.22 + l.off) % 1;
+      const raise = Math.min(1, cyc / 0.12);
+      const load = cyc < 0.12 ? 0 : Math.min(3, Math.floor((cyc - 0.12) * 8));
+      items.push({ y: l.y, draw: () => drawLadder(m, l.x, l.y, l.faction, { dir: l.dir, state: 'docked', raise, load, time, seed: 3 }) });
+    } else {
+      const k = (time * 0.09 + l.off) % 1;
+      const x = l.x + l.roll[0] * k * 80, y = l.y + l.roll[1] * k * 80;
+      items.push({ y, draw: () => drawLadder(m, x, y, l.faction, { dir: l.dir, state: 'approach', time, seed: 4 }) });
+    }
+  }
+  for (const r of rams) {
+    if (r.attack) {
+      const phase = (time / 1.75 + r.off) % 1;
+      items.push({ y: r.y, draw: () => drawRam(m, r.x, r.y, r.faction, { dir: r.dir, state: 'attack', phase, reach: r.reach, time, seed: 2 }) });
+    } else {
+      const k = (time * 0.07 + r.off) % 1;
+      const x = r.x + r.roll[0] * k * 90, y = r.y + r.roll[1] * k * 90;
+      items.push({ y, draw: () => drawRam(m, x, y, r.faction, { dir: r.dir, state: 'approach', reach: r.reach, time, seed: 5 }) });
+    }
+  }
+  items.sort((a, b) => a.y - b.y).forEach((it) => it.draw());
+
+  // ---- ladders sheet
+  const lc = LS.ctx, s = 1.9;
+  lc.setTransform(2, 0, 0, 2, 0, 0);
+  lc.fillStyle = '#d9cba0'; lc.fillRect(0, 0, LS.w, LS.h);
+  const lcols = [
+    { dir: 'left', state: 'approach' },
+    { dir: 'up', state: 'docked', raise: -1 },
+    { dir: 'up', state: 'docked', load: 2, wall: true },
+    { dir: 'left', state: 'docked', load: 1, wall: true },
+    { dir: 'down', state: 'docked', load: 2, wall: true },
+    { dir: 'up', state: 'docked', hpPct: 0.5 },
+    { dir: 'up', state: 'docked', hpPct: 0.25 },
+    { dir: 'up', state: 'destroyed' },
+  ];
+  ['human', 'ork'].forEach((faction, r) => {
+    lcols.forEach((c, i) => {
+      const x = 72 + i * 146, y = 125 + r * 225;
+      const dist = c.dir === 'up' ? 24 : 20;
+      if (c.wall || c.raise === -1) wallStub(lc, x, y, c.dir, dist, s);
+      const raise = c.raise === -1 ? Math.min(1, ((time * 0.5) % 1.6) / 0.6) : 1;
+      drawLadder(lc, x, y, faction, { dir: c.dir, state: c.state, raise, load: c.load || 0, hpPct: c.hpPct ?? 1, time, scale: s, seed: 2 + i });
+    });
+  });
+
+  // ---- rams sheet
+  const rc = RS.ctx;
+  rc.setTransform(2, 0, 0, 2, 0, 0);
+  rc.fillStyle = '#d9cba0'; rc.fillRect(0, 0, RS.w, RS.h);
+  const rcols = [
+    { dir: 'left', state: 'approach', reach: 20 },
+    { dir: 'up', state: 'attack', reach: 18, wall: true, gate: true },
+    { dir: 'left', state: 'attack', reach: 36, wall: true },
+    { dir: 'down', state: 'attack', reach: 34, wall: true },
+    { dir: 'up', state: 'approach', reach: 18, hpPct: 0.5 },
+    { dir: 'up', state: 'approach', reach: 18, hpPct: 0.25 },
+    { dir: 'up', state: 'destroyed', reach: 18 },
+  ];
+  ['human', 'ork'].forEach((faction, r) => {
+    rcols.forEach((c, i) => {
+      const x = 85 + i * 168, y = 105 + r * 195;
+      if (c.wall) wallStub(rc, x, y, c.dir, c.dir === 'up' ? c.reach + 16 : c.reach, 1.6, c.gate);
+      const phase = (time / 1.75 + i * 0.13) % 1;
+      drawRam(rc, x, y, faction, { dir: c.dir, state: c.state, phase, reach: c.reach, hpPct: c.hpPct ?? 1, time, scale: 1.6, seed: 2 + i });
+    });
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

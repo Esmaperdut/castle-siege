@@ -5,7 +5,7 @@
 // controls, tooltips, surge banner, toast, and debug telemetry panel.
 
 import { drawAnyPortrait } from './artStyle.js';
-import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS } from './config.js';
+import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD } from './config.js';
 import { fmtClock, fmtGold, clamp } from './utils.js';
 
 const ROLE_SHORT = {
@@ -145,7 +145,7 @@ export function initHud(callbacks = {}) {
   const divider = el('div', 'hud-divider');
   const controls = el('div', 'hud-controls');
   const speedGroup = el('div', 'speed-group');
-  const speedBtns = [0.5, 1, 2].map((spd) => {
+  const speedBtns = [0.5, 0.75, 1, 1.5, 2].map((spd) => {
     const b = el('button', 'spd-btn', `${spd}×`);
     b.type = 'button';
     b.dataset.speed = String(spd);
@@ -226,7 +226,7 @@ export function initHud(callbacks = {}) {
   const auraMeter = el('div', 'meter aura-meter');
   const auraFill = el('div', 'meter-fill');
   auraMeter.appendChild(auraFill);
-  const auraSub = el('div', 'aura-sub', 'PASSIVE · +25% ATK · -25% DMG');
+  const auraSub = el('div', 'aura-sub', '+25% ATK · -20% DMG · +20% GOLD');
   auraCard.append(auraHead, auraMeter, auraSub);
 
   // Clean keyboard hints
@@ -392,8 +392,8 @@ export function updateHud(g, uiState = {}) {
 
   // Countdown clock (to 3:30 final wave) -> Clear Field attacker counter
   const inClearPhase = g.time >= FINAL_WAVE_SECONDS;
-  setText('clock', refs.clockVal, inClearPhase ? `${g.remainingAttackers || 0} LEFT` : fmtClock(g.timeLeft));
-  setText('clockSub', refs.clockSub, inClearPhase ? 'CLEAR FIELD' : 'FINAL WAVE');
+  setText('clock', refs.clockVal, g.routing ? 'ROUTING!' : inClearPhase ? `${g.remainingAttackers || 0} LEFT` : fmtClock(g.timeLeft));
+  setText('clockSub', refs.clockSub, g.routing ? 'VICTORY' : inClearPhase ? `ROUT AT ≤${ROUT_THRESHOLD}` : 'FINAL WAVE');
   const urgent = inClearPhase || g.timeLeft <= 30;
   if (prev.urgent !== urgent) {
     prev.urgent = urgent;
@@ -423,10 +423,12 @@ export function updateHud(g, uiState = {}) {
   }
 
   let nextTxt = 'HOLD UNTIL FINAL WAVE AT 3:30';
-  if (inClearPhase) {
+  if (g.routing) {
+    nextTxt = 'ENEMY ARMY ROUTING!';
+  } else if (inClearPhase) {
     nextTxt = (g.director && g.director.spawningComplete && !g.director.spawningComplete())
       ? 'FINAL WAVE DEPLOYING...'
-      : `DEFEAT ALL REMAINING ATTACKERS (${g.remainingAttackers || 0})`;
+      : `BREAK THE ASSAULT (${g.remainingAttackers || 0} LEFT · ROUT AT ≤${ROUT_THRESHOLD})`;
   } else if (warn) {
     nextTxt = `INBOUND · ${warn.name.toUpperCase()}`;
   } else if (nextSurge) {

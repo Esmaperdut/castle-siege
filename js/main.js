@@ -13,11 +13,13 @@ import {
 } from './game.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
 import { renderWorld, renderTitleBackdrop } from './render.js';
-import { initHud, setHudVisible, updateHud, paintPortraitCanvas } from './hud.js';
+import { initHud, setHudVisible, updateHud } from './hud.js';
 import { ORK_UNIT_TYPES } from './orkArt.js';
-import {
-  drawAnyPortrait, getArtStyle, setArtStyle, onArtStyleChange, bakeAnyCastleBase,
-} from './artStyle.js';
+import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
+import { isPerfOpt, setPerfOpt, onPerfOptChange } from './perfMode.js';
+import { isFlickerFix, setFlickerFix, onFlickerFixChange } from './flickerFix.js';
+import { isWideGateAssault, setWideGateAssault, onWideGateAssaultChange } from './gateAssault.js';
+import { clearWoodcutSpriteCache } from './woodcutArt.js';
 import { audio } from './audio.js';
 import {
   FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES,
@@ -68,7 +70,7 @@ let hoverUnitType = null;
 let codexOpen = false;
 let codexPausedMatch = false;
 let activeCodexTab = 'garrison';
-const SPEEDS = [0.5, 1, 2];
+const SPEEDS = [0.5, 0.75, 1, 1.5, 2];
 const thumbs = {};
 let viewScale = 1;
 
@@ -511,52 +513,81 @@ function setWorldPace(pace) {
     b.classList.toggle('selected', Math.abs(Number(b.dataset.pace) - selectedWorldPace) < 0.01);
   }
   if (game) game.worldPace = selectedWorldPace;
+  hudDirty = true;
   try { localStorage.setItem(LS_PACE, String(selectedWorldPace)); } catch (e) { /* private mode */ }
 }
 
-// ---------------------------------------------------------------- unit art style
-function syncArtToggle() {
-  const cur = getArtStyle();
-  for (const b of document.querySelectorAll('.art-btn')) b.classList.toggle('selected', b.dataset.art === cur);
-}
-
-function repaintPortraits() {
-  for (const cv of document.querySelectorAll('canvas.codex-portrait')) {
-    paintCodexPortrait(cv, cv.dataset.type, Number(cv.dataset.size) || 40);
-  }
-  for (const cv of document.querySelectorAll('canvas.recruit-portrait')) {
-    if (cv.dataset.type) paintPortraitCanvas(cv, cv.dataset.type, Number(cv.dataset.size) || 34);
+// ---------------------------------------------------------------- performance toggle
+function syncOptToggle() {
+  const cur = isPerfOpt();
+  for (const b of document.querySelectorAll('.opt-btn')) {
+    b.classList.toggle('selected', (b.dataset.opt === 'on') === cur);
   }
 }
 
-function rebakeMaps() {
-  if (game) game.base = bakeAnyCastleBase(game.castle, 2);
-  for (const card of document.querySelectorAll('.castle-card')) {
-    const c = CASTLE_LIST.find((x) => x.id === card.dataset.id);
-    const cv = card.querySelector('canvas.thumb');
-    if (!c || !cv) continue;
-    thumbs[c.id] = bakeAnyCastleBase(c, 0.5);
-    const tctx = cv.getContext('2d');
-    tctx.clearRect(0, 0, cv.width, cv.height);
-    tctx.drawImage(thumbs[c.id], 0, 0, 640, 360);
-  }
-}
-
-function buildArtToggle() {
-  for (const b of document.querySelectorAll('.art-btn')) {
+function buildOptToggle() {
+  for (const b of document.querySelectorAll('.opt-btn')) {
     b.addEventListener('click', () => {
       b.blur();
-      setArtStyle(b.dataset.art);
+      setPerfOpt(b.dataset.opt === 'on');
       audio.unlock();
       audio.uiClick();
     });
   }
-  onArtStyleChange(() => {
-    syncArtToggle();
-    repaintPortraits();
-    rebakeMaps();
+  onPerfOptChange(syncOptToggle);
+  syncOptToggle();
+}
+
+function syncFlickerToggle() {
+  const cur = isFlickerFix();
+  for (const b of document.querySelectorAll('.flicker-btn')) {
+    b.classList.toggle('selected', (b.dataset.flicker === 'on') === cur);
+  }
+}
+
+function buildFlickerToggle() {
+  for (const b of document.querySelectorAll('.flicker-btn')) {
+    b.addEventListener('click', () => {
+      b.blur();
+      setFlickerFix(b.dataset.flicker === 'on');
+      audio.unlock();
+      audio.uiClick();
+    });
+  }
+  onFlickerFixChange(() => {
+    syncFlickerToggle();
+    clearWoodcutSpriteCache();
+    hudDirty = true;
   });
-  syncArtToggle();
+  syncFlickerToggle();
+}
+
+function syncGateToggle() {
+  const cur = isWideGateAssault();
+  for (const b of document.querySelectorAll('.gate-btn')) {
+    b.classList.toggle('selected', (b.dataset.gate === 'on') === cur);
+  }
+}
+
+function buildGateToggle() {
+  for (const b of document.querySelectorAll('.gate-btn')) {
+    b.addEventListener('click', () => {
+      b.blur();
+      setWideGateAssault(b.dataset.gate === 'on');
+      audio.unlock();
+      audio.uiClick();
+    });
+  }
+  onWideGateAssaultChange(() => {
+    syncGateToggle();
+    if (game) {
+      game._hackReg?.clear();
+      game._hackLay?.clear();
+      game._hackSlots?.clear();
+    }
+    hudDirty = true;
+  });
+  syncGateToggle();
 }
 
 function buildPaceToggle() {
@@ -599,6 +630,7 @@ function show(el, on) {
 function setGameSpeed(spd) {
   if (!SPEEDS.includes(spd)) return;
   gameSpeed = spd;
+  hudDirty = true;
   audio.uiClick();
 }
 
@@ -653,6 +685,7 @@ function startMatch() {
   game.muted = audio.isMuted();
   game.onEnd = () => { /* resolved in the loop */ };
   screen = 'playing';
+  hudDirty = true;
   show(titleScreen, false);
   show(pauseScreen, false);
   show(endScreen, false);
@@ -666,10 +699,12 @@ function togglePause(force) {
   const wantPaused = force !== undefined ? force : screen === 'playing';
   if (wantPaused && screen === 'playing') {
     screen = 'paused';
+    hudDirty = true;
     show(pauseScreen, true);
     audio.uiClick();
   } else if (!wantPaused && screen === 'paused') {
     screen = 'playing';
+    hudDirty = true;
     show(pauseScreen, false);
     acc = 0;
     audio.uiClick();
@@ -745,6 +780,7 @@ function onMatchEnd(result) {
     invader_raider: 'R', invader_knight: 'K', invader_archer: 'A',
     ork_night_goblin: 'NG', ork_forest_goblin: 'FG', ork_savage: 'Sav', ork_black: 'Blk',
     ork_troll: 'Trl', ork_giant: 'Gnt', ork_shaman: 'Sha',
+    ork_cave_goblin: 'CG', ork_wolf_rider: 'Wlf', ork_boyz: 'Boy',
   };
   const slainSub = g.faction === 'ork'
     ? ORK_TYPES.filter((k) => bt[k]).map((k) => `${bt[k]}${SHORT[k]}`).join(' · ') || 'none'
@@ -852,7 +888,10 @@ function handlePress(code) {
     return;
   }
   const slot = DIGIT_MAP[code];
-  if (slot !== undefined) tryStation(game, DEFENDER_ORDER[slot]);
+  if (slot !== undefined) {
+    tryStation(game, DEFENDER_ORDER[slot]);
+    hudDirty = true;
+  }
 }
 
 function syncInput() {
@@ -882,6 +921,11 @@ let acc = 0;
 let fpsTimer = 0;
 let fpsFrames = 0;
 
+let lastHudSync = 0;
+let hudDirty = true;
+let lastHudGold = -1;
+let lastHudPhase = '';
+
 function uiStateObj() {
   return {
     speed: gameSpeed,
@@ -891,13 +935,19 @@ function uiStateObj() {
   };
 }
 
-function render(ui) {
+function render(ui, now = performance.now()) {
   ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
   ctx.clearRect(0, 0, WORLD_W, WORLD_H);
 
   if (game && screen !== 'title') {
     renderWorld(ctx, game, ui);
-    updateHud(game, ui);
+    if (!isPerfOpt() || hudDirty || (now - lastHudSync) >= 66 || game.gold !== lastHudGold || game.phase !== lastHudPhase) {
+      updateHud(game, ui);
+      lastHudSync = now;
+      lastHudGold = game.gold;
+      lastHudPhase = game.phase;
+      hudDirty = false;
+    }
     if (screen === 'paused') {
       ctx.fillStyle = 'rgba(10, 8, 5, 0.45)';
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
@@ -954,7 +1004,7 @@ function frame(now) {
     acc = 0;
   }
 
-  render(uiStateObj());
+  render(uiStateObj(), now);
 }
 
 // ---------------------------------------------------------------- debug hook
@@ -1003,6 +1053,12 @@ function installDebugHook() {
     setSpeed: (s) => setGameSpeed(s),
     get worldPace() { return selectedWorldPace; },
     setWorldPace: (p) => setWorldPace(p),
+    get perfOpt() { return isPerfOpt(); },
+    setPerfOpt: (on) => setPerfOpt(on),
+    get flickerFix() { return isFlickerFix(); },
+    setFlickerFix: (on) => setFlickerFix(on),
+    get wideGateAssault() { return isWideGateAssault(); },
+    setWideGateAssault: (on) => setWideGateAssault(on),
     get hoverUnitType() { return hoverUnitType; },
     setHoverUnit: (t) => { hoverUnitType = t; },
     openCodex: (tab) => openCodex(tab),
@@ -1038,6 +1094,12 @@ function installDebugHook() {
     getZoneById,
     isPointInZone,
     layer1Walkable,
+    isPerfOpt,
+    setPerfOpt,
+    isFlickerFix,
+    setFlickerFix,
+    isWideGateAssault,
+    setWideGateAssault,
     live: () => game,
     liveViolations: () => (game ? geometryViolations(game) : []),
   };
@@ -1057,22 +1119,25 @@ function boot() {
   } catch (e) { /* private mode */ }
 
   initHud({
-    onStation: (type) => { if (game && screen === 'playing') tryStation(game, type); },
+    onStation: (type) => { if (game && screen === 'playing') { tryStation(game, type); hudDirty = true; } },
     onSetSpeed: (spd) => setGameSpeed(spd),
     onToggleMute: () => {
       const muted = audio.toggleMute();
       if (game) game.muted = muted;
+      hudDirty = true;
       if (!muted) audio.uiClick();
     },
     onTogglePause: () => togglePause(),
     onOpenCodex: () => openCodex(),
-    onHoverUnit: (type) => { hoverUnitType = type; },
+    onHoverUnit: (type) => { hoverUnitType = type; hudDirty = true; },
   });
   buildCastleCards();
   buildDiffCards();
   buildDirectorCards();
   buildPaceToggle();
-  buildArtToggle();
+  buildOptToggle();
+  buildFlickerToggle();
+  buildGateToggle();
   buildLegend(pauseLegend);
   buildCodexModal();
   selectCastle(selectedCastle);

@@ -12,7 +12,7 @@
 
 import { INVADER_SPEED_MUL } from '../config.js';
 import { clamp, dist } from '../utils.js';
-import { emitBurst, emitRing, emitPopup } from '../particles.js';
+import { emitBurst, emitRing } from '../particles.js';
 import { sfx, setFacing } from './state.js';
 import { invaderSteer, isOnBattlefield } from './movement.js';
 import { applyDamage, endAttack, tickLocomotion } from './combat.js';
@@ -130,7 +130,6 @@ export function updateOrkTraits(g, inv, dt) {
       inv.stupidT = lerpRange(g, cfg.stupid.every);
       if (freeAgent(inv) && !inv.attacking && g.rng.next() < cfg.stupid.chance) {
         inv.dazeT = cfg.stupid.dur;
-        emitPopup(g.fx, inv.x, inv.y - 54, pick(g, ['DUH…?', 'WOT?', 'HUNGRY…', '…SHINY?']), '#b8d6c4', 10, { tag: 'troll_daze', cooldown: 3, radius: 80 });
         endAttack(inv);
         tickLocomotion(inv, dt, false, 0);
         return true;
@@ -172,7 +171,6 @@ export function updateOrkTraits(g, inv, dt) {
       if (threat && countAllies(g, inv, k.allyRadius, isOrk) === 0) {
         inv.fleeT = k.fleeT;
         inv.panicCd = k.cooldown;
-        emitPopup(g.fx, inv.x, inv.y - 26, pick(g, ['EEEK!', 'RUN!', 'NOT ME!', 'MUMMY!']), '#c8e86a', 9.5, { tag: 'gob_flee', cooldown: 2.2, radius: 90 });
         sfx(g, 'gobShriek');
         return true;
       }
@@ -195,7 +193,6 @@ export function updateOrkTraits(g, inv, dt) {
       if (n >= 2) {
         emitRing(g.fx, inv.x, inv.y - 10, { r0: 8, r1: ch.radius, life: 0.7, color: 'rgba(120, 235, 80, 0.85)', width: 3 });
         emitBurst(g.fx, inv.x, inv.y - 30, { count: 10, kind: 'ember', color: '#8cff5a', speed: 70, life: 0.6, size: 2, gravity: -30 });
-        emitPopup(g.fx, inv.x, inv.y - 46, pick(g, ['ZOG-ZOG-KRUMP!', 'DA GREEN TAKES YA!', 'FEEL DA MOON!']), '#9cff6a', 10, { tag: 'chant', cooldown: 4, radius: 140 });
         sfx(g, 'shamanChant');
       } else {
         inv.chantT = 2; // nobody to rouse: try again soon
@@ -224,11 +221,7 @@ export function orkDamageMul(g, inv) {
   const kinds = mob.kinds || GOBLIN_KINDS;
   const n = countAllies(g, inv, mob.radius, (o) => kinds.includes(o.type));
   if (n + 1 >= mob.count) {
-    if (!inv._mobShown) {
-      inv._mobShown = true;
-      const boyz = inv.type === 'ork_boyz';
-      emitPopup(g.fx, inv.x, inv.y - (boyz ? 40 : 26), boyz ? 'MOAR BOYZ!' : 'MOB!', boyz ? '#e88a6a' : '#c8e86a', 9, { tag: boyz ? 'boyz' : 'mob', cooldown: 5, radius: 120 });
-    }
+    inv._mobShown = true;
     return mob.dmgMul;
   }
   return 1;
@@ -268,7 +261,6 @@ export function giantStomp(g, inv, skip, dmg) {
   if (c !== skip && !c.dead && c.layer === 0 && dist(fx, fy, c.x, c.y) <= r) {
     applyDamage(g, { ref: c, kind: 'unit' }, dmg, inv.type);
   }
-  emitPopup(g.fx, fx, fy - 40, 'STOMP!', '#e8c88a', 11, { tag: 'stomp', cooldown: 2.5, radius: 120 });
 }
 
 /** Giants are tall enough to pluck defenders straight off the battlements. */

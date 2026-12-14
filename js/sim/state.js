@@ -146,6 +146,8 @@ export function addGold(g, amt) {
 
 export function setFacing(g, u, f) {
   if (u.facing === f) return;
+  if (u !== g.commander && g.time - (u._faceAt ?? -1) < 0.14) return;
+  u._faceAt = g.time;
   u.facing = f;
   g.stats.flips++;
   if (u === g.commander) u.flips = (u.flips || 0) + 1;
@@ -219,6 +221,8 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     worldPace: Math.max(0.3, Math.min(1.0, Number(worldPace) || 1)),
     timeLeft: FINAL_WAVE_SECONDS,
     finalStand: false,
+    routing: false,
+    routT: 0,
     remainingAttackers: 0,
 
     gold: START_GOLD,
@@ -337,6 +341,7 @@ export function buildSnapshot(g) {
     time: +g.time.toFixed(2),
     timeLeft: +g.timeLeft.toFixed(2),
     finalStand: !!g.finalStand,
+    routing: !!g.routing,
     remainingAttackers: g.remainingAttackers || 0,
     spawningComplete: g.director && g.director.spawningComplete ? !!g.director.spawningComplete() : false,
     gold: Math.floor(g.gold),

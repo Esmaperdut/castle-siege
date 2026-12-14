@@ -7,19 +7,19 @@
 //   5 layer-1 rampart / watchtower entities (Y-sorted)
 //   6 projectiles, particles, popups, surge arrows
 
-import { WORLD_W, WORLD_H, getTowerBonusAt, getZoneAt, getZoneById } from './castles.js';
+import { WORLD_W, WORLD_H, WALL_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects } from './castles.js';
 import {
   drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
 import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
-import { drawSiege, drawProjectile } from './siegeArt.js';
-import {
-  ORK_UNIT_TYPES, drawOrkSiege, drawOrkProjectile,
-} from './orkArt.js';
+import { drawProjectile } from './siegeArt.js';
+import { ORK_UNIT_TYPES, drawOrkProjectile } from './orkArt.js';
+import { drawSiegeEngine } from './siegeEngineArt.js';
 import { drawParticles, drawPopups } from './particles.js';
 import { POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
 import { clamp } from './utils.js';
+import { isPerfOpt } from './perfMode.js';
 
 function hpColor(pct) {
   if (pct > 0.6) return '#6fbf5e';
@@ -124,20 +124,82 @@ function drawUnitEntity(ctx, g, u, t) {
   }
 }
 
+/** Distance from a ram's centre to where its head strikes the segment it targets. */
+function ramReach(g, s) {
+  if (s._reachSeg === s.segId && s._reachDir === s.dir) return s._reach;
+  const seg = g.castle.segments.find((sg) => sg.id === s.segId);
+  let r = 20;
+  if (seg && seg.dockPoint) {
+    const d = seg.dockPoint;
+    // south faces: the door sits in the stone face hanging below the rampart
+    r = s.dir === 'up' ? d.y - (seg.y + seg.h) - WALL_FACE_H
+      : s.dir === 'down' ? seg.y - d.y
+      : s.dir === 'left' ? d.x - (seg.x + seg.w) : seg.x - d.x;
+    r = clamp(r, 4, 90); // the painter moves the rig forward for long reaches
+  }
+  s._reachSeg = s.segId; s._reachDir = s.dir; s._reach = r;
+  return r;
+}
+
+/** A tower against a north wall hides the part of its body behind that wall. */
+function towerFaceClip(g, s) {
+  if (s.dir !== 'down') return Infinity;
+  const half = 22;
+  let clip = Infinity;
+  for (const r of getOuterRects(g.castle)) {
+    if (s.x < r.x - 10 || s.x > r.x + r.w + 10 || r.y < s.y) continue;
+    clip = Math.min(clip, r.y - (s.y + half));
+  }
+  return clip < 40 ? Math.max(0, clip) : Infinity;
+}
+
+const byRenderY = (a, b) => a._ry - b._ry;
+
+/** The docked ladder a climbing invader is on (towers hide their climbers inside). */
+function climbLadderOf(g, inv) {
+  if (!inv.ladderId || inv.insideTower) return null;
+  for (const s of g.sieges) if (s.id === inv.ladderId) return s.kind === 'ladder' ? s : null;
+  return null;
+}
+
+function engineSeed(s) {
+  if (typeof s.id === 'number') return s.id;
+  let h = 7;
+  for (const ch of String(s.id)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return Math.abs(h);
+}
+
 function drawSiegeEntity(ctx, g, s, t) {
-  (s.faction === 'ork' ? drawOrkSiege : drawSiege)(ctx, s.kind, s.x, s.y, {
+  const opts = {
+    faction: s.faction === 'ork' ? 'ork' : 'human',
     dir: s.dir,
-    state: s.state === 'approach' ? 'approach' : s.state === 'destroyed' ? 'destroyed' : s.state,
+    state: s.state,
     phase: s.kind === 'tower' ? s.phase : s.state === 'attack' ? s.phase : 0,
     hpPct: clamp(s.hp / s.maxHp, 0, 1),
     time: t,
     flash: s.flash,
-    scale: 1,
-  });
+    seed: engineSeed(s),
+  };
+  if (s.kind === 'ladder') {
+    opts.raise = s.state === 'docked' ? clamp((s.dockT || 0) / 0.45, 0, 1) : 1;
+    opts.load = s.state === 'docked' && s.climberIds ? Math.min(3, s.climberIds.length) : 0;
+  } else if (s.kind === 'tower') {
+    opts.reach = s.state === 'docked' && s.rampartX !== undefined
+      ? clamp(Math.hypot(s.rampartX - s.x, s.rampartY - s.y) - 22, 14, 48) : 26;
+    opts.faceClip = towerFaceClip(g, s);
+    opts.crew = Math.min(4, (s.squadLeft || 0) + 1);
+  } else if (s.kind === 'ram') {
+    opts.reach = ramReach(g, s);
+    opts.faceH = s.dir === 'up' ? WALL_FACE_H : 0;
+    if (s._probe) opts.probe = s._probe; // validation hook (tests/siege-validate.html)
+  }
+  drawSiegeEngine(ctx, s.kind, s.x, s.y, opts);
 
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
-  if (pct < 0.999) drawBar(ctx, s.x, s.y - 34, 30, 4, pct, hpColor(pct), 0.95);
+  // towers stand tall (deck, poles, a raised bridge): keep their bar and squad above all that
+  const barY = s.kind === 'tower' ? s.y - 62 : s.kind === 'ram' ? s.y - 38 : s.y - 34;
+  if (pct < 0.999) drawBar(ctx, s.x, barY, 30, 4, pct, hpColor(pct), 0.95);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
     const queue = (s.squadQueue && s.squadQueue.length === s.squadLeft)
@@ -147,7 +209,7 @@ function drawSiegeEntity(ctx, g, s, t) {
     const total = queue.length + climbers;
     const spacing = 7;
     const x0 = s.x - ((total - 1) * spacing) * 0.5;
-    const py = s.y - 26;
+    const py = barY + 8;
     ctx.save();
     for (let i = 0; i < total; i++) {
       const isQueued = i < queue.length;
@@ -193,6 +255,104 @@ function getZoneScratch() {
   return _zoneScratch;
 }
 
+const _zoneFillCache = new WeakMap();
+function getBakedZoneFill(g, zone, fill) {
+  let byCastle = _zoneFillCache.get(g.castle);
+  if (!byCastle) {
+    byCastle = new Map();
+    _zoneFillCache.set(g.castle, byCastle);
+  }
+  const key = `${zone.id}|${fill}`;
+  let entry = byCastle.get(key);
+  if (entry) return entry;
+
+  const zRects = zone.rects || [zone.rect];
+  let minX = WORLD_W, minY = WORLD_H, maxX = 0, maxY = 0;
+  for (const r of zRects) {
+    if (r.x < minX) minX = r.x;
+    if (r.y < minY) minY = r.y;
+    if (r.x + r.w > maxX) maxX = r.x + r.w;
+    if (r.y + r.h > maxY) maxY = r.y + r.h;
+  }
+  for (const tw of (zone.towers || [])) {
+    if (tw.x - tw.r < minX) minX = tw.x - tw.r;
+    if (tw.y - tw.r < minY) minY = tw.y - tw.r;
+    if (tw.x + tw.r > maxX) maxX = tw.x + tw.r;
+    if (tw.y + tw.r > maxY) maxY = tw.y + tw.r;
+  }
+  const pad = 6;
+  const x = Math.max(0, Math.floor(minX - pad));
+  const y = Math.max(0, Math.floor(minY - pad));
+  const w = Math.max(1, Math.min(WORLD_W, Math.ceil(maxX + pad)) - x);
+  const h = Math.max(1, Math.min(WORLD_H, Math.ceil(maxY + pad)) - y);
+
+  const fillCanvas = document.createElement('canvas');
+  fillCanvas.width = w;
+  fillCanvas.height = h;
+  const fctx = fillCanvas.getContext('2d');
+  fctx.save();
+  fctx.translate(-x, -y);
+  fctx.fillStyle = fill;
+  for (const r of zRects) fctx.fillRect(r.x, r.y, r.w, r.h);
+  for (const tw of (zone.towers || [])) {
+    fctx.beginPath();
+    fctx.arc(tw.x, tw.y, tw.r - 3, 0, Math.PI * 2);
+    fctx.fill();
+  }
+  if (zone.layer === 0) {
+    fctx.globalCompositeOperation = 'destination-out';
+    const k = g.castle.keep;
+    fctx.fillRect(k.x - 2, k.y - 2, k.w + 4, k.h + 4);
+    for (const tw of g.castle.towers) {
+      fctx.beginPath();
+      fctx.arc(tw.x, tw.y, tw.r + 1, 0, Math.PI * 2);
+      fctx.fill();
+    }
+  }
+  fctx.restore();
+  entry = { bbox: { x, y, w, h }, fillCanvas };
+  byCastle.set(key, entry);
+  return entry;
+}
+
+const _postSpotCache = { g: null, key: '', spot: null };
+function getCachedPostSpot(g, c) {
+  if (!isPerfOpt()) return findPostSpot(g, c.x, c.y, c.layer);
+  const key = `${Math.round(c.x)}|${Math.round(c.y)}|${c.layer}|${g.defenders.length}|${g.nav ? g.nav.version : 0}`;
+  if (_postSpotCache.g === g && _postSpotCache.key === key) return _postSpotCache.spot;
+  const spot = findPostSpot(g, c.x, c.y, c.layer);
+  _postSpotCache.g = g;
+  _postSpotCache.key = key;
+  _postSpotCache.spot = spot;
+  return spot;
+}
+
+const _rangeFillCache = new Map();
+function getRangeFillStamp(radius, fill) {
+  const r = Math.max(1, Math.round(radius));
+  const key = `${r}|${fill}`;
+  let stamp = _rangeFillCache.get(key);
+  if (stamp) return stamp;
+  if (_rangeFillCache.size >= 48) {
+    _rangeFillCache.delete(_rangeFillCache.keys().next().value);
+  }
+  const dim = r * 2 + 4;
+  stamp = document.createElement('canvas');
+  stamp.width = dim;
+  stamp.height = dim;
+  const sctx = stamp.getContext('2d');
+  const cx = dim * 0.5;
+  const grad = sctx.createRadialGradient(cx, cx, radius * 0.25, cx, cx, radius);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, fill);
+  sctx.fillStyle = grad;
+  sctx.beginPath();
+  sctx.arc(cx, cx, radius, 0, Math.PI * 2);
+  sctx.fill();
+  _rangeFillCache.set(key, stamp);
+  return stamp;
+}
+
 function zoneThemeForType(type) {
   if (type === 'defender_halberdier') {
     return { stroke: 'rgba(245, 180, 75, 0.92)', fill: '#f5a638', fillAlpha: 0.17 };
@@ -214,6 +374,71 @@ function drawZoneOverlay(ctx, g, zone, style) {
   } = style || {};
 
   const zRects = zone.rects || [zone.rect];
+  const aClamp = clamp(alpha, 0, 1);
+
+  if (isPerfOpt()) {
+    // Fast direct path for simple rectangular non-courtyard zones with no watchtowers
+    if (zRects.length === 1 && !(zone.towers && zone.towers.length) && zone.layer !== 0) {
+      const r = zRects[0];
+      ctx.save();
+      ctx.globalAlpha = aClamp * fillAlpha;
+      ctx.fillStyle = fill;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.globalAlpha = aClamp;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -t * 18;
+      ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+      ctx.setLineDash([]);
+      ctx.restore();
+      return;
+    }
+
+    const { bbox, fillCanvas } = getBakedZoneFill(g, zone, fill);
+    ctx.save();
+    ctx.globalAlpha = aClamp * fillAlpha;
+    ctx.drawImage(fillCanvas, bbox.x, bbox.y);
+
+    ctx.globalAlpha = aClamp;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.0;
+    ctx.setLineDash([7, 5]);
+    ctx.lineDashOffset = -t * 18;
+    if (zRects.length === 1) {
+      const r = zRects[0];
+      ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+    } else {
+      const scratch = getZoneScratch();
+      const sctx = scratch.getContext('2d');
+      sctx.clearRect(0, 0, bbox.w, bbox.h);
+      sctx.save();
+      sctx.translate(-bbox.x, -bbox.y);
+      sctx.strokeStyle = stroke;
+      sctx.lineWidth = 2.0;
+      sctx.setLineDash([7, 5]);
+      sctx.lineDashOffset = -t * 18;
+      for (const r of zRects) sctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+      sctx.setLineDash([]);
+      sctx.globalCompositeOperation = 'destination-out';
+      for (const r of zRects) sctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+      sctx.restore();
+      ctx.drawImage(scratch, 0, 0, bbox.w, bbox.h, bbox.x, bbox.y, bbox.w, bbox.h);
+    }
+    for (const tw of (zone.towers || [])) {
+      ctx.beginPath();
+      ctx.arc(tw.x, tw.y, tw.r - 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (zone.layer === 0) {
+      const k = g.castle.keep;
+      ctx.strokeRect(k.x - 2, k.y - 2, k.w + 4, k.h + 4);
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+    return;
+  }
+
   const scratch = getZoneScratch();
   const sctx = scratch.getContext('2d');
   sctx.clearRect(0, 0, WORLD_W, WORLD_H);
@@ -240,7 +465,7 @@ function drawZoneOverlay(ctx, g, zone, style) {
   sctx.restore();
 
   ctx.save();
-  ctx.globalAlpha = clamp(alpha, 0, 1) * fillAlpha;
+  ctx.globalAlpha = aClamp * fillAlpha;
   ctx.drawImage(scratch, 0, 0);
 
   // Render seamless dashed perimeter onto scratch, erasing internal seams between adjacent zone rects
@@ -262,7 +487,7 @@ function drawZoneOverlay(ctx, g, zone, style) {
   }
   sctx.restore();
 
-  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.globalAlpha = aClamp;
   ctx.drawImage(scratch, 0, 0);
   ctx.strokeStyle = stroke;
   ctx.lineWidth = 2.0;
@@ -313,8 +538,19 @@ function collectActiveZoneHighlights(g, uiState) {
   if (uiState && uiState.hoverUnitType && !c.dead) {
     const cfg = DEFENDERS[uiState.hoverUnitType];
     if (cfg && !cfg.ranged) {
-      const zone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
       const theme = zoneThemeForType(uiState.hoverUnitType);
+      if (cfg.repair) {
+        for (const z of g.castle.zones) {
+          list.push({
+            zone: z,
+            label: z.id === 'courtyard' ? `FULL CASTLE · ${cfg.name.toUpperCase()}` : null,
+            ...theme,
+            alpha: 0.95,
+          });
+        }
+        return list;
+      }
+      const zone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
       list.push({
         zone,
         label: `${zone.shortName} · ${cfg.name.toUpperCase()} ZONE`,
@@ -328,6 +564,19 @@ function collectActiveZoneHighlights(g, uiState) {
   if (g.lastStationPreview && g.lastStationPreview.isZone && g.lastStationPreview.t > 0) {
     const p = g.lastStationPreview;
     const cfg = DEFENDERS[p.type];
+    const alpha = clamp(p.t / 0.55, 0, 1) * 0.9;
+    if (cfg && (cfg.repair || p.fullCastle)) {
+      const theme = zoneThemeForType(p.type);
+      for (const z of g.castle.zones) {
+        list.push({
+          zone: z,
+          label: z.id === 'courtyard' ? `FULL CASTLE · ${cfg.name.toUpperCase()} ASSIGNED` : null,
+          ...theme,
+          alpha,
+        });
+      }
+      return list;
+    }
     const zone = getZoneById(g.castle, p.zoneId);
     if (cfg && zone) {
       const theme = zoneThemeForType(p.type);
@@ -335,7 +584,7 @@ function collectActiveZoneHighlights(g, uiState) {
         zone,
         label: `${zone.shortName} · ${cfg.name.toUpperCase()} ASSIGNED`,
         ...theme,
-        alpha: clamp(p.t / 0.55, 0, 1) * 0.9,
+        alpha,
       });
       return list;
     }
@@ -389,7 +638,7 @@ function drawPostPreview(ctx, g, uiState) {
   if (uiState && uiState.hoverUnitType && DEFENDERS[uiState.hoverUnitType] && !DEFENDERS[uiState.hoverUnitType].ranged) {
     return;
   }
-  const spot = findPostSpot(g, c.x, c.y, c.layer);
+  const spot = getCachedPostSpot(g, c);
   const px = spot ? spot.x : c.x;
   const py = spot ? spot.y : c.y;
   const onTower = spot && c.layer === 1 && getTowerBonusAt(g.castle, spot.x, spot.y).onTower;
@@ -410,13 +659,18 @@ function drawSingleRangeRing(ctx, x, y, radius, stroke, fill, label, dash = [7, 
   ctx.save();
   ctx.globalAlpha = alpha;
   if (fill) {
-    const grad = ctx.createRadialGradient(x, y, radius * 0.25, x, y, radius);
-    grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, fill);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
+    if (isPerfOpt()) {
+      const stamp = getRangeFillStamp(radius, fill);
+      ctx.drawImage(stamp, x - stamp.width * 0.5, y - stamp.height * 0.5);
+    } else {
+      const grad = ctx.createRadialGradient(x, y, radius * 0.25, x, y, radius);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, fill);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.strokeStyle = stroke;
   ctx.lineWidth = 1.6;
@@ -455,7 +709,7 @@ function drawRangePreview(ctx, g, uiState) {
   if (uiState && uiState.hoverUnitType && !c.dead) {
     const cfg = DEFENDERS[uiState.hoverUnitType];
     if (!cfg || !cfg.ranged) return;
-    const spot = findPostSpot(g, c.x, c.y, c.layer) || { x: c.x, y: c.y };
+    const spot = getCachedPostSpot(g, c) || { x: c.x, y: c.y };
     active = { x: spot.x, y: spot.y, layer: c.layer, type: uiState.hoverUnitType, alpha: 0.92 };
   } else if (g.lastStationPreview && g.lastStationPreview.t > 0) {
     const p = g.lastStationPreview;
@@ -472,7 +726,7 @@ function drawRangePreview(ctx, g, uiState) {
       const tb = active.layer === 1 ? getTowerBonusAt(g.castle, active.x, active.y) : { onTower: false, rangeMult: 1 };
       if (cfg.ranged) {
         const r = Math.round(cfg.range * (tb.onTower ? tb.rangeMult : 1));
-        const bonusNote = tb.onTower ? ` (×${tb.rangeMult.toFixed(2)})` : '';
+        const bonusNote = tb.onTower ? ` (×${tb.rangeMult.toFixed(2)} · -25% RANGED)` : '';
         drawSingleRangeRing(
           ctx, active.x, active.y, r,
           'rgba(125, 211, 252, 0.85)', 'rgba(125, 211, 252, 0.10)',
@@ -626,43 +880,34 @@ function drawDebugPaths(ctx, g) {
 
 function drawTowerBadges(ctx, g) {
   const c = g.commander;
-  const cmdTowerId = !c.dead && c.layer === 1 ? getTowerBonusAt(g.castle, c.x, c.y).towerId : null;
+  if (c.dead || c.layer !== 1) return;
+  const cmdTowerId = getTowerBonusAt(g.castle, c.x, c.y).towerId;
+  if (!cmdTowerId) return;
+
+  const t = g.castle.towers.find((tw) => tw.id === cmdTowerId);
+  if (!t) return;
 
   ctx.save();
   ctx.font = 'bold 9px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  for (const t of g.castle.towers) {
-    let active = cmdTowerId === t.id;
-    if (!active) {
-      for (const d of g.defenders) {
-        if (d.state === 'death' || d.remove || !d.cfg || !d.cfg.ranged) continue;
-        if (d.layer === 1 && getTowerBonusAt(g.castle, d.x, d.y).towerId === t.id) {
-          active = true;
-          break;
-        }
-      }
-    }
-    if (!active) continue;
+  const label = `RANGE ×${t.rangeBonus.toFixed(2)} · -25% RANGED`;
+  const w = ctx.measureText(label).width + 12;
+  const h = 14;
+  const bx = t.x;
+  const by = t.y - t.r - 9;
 
-    const label = `RANGE ×${t.rangeBonus.toFixed(2)}`;
-    const w = ctx.measureText(label).width + 12;
-    const h = 14;
-    const bx = t.x;
-    const by = t.y - t.r - 9;
+  ctx.fillStyle = 'rgba(16, 14, 10, 0.82)';
+  ctx.strokeStyle = 'rgba(135, 210, 255, 0.65)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(bx - w * 0.5, by - h * 0.5, w, h, 4);
+  ctx.fill();
+  ctx.stroke();
 
-    ctx.fillStyle = 'rgba(16, 14, 10, 0.82)';
-    ctx.strokeStyle = 'rgba(135, 210, 255, 0.65)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(bx - w * 0.5, by - h * 0.5, w, h, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#9fe0ff';
-    ctx.fillText(label, bx, by + 0.5);
-  }
+  ctx.fillStyle = '#9fe0ff';
+  ctx.fillText(label, bx, by + 0.5);
   ctx.restore();
 }
 
@@ -719,24 +964,34 @@ export function renderWorld(ctx, g, uiState = null) {
   upper.length = 0;
 
   const pushUnit = (u) => {
+    u._ry = u.y;
     if (u.layer === 1) upper.push(u);
     else ground.push(u);
   };
 
+  for (const s of g.sieges) {
+    s._ry = s.y;
+    if (s.kind === 'tower') towers.push(s);
+    else ground.push(s);
+  }
   for (const d of g.defenders) pushUnit(d);
-  for (const inv of g.invaders) pushUnit(inv);
+  for (const inv of g.invaders) {
+    pushUnit(inv);
+    if (inv.climbing && inv.layer !== 1) {
+      // a climber is on the ladder's face: always in front of it, whichever way the ladder points
+      const lad = climbLadderOf(g, inv);
+      // (several climbers past the ladder's centre keep their own order: lower on screen = in front)
+      if (lad && inv.y <= lad.y) inv._ry = lad.y + 0.001 + (inv.y - lad.y + 200) * 1e-5;
+    }
+  }
   if (!c.dead) {
+    c._ry = c.y;
     if (c.layer === 1) upper.push(c);
     else ground.push(c);
   }
 
-  for (const s of g.sieges) {
-    if (s.kind === 'tower') towers.push(s);
-    else ground.push(s);
-  }
-
-  ground.sort((a, b) => a.y - b.y);
-  upper.sort((a, b) => a.y - b.y);
+  ground.sort(byRenderY);
+  upper.sort(byRenderY);
 
   // ---- 3. courtyard / outer ground entities ----------------------------
   drawFootMarkers(ctx, g, ground);

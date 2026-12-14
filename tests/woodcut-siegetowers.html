@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Siege towers — gallery</title>
+<style>
+  body { margin: 0; background: #17140f; color: #e8dcc0; font: 14px Georgia, serif; }
+  header { padding: 16px 22px 8px; display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 19px; letter-spacing: 0.08em; color: #e5c687; }
+  h2 { margin: 0 0 6px; font-size: 16px; color: #e5c687; letter-spacing: 0.05em; }
+  header p { margin: 0; color: #b8a986; }
+  .ctl { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ctl button { background: #2a241a; color: #e8dcc0; border: 1px solid #5a4a30; border-radius: 4px; padding: 5px 10px; font: 12px Georgia, serif; cursor: pointer; }
+  .ctl button.on { background: #c9a227; color: #17110a; border-color: #c9a227; }
+  .card { margin: 10px 22px 18px; padding: 12px 14px; background: #201b14; border: 1px solid #3a3022; border-radius: 8px; }
+  .card p { margin: 0 0 8px; color: #b8a986; }
+  canvas { display: block; border-radius: 6px; width: 100%; max-width: 1180px; height: auto; background: #dfd2a8; }
+  ul { margin: 0; padding-left: 18px; color: #d6c9a6; max-width: 1180px; }
+  li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SIEGE TOWERS</h1>
+  <p>Live loops of the in-game art.</p>
+  <div class="ctl" id="mapCtl"></div>
+</header>
+<div class="card">
+  <h2>On the woodcut castle</h2>
+  <p>Docked towers drop their bridge onto the rampart (looping); rolling towers approach on the roads. Human Belfry and Orc Junk Tower alternate.</p>
+  <canvas id="map"></canvas>
+</div>
+<div class="card">
+  <h2>Close-up sheet (×2.4)</h2>
+  <p>Rolling north · rolling west · bridge dropping · docked, seen from the front · 50% HP · 25% HP · wreck</p>
+  <canvas id="sheet"></canvas>
+</div>
+<div class="card">
+  <h2>Notes</h2>
+  <ul id="notes"></ul>
+</div>
+<script type="module">
+import { getCastle, CASTLE_LIST } from '../js/castles.js';
+import { bakeWoodcutBase } from '../js/woodcutTerrain.js';
+import { drawWoodcutSiegeTower, TOWER_NOTES } from '../js/siegeTowerArt.js';
+
+const q = new URLSearchParams(location.search);
+let mapId = q.get('map') || 'stonekeep';
+const DEPTH = 44;
+document.getElementById('notes').innerHTML = TOWER_NOTES.map((n) => `<li>${n}</li>`).join('');
+
+const mapCtl = document.getElementById('mapCtl');
+for (const c of CASTLE_LIST) {
+  const b = document.createElement('button');
+  b.textContent = c.name.split(' ')[0].toUpperCase();
+  b.dataset.id = c.id;
+  b.classList.toggle('on', c.id === mapId);
+  mapCtl.append(b);
+}
+mapCtl.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  for (const o of mapCtl.children) o.classList.toggle('on', o === b);
+  setMap(b.dataset.id);
+});
+
+const DV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+let castle, base, towers;
+function setMap(id) {
+  mapId = id;
+  castle = getCastle(id);
+  base = bakeWoodcutBase(castle, 1);
+  towers = [];
+  const bySide = {};
+  for (const s of castle.dockSlots) if (s.types.includes('tower')) (bySide[s.side] = bySide[s.side] || []).push(s);
+  let i = 0;
+  for (const side of Object.keys(bySide)) {
+    const slot = bySide[side][0];
+    const seg = castle.segments.find((sg) => sg.id === slot.segmentId);
+    const dir = slot.approachDir;
+    const [dx, dy] = DV[dir];
+    const gp = slot.groundPt;
+    const reach = Math.hypot(slot.rampartPt.x - gp.x, slot.rampartPt.y - gp.y) - DEPTH / 2;
+    const faceClip = dir === 'down' && seg ? Math.max(3, seg.y - (gp.y + DEPTH / 2)) : Infinity;
+    const faction = i % 2 ? 'ork' : 'human';
+    towers.push({ x: gp.x, y: gp.y, dir, state: 'docked', reach, faceClip, faction, off: i * 0.7 });
+    // a second tower of the other faction rolling in behind
+    const other = bySide[side][1] || slot;
+    towers.push({ x: other.groundPt.x - dx * 150, y: other.groundPt.y - dy * 150, dir, state: 'approach', faction: i % 2 ? 'human' : 'ork', off: i * 1.3, roll: [dx, dy] });
+    i++;
+  }
+}
+setMap(mapId);
+
+const mcv = document.getElementById('map');
+const MW = 1280, MH = 720;
+mcv.width = MW * 2; mcv.height = MH * 2;
+const mctx = mcv.getContext('2d');
+const scv = document.getElementById('sheet');
+const SW = 1180, SH = 400;
+scv.width = SW * 2; scv.height = SH * 2;
+const sctx = scv.getContext('2d');
+
+function drawTower(ctx, t, opts) {
+  const s = opts.scale || 1;
+  ctx.save();
+  ctx.translate(t.x, t.y);
+  ctx.scale(s, s);
+  drawWoodcutSiegeTower(ctx, 0, 0, { ...opts, faction: t.faction });
+  ctx.restore();
+}
+
+function frame(now) {
+  const time = now / 1000;
+  // ---- map
+  mctx.setTransform(2, 0, 0, 2, 0, 0);
+  mctx.drawImage(base, 0, 0, MW, MH);
+  const list = towers.map((t) => {
+    if (t.state === 'docked') {
+      const cyc = (time * 0.33 + t.off) % 1; // drop over ~1s, hold, raise
+      const phase = cyc < 0.15 ? 0 : cyc < 0.4 ? (cyc - 0.15) / 0.25 : cyc < 0.9 ? 1 : 1 - (cyc - 0.9) / 0.1;
+      return { t, y: t.y, opts: { dir: t.dir, state: 'docked', phase, reach: t.reach, faceClip: t.faceClip, time, seed: 3 } };
+    }
+    const k = ((time * 0.08 + t.off) % 1);
+    const p = { ...t, x: t.x + t.roll[0] * k * 90, y: t.y + t.roll[1] * k * 90 };
+    return { t: p, y: p.y, opts: { dir: t.dir, state: 'approach', time, seed: 5 } };
+  }).sort((a, b) => a.y - b.y);
+  for (const it of list) drawTower(mctx, it.t, it.opts);
+
+  // ---- close-up sheet
+  sctx.setTransform(2, 0, 0, 2, 0, 0);
+  sctx.fillStyle = '#d9cba0';
+  sctx.fillRect(0, 0, SW, SH);
+  const cols = [
+    { dir: 'up', state: 'approach' },
+    { dir: 'left', state: 'approach' },
+    { dir: 'up', state: 'docked', phase: -1 },
+    { dir: 'down', state: 'docked', phase: 1 },
+    { dir: 'up', state: 'approach', hpPct: 0.5 },
+    { dir: 'up', state: 'approach', hpPct: 0.25 },
+    { dir: 'up', state: 'destroyed', hpPct: 0 },
+  ];
+  ['human', 'ork'].forEach((faction, r) => {
+    cols.forEach((c, i) => {
+      const x = 85 + i * 168, y = 70 + r * 200 + (r ? 30 : 0);
+      const phase = c.phase === -1 ? Math.min(1, ((time * 0.4) % 1.4)) : (c.phase ?? 0);
+      drawTower(sctx, { x, y, faction }, { dir: c.dir, state: c.state, phase, hpPct: c.hpPct ?? 1, time, scale: 1.55, reach: 26, seed: 2 + i });
+    });
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

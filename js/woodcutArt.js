@@ -8,6 +8,8 @@
 
 import { ORK_UNIT_TYPES } from './orkArt.js';
 import { UNIT_TYPES } from './unitArt.js';
+import { isPerfOpt } from './perfMode.js';
+import { isFlickerFix } from './flickerFix.js';
 
 const TAU = Math.PI * 2;
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
@@ -69,8 +71,9 @@ function aFill(ctx, pts, fill, lw = 1.6) {
   ctx.lineJoin = 'round';
 }
 /** Keep the part of a polygon left of x = maxX (Sutherland-Hodgman, one edge). */
+const _clipOut = [];
 function clipLeft(pts, maxX) {
-  const out = [];
+  const out = isPerfOpt() ? (_clipOut.length = 0, _clipOut) : [];
   const n = pts.length / 2;
   for (let i = 0; i < n; i++) {
     const ax = pts[i * 2], ay = pts[i * 2 + 1];
@@ -1442,8 +1445,14 @@ function fxPose(type, state, phase, time, seed, hit, flash, buffed, isOrk) {
     dx -= 1.8 * f;
   }
   if (buffed && isOrk) {
-    dx += Math.sin(time * 53 + seed) * 0.35;
-    dy += Math.cos(time * 47 + seed) * 0.25;
+    if (isFlickerFix()) {
+      const bp = Math.sin(time * 8 + seed);
+      sx *= 1 - 0.014 * bp;
+      sy *= 1 + 0.022 * bp;
+    } else {
+      dx += Math.sin(time * 53 + seed) * 0.35;
+      dy += Math.cos(time * 47 + seed) * 0.25;
+    }
   }
   return { sx, sy, rot, dx, dy };
 }
@@ -1527,6 +1536,141 @@ function deathFx(ctx, type, p, sx, sy) {
   ctx.scale(1 + (1 - sq) * 0.6, sq);
 }
 
+const WIDE_SPRITES = new Set([
+  'ork_wolf_rider', 'defender_halberdier', 'ork_shaman',
+  'ork_black', 'ork_savage', 'ork_boyz', 'ork_troll', 'ork_giant',
+]);
+const _spriteCache = new Map();
+let _flashStamp = null;
+
+export function clearWoodcutSpriteCache() {
+  _spriteCache.clear();
+}
+
+function getFlashStamp() {
+  if (_flashStamp) return _flashStamp;
+  const cv = document.createElement('canvas');
+  cv.width = 80;
+  cv.height = 80;
+  const sctx = cv.getContext('2d');
+  const g = sctx.createRadialGradient(40, 40, 2, 40, 40, 40);
+  g.addColorStop(0, 'rgba(255, 248, 226, 1)');
+  g.addColorStop(1, 'rgba(255, 248, 226, 0)');
+  sctx.fillStyle = g;
+  sctx.beginPath();
+  sctx.arc(40, 40, 40, 0, TAU);
+  sctx.fill();
+  _flashStamp = cv;
+  return _flashStamp;
+}
+
+function drawFlashOverlay(ctx, flash) {
+  if (flash <= 0.05) return;
+  const a = Math.min(1, flash);
+  if (isPerfOpt()) {
+    const prevA = ctx.globalAlpha;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = prevA * 0.5 * a;
+    ctx.drawImage(getFlashStamp(), -20, -34, 40, 40);
+    ctx.globalAlpha = prevA;
+    ctx.globalCompositeOperation = 'source-over';
+  } else {
+    const grad = ctx.createRadialGradient(0, -14, 1, 0, -14, 20);
+    grad.addColorStop(0, `rgba(255, 248, 226, ${(0.5 * a).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(255, 248, 226, 0)');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, -14, 20, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+}
+
+function spriteSeedVariant(type, seed) {
+  if (type === 'ork_boyz') return ((seed % 3) + 3) % 3;
+  if (type === 'ork_night_goblin') return ((seed % 6) + 6) % 6;
+  if (type === 'ork_cave_goblin' || type === 'ork_wolf_rider') return ((seed % 2) + 2) % 2;
+  return 0;
+}
+
+function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork) {
+  const v = spriteSeedVariant(type, seed);
+  const smooth = isFlickerFix();
+  let q, qPhase, qTime;
+  if (smooth) {
+    if (state === 'walk') {
+      q = Math.floor((((phase % 1) + 1) % 1) * 16) % 16;
+      qPhase = q / 16;
+      qTime = Math.sin(qPhase * TAU) * 0.25;
+    } else if (state === 'attack') {
+      const clampedP = Math.max(0, Math.min(0.999, phase));
+      q = Math.min(15, Math.floor(clampedP * 16));
+      qPhase = (q + 0.5) / 16;
+      qTime = Math.sin(qPhase * Math.PI) * 0.35;
+    } else {
+      const ph = ((((time * 0.5 + seed * 0.37) % 1) + 1) % 1);
+      q = Math.floor(ph * 12) % 12;
+      qPhase = 0;
+      qTime = Math.sin((q / 12) * TAU) * 0.35 + 0.35;
+    }
+  } else if (state === 'walk') {
+    q = Math.floor((((phase % 1) + 1) % 1) * 12) % 12;
+    qPhase = q / 12;
+    qTime = qPhase * 1.2;
+  } else if (state === 'attack') {
+    const clampedP = Math.max(0, Math.min(0.999, phase));
+    q = Math.min(13, Math.floor(clampedP * 14));
+    qPhase = (q + 0.5) / 14;
+    qTime = (q / 14) * 0.9;
+  } else {
+    const ph = ((((time * 0.45 + seed * 0.37) % 1) + 1) % 1);
+    q = Math.floor(ph * 8) % 8;
+    qPhase = 0;
+    qTime = (q / 8) * 2.6;
+  }
+  const key = smooth ? `${type}|${state}|${v}|${q}|s` : `${type}|${state}|${v}|${q}`;
+  let entry = _spriteCache.get(key);
+  if (entry) return entry;
+
+  if (_spriteCache.size >= 1400) {
+    _spriteCache.delete(_spriteCache.keys().next().value);
+  }
+  const wide = WIDE_SPRITES.has(type);
+  const w = wide ? 104 : 80;
+  const h = wide ? 96 : 76;
+  const ax = wide ? 48 : 38;
+  const ay = wide ? 74 : 60;
+  const res = s > 1.6 ? 3 : (s > 1.1 ? 2.5 : 2);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(w * res);
+  canvas.height = Math.ceil(h * res);
+  const octx = canvas.getContext('2d');
+  octx.save();
+  octx.scale(res, res);
+  octx.translate(ax, ay);
+
+  if (state === 'walk' && HEAVY.has(type)) {
+    const f = ((qPhase - 0.25) * 2 + 2) % 1;
+    if (f < 0.35) dustPuff(octx, (qPhase < 0.25 || qPhase >= 0.75 ? -1 : 1) * 4.5, 0, f / 0.35, type === 'ork_giant' ? 0.8 : 0.55);
+  }
+  const pose = fxPose(type, state, qPhase, qTime, v, impactAt, 0, false, !!ork);
+  octx.translate(pose.dx, pose.dy);
+  octx.rotate(pose.rot);
+  octx.scale(pose.sx, pose.sy);
+  const p = (state === 'attack' && REACH[type]) ? hitStop(qPhase, impactAt) : qPhase;
+  const k = { state, phase: p, time: qTime, seed: v, fx: true, isWalk: state === 'walk', isAtk: state === 'attack' };
+  if (ork) ORK_PAINTERS[type](octx, k);
+  else paintHuman(octx, type, k);
+  if (state === 'attack' && REACH[type]) impactStar(octx, type, qPhase, impactAt);
+  octx.restore();
+
+  entry = { canvas, w, h, ax, ay };
+  _spriteCache.set(key, entry);
+  return entry;
+}
+
 /**
  * drawWoodcutUnit(ctx, type, x, y, { state, phase, facing, time, buffed, flash, scale, seed, fx })
  * Same contract as js/orkArt.js drawOrkUnit and js/unitArt.js drawUnit. `fx` turns on the
@@ -1539,7 +1683,7 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
   if (!meta) return;
   const {
     state = 'idle', phase = 0, facing = 1, time = 0,
-    buffed = false, flash = 0, scale = 1, seed = 0, fx = false,
+    buffed = false, flash = 0, scale = 1, seed = 0, fx = true,
   } = opts;
   const s = meta.baseScale * scale;
   ctx.save();
@@ -1562,9 +1706,32 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
   }
   ctx.scale(facing * s, s);
   const [shx, shy] = ork ? (ORK_SHADOW[type] || [8, 4]) : [8.5, 4.2];
-  let p = phase;
   // ork swings (swingCurve) land a beat after hitPhase; human swings land on it
   const impactAt = Math.min(0.9, meta.hitPhase + (ork ? 0.07 : 0));
+
+  if (isPerfOpt() && fx && state !== 'death' && scale === 1 && type !== 'defender_commander') {
+    shadowAt(ctx, shx, shy, 0.3);
+    if (buffed && ork) {
+      if (isFlickerFix()) {
+        const bp = Math.sin(time * 8 + seed);
+        ctx.scale(1 - 0.014 * bp, 1 + 0.022 * bp);
+      } else {
+        ctx.translate(Math.sin(time * 53 + seed) * 0.35, Math.cos(time * 47 + seed) * 0.25);
+      }
+    }
+    if (flash > 0.05) {
+      const f = Math.min(1, flash);
+      ctx.translate(-1.8 * f, 0);
+      ctx.rotate(-0.16 * f);
+    }
+    const entry = getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork);
+    ctx.drawImage(entry.canvas, -entry.ax, -entry.ay, entry.w, entry.h);
+    drawFlashOverlay(ctx, flash);
+    ctx.restore();
+    return;
+  }
+
+  let p = phase;
   if (state === 'death') {
     p = Math.max(0, Math.min(1, phase));
     if (extra && extra.customDeath) {
@@ -1600,22 +1767,16 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
   else paintHuman(ctx, type, k);
   if (fx && state === 'attack' && REACH[type]) impactStar(ctx, type, phase, impactAt);
 
-  if (flash > 0.05) {
-    const a = Math.min(1, flash);
-    const grad = ctx.createRadialGradient(0, -14, 1, 0, -14, 20);
-    grad.addColorStop(0, `rgba(255, 248, 226, ${(0.5 * a).toFixed(2)})`);
-    grad.addColorStop(1, 'rgba(255, 248, 226, 0)');
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, -14, 20, 0, TAU);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-  }
+  drawFlashOverlay(ctx, flash);
   ctx.restore();
 }
 
 /** Round HUD / codex portrait, framed the same way as the classic portraits. */
+// per-unit portrait framing for tall or long silhouettes (shrink s, shift dx/dy in portrait sizes)
+const PORTRAIT_FRAME = {
+  ork_wolf_rider: { s: 0.7, dx: 0.04, dy: 0.04 },
+  ork_boyz: { s: 0.84, dx: 0.04, dy: 0.02 },
+};
 export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);
   ctx.save();
@@ -1623,12 +1784,13 @@ export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   ctx.arc(cx, cy, size * 0.5, 0, TAU);
   ctx.clip();
   if (ork) {
-    const fit = 1.12 / ork.baseScale;
-    drawWoodcutUnit(ctx, type, cx - size * 0.04, cy + size * 0.36 + (ork.baseScale > 1.4 ? size * 0.06 : 0), {
-      state: 'idle', phase: 0, facing: 1, time: 0.6, scale: (size / 32) * fit, seed: 3,
+    const tw = PORTRAIT_FRAME[type] || { s: 1, dx: 0, dy: 0 };
+    const fit = (1.12 / ork.baseScale) * tw.s;
+    drawWoodcutUnit(ctx, type, cx - size * (0.04 + tw.dx), cy + size * (0.36 + tw.dy) + (ork.baseScale > 1.4 ? size * 0.06 : 0), {
+      state: 'idle', phase: 0, facing: 1, time: 0.6, scale: (size / 32) * fit, seed: 3, fx: true,
     });
   } else {
-    drawWoodcutUnit(ctx, type, cx, cy + size * 0.36, { state: 'idle', phase: 0, facing: 1, time: 0, scale: size / 32 });
+    drawWoodcutUnit(ctx, type, cx, cy + size * 0.36, { state: 'idle', phase: 0, facing: 1, time: 0, scale: size / 32, fx: true });
   }
   ctx.restore();
 }

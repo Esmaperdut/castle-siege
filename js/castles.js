@@ -42,12 +42,12 @@ export const CASTLES = {
       { id: 'tower_sw', name: 'SW Tower', x: 418, y: 536, r: 42, rangeBonus: 1.35 },
       { id: 'tower_se', name: 'SE Tower', x: 862, y: 536, r: 42, rangeBonus: 1.35 },
     ],
-    // Interior stone staircases bridging layer 0 (courtyard) <-> layer 1 (ramparts)
+    // Interior quarter-round corner fan staircases bridging layer 0 (courtyard) <-> layer 1 (ramparts)
     stairs: [
-      { id: 'stair_nw', x: 460, y: 214, w: 80, h: 36, ascendDir: 'left',  topPt: { x: 438, y: 204 }, botPt: { x: 552, y: 242 } },
-      { id: 'stair_ne', x: 740, y: 214, w: 80, h: 36, ascendDir: 'right', topPt: { x: 842, y: 204 }, botPt: { x: 728, y: 242 } },
-      { id: 'stair_sw', x: 460, y: 470, w: 80, h: 36, ascendDir: 'left',  topPt: { x: 438, y: 516 }, botPt: { x: 552, y: 478 } },
-      { id: 'stair_se', x: 740, y: 470, w: 80, h: 36, ascendDir: 'right', topPt: { x: 842, y: 516 }, botPt: { x: 728, y: 478 } },
+      { id: 'stair_nw', x: 454, y: 220, w: 66, h: 66, ascendDir: 'left',  topPt: { x: 444, y: 204 }, botPt: { x: 506, y: 272 }, fan: { cx: 454, cy: 220, r: 66, a0: 0,               a1: Math.PI * 0.5 } },
+      { id: 'stair_ne', x: 760, y: 220, w: 66, h: 66, ascendDir: 'right', topPt: { x: 836, y: 204 }, botPt: { x: 774, y: 272 }, fan: { cx: 826, cy: 220, r: 66, a0: Math.PI * 0.5,   a1: Math.PI } },
+      { id: 'stair_sw', x: 454, y: 434, w: 66, h: 66, ascendDir: 'left',  topPt: { x: 444, y: 516 }, botPt: { x: 506, y: 448 }, fan: { cx: 454, cy: 500, r: 66, a0: -Math.PI * 0.5,  a1: 0 } },
+      { id: 'stair_se', x: 760, y: 434, w: 66, h: 66, ascendDir: 'right', topPt: { x: 836, y: 516 }, botPt: { x: 774, y: 448 }, fan: { cx: 826, cy: 500, r: 66, a0: Math.PI,         a1: Math.PI * 1.5 } },
     ],
     // Breachable gates & curtain wall segments
     segments: [
@@ -148,12 +148,12 @@ export const CASTLES = {
       { id: 'tower_bastion',name: 'North Great Bastion',x: 640, y: 208, r: 50, rangeBonus: 1.45 },
     ],
     stairs: [
-      { id: 'stair_nw',  x: 394, y: 232, w: 78, h: 36, ascendDir: 'left',  topPt: { x: 374, y: 222 }, botPt: { x: 484, y: 258 } },
-      { id: 'stair_bnw', x: 514, y: 232, w: 76, h: 36, ascendDir: 'right', topPt: { x: 598, y: 222 }, botPt: { x: 504, y: 258 } },
-      { id: 'stair_bne', x: 690, y: 232, w: 76, h: 36, ascendDir: 'left',  topPt: { x: 682, y: 222 }, botPt: { x: 776, y: 258 } },
-      { id: 'stair_ne',  x: 808, y: 232, w: 78, h: 36, ascendDir: 'right', topPt: { x: 906, y: 222 }, botPt: { x: 796, y: 258 } },
-      { id: 'stair_sw',  x: 394, y: 452, w: 78, h: 36, ascendDir: 'left',  topPt: { x: 374, y: 498 }, botPt: { x: 484, y: 462 } },
-      { id: 'stair_se',  x: 808, y: 452, w: 78, h: 36, ascendDir: 'right', topPt: { x: 906, y: 498 }, botPt: { x: 796, y: 462 } },
+      { id: 'stair_nw',  x: 390, y: 238, w: 62, h: 62, ascendDir: 'left',  topPt: { x: 380, y: 222 }, botPt: { x: 440, y: 288 }, fan: { cx: 390, cy: 238, r: 62, a0: 0,              a1: Math.PI * 0.5 } },
+      { id: 'stair_bnw', x: 512, y: 238, w: 76, h: 38, ascendDir: 'up',    topPt: { x: 550, y: 222 }, botPt: { x: 550, y: 286 }, fan: { cx: 550, cy: 238, r: 38, a0: 0,              a1: Math.PI } },
+      { id: 'stair_bne', x: 692, y: 238, w: 76, h: 38, ascendDir: 'up',    topPt: { x: 730, y: 222 }, botPt: { x: 730, y: 286 }, fan: { cx: 730, cy: 238, r: 38, a0: 0,              a1: Math.PI } },
+      { id: 'stair_ne',  x: 828, y: 238, w: 62, h: 62, ascendDir: 'right', topPt: { x: 900, y: 222 }, botPt: { x: 840, y: 288 }, fan: { cx: 890, cy: 238, r: 62, a0: Math.PI * 0.5,  a1: Math.PI } },
+      { id: 'stair_sw',  x: 390, y: 420, w: 62, h: 62, ascendDir: 'left',  topPt: { x: 380, y: 498 }, botPt: { x: 440, y: 432 }, fan: { cx: 390, cy: 482, r: 62, a0: -Math.PI * 0.5, a1: 0 } },
+      { id: 'stair_se',  x: 828, y: 420, w: 62, h: 62, ascendDir: 'right', topPt: { x: 900, y: 498 }, botPt: { x: 840, y: 432 }, fan: { cx: 890, cy: 482, r: 62, a0: Math.PI,        a1: Math.PI * 1.5 } },
     ],
     segments: [
       {
@@ -286,10 +286,10 @@ export const CASTLES = {
       { id: 'tower_barb_se', name: 'SE Barbican Turret',    x: 758, y: 558, r: 40, rangeBonus: 1.35 },
     ],
     stairs: [
-      { id: 'stair_nw',     x: 416, y: 204, w: 74, h: 34, ascendDir: 'left',  topPt: { x: 392, y: 192 }, botPt: { x: 500, y: 228 } },
-      { id: 'stair_ne',     x: 790, y: 204, w: 74, h: 34, ascendDir: 'right', topPt: { x: 888, y: 192 }, botPt: { x: 780, y: 228 } },
-      { id: 'stair_barb_w', x: 554, y: 458, w: 30, h: 66, ascendDir: 'down',  topPt: { x: 568, y: 544 }, botPt: { x: 572, y: 446 } },
-      { id: 'stair_barb_e', x: 696, y: 458, w: 30, h: 66, ascendDir: 'down',  topPt: { x: 712, y: 544 }, botPt: { x: 708, y: 446 } },
+      { id: 'stair_nw',     x: 408, y: 208, w: 60, h: 60, ascendDir: 'left',  topPt: { x: 394, y: 192 }, botPt: { x: 456, y: 256 }, fan: { cx: 408, cy: 208, r: 60, a0: 0,              a1: Math.PI * 0.5 } },
+      { id: 'stair_ne',     x: 812, y: 208, w: 60, h: 60, ascendDir: 'right', topPt: { x: 886, y: 192 }, botPt: { x: 824, y: 256 }, fan: { cx: 872, cy: 208, r: 60, a0: Math.PI * 0.5,  a1: Math.PI } },
+      { id: 'stair_barb_w', x: 556, y: 470, w: 54, h: 54, ascendDir: 'down',  topPt: { x: 542, y: 540 }, botPt: { x: 600, y: 480 }, fan: { cx: 556, cy: 524, r: 54, a0: -Math.PI * 0.5, a1: 0 } },
+      { id: 'stair_barb_e', x: 670, y: 470, w: 54, h: 54, ascendDir: 'down',  topPt: { x: 738, y: 540 }, botPt: { x: 680, y: 480 }, fan: { cx: 724, cy: 524, r: 54, a0: Math.PI,        a1: Math.PI * 1.5 } },
     ],
     segments: [
       {
@@ -414,12 +414,12 @@ export const CASTLES = {
       { id: 'tower_e_bastion', name: 'East Ember Bastion', x: 932, y: 360, r: 42, rangeBonus: 1.40 },
     ],
     stairs: [
-      { id: 'stair_nw', x: 526, y: 182, w: 66, h: 32, ascendDir: 'left',  topPt: { x: 504, y: 170 }, botPt: { x: 602, y: 204 } },
-      { id: 'stair_ne', x: 688, y: 182, w: 66, h: 32, ascendDir: 'right', topPt: { x: 776, y: 170 }, botPt: { x: 678, y: 204 } },
-      { id: 'stair_sw', x: 526, y: 506, w: 66, h: 32, ascendDir: 'left',  topPt: { x: 504, y: 550 }, botPt: { x: 602, y: 516 } },
-      { id: 'stair_se', x: 688, y: 506, w: 66, h: 32, ascendDir: 'right', topPt: { x: 776, y: 550 }, botPt: { x: 678, y: 516 } },
-      { id: 'stair_w',  x: 382, y: 406, w: 66, h: 32, ascendDir: 'left',  topPt: { x: 362, y: 422 }, botPt: { x: 458, y: 422 } },
-      { id: 'stair_e',  x: 832, y: 282, w: 66, h: 32, ascendDir: 'right', topPt: { x: 918, y: 298 }, botPt: { x: 822, y: 298 } },
+      { id: 'stair_nw', x: 534, y: 184, w: 50, h: 50, ascendDir: 'up',   topPt: { x: 550, y: 166 }, botPt: { x: 572, y: 224 }, fan: { cx: 534, cy: 184, r: 50, a0: 0,              a1: Math.PI * 0.5 } },
+      { id: 'stair_ne', x: 696, y: 184, w: 50, h: 50, ascendDir: 'up',   topPt: { x: 730, y: 166 }, botPt: { x: 708, y: 224 }, fan: { cx: 746, cy: 184, r: 50, a0: Math.PI * 0.5,  a1: Math.PI } },
+      { id: 'stair_sw', x: 534, y: 486, w: 50, h: 50, ascendDir: 'down', topPt: { x: 550, y: 554 }, botPt: { x: 572, y: 496 }, fan: { cx: 534, cy: 536, r: 50, a0: -Math.PI * 0.5, a1: 0 } },
+      { id: 'stair_se', x: 696, y: 486, w: 50, h: 50, ascendDir: 'down', topPt: { x: 730, y: 554 }, botPt: { x: 708, y: 496 }, fan: { cx: 746, cy: 536, r: 50, a0: Math.PI,        a1: Math.PI * 1.5 } },
+      { id: 'stair_w',  x: 384, y: 382, w: 54, h: 54, ascendDir: 'left',  topPt: { x: 368, y: 422 }, botPt: { x: 428, y: 396 }, fan: { cx: 384, cy: 436, r: 54, a0: -Math.PI * 0.5, a1: 0 } },
+      { id: 'stair_e',  x: 842, y: 284, w: 54, h: 54, ascendDir: 'right', topPt: { x: 912, y: 298 }, botPt: { x: 852, y: 324 }, fan: { cx: 896, cy: 284, r: 54, a0: Math.PI * 0.5,  a1: Math.PI } },
     ],
     segments: [
       {
@@ -548,14 +548,14 @@ export const CASTLES = {
       { id: 'tower_se_horn', name: 'SE Horn Bastion', x: 776, y: 560, r: 38, rangeBonus: 1.42 },
     ],
     stairs: [
-      { id: 'stair_nw',  x: 394, y: 190, w: 32, h: 66, ascendDir: 'up',   topPt: { x: 410, y: 174 }, botPt: { x: 410, y: 268 } },
-      { id: 'stair_sw',  x: 394, y: 464, w: 32, h: 66, ascendDir: 'down', topPt: { x: 410, y: 546 }, botPt: { x: 410, y: 452 } },
-      { id: 'stair_ne',  x: 854, y: 190, w: 32, h: 66, ascendDir: 'up',   topPt: { x: 870, y: 174 }, botPt: { x: 870, y: 268 } },
-      { id: 'stair_se',  x: 854, y: 464, w: 32, h: 66, ascendDir: 'down', topPt: { x: 870, y: 546 }, botPt: { x: 870, y: 452 } },
-      { id: 'stair_n_w', x: 528, y: 268, w: 32, h: 50, ascendDir: 'up',   topPt: { x: 544, y: 254 }, botPt: { x: 544, y: 328 } },
-      { id: 'stair_n_e', x: 720, y: 268, w: 32, h: 50, ascendDir: 'up',   topPt: { x: 736, y: 254 }, botPt: { x: 736, y: 328 } },
-      { id: 'stair_s_w', x: 528, y: 402, w: 32, h: 50, ascendDir: 'down', topPt: { x: 544, y: 466 }, botPt: { x: 544, y: 392 } },
-      { id: 'stair_s_e', x: 720, y: 402, w: 32, h: 50, ascendDir: 'down', topPt: { x: 736, y: 466 }, botPt: { x: 736, y: 392 } },
+      { id: 'stair_nw',  x: 392, y: 192, w: 56, h: 56, ascendDir: 'up',   topPt: { x: 378, y: 176 }, botPt: { x: 438, y: 238 }, fan: { cx: 392, cy: 192, r: 56, a0: 0,              a1: Math.PI * 0.5 } },
+      { id: 'stair_sw',  x: 392, y: 472, w: 56, h: 56, ascendDir: 'down', topPt: { x: 378, y: 544 }, botPt: { x: 438, y: 482 }, fan: { cx: 392, cy: 528, r: 56, a0: -Math.PI * 0.5, a1: 0 } },
+      { id: 'stair_ne',  x: 832, y: 192, w: 56, h: 56, ascendDir: 'up',   topPt: { x: 902, y: 176 }, botPt: { x: 842, y: 238 }, fan: { cx: 888, cy: 192, r: 56, a0: Math.PI * 0.5,  a1: Math.PI } },
+      { id: 'stair_se',  x: 832, y: 472, w: 56, h: 56, ascendDir: 'down', topPt: { x: 902, y: 544 }, botPt: { x: 842, y: 482 }, fan: { cx: 888, cy: 528, r: 56, a0: Math.PI,        a1: Math.PI * 1.5 } },
+      { id: 'stair_n_w', x: 512, y: 272, w: 72, h: 36, ascendDir: 'up',   topPt: { x: 548, y: 254 }, botPt: { x: 548, y: 316 }, fan: { cx: 548, cy: 272, r: 36, a0: 0,              a1: Math.PI } },
+      { id: 'stair_n_e', x: 696, y: 272, w: 72, h: 36, ascendDir: 'up',   topPt: { x: 732, y: 254 }, botPt: { x: 732, y: 316 }, fan: { cx: 732, cy: 272, r: 36, a0: 0,              a1: Math.PI } },
+      { id: 'stair_s_w', x: 512, y: 412, w: 72, h: 36, ascendDir: 'down', topPt: { x: 548, y: 466 }, botPt: { x: 548, y: 404 }, fan: { cx: 548, cy: 448, r: 36, a0: Math.PI,        a1: Math.PI * 2 } },
+      { id: 'stair_s_e', x: 696, y: 412, w: 72, h: 36, ascendDir: 'down', topPt: { x: 732, y: 466 }, botPt: { x: 732, y: 404 }, fan: { cx: 732, cy: 448, r: 36, a0: Math.PI,        a1: Math.PI * 2 } },
     ],
     segments: [
       {
@@ -934,9 +934,36 @@ export function getTowerBonusAt(castle, x, y) {
   return { onTower: false, towerId: null, towerName: null, rangeMult: 1.0 };
 }
 
+function pointInFan(x, y, f, pad = 2) {
+  const dx = x - f.cx;
+  const dy = y - f.cy;
+  const d = Math.hypot(dx, dy);
+  if (d > f.r + pad) return false;
+  if (d <= 2) return true;
+  // Signed distance inside the fan's two straight radial wall boundaries
+  const side0 = -dx * Math.sin(f.a0) + dy * Math.cos(f.a0);
+  const side1 = dx * Math.sin(f.a1) - dy * Math.cos(f.a1);
+  const edgePad = Math.min(2, pad);
+  const span = f.a1 - f.a0;
+  if (span >= Math.PI - 0.05) {
+    // 180-deg half-fan: single diameter plane along a0
+    return side0 >= -edgePad;
+  }
+  return side0 >= -edgePad && side1 >= -edgePad;
+}
+
+function distPointToSeg(px, py, ax, ay, bx, by) {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const len2 = abx * abx + aby * aby;
+  if (len2 < 1e-6) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / len2));
+  return Math.hypot(px - (ax + abx * t), py - (ay + aby * t));
+}
+
 export function isOnStair(castle, x, y, pad = 6) {
   for (const s of castle.stairs) {
-    if (pointInRect(x, y, s, pad)) return s;
+    if (s.fan ? pointInFan(x, y, s.fan, pad) : pointInRect(x, y, s, pad)) return s;
   }
   return null;
 }
@@ -1011,6 +1038,41 @@ export function isOnRampartSurface(castle, x, y, breachedSet = null, margin = 5)
  */
 export function getStairCorridorAt(castle, x, y) {
   for (const s of castle.stairs) {
+    if (s.fan) {
+      const f = s.fan;
+      if (pointInFan(x, y, f, 3)) return s;
+      // Bridge wall-flush straight edges of the fan so any edge touching a wall
+      // transitions smoothly into/out of the adjacent rampart without a deadband
+      // (while guarding against overhanging watchtower rims).
+      const onTowerRim = castle.towers.some(
+        (t) => pointInCircle(x, y, t.x, t.y, t.r - 4) && !pointInCircle(x, y, t.x, t.y, t.r - 7),
+      );
+      if (!onTowerRim) {
+        const dx = x - f.cx;
+        const dy = y - f.cy;
+        const hitsEdge = (ang, sign) => {
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          const along = dx * ca + dy * sa;
+          const side = sign * (-dx * sa + dy * ca);
+          if (along < -3 || along > f.r - 1 || side < -9 || side > 2) return false;
+          const cl = Math.max(4, Math.min(f.r - 4, along));
+          const px = f.cx + ca * cl + sign * sa * 7;
+          const py = f.cy + sa * cl - sign * ca * 7;
+          return isOnRampartSurface(castle, px, py, null, 5);
+        };
+        if (f.a1 - f.a0 >= Math.PI - 0.05) {
+          const along = dx * Math.cos(f.a0) + dy * Math.sin(f.a0);
+          const side = -dx * Math.sin(f.a0) + dy * Math.cos(f.a0);
+          if (Math.abs(along) <= f.r - 4 && side >= -9 && side <= 2) return s;
+        } else {
+          if (hitsEdge(f.a0, 1) || hitsEdge(f.a1, -1)) return s;
+        }
+      }
+      if (distPointToSeg(x, y, f.cx, f.cy, s.topPt.x, s.topPt.y) <= 13) return s;
+      if (Math.hypot(x - s.botPt.x, y - s.botPt.y) <= 14) return s;
+      continue;
+    }
     if (pointInRect(x, y, s, 2)) return s;
 
     if (s.ascendDir === 'up' || s.ascendDir === 'down') {
@@ -1054,6 +1116,18 @@ export function getStairCorridorAt(castle, x, y) {
 }
 
 function stairProgress(s, x, y) {
+  if (s.fan) {
+    const f = s.fan;
+    const dx = x - f.cx;
+    const dy = y - f.cy;
+    const side0 = -dx * Math.sin(f.a0) + dy * Math.cos(f.a0);
+    if (f.a1 - f.a0 >= Math.PI - 0.05) {
+      return Math.max(0, Math.min(1, 1 - Math.max(0, side0) / Math.max(1, f.r)));
+    }
+    const side1 = dx * Math.sin(f.a1) - dy * Math.cos(f.a1);
+    if (side0 <= 0 || side1 <= 0) return 1;
+    return Math.max(0, Math.min(1, 1 - Math.hypot(dx, dy) / Math.max(1, f.r)));
+  }
   if (s.ascendDir === 'up' || s.ascendDir === 'down') {
     const t = Math.max(0, Math.min(1, (y - s.y) / Math.max(1, s.h)));
     return s.ascendDir === 'up' ? (1 - t) : t;
@@ -1090,7 +1164,7 @@ export function resolveDefenderMovement(castle, x, y, layer, nx, ny, breachedSet
 
     if (curLayer === 1) {
       if (onStairNow && isOnCourtyardFloor(castle, tx, ty, 8)
-          && (!stairAtTarget || stairProgress(onStairNow, tx, ty) <= 0.5)) {
+          && (onStairNow.fan || !stairAtTarget || stairProgress(onStairNow, tx, ty) <= 0.5)) {
         return 0;
       }
       if (isOnRampartSurface(castle, tx, ty, breachedSet, 5)) return 1;
@@ -1100,7 +1174,7 @@ export function resolveDefenderMovement(castle, x, y, layer, nx, ny, breachedSet
     }
 
     if (onStairNow && isOnRampartSurface(castle, tx, ty, breachedSet, 5)
-        && (!stairAtTarget || stairProgress(onStairNow, tx, ty) >= 0.5)) {
+        && (onStairNow.fan || !stairAtTarget || stairProgress(onStairNow, tx, ty) >= 0.5)) {
       return 1;
     }
     if (isOnCourtyardFloor(castle, tx, ty, 8)) return 0;
@@ -1136,7 +1210,7 @@ export function resolveDefenderMovement(castle, x, y, layer, nx, ny, breachedSet
     if (!onRamp && !onCourt) {
       const p = stairProgress(st, outX, outY);
       if (p >= 0.6) outLayer = 1;
-      else if (p <= 0.4) outLayer = 0;
+      else if (p <= 0.4 && !getTowerBonusAt(castle, outX, outY).onTower) outLayer = 0;
     }
   }
 

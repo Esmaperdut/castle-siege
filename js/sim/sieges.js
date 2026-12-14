@@ -43,8 +43,6 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       c.onRampart = true;
       c.state = 'idle';
       s.climberIds.splice(s.climberIds.indexOf(id), 1);
-      const msg = enclosed ? 'EMERGED FROM TOWER!' : 'OVER THE WALL!';
-      emitPopup(g.fx, c.x, c.y - 28, msg, '#ff9a7a', 10, { tag: 'over_wall', cooldown: 3.0, radius: 130 });
     }
   }
   g.invaderGrid.forEachInRadius(gp.x, gp.y, boardRadius, (inv) => {
@@ -270,6 +268,7 @@ function kChanceOrk(g) {
 
 export function updateSiege(g, s, dt) {
   s.flash = Math.max(0, s.flash - dt * 4);
+  if (g.routing && s.kind === 'ram' && s.state === 'attack') return;
 
   if (s.state === 'destroyed') {
     s.wreckT += dt;
@@ -338,7 +337,6 @@ export function updateSiege(g, s, dt) {
             s.climberIds.push(id);
           }
         }
-        emitPopup(g.fx, s.x, s.y - 22, s.faction === 'ork' ? 'GOBBO LADDER UP!' : 'LADDER HOOKED', '#e8a838', 11);
         sfx(g, 'woodCrack');
       }
       return;
@@ -424,18 +422,6 @@ export function updateSiege(g, s, dt) {
             }
             s.squadLeft = s.squadQueue ? s.squadQueue.length : Math.max(0, s.squadLeft - batch);
             s.unloadT = SIEGE.tower.unloadInterval;
-            const unloadMsg = s.faction === 'ork'
-              ? (kCount > 0 ? 'BLACK ORKS POUR OUT!' : 'GREENSKINS POUR OUT!')
-              : kCount > 0 && rCount > 0
-              ? 'KNIGHT & RAIDER STORM WALL!'
-              : kCount > 0
-                ? (kCount > 1 ? `${kCount} KNIGHTS DISEMBARK!` : 'KNIGHT DISEMBARKS')
-                : (rCount > 1 ? `${rCount} RAIDERS STORM WALL!` : 'RAIDER STORMS WALL!');
-            emitPopup(
-              g.fx, slot.rampartPt.x, slot.rampartPt.y - 30,
-              unloadMsg,
-              '#ff9a7a', 11, { tag: 'knight_disembark', cooldown: 1.5, radius: 110 },
-            );
             sfx(g, 'clang', true);
           }
         } else {
@@ -460,7 +446,6 @@ export function updateSiege(g, s, dt) {
       const road = getRoad(g, s.roadId);
       const next = g.director.pickRamTarget(road ? road.side : null, { x: s.x, y: s.y });
       if (!next) {
-        emitPopup(g.fx, s.x, s.y - 26, 'RAM WITHDRAWS — NO WALL LEFT', '#e8a838', 11);
         s.remove = true;
         return;
       }
@@ -480,7 +465,6 @@ export function updateSiege(g, s, dt) {
         if (c.layer !== 0 || c.inCourt || c.climbing || c.descending || c.ladderId || c.towerId) continue;
         if (dist(c.x, c.y, s.x, s.y) <= 120) c.ramId = s.id;
       }
-      emitPopup(g.fx, s.x, s.y - 26, 'RAM REROUTES', '#e8a838', 11);
     }
 
     const liveCrew = s.carrierIds
@@ -542,7 +526,6 @@ export function updateSiege(g, s, dt) {
         s.hitFired = false;
         s.dir = seg.approachDir;
         for (const c of liveCrew) c.ramId = null;
-        emitPopup(g.fx, s.x, s.y - 28, 'RAM DOCKED', '#ff9a7a', 11);
       }
       return;
     }

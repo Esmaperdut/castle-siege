@@ -1139,6 +1139,7 @@ try {
     g2.gold = 300;
     g2.commander.x = 640; g2.commander.y = 480; g2.commander.layer = 0;
     A.station(g2, 'defender_mason');
+    g2.commander.x = 640; g2.commander.y = 414;
     let sawPartialOpen = false;
     let enteredDuringRebuild = false;
     let sealedAt100 = false;
@@ -1526,7 +1527,7 @@ try {
       const xb = g.defenders.find((d) => d.type === 'defender_crossbowman');
       zoneDeployAndRangedPointSplit = postsAfterZones === 0 && postsAfterRanged === 2
         && prevZone && prevPoint
-        && sb.zoneId === 'wall_n' && hb.zoneId === 'wall_n' && ma.zoneId === 'wall_n'
+        && sb.zoneId === 'wall_n' && hb.zoneId === 'wall_n' && ma.zoneId === 'courtyard' && ma.postLayer === 0
         && lb.zoneId === null && xb.zoneId === null;
     }
 
@@ -2095,7 +2096,7 @@ try {
   {
     const stairsOkMap = {};
     let stairsAllOk = true;
-    for (const castleId of ['frostmarch', 'riverwatch', 'emberhold']) {
+    for (const castleId of ['stonekeep', 'ironcrag', 'frostmarch', 'riverwatch', 'emberhold']) {
       const g = A.createGame({ castleId, difficultyId: 'siege' });
       const perStair = {};
       for (const s of g.castle.stairs) {
@@ -2129,6 +2130,29 @@ try {
       stairsOkMap[castleId] = perStair;
     }
     const fmStairsCount = (gSt => gSt.castle.stairs.length)(A.createGame({ castleId: 'frostmarch' }));
+
+    // Commander omni-directional entry on Stonekeep NW corner fan (South face & East face)
+    let cmdOmniStairsOk = false;
+    {
+      const walkCmd = (sx, sy, targetX, targetY) => {
+        const gc = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 40 });
+        gc.director.nextTrickle = 9999; gc.director.pending = [];
+        gc.commander.x = sx; gc.commander.y = sy; gc.commander.layer = 0;
+        for (let step = 0; step < 80; step++) {
+          gc.input.left = gc.commander.x > targetX + 3;
+          gc.input.right = gc.commander.x < targetX - 3;
+          gc.input.up = gc.commander.y > targetY + 3;
+          gc.input.down = gc.commander.y < targetY - 3;
+          A.stepGame(gc, DT);
+          if (gc.commander.layer === 1) return true;
+        }
+        return false;
+      };
+      // South face of NW fan -> NW wall, East face of NW fan -> NW wall
+      const fromSouth = walkCmd(472, 296, 444, 204);
+      const fromEast = walkCmd(530, 238, 444, 204);
+      cmdOmniStairsOk = fromSouth && fromEast;
+    }
 
     const silenceDirector = (g) => {
       g.director.nextTrickle = 9999;
@@ -2255,7 +2279,7 @@ try {
     const ratio12 = m12.time > 0 ? +(m1.time / m12.time).toFixed(2) : 0;
     const masonCapOk = m1.stationed === 1 && m8.stationed === 8 && m12.stationed === 12 &&
       m1.rebuilt && m8.rebuilt && m12.rebuilt &&
-      m1.time >= 17.5 &&
+      m1.time >= 22.0 &&
       ratio8 >= 2.60 && ratio8 <= 3.20 &&
       ratio12 >= 2.60 && ratio12 <= 3.20 &&
       Math.abs(m8.time - m12.time) <= 0.35;
@@ -2287,20 +2311,27 @@ try {
       invRatio >= 0.36 && invRatio <= 0.44 &&
       timeRatio >= 0.38 && timeRatio <= 0.42;
 
-    // Post-210s final wave + wave-clear victory & Keep destruction defeat
+    // Post-210s final wave + >12 holds, <=12 routes & triggers victory + Keep destruction defeat
     const gWave = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 99 });
     gWave.time = 212;
     gWave.director.elapsed = 212;
     gWave.director.nextTrickle = 214;
     gWave.director.pending = [];
     for (const s of gWave.director.surges) { s.telegraphed = true; s.launched = true; }
-    const survivor = A.spawnInvader(gWave, 'invader_raider', 'road_n', 'assault');
-    survivor.hp = 500; survivor.maxHp = 500;
+    const survivors = [];
+    for (let k = 0; k < 14; k++) {
+      const roadId = ['road_n', 'road_s', 'road_w', 'road_e'][k % 4];
+      const u = A.spawnInvader(gWave, 'invader_raider', roadId, 'assault');
+      u.hp = 5000; u.maxHp = 5000;
+      survivors.push(u);
+    }
     for (let t = 0; t < 35; t += DT) A.stepGame(gWave, DT);
-    const stillPlayingPast240 = gWave.time > 240 && gWave.phase === 'playing' && gWave.director.spawningComplete();
-    A.damageInvader(gWave, survivor, 9999);
+    const stillPlayingPast240 = gWave.time > 240 && gWave.phase === 'playing' && !gWave.routing && gWave.director.spawningComplete();
+    A.damageInvader(gWave, survivors[0], 9999);
+    A.damageInvader(gWave, survivors[1], 9999);
     for (let t = 0; t < 3; t += DT) A.stepGame(gWave, DT);
-    const victoryAfterClear = gWave.phase === 'victory';
+    const routedAt12 = !!gWave.routing;
+    const victoryAfterClear = routedAt12 && gWave.phase === 'victory';
 
     const gKeep = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 101 });
     gKeep.keepHp = 0;
@@ -2308,10 +2339,588 @@ try {
     const defeatOnKeepFall = gKeep.phase === 'defeat';
 
     const waveClearOk = stillPlayingPast240 && victoryAfterClear && defeatOnKeepFall;
-    const p12Ok = stairsAllOk && fmStairsCount === 8 && towerOk && stabOk && masonCapOk && worldPaceOk && waveClearOk;
+
+    // Castle Mason full-castle courtyard home + rebuild-first / spread priority
+    let masonFullCastleAndPriorityOk = false;
+    let masonPriorityDiag = null;
+    {
+      // (a) Unattended rebuild-in-progress beats close intact damaged wall
+      const gA = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 102 });
+      gA.director.nextTrickle = 1e9; gA.director.pending.length = 0;
+      gA.gold = 900;
+      gA.commander.x = 640; gA.commander.y = 446; gA.commander.layer = 0;
+      A.station(gA, 'defender_mason');
+      const mA = gA.defenders.find((d) => d.type === 'defender_mason');
+      mA.route = []; mA.x = 640; mA.y = 460; mA.layer = 0;
+      A.damageSegment(gA, 'north_gate', 9999);
+      gA.rebuildProgress.north_gate = 120;
+      A.damageSegment(gA, 'south_gate', 675); // intact ~25% HP right next to mA
+      const sg0 = gA.segmentHp.south_gate;
+      for (let t = 0; t < 5; t += DT) A.stepGame(gA, DT);
+      const unattendedRebuildFirst = (gA.rebuildProgress.north_gate || 0) > 120 && gA.segmentHp.south_gate === sg0;
+
+      // (b) 2nd Mason spreads to unattended damaged wall instead of piling onto an attended breach
+      const gB = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 103 });
+      gB.director.nextTrickle = 1e9; gB.director.pending.length = 0;
+      gB.gold = 900;
+      gB.commander.x = 640; gB.commander.y = 446; gB.commander.layer = 0;
+      A.station(gB, 'defender_mason');
+      A.station(gB, 'defender_mason');
+      const [mb1, mb2] = gB.defenders;
+      mb1.route = []; mb1.x = 640; mb1.y = 260; mb1.layer = 0;
+      mb2.route = []; mb2.x = 640; mb2.y = 276; mb2.layer = 0;
+      A.damageSegment(gB, 'north_gate', 9999);
+      gB.rebuildProgress.north_gate = 100;
+      A.damageSegment(gB, 'south_gate', 450); // intact ~50% HP
+      const bSg0 = gB.segmentHp.south_gate;
+      for (let t = 0; t < 7; t += DT) A.stepGame(gB, DT);
+      const spreadToDamaged = (gB.rebuildProgress.north_gate || 0) > 100 && gB.segmentHp.south_gate > bSg0;
+
+      // (c) Mason summoned on walls/towers homes in the courtyard and stays on courtyard when idle
+      const gC = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 104 });
+      gC.director.nextTrickle = 1e9; gC.director.pending.length = 0;
+      gC.gold = 900;
+      gC.commander.x = 640; gC.commander.y = 176; gC.commander.layer = 1; // north wall
+      A.station(gC, 'defender_mason');
+      gC.commander.x = gC.castle.towers[0].x; gC.commander.y = gC.castle.towers[0].y; gC.commander.layer = 1; // NW tower
+      A.station(gC, 'defender_mason');
+      for (let t = 0; t < 4; t += DT) A.stepGame(gC, DT);
+      const courtZ = A.getZoneById(gC.castle, 'courtyard');
+      const courtyardHomeOk = gC.defenders.length === 2 && gC.defenders.every(
+        (d) => d.zoneId === 'courtyard' && d.postLayer === 0 && d.layer === 0 && A.isPointInZone(gC.castle, courtZ, d.x, d.y, 2),
+      );
+
+      masonFullCastleAndPriorityOk = unattendedRebuildFirst && spreadToDamaged && courtyardHomeOk;
+      masonPriorityDiag = { unattendedRebuildFirst, spreadToDamaged, courtyardHomeOk };
+    }
+
+    // 7. Stair straight-edge to wall bridging (Ironcrag stair_se east edge)
+    let stairEdgeToWallOk = false;
+    let stairEdgeDiag = null;
+    {
+      const gStair = A.createGame({ castleId: 'ironcrag', difficultyId: 'siege', seed: 901 });
+      let sx = 875, sy = 432, sl = 0;
+      for (let i = 0; i < 14; i++) {
+        const r = A.resolveDefenderMovement(gStair.castle, sx, sy, sl, sx + 3, sy, {});
+        sx = r.x; sy = r.y; sl = r.layer;
+      }
+      const wentUp = sl === 1 && sx >= 898;
+      let dx = 902, dy = 432, dl = 1;
+      for (let i = 0; i < 14; i++) {
+        const r = A.resolveDefenderMovement(gStair.castle, dx, dy, dl, dx - 3, dy, {});
+        dx = r.x; dy = r.y; dl = r.layer;
+      }
+      const wentDown = dl === 0 && dx <= 878;
+      stairEdgeToWallOk = wentUp && wentDown;
+      stairEdgeDiag = { wentUp, upEnd: { x: +sx.toFixed(1), layer: sl }, wentDown, downEnd: { x: +dx.toFixed(1), layer: dl } };
+    }
+
+    // 8. D1a: Masons spread laterally across damaged gate slots (no stacking)
+    let masonSpreadSlotsOk = false;
+    let masonSpreadDiag = null;
+    {
+      const gSp = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 902 });
+      gSp.gold = 2000;
+      A.damageSegment(gSp, 'south_gate', 99999);
+      gSp.commander.x = 640; gSp.commander.y = 440; gSp.commander.layer = 0;
+      for (let i = 0; i < 3; i++) A.station(gSp, 'defender_mason');
+      for (let i = 0; i < 7 * 60; i++) A.stepGame(gSp, DT);
+      const ms = gSp.defenders.filter((d) => !d.dead && d.type === 'defender_mason');
+      const allTargeting = ms.length === 3 && ms.every((m) => m.activeRepairId === 'south_gate');
+      let minDist = Infinity;
+      for (let i = 0; i < ms.length; i++) {
+        for (let j = i + 1; j < ms.length; j++) {
+          minDist = Math.min(minDist, Math.hypot(ms[i].x - ms[j].x, ms[i].y - ms[j].y));
+        }
+      }
+      masonSpreadSlotsOk = allTargeting && minDist >= 14;
+      masonSpreadDiag = { count: ms.length, allTargeting, minDist: +minDist.toFixed(1) };
+    }
+
+    // 9. P3-B Commander & Aura-buffed defender +20% rounded-up kill bonus + popup filtering
+    let cmdKillBonusAndPopupsOk = false;
+    let cmdBonusDiag = null;
+    {
+      const gPop = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 903 });
+      gPop.gold = 2000;
+      const ng = gPop.castle.segments.find((s) => s.id === 'north_gate');
+      gPop.commander.x = 640; gPop.commander.y = 420; gPop.commander.layer = 0;
+      const rCmd = A.spawnInvader(gPop, 'invader_raider', 'road_s');
+      rCmd.entered = true; rCmd.hp = 8; rCmd.x = 656; rCmd.y = 420; rCmd.layer = 0; rCmd.state = 'courtyard';
+      gPop.fx.popups.length = 0;
+      let cmdKillGold = 0;
+      for (let i = 0; i < 120 && rCmd.state !== 'death'; i++) {
+        const before = gPop.gold;
+        A.stepGame(gPop, DT);
+        if (rCmd.state === 'death') cmdKillGold = Math.round(gPop.gold - before);
+      }
+      const cmdPopupShown = gPop.fx.popups.some((p) => p.text === '+8g');
+
+      // Now place an archer on Stonekeep north gate rampart, wait until ascended to layer 1, move commander away, check <20g suppression & >=20g ram popup
+      gPop.commander.x = ng.rampartPoint.x; gPop.commander.y = ng.rampartPoint.y; gPop.commander.layer = 1;
+      A.station(gPop, 'defender_longbowman');
+      gPop.commander.x = 640; gPop.commander.y = 470; gPop.commander.layer = 0;
+      for (let i = 0; i < 10 * 60 && gPop.defenders[0].layer !== 1; i++) A.stepGame(gPop, DT);
+      const rArc = A.spawnInvader(gPop, 'invader_raider', 'road_n');
+      rArc.entered = true; rArc.hp = 6; rArc.x = ng.dockPoint.x; rArc.y = ng.dockPoint.y; rArc.layer = 0;
+      gPop.fx.popups.length = 0;
+      let arcKillGold = 0;
+      for (let i = 0; i < 240 && rArc.state !== 'death'; i++) {
+        const before = gPop.gold;
+        A.stepGame(gPop, DT);
+        if (rArc.state === 'death') arcKillGold = Math.round(gPop.gold - before);
+      }
+      const arcPopupSuppressed = !gPop.fx.popups.some((p) => /^\+\d+g$/.test(p.text));
+
+      // Move Commander within aura radius on rampart so archer is buffed (+20% rounded-up kill bounty & popup)
+      gPop.commander.x = ng.rampartPoint.x + 50; gPop.commander.y = ng.rampartPoint.y; gPop.commander.layer = 1;
+      for (let i = 0; i < 4; i++) A.stepGame(gPop, DT);
+      const rAuraArc = A.spawnInvader(gPop, 'invader_raider', 'road_n');
+      rAuraArc.entered = true; rAuraArc.hp = 6; rAuraArc.x = ng.dockPoint.x; rAuraArc.y = ng.dockPoint.y; rAuraArc.layer = 0;
+      gPop.fx.popups.length = 0;
+      let auraArcKillGold = 0;
+      for (let i = 0; i < 240 && rAuraArc.state !== 'death'; i++) {
+        const before = gPop.gold;
+        A.stepGame(gPop, DT);
+        if (rAuraArc.state === 'death') auraArcKillGold = Math.round(gPop.gold - before);
+      }
+      const auraArcPopupShown = gPop.fx.popups.some((p) => p.text === '+8g');
+
+      // Move Commander away again and verify unbuffed >=20g ram kill popup
+      gPop.commander.x = 640; gPop.commander.y = 470; gPop.commander.layer = 0;
+      for (let i = 0; i < 4; i++) A.stepGame(gPop, DT);
+      const ram = A.spawnSiege(gPop, 'ram', 'road_n');
+      ram.entered = true; ram.hp = 5; ram.x = ng.dockPoint.x; ram.y = ng.dockPoint.y;
+      gPop.fx.popups.length = 0;
+      let ramKillGold = 0;
+      for (let i = 0; i < 240 && ram.state !== 'destroyed'; i++) {
+        const before = gPop.gold;
+        A.stepGame(gPop, DT);
+        if (ram.state === 'destroyed') ramKillGold = Math.round(gPop.gold - before);
+      }
+      const ramPopupShown = ramKillGold >= 20 && gPop.fx.popups.some((p) => p.text === `+${ramKillGold}g`);
+
+      cmdKillBonusAndPopupsOk = cmdKillGold === 8 && cmdPopupShown && arcKillGold === 6 && arcPopupSuppressed && auraArcKillGold === 8 && auraArcPopupShown && ramPopupShown;
+      cmdBonusDiag = { cmdKillGold, cmdPopupShown, arcKillGold, arcPopupSuppressed, auraArcKillGold, auraArcPopupShown, ramKillGold, ramPopupShown };
+    }
+
+    // 10. W1/W3 Wolf Rider chip=6 & hack-wait overflow reroute
+    let wolfOverflowRerouteOk = false;
+    let wolfDiag = null;
+    {
+      const gW = A.createGame({ castleId: 'frostmarch', difficultyId: 'siege', seed: 904 });
+      const riders = [];
+      for (let i = 0; i < 18; i++) riders.push(A.spawnInvader(gW, 'ork_wolf_rider', 'road_n'));
+      const chipOk = riders[0]?.cfg?.chip === 6;
+      for (let i = 0; i < 12 * 60; i++) A.stepGame(gW, DT);
+      const reroutedCount = riders.filter((r) => !r.dead && r.segId && r.segId !== 'north_gate').length;
+      wolfOverflowRerouteOk = chipOk && reroutedCount >= 2;
+      wolfDiag = { chipOk, chip: riders[0]?.cfg?.chip, reroutedCount };
+    }
+
+    // 11. Courtyard-to-rampart stair assault when Layer-1 defenders are manned
+    let courtyardStairAssaultOk = false;
+    let courtyardStairDiag = null;
+    {
+      const gCa = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 905 });
+      gCa.director.nextTrickle = 1e9; gCa.director.pending.length = 0;
+      gCa.gold = 500;
+      A.damageSegment(gCa, 'south_gate', 9999);
+      const tSe = gCa.castle.towers.find((t) => t.id === 'tower_se');
+      gCa.commander.x = tSe.x; gCa.commander.y = tSe.y; gCa.commander.layer = 1;
+      A.station(gCa, 'defender_longbowman');
+      A.station(gCa, 'defender_longbowman');
+      for (const d of gCa.defenders) {
+        d.route = []; d.layer = 1; d.x = d.postX; d.y = d.postY;
+      }
+      const lbHp0 = gCa.defenders.map((d) => d.hp);
+      gCa.commander.dead = true; gCa.commander.respawnT = 9999;
+
+      const raiders = [];
+      for (let i = 0; i < 10; i++) {
+        const r = A.spawnInvader(gCa, 'invader_raider', 'road_s', 'assault');
+        r.entered = true; r.inCourt = true; r.viaBreach = true;
+        r.x = 580 + (i % 5) * 28; r.y = 435 + Math.floor(i / 5) * 22;
+        raiders.push(r);
+      }
+      const troll = A.spawnInvader(gCa, 'ork_troll', 'road_s', 'assault');
+      troll.entered = true; troll.inCourt = true; troll.viaBreach = true;
+      troll.x = 640; troll.y = 446;
+
+      let sawAscendToL1 = false;
+      let noClimbStayedGround = true;
+      const caViol = [];
+      for (let i = 0; i < 20 * 60; i++) {
+        A.stepGame(gCa, DT);
+        if (raiders.some((r) => !r.remove && r.state !== 'death' && r.layer === 1 && !r.descending)) sawAscendToL1 = true;
+        if (troll && !troll.remove && troll.layer !== 0) noClimbStayedGround = false;
+        if (i % 6 === 0) {
+          for (const v of A.violations(gCa)) caViol.push(v);
+          for (const v of tele(gCa)) caViol.push(v);
+        }
+        if (gCa.phase !== 'playing') break;
+      }
+      const l1DefHit = gCa.defenders.some((d, idx) => d.state === 'death' || d.remove || d.hp < lbHp0[idx]);
+      const keepHit = gCa.keepHp < gCa.keepMaxHp;
+      courtyardStairAssaultOk = sawAscendToL1 && l1DefHit && keepHit && noClimbStayedGround && gCa.ejectCount === 0 && caViol.length === 0;
+      courtyardStairDiag = {
+        sawAscendToL1, l1DefHit, keepHit, noClimbStayedGround,
+        eject: gCa.ejectCount, viol: caViol.length,
+      };
+    }
+
+    // 12. Breach top-wall anti-clipping & 60Hz facing-strobe guard
+    let breachNoWallClipOrStrobeOk = false;
+    let breachClipDiag = null;
+    {
+      const gBr = A.createGame({ castleId: 'ironcrag', difficultyId: 'siege', seed: 906 });
+      gBr.director.nextTrickle = 1e9; gBr.director.pending.length = 0;
+      gBr.gold = 2000;
+      A.damageSegment(gBr, 'west_gate', 9999);
+      const wg = gBr.castle.segments.find((s) => s.id === 'west_gate');
+      gBr.commander.x = wg.entryPoint.x + 28; gBr.commander.y = wg.entryPoint.y; gBr.commander.layer = 0;
+      A.station(gBr, 'defender_mason');
+      A.station(gBr, 'defender_shieldbearer');
+      const boys = [];
+      for (let i = 0; i < 12; i++) {
+        const b = A.spawnInvader(gBr, 'ork_boyz', 'road_w', 'assault');
+        b.entered = true;
+        b.x = wg.x - 36 - (i % 3) * 20;
+        b.y = wg.y + 4 + (i % 6) * 18;
+        boys.push(b);
+      }
+      let noTopWallClip = true;
+      let minTopY = Infinity;
+      let maxFlipCount = 0;
+      const flipCounts = new Map();
+      for (let i = 0; i < 12 * 60; i++) {
+        const prevF = boys.map((b) => b.facing);
+        A.stepGame(gBr, DT);
+        for (let k = 0; k < boys.length; k++) {
+          const b = boys[k];
+          if (b.remove || b.state === 'death') continue;
+          if (b.facing !== prevF[k]) {
+            const c = (flipCounts.get(b.id) || 0) + 1;
+            flipCounts.set(b.id, c);
+            if (c > maxFlipCount) maxFlipCount = c;
+          }
+          if (b.x >= wg.x && b.x <= wg.x + wg.w) {
+            minTopY = Math.min(minTopY, b.y);
+            if (b.y < wg.y + 16) noTopWallClip = false;
+          }
+        }
+        if (gBr.phase !== 'playing') break;
+      }
+      breachNoWallClipOrStrobeOk = noTopWallClip && maxFlipCount <= 12 && gBr.ejectCount === 0;
+      breachClipDiag = { noTopWallClip, minTopY: Number.isFinite(minTopY) ? +minTopY.toFixed(1) : null, wgY: wg.y, maxFlipCount, eject: gBr.ejectCount };
+    }
+
+    // 13. R2 live-range decay + R3b watchtower -25% ranged cover (melee bypasses cover)
+    let rangedDecayAndTowerCoverOk = false;
+    let rangedDiag = null;
+    {
+      const shotProbe = (mode, targetDist) => {
+        const gR = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 907 });
+        gR.director.nextTrickle = 1e9; gR.director.pending.length = 0;
+        gR.gold = 1000;
+        const tNw = gR.castle.towers.find((t) => t.id === 'tower_nw');
+        const shooterPt = mode === 'tower' ? { x: tNw.x, y: tNw.y, layer: 1 } : mode === 'court' ? { x: 520, y: 360, layer: 0 } : { x: 423, y: 360, layer: 1 };
+        gR.commander.x = shooterPt.x; gR.commander.y = shooterPt.y; gR.commander.layer = shooterPt.layer;
+        A.station(gR, 'defender_crossbowman');
+        const xb = gR.defenders[0];
+        xb.route = []; xb.layer = shooterPt.layer; xb.x = shooterPt.x; xb.y = shooterPt.y;
+        xb.postX = shooterPt.x; xb.postY = shooterPt.y; xb.postLayer = shooterPt.layer;
+        gR.commander.dead = true; gR.commander.respawnT = 9999;
+        const foe = A.spawnInvader(gR, 'invader_raider', 'road_w');
+        foe.entered = true; foe.hp = 500; foe.maxHp = 500; foe.speed = 0;
+        if (mode === 'court') { foe.inCourt = true; foe.viaBreach = true; }
+        foe.x = shooterPt.x - targetDist; foe.y = shooterPt.y;
+        for (let i = 0; i < 240 && foe.hp === 500; i++) A.stepGame(gR, DT);
+        return +(500 - foe.hp).toFixed(2);
+      };
+      const closeDmg = shotProbe('court', 35);
+      const wallFarDmg = shotProbe('wall', 158);
+      const towerMidDmg = shotProbe('tower', 158);
+      const towerFarDmg = shotProbe('tower', 215);
+
+      // R3b cover check: projectile dmg reduced -25% on watchtower, melee unchanged
+      const gCov = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 908 });
+      gCov.director.nextTrickle = 1e9; gCov.director.pending.length = 0;
+      gCov.gold = 1000;
+      const tNw = gCov.castle.towers.find((t) => t.id === 'tower_nw');
+      const sg = gCov.castle.segments.find((s) => s.id === 'south_gate');
+      gCov.commander.x = tNw.x; gCov.commander.y = tNw.y; gCov.commander.layer = 1;
+      A.station(gCov, 'defender_longbowman');
+      gCov.commander.x = sg.rampartPoint.x; gCov.commander.y = sg.rampartPoint.y; gCov.commander.layer = 1;
+      A.station(gCov, 'defender_longbowman');
+      const dTow = gCov.defenders[0];
+      const dWall = gCov.defenders[1];
+      for (const [d, pt] of [[dTow, tNw], [dWall, sg.rampartPoint]]) {
+        d.route = []; d.layer = 1; d.x = pt.x; d.y = pt.y;
+        d.postX = pt.x; d.postY = pt.y; d.postLayer = 1;
+        d.atkDur = 99;
+      }
+      gCov.commander.dead = true; gCov.commander.respawnT = 9999;
+      const a1 = A.spawnInvader(gCov, 'invader_archer', 'road_w', 'archer');
+      a1.entered = true; a1.hp = 500; a1.speed = 0; a1.x = tNw.x - 120; a1.y = tNw.y; a1.holdX = a1.x; a1.holdY = a1.y;
+      const a2 = A.spawnInvader(gCov, 'invader_archer', 'road_s', 'archer');
+      a2.entered = true; a2.hp = 500; a2.speed = 0; a2.x = sg.rampartPoint.x; a2.y = sg.rampartPoint.y + 120; a2.holdX = a2.x; a2.holdY = a2.y;
+      for (let i = 0; i < 3.6 * 60; i++) A.stepGame(gCov, DT);
+      const towerArrowTaken = +(dTow.maxHp - dTow.hp).toFixed(2);
+      const wallArrowTaken = +(dWall.maxHp - dWall.hp).toFixed(2);
+
+      a1.remove = true; a1.state = 'death'; a2.remove = true; a2.state = 'death';
+      dTow.hp = dTow.maxHp; dWall.hp = dWall.maxHp;
+      const m1 = A.spawnInvader(gCov, 'invader_raider', 'road_w');
+      m1.entered = true; m1.hp = 500; m1.layer = 1; m1.onRampart = true; m1.x = tNw.x - 16; m1.y = tNw.y;
+      const m2 = A.spawnInvader(gCov, 'invader_raider', 'road_s');
+      m2.entered = true; m2.hp = 500; m2.layer = 1; m2.onRampart = true; m2.x = sg.rampartPoint.x - 16; m2.y = sg.rampartPoint.y;
+      for (let i = 0; i < 2.2 * 60; i++) A.stepGame(gCov, DT);
+      const towerMeleeTaken = +(dTow.maxHp - dTow.hp).toFixed(2);
+      const wallMeleeTaken = +(dWall.maxHp - dWall.hp).toFixed(2);
+
+      rangedDecayAndTowerCoverOk = closeDmg >= 10.9 && wallFarDmg <= 8.4 && towerMidDmg > wallFarDmg + 0.5 && towerFarDmg <= 8.4
+        && towerArrowTaken > 0 && towerArrowTaken < wallArrowTaken * 0.80
+        && towerMeleeTaken > 0 && Math.abs(towerMeleeTaken - wallMeleeTaken) < 0.5;
+      rangedDiag = { closeDmg, wallFarDmg, towerMidDmg, towerFarDmg, towerArrowTaken, wallArrowTaken, towerMeleeTaken, wallMeleeTaken };
+    }
+
+    // Perf-1..6 + F1..F4 simulation parity check: Standard/Optimized & Original/Smooth
+    // run cleanly with zero geometry violations and zero ejects, keeping Perf-4 roomGrid coherent.
+    let perfOptParityOk = false;
+    let perfDiag = null;
+    {
+      const runMode = (optOn, flickerOn = true) => {
+        A.setPerfOpt(optOn);
+        A.setFlickerFix(flickerOn);
+        const gp = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 1299 });
+        gp.director.nextTrickle = 1e9; gp.director.pending.length = 0;
+        gp.gold = 600;
+        A.station(gp, 'defender_shieldbearer');
+        A.station(gp, 'defender_longbowman');
+        A.station(gp, 'defender_mason');
+        A.damageSegment(gp, 'west_gate', 9999);
+        for (let i = 0; i < 6; i++) A.spawnInvader(gp, i % 2 ? 'invader_raider' : 'invader_archer', 'road_w', i % 2 ? 'assault' : 'archer');
+        const idle = A.idleTracker(3), combat = A.combatTracker(6);
+        const v = [];
+        for (let t = 0; t < 18; t += DT) {
+          A.stepGame(gp, DT);
+          if (Math.round(t / DT) % 6 === 0) sweep(gp, idle, combat, v, t);
+        }
+        return { viol: v.length, eject: gp.ejectCount, slain: gp.stats.slain, roomL0Built: !!(gp.nav && gp.nav.roomGridL0) };
+      };
+      const std = runMode(false, false);
+      const opt = runMode(true, true);
+      perfOptParityOk = std.viol === 0 && std.eject === 0 && opt.viol === 0 && opt.eject === 0 && opt.roomL0Built;
+      perfDiag = { std, opt };
+    }
+
+    // Layer-1 Black Orc stuck & rebuild-teleport regression check
+    let layer1NoStuckOrTeleportOk = false;
+    let layer1Diag = null;
+    {
+      // (a) Layer-1 crowdWait deadlock check: front rank dies -> back rank Black Orcs MUST resume attacking Commander
+      const gc = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', directorId: 'gorgrak', seed: 1310 });
+      gc.director.nextTrickle = 1e9; gc.director.pending.length = 0;
+      A.damageSegment(gc, 'south_gate', 9999);
+      gc.commander.x = 500; gc.commander.y = 530; gc.commander.layer = 1;
+      gc.commander.hp = 9999; gc.commander.maxHp = 9999;
+      const front = [];
+      for (let i = 0; i < 6; i++) {
+        const u = A.spawnInvader(gc, 'ork_boyz', 'road_s', 'assault');
+        u.x = 524 + (i % 2) * 16; u.y = 510 + Math.floor(i / 2) * 18;
+        u.layer = 1; u.onRampart = true; u.entered = true; u.hp = 9999;
+        front.push(u);
+      }
+      const b1 = A.spawnInvader(gc, 'ork_black', 'road_s', 'assault');
+      const b2 = A.spawnInvader(gc, 'ork_black', 'road_s', 'assault');
+      for (const [u, x, y] of [[b1, 566, 536], [b2, 582, 514]]) {
+        u.x = x; u.y = y; u.layer = 1; u.onRampart = true; u.entered = true; u.hp = 9999;
+      }
+      for (let t = 0; t < 3; t += DT) A.stepGame(gc, DT);
+      for (const u of front) A.damageInvader(gc, u, 99999);
+      const b1x0 = b1.x;
+      const b2x0 = b2.x;
+      for (let t = 0; t < 6; t += DT) A.stepGame(gc, DT);
+      const resumed = [b1, b2].every((o, i) => !o.crowdWait && (o.attacking || (i === 0 ? b1x0 : b2x0) - o.x > 25));
+
+      // (b) Rebuild completion must never teleport Layer-1 defenders/invaders outside wall
+      const gr = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', directorId: 'gorgrak', seed: 1311 });
+      gr.director.nextTrickle = 1e9; gr.director.pending.length = 0;
+      A.damageSegment(gr, 'south_gate', 9999);
+      const oTop = A.spawnInvader(gr, 'ork_black', 'road_s', 'assault');
+      oTop.x = 590; oTop.y = 520; oTop.layer = 1; oTop.onRampart = true; oTop.entered = true;
+      gr.gold = 900; gr.commander.x = 640; gr.commander.y = 480; gr.commander.layer = 0;
+      A.station(gr, 'defender_mason');
+      const m = gr.defenders[0];
+      m.route = []; m.x = 640; m.y = 492; m.layer = 0;
+      gr.rebuildProgress.south_gate = 899;
+      for (let t = 0; t < 1.5; t += DT) A.stepGame(gr, DT);
+      const stayedOnL1 = gr.breached.size === 0 && oTop.layer === 1 && A.layer1Walkable(gr, oTop.x, oTop.y);
+
+      layer1NoStuckOrTeleportOk = resumed && stayedOnL1;
+      layer1Diag = {
+        resumed,
+        b1: { x: +b1.x.toFixed(1), atk: b1.attacking, cW: b1.crowdWait, dbg: b1.dbg },
+        b2: { x: +b2.x.toFixed(1), atk: b2.attacking, cW: b2.crowdWait, dbg: b2.dbg },
+        stayedOnL1,
+        oTop: { x: +oTop.x.toFixed(1), y: +oTop.y.toFixed(1), layer: oTop.layer, l1Walk: A.layer1Walkable(gr, oTop.x, oTop.y) },
+      };
+    }
+
+    // G1–G4 wide gate assault toggle check (ORIGINAL vs WIDE ASSAULT)
+    let wideGateAssaultOk = false;
+    let wideGateDiag = null;
+    {
+      const runGateMob = (wideOn) => {
+        A.setWideGateAssault(wideOn);
+        const gg = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', directorId: 'gorgrak', seed: 1320 });
+        gg.director.nextTrickle = 1e9; gg.director.pending.length = 0;
+        gg.commander.dead = true; gg.commander.respawnT = 9999;
+        for (let i = 0; i < 14; i++) {
+          const u = A.spawnInvader(gg, 'ork_boyz', 'road_s', 'assault');
+          u.x = 575 + (i % 7) * 20;
+          u.y = 615 + Math.floor(i / 7) * 24;
+          u.hp = 9999; u.maxHp = 9999; u.entered = true;
+        }
+        const idle = A.idleTracker(3), combat = A.combatTracker(6);
+        const v = [];
+        let maxHackers = 0;
+        for (let t = 0; t < 10; t += DT) {
+          A.stepGame(gg, DT);
+          let curHackers = 0;
+          for (const u of gg.invaders) if (u.dbg === 'hack') curHackers++;
+          if (curHackers > maxHackers) maxHackers = curHackers;
+          if (Math.round(t / DT) % 6 === 0) sweep(gg, idle, combat, v, t);
+        }
+        return { maxHackers, viol: v.length, eject: gg.ejectCount, segDmg: Math.round(gg.segDmg.south_gate || 0) };
+      };
+      const orig = runGateMob(false);
+      const wide = runGateMob(true);
+      A.setWideGateAssault(true);
+      wideGateAssaultOk = orig.viol === 0 && orig.eject === 0 && wide.viol === 0 && wide.eject === 0
+        && wide.maxHackers > orig.maxHackers && wide.maxHackers >= 8;
+      wideGateDiag = { orig, wide };
+    }
+
+    // 19. Siege-engine pathing & direction hysteresis: Ironcrag cliff/tower pinch repro + combo1 road bypass
+    let enginePathingNoStuckOrFlickerOk = false, enginePathDiag = null;
+    {
+      const dockAtSlot = (gg, kind, roadId, slotId) => {
+        const s = A.spawnSiege(gg, kind, roadId);
+        const slot = gg.castle.dockSlots.find((sl) => sl.id === slotId);
+        if (s && slot) {
+          s.slotId = slot.id;
+          s.segId = slot.segmentId;
+          s.state = 'docked';
+          s.dir = slot.approachDir;
+          s.x = slot.groundPt.x;
+          s.y = slot.groundPt.y;
+          s.wpIdx = s.waypoints.length;
+          s.entered = true;
+          s.rampartX = slot.rampartPt.x;
+          s.rampartY = slot.rampartPt.y;
+          s.bridgeT = 5;
+          s.phase = 1;
+          s.squadLeft = 0;
+          s.squadQueue = [];
+          for (const u of gg.invaders) {
+            if (u.towerId === s.id || u.ladderId === s.id) { u.towerId = null; u.ladderId = null; u.remove = true; }
+          }
+        }
+        return s;
+      };
+
+      // Case A: Exact screenshot repro — Ironcrag South Tower docked at s_west, Ladder starting at (495, 602) heading to s_east
+      const gA = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1330 });
+      gA.director.nextTrickle = 1e9; gA.director.pending.length = 0;
+      gA.commander.dead = true; gA.commander.respawnT = 9999;
+      const twrA = dockAtSlot(gA, 'tower', 'road_sw', 's_west');
+      const ladA = A.spawnSiege(gA, 'ladder', 'road_sw');
+      ladA.x = 495; ladA.y = 602;
+      ladA.wpIdx = ladA.waypoints.length;
+      ladA.entered = true;
+      let prevDirA = ladA.dir;
+      let flipsA = 0;
+      let minDistA = Infinity;
+      let engFootViolA = 0;
+      const idleA = A.idleTracker(3);
+      let stuckViolA = 0;
+      for (let t = 0; t < 18; t += DT) {
+        A.stepGame(gA, DT);
+        if (ladA.state === 'approach' && ladA.dir !== prevDirA) { flipsA++; prevDirA = ladA.dir; }
+        minDistA = Math.min(minDistA, Math.hypot(ladA.x - twrA.x, ladA.y - twrA.y));
+        if (Math.round(t / DT) % 6 === 0) {
+          for (const v of A.violations(gA)) if (v.kind === 'engine-in-footprint') engFootViolA++;
+          for (const v of idleA(gA, gA.time)) if (v.kind === 'engine-stuck') stuckViolA++;
+        }
+        if (ladA.state === 'docked') break;
+      }
+
+      // Case B: Ironcrag combo1 — Tower docked at s_west, Ram + Ladder spawned together on road_sw
+      const gB = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1331 });
+      gB.director.nextTrickle = 1e9; gB.director.pending.length = 0;
+      gB.commander.dead = true; gB.commander.respawnT = 9999;
+      const twrB = dockAtSlot(gB, 'tower', 'road_sw', 's_west');
+      const ramB = A.spawnSiege(gB, 'ram', 'road_sw');
+      const ladB = A.spawnSiege(gB, 'ladder', 'road_sw');
+      let ladPrevDirB = ladB.dir, ramPrevDirB = ramB.dir;
+      let ladFlipsB = 0, ramFlipsB = 0;
+      let ladMinDistB = Infinity;
+      const idleB = A.idleTracker(3);
+      let stuckViolB = 0, engFootViolB = 0;
+      for (let t = 0; t < 24; t += DT) {
+        A.stepGame(gB, DT);
+        if (ladB.state === 'approach' && ladB.dir !== ladPrevDirB) { ladFlipsB++; ladPrevDirB = ladB.dir; }
+        if (ramB.state === 'approach' && ramB.dir !== ramPrevDirB) { ramFlipsB++; ramPrevDirB = ramB.dir; }
+        ladMinDistB = Math.min(ladMinDistB, Math.hypot(ladB.x - twrB.x, ladB.y - twrB.y));
+        if (Math.round(t / DT) % 6 === 0) {
+          for (const v of A.violations(gB)) if (v.kind === 'engine-in-footprint') engFootViolB++;
+          for (const v of idleB(gB, gB.time)) if (v.kind === 'engine-stuck') stuckViolB++;
+        }
+        if (ladB.state === 'docked' && ramB.state === 'attack') break;
+      }
+
+      // Case C: Solo Ladder spawned on road_sw while Tower is docked at s_west
+      const gC = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1332 });
+      gC.director.nextTrickle = 1e9; gC.director.pending.length = 0;
+      gC.commander.dead = true; gC.commander.respawnT = 9999;
+      const twrC = dockAtSlot(gC, 'tower', 'road_sw', 's_west');
+      const ladC = A.spawnSiege(gC, 'ladder', 'road_sw');
+      let ladPrevDirC = ladC.dir;
+      let ladFlipsC = 0;
+      let ladMinDistC = Infinity;
+      const idleC = A.idleTracker(3);
+      let stuckViolC = 0, engFootViolC = 0;
+      for (let t = 0; t < 20; t += DT) {
+        A.stepGame(gC, DT);
+        if (ladC.state === 'approach' && ladC.dir !== ladPrevDirC) { ladFlipsC++; ladPrevDirC = ladC.dir; }
+        ladMinDistC = Math.min(ladMinDistC, Math.hypot(ladC.x - twrC.x, ladC.y - twrC.y));
+        if (Math.round(t / DT) % 6 === 0) {
+          for (const v of A.violations(gC)) if (v.kind === 'engine-in-footprint') engFootViolC++;
+          for (const v of idleC(gC, gC.time)) if (v.kind === 'engine-stuck') stuckViolC++;
+        }
+        if (ladC.state === 'docked') break;
+      }
+
+      const caseAOk = ladA.state === 'docked' && ladA.slotId === 's_east' && flipsA <= 6 && engFootViolA === 0 && stuckViolA === 0;
+      const caseBOk = ladB.state === 'docked' && ladB.slotId === 's_east' && ramB.state === 'attack'
+        && ladMinDistB >= 22 && ladFlipsB <= 8 && ramFlipsB <= 8 && engFootViolB === 0 && stuckViolB === 0;
+      const caseCOk = ladC.state === 'docked' && ladC.slotId === 's_east'
+        && ladMinDistC >= 30 && ladFlipsC <= 6 && engFootViolC === 0 && stuckViolC === 0;
+      enginePathingNoStuckOrFlickerOk = caseAOk && caseBOk && caseCOk;
+      enginePathDiag = {
+        caseA: { state: ladA.state, slot: ladA.slotId, flips: flipsA, minDist: +minDistA.toFixed(1), engFootViol: engFootViolA, stuckViol: stuckViolA, x: Math.round(ladA.x), y: Math.round(ladA.y) },
+        caseB: { ladState: ladB.state, ladSlot: ladB.slotId, ramState: ramB.state, ladFlips: ladFlipsB, ramFlips: ramFlipsB, ladMinDist: +ladMinDistB.toFixed(1), engFootViol: engFootViolB, stuckViol: stuckViolB },
+        caseC: { state: ladC.state, slot: ladC.slotId, flips: ladFlipsC, minDist: +ladMinDistC.toFixed(1), engFootViol: engFootViolC, stuckViol: stuckViolC },
+      };
+    }
+
+    const p12Ok = stairsAllOk && cmdOmniStairsOk && fmStairsCount === 8 && towerOk && stabOk && masonCapOk && masonFullCastleAndPriorityOk && worldPaceOk && waveClearOk && stairEdgeToWallOk && masonSpreadSlotsOk && cmdKillBonusAndPopupsOk && wolfOverflowRerouteOk && courtyardStairAssaultOk && breachNoWallClipOrStrobeOk && rangedDecayAndTowerCoverOk && perfOptParityOk && layer1NoStuckOrTeleportOk && wideGateAssaultOk && enginePathingNoStuckOrFlickerOk;
 
     out.P12 = {
       stairsAllOk,
+      cmdOmniStairsOk,
       fmStairsCount,
       stairs: stairsOkMap,
       towerOk,
@@ -2320,10 +2929,34 @@ try {
       maxFlips,
       masonCapOk,
       masonTimes: { m1, m8, m12, ratio8, ratio12 },
+      masonFullCastleAndPriorityOk,
+      masonPriorityDiag,
       worldPaceOk,
       worldPace: { pFull, pSlow, cmdRatio, invRatio, timeRatio },
       waveClearOk,
-      waveState: { stillPlayingPast240, victoryAfterClear, defeatOnKeepFall, finalT: +gWave.time.toFixed(1) },
+      waveState: { stillPlayingPast240, routedAt12, victoryAfterClear, defeatOnKeepFall, finalT: +gWave.time.toFixed(1) },
+      stairEdgeToWallOk,
+      stairEdgeDiag,
+      masonSpreadSlotsOk,
+      masonSpreadDiag,
+      cmdKillBonusAndPopupsOk,
+      cmdBonusDiag,
+      wolfOverflowRerouteOk,
+      wolfDiag,
+      courtyardStairAssaultOk,
+      courtyardStairDiag,
+      breachNoWallClipOrStrobeOk,
+      breachClipDiag,
+      rangedDecayAndTowerCoverOk,
+      rangedDiag,
+      perfOptParityOk,
+      perfDiag,
+      layer1NoStuckOrTeleportOk,
+      layer1Diag,
+      wideGateAssaultOk,
+      wideGateDiag,
+      enginePathingNoStuckOrFlickerOk,
+      enginePathDiag,
     };
     if (!p12Ok) out.P12_FAIL = `Phase 12 regression failed: ${JSON.stringify(out.P12)}`;
   }
@@ -2356,6 +2989,18 @@ try {
     const tpKinds = tp(g).map((v) => v.kind);
     out.selfTestTeleport = tpKinds;
     if (!tpKinds.includes('teleport-jump')) out.SELFTEST_FAIL = 'teleport tracker missed injected jump';
+    // idle tracker: an entered approaching siege engine frozen for 4+s must emit engine-stuck
+    const idleEng = A.idleTracker(3);
+    const stuckRam = A.spawnSiege(g, 'ram', 'road_s');
+    if (stuckRam) {
+      stuckRam.state = 'approach';
+      stuckRam.entered = true;
+      stuckRam.x = 400; stuckRam.y = 600;
+      idleEng(g, 0);
+      const stKinds = idleEng(g, 4.5).map((v) => v.kind);
+      out.selfTestEngineStuck = stKinds;
+      if (!stKinds.includes('engine-stuck')) out.SELFTEST_FAIL = 'idle tracker missed injected stuck engine';
+    }
   }
 
   return out;
@@ -2376,8 +3021,12 @@ try {
     const noTitleScroll = panel.scrollHeight <= panel.clientHeight + 2;
     const castleCardCount = document.querySelectorAll('#castleRow .castle-card').length;
     const perfToggleGone = document.getElementById('perfToggle') === null && document.querySelectorAll('.perf-btn').length === 0;
+    const artToggleGone = document.getElementById('artTogglePause') === null && document.querySelectorAll('.art-btn').length === 0;
+    const optBtns = document.querySelectorAll('#optTogglePause .opt-btn').length;
+    const flickerBtns = document.querySelectorAll('#flickerTogglePause .flicker-btn').length;
+    const gateBtns = document.querySelectorAll('#gateTogglePause .gate-btn').length;
     const paceBtns = document.querySelectorAll('#paceTogglePause .pace-btn').length;
-    return { hudHidden, noTitleScroll, castleCardCount, perfToggleGone, paceBtns, scrollH: panel.scrollHeight, clientH: panel.clientHeight };
+    return { hudHidden, noTitleScroll, castleCardCount, perfToggleGone, artToggleGone, optBtns, flickerBtns, gateBtns, paceBtns, scrollH: panel.scrollHeight, clientH: panel.clientHeight };
   });
 
   await page.click('#btnCodex');
@@ -2414,12 +3063,22 @@ try {
     const auraSub = document.querySelector('.aura-sub').getBoundingClientRect();
     const auraFits = auraSub.bottom <= auraCard.bottom - 1 && auraSub.right <= auraCard.right - 1;
 
-    return { hudVisible, warlordText, hasVesperNodes, cardCount: cards.length, cardsOverlap, auraFits };
+    const frameRect = document.getElementById('frame').getBoundingClientRect();
+    const topCenter = document.querySelector('.hud-top-center').getBoundingClientRect();
+    const topRight = document.querySelector('.hud-top-right').getBoundingClientRect();
+    const speedBtnCount = document.querySelectorAll('.spd-btn').length;
+    const topHudFits = speedBtnCount === 5 && topRight.left >= topCenter.right - 1 && topRight.right <= frameRect.right - 1;
+
+    return { hudVisible, warlordText, hasVesperNodes, cardCount: cards.length, cardsOverlap, auraFits, speedBtnCount, topHudFits };
   });
 
-  // Test speed pill buttons (2x -> 0.5x -> 1x)
+  // Test speed pill buttons (0.5 -> 0.75 -> 1 -> 1.5 -> 2)
   await page.click('.spd-btn[data-speed="2"]');
   const spd2 = await page.evaluate(() => window.__KR_TEST__.speed);
+  await page.click('.spd-btn[data-speed="1.5"]');
+  const spd15 = await page.evaluate(() => window.__KR_TEST__.speed);
+  await page.click('.spd-btn[data-speed="0.75"]');
+  const spd075 = await page.evaluate(() => window.__KR_TEST__.speed);
   await page.click('.spd-btn[data-speed="0.5"]');
   const spdHalf = await page.evaluate(() => window.__KR_TEST__.speed);
   await page.click('.spd-btn[data-speed="1"]');
@@ -2451,9 +3110,13 @@ try {
     return { throttledCount, coalescedText, dy };
   });
 
-  // Test Pause menu units/world speed selector (50% -> 30% -> 100%)
+  // Test Pause menu units/world speed selector + toggles + zero vertical scroll
   await page.click('#btnHudPause');
   await page.waitForTimeout(80);
+  const noPauseScroll = await page.evaluate(() => {
+    const p = document.querySelector('#pauseScreen .panel-sm');
+    return p.scrollHeight <= p.clientHeight + 2;
+  });
   await page.click('#paceTogglePause .pace-btn[data-pace="0.5"]');
   const pace50 = await page.evaluate(() => ({
     ui: window.__KR_TEST__.worldPace,
@@ -2469,9 +3132,24 @@ try {
     ui: window.__KR_TEST__.worldPace,
     game: window.__KR_TEST__.game.worldPace,
   }));
+  await page.click('#optTogglePause .opt-btn[data-opt="off"]');
+  const optOff = await page.evaluate(() => window.__KR_TEST__.perfOpt);
+  await page.click('#optTogglePause .opt-btn[data-opt="on"]');
+  const optOn = await page.evaluate(() => window.__KR_TEST__.perfOpt);
+  await page.click('#flickerTogglePause .flicker-btn[data-flicker="off"]');
+  const flkOff = await page.evaluate(() => window.__KR_TEST__.flickerFix);
+  await page.click('#flickerTogglePause .flicker-btn[data-flicker="on"]');
+  const flkOn = await page.evaluate(() => window.__KR_TEST__.flickerFix);
+  await page.click('#gateTogglePause .gate-btn[data-gate="off"]');
+  const gateOff = await page.evaluate(() => window.__KR_TEST__.wideGateAssault);
+  await page.click('#gateTogglePause .gate-btn[data-gate="on"]');
+  const gateOn = await page.evaluate(() => window.__KR_TEST__.wideGateAssault);
   await page.click('#btnResume');
   await page.waitForTimeout(80);
-  const paceToggleOk = titleCheck.perfToggleGone && titleCheck.paceBtns === 8 &&
+  const paceToggleOk = titleCheck.perfToggleGone && titleCheck.artToggleGone && titleCheck.optBtns === 2 &&
+    titleCheck.flickerBtns === 2 && titleCheck.gateBtns === 2 && titleCheck.paceBtns === 8 && noPauseScroll &&
+    optOff === false && optOn === true && flkOff === false && flkOn === true &&
+    gateOff === false && gateOn === true &&
     Math.abs(pace50.ui - 0.5) < 0.01 && Math.abs(pace50.game - 0.5) < 0.01 &&
     Math.abs(pace30.ui - 0.3) < 0.01 && Math.abs(pace30.game - 0.3) < 0.01 &&
     Math.abs(pace100.ui - 1) < 0.01 && Math.abs(pace100.game - 1) < 0.01;
@@ -2482,7 +3160,7 @@ try {
     codexOpenOk,
     codexClosedOk,
     hudLayout,
-    speedBtns: { spd2, spdHalf, spd1 },
+    speedBtns: { spd2, spd15, spd075, spdHalf, spd1 },
     tooltipOk,
     popupCheck,
   };
@@ -2490,9 +3168,9 @@ try {
   if (!titleCheck.hudHidden || !titleCheck.noTitleScroll || titleCheck.castleCardCount !== 5 || !paceToggleOk) report.P4_FAIL = 'Title screen HUD/scroll/5-card/paceToggle check failed';
   else if (!codexOpenOk.open || !codexOpenOk.hasShield || !codexClosedOk) report.P4_FAIL = 'Codex modal check failed';
   else if (!hudLayout.hudVisible || !hudLayout.warlordText.includes('VESPER') || !hudLayout.hasVesperNodes ||
-           hudLayout.cardCount !== 5 || hudLayout.cardsOverlap || !hudLayout.auraFits) {
+           hudLayout.cardCount !== 5 || hudLayout.cardsOverlap || !hudLayout.auraFits || !hudLayout.topHudFits) {
     report.P4_FAIL = 'DOM HUD layout/overlap check failed';
-  } else if (spd2 !== 2 || spdHalf !== 0.5 || spd1 !== 1) report.P4_FAIL = 'Speed buttons check failed';
+  } else if (spd2 !== 2 || spd15 !== 1.5 || spd075 !== 0.75 || spdHalf !== 0.5 || spd1 !== 1) report.P4_FAIL = 'Speed buttons check failed';
   else if (!tooltipOk) report.P4_FAIL = 'Recruit card tooltip check failed';
   else if (popupCheck.throttledCount !== 1 || popupCheck.coalescedText !== '+16g' || popupCheck.dy < 12) {
     report.P4_FAIL = 'Popup throttle/coalesce/stagger check failed';

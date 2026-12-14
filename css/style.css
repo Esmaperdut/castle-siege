@@ -97,6 +97,7 @@ html, body {
   scrollbar-color: var(--border-strong) #0f1216;
 }
 .panel-sm { max-width: 36em; text-align: center; }
+#pauseScreen .panel-sm { max-width: 44em; }
 
 .masthead { text-align: center; margin-bottom: 0.45em; }
 
@@ -595,7 +596,7 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 0.22em;
-  width: 14.5em;
+  width: 12.6em;
 }
 .timeline-track {
   position: relative;
@@ -645,7 +646,8 @@ h2 {
   justify-self: end;
   display: flex;
   align-items: center;
-  gap: 0.48em;
+  gap: 0.36em;
+  padding: 0.24em 0.48em;
 }
 .vitals-grid {
   display: flex;
@@ -672,8 +674,8 @@ h2 {
   border-radius: 3px;
   overflow: hidden;
 }
-.keep-meter { width: 5.5em; }
-.cmdr-meter { width: 4.8em; }
+.keep-meter { width: 4.6em; }
+.cmdr-meter { width: 4.1em; }
 .meter-fill { height: 100%; width: 100%; transition: width 0.1s linear; }
 .breach-chip {
   font-size: 0.82em;
@@ -711,9 +713,9 @@ h2 {
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 0.58em;
+  font-size: 0.54em;
   font-weight: bold;
-  padding: 0.26em 0.4em;
+  padding: 0.24em 0.28em;
 }
 .spd-btn:hover { background: rgba(223, 193, 132, 0.16); color: var(--text-main); }
 .spd-btn.active { background: var(--accent); color: #14120e; }
@@ -1120,12 +1122,22 @@ h2 {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.45em;
-  margin: 0.9em auto 0.25em;
-  padding: 0.65em 0.9em;
+  gap: 0.3em;
+  margin: 0.55em auto 0.15em;
+  padding: 0.45em 0.72em;
   border-radius: 9px;
   background: rgba(14, 16, 20, 0.78);
   border: 1px solid rgba(201, 166, 107, 0.36);
+}
+.pause-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45em;
+  margin-top: 0.45em;
+}
+.pause-toggle-grid .pace-control {
+  margin: 0;
+  width: 100%;
 }
 .pace-head {
   display: flex;

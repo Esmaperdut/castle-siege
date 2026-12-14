@@ -18,6 +18,7 @@ import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, fireProjectile, applyDamage,
 } from './combat.js';
+import { isPerfOpt } from '../perfMode.js';
 
 const POST_RINGS = [0, 14, 18, 24, 30, 38, 46, 56, 68, 82, 98, 114];
 const POST_ANGLES = 24;
@@ -150,15 +151,78 @@ function findInZonePath(g, zone, sx, sy, tx, ty) {
 
 function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null) {
   const margin = zone.layer === 1 ? 5 : 8;
+  const opt = isPerfOpt();
+  const activeDefs = opt
+    ? g.defenders.filter((d) => d.id !== excludeDefId && d.state !== 'death' && !d.remove)
+    : null;
+  const allies = opt
+    ? activeDefs.filter((d) => isZoneUnit(d.cfg) && d.zoneId === zone.id)
+    : g.defenders.filter(
+      (d) => d.id !== excludeDefId && d.state !== 'death' && !d.remove && isZoneUnit(d.cfg) && d.zoneId === zone.id,
+    );
+
   const isSpotFree = (px, py) => {
     if (!isWalkableForDefender(g.castle, px, py, zone.layer, g.breached, margin, false)) return false;
     if (!isPointInZone(g.castle, zone, px, py, 2)) return false;
-    for (const d of g.defenders) {
-      if (d.id === excludeDefId || d.state === 'death' || d.remove) continue;
+    const list = activeDefs || g.defenders;
+    for (const d of list) {
+      if (!activeDefs && (d.id === excludeDefId || d.state === 'death' || d.remove)) continue;
       if (dist(d.postX, d.postY, px, py) < POST_MIN_SPACING) return false;
     }
     return true;
   };
+
+  if (opt) {
+    const seen = new Set();
+    let best = null;
+    let bestScore = -Infinity;
+    let bestMinAllyD = 0;
+    let bestTowerPen = 45;
+    let bestNearD = Infinity;
+
+    const evalCand = (px, py) => {
+      const rx = Math.round(px);
+      const ry = Math.round(py);
+      const key = (rx + 256) * 4096 + (ry + 256);
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (!isSpotFree(rx, ry)) return;
+      let minAllyD = 220;
+      for (const ally of allies) {
+        const ad = dist(rx, ry, ally.postX, ally.postY);
+        if (ad < minAllyD) minAllyD = ad;
+      }
+      const towerPen = (zone.layer === 1 && getTowerBonusAt(g.castle, rx, ry).onTower) ? 45 : 0;
+      const nearD = dist(rx, ry, nearX, nearY);
+      const score = Math.min(minAllyD, 160) * 1.6 - nearD * 0.25 - towerPen;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x: rx, y: ry };
+        bestMinAllyD = minAllyD;
+        bestTowerPen = towerPen;
+        bestNearD = nearD;
+      }
+    };
+
+    for (const pt of (zone.guardPts || [])) evalCand(pt.x, pt.y);
+    if (best && bestMinAllyD >= 145 && bestTowerPen === 0 && bestNearD <= 80) return best;
+
+    const offsets = zone.layer === 1 ? [[13, 0], [-13, 0], [0, 13], [0, -13]] : [[18, 0], [-18, 0], [0, 18], [0, -18]];
+    for (const pt of (zone.guardPts || [])) {
+      for (const [ox, oy] of offsets) evalCand(pt.x + ox, pt.y + oy);
+    }
+    for (const r of POST_RINGS) {
+      const steps = r === 0 ? 1 : 12;
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
+        evalCand(nearX + Math.cos(a) * r, nearY + Math.sin(a) * r);
+      }
+      // Once a ring yields saturated ally clearance off-tower, larger rings can only worsen nearD
+      if (best && bestMinAllyD >= 160 && bestTowerPen === 0) break;
+    }
+    if (best) return best;
+    return findPostSpot(g, nearX, nearY, zone.layer);
+  }
 
   const candidates = [];
   const seen = new Set();
@@ -190,10 +254,6 @@ function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null) {
       pushCand(nearX + Math.cos(a) * r, nearY + Math.sin(a) * r);
     }
   }
-
-  const allies = g.defenders.filter(
-    (d) => d.id !== excludeDefId && d.state !== 'death' && !d.remove && isZoneUnit(d.cfg) && d.zoneId === zone.id,
-  );
 
   if (candidates.length) {
     let best = null;
@@ -517,9 +577,16 @@ export function tryStation(g, typeKey) {
     return false;
   }
 
+  const isMason = !!cfg.repair;
   const zoneMode = !cfg.ranged;
-  const zone = zoneMode ? getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId) : null;
-  const spot = zoneMode ? findZoneGuardSpot(g, zone, c.x, c.y) : findPostSpot(g, c.x, c.y, c.layer);
+  const zone = !zoneMode
+    ? null
+    : isMason
+      ? (getZoneById(g.castle, 'courtyard') || getZoneAt(g.castle, g.castle.keepDoor.x, g.castle.keepDoor.y, 0))
+      : getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
+  const nearX = isMason ? (c.layer === 0 ? c.x : g.castle.keepDoor.x) : c.x;
+  const nearY = isMason ? (c.layer === 0 ? c.y : g.castle.keepDoor.y) : c.y;
+  const spot = zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY) : findPostSpot(g, c.x, c.y, c.layer);
   if (!spot) {
     toast(g, 'NO ROOM TO STAND', 'Keep and ramparts block every nearby post', '#e8735c');
     sfx(g, 'error');
@@ -562,15 +629,12 @@ export function tryStation(g, typeKey) {
   registerDefender(g, d);
   g.stats.stationed++;
   g.lastStationPreview = zoneMode
-    ? { isZone: true, zoneId: zone.id, x, y, layer, type: typeKey, t: 1.8, max: 1.8 }
+    ? { isZone: true, zoneId: zone.id, fullCastle: isMason, x, y, layer, type: typeKey, t: 1.8, max: 1.8 }
     : { isZone: false, x, y, layer, type: typeKey, t: 1.4, max: 1.4 };
 
   sfx(g, 'recruit');
   sfx(g, 'beacon');
-  if (zoneMode) {
-    emitPopup(g.fx, c.x, c.y - 26, `${cfg.name} → ${zone.name}`, '#8fd0ff', 11);
-  } else {
-    emitPopup(g.fx, x, y - 26, `${cfg.name} marching`, '#8fd0ff', 11);
+  if (!zoneMode) {
     emitRing(g.fx, x, y, { r0: 4, r1: 26, life: 0.4, color: 'rgba(90,180,255,0.9)', width: 2 });
   }
   return true;
@@ -579,6 +643,7 @@ export function tryStation(g, typeKey) {
 function finishMarch(g, d) {
   if (d.repairRoute) {
     d.repairRoute = false;
+    if (d.repairSegId) d.activeRepairId = d.repairSegId;
     d.routeT = 0;
     d.state = 'idle';
     d.attacking = false;
@@ -593,8 +658,6 @@ function finishMarch(g, d) {
   const o = g.castle.outerRect;
   const cx = o.x + o.w * 0.5;
   d.facing = d.postX < cx ? -1 : 1;
-  const lockMsg = isZoneUnit(d.cfg) ? 'ON GUARD' : 'POST LOCKED';
-  emitPopup(g.fx, d.x, d.y - 30, lockMsg, '#8fd0ff', 9.5, { tag: 'post_locked', cooldown: 1.5, radius: 64 });
 }
 
 function marchDefender(g, d, dt) {
@@ -702,7 +765,7 @@ function marchDefender(g, d, dt) {
 function effectiveRange(g, d) {
   const cfg = d.cfg;
   if (!cfg.ranged) return cfg.range;
-  const tb = getTowerBonusAt(g.castle, d.x, d.y);
+  const tb = d.layer === 1 ? getTowerBonusAt(g.castle, d.x, d.y) : { onTower: false, rangeMult: 1 };
   d.onTower = tb.onTower;
   d.rangeMult = tb.onTower ? tb.rangeMult : 1;
   return tb.onTower ? cfg.range * tb.rangeMult : cfg.range;
@@ -795,13 +858,25 @@ function acquireTarget(g, d, range) {
   return best;
 }
 
+function rangeDecayMul(cfg, distPx, effRange) {
+  const rd = cfg && cfg.rangeDecay;
+  if (!rd || !(effRange > 0)) return 1;
+  const frac = clamp(distPx / effRange, 0, 1);
+  if (frac <= rd.fullFrac) return 1;
+  const t = (frac - rd.fullFrac) / (1 - rd.fullFrac);
+  return lerp(1, rd.minMul, t);
+}
+
 function defenderStrike(g, d, target, range) {
   const cfg = d.cfg;
   if (cfg.ranged) {
-    fireProjectile(g, d, { x: target.x, y: target.y, entity: target.ref, kind: target.kind }, cfg.proj, cfg.dmg, {
+    const shotDist = dist(d.x, d.y, target.x, target.y);
+    const shotDmg = cfg.dmg * rangeDecayMul(cfg, shotDist, range);
+    fireProjectile(g, d, { x: target.x, y: target.y, entity: target.ref, kind: target.kind }, cfg.proj, shotDmg, {
       faction: 'defender',
       pierce: cfg.pierce || null,
       ownerType: d.type,
+      auraBonus: !!d.buffed,
     });
     sfx(g, cfg.proj === 'bolt' ? 'crossbowSnap' : 'bowTwang');
     return;
@@ -820,7 +895,7 @@ function defenderStrike(g, d, target, range) {
   for (const v of victims) {
     let dmg = cfg.dmg;
     if (cfg.antiSiege && v.kind === 'siege' && (v.ref.kind === 'ladder' || v.ref.kind === 'ram' || v.ref.kind === 'tower')) dmg *= cfg.antiSiege;
-    applyDamage(g, v, dmg, d.type);
+    applyDamage(g, v, dmg, d.type, !!d.buffed);
     any = true;
   }
   const hx = primary.x !== undefined ? primary.x : d.x;
@@ -830,26 +905,44 @@ function defenderStrike(g, d, target, range) {
   if (!any) sfx(g, 'axeHit');
 }
 
-function findRepairTarget(g, d) {
+function countOtherMasonsOn(g, segId, excludeId) {
+  let n = 0;
+  for (const u of g.defenders) {
+    if (u.id === excludeId || u.state === 'death' || u.remove || !u.cfg || !u.cfg.repair) continue;
+    if (u.activeRepairId === segId || (u.repairRoute && u.repairSegId === segId)) n++;
+  }
+  return n;
+}
+
+function findRepairTarget(g, d, prevRepairId = null) {
   const localRange = d.cfg.repairRange || 130;
   let best = null;
   let bestScore = Infinity;
 
-  const zone = d.zoneId ? getZoneById(g.castle, d.zoneId) : null;
   for (const seg of g.castle.segments) {
     const hp = g.segmentHp[seg.id];
     const isBreached = g.breached.has(seg.id) || hp <= 0;
     if (!isBreached && hp >= seg.maxHp) continue;
     const pct = hp / seg.maxHp;
     const rProg = isBreached && g.rebuildProgress ? (g.rebuildProgress[seg.id] || 0) / seg.maxHp : 0;
-    const urgency = isBreached ? (-350 - rProg * 45) : pct < 0.4 ? -220 : pct < 0.8 ? -60 : 60;
-    const zoneBonus = (zone && zone.layer === 1 && zone.segmentIds.includes(seg.id)) ? -90 : 0;
+    const other = countOtherMasonsOn(g, seg.id, d.id);
+    const sticky = prevRepairId === seg.id ? -65 : 0;
     const dd = Math.max(0, Math.hypot(
       d.x - clamp(d.x, seg.x, seg.x + seg.w),
       d.y - clamp(d.y, seg.y, seg.y + seg.h),
     ));
     const localBonus = dd <= localRange ? -45 : 0;
-    const score = dd + urgency + zoneBonus + localBonus;
+    let urgency;
+    if (isBreached && other === 0) {
+      urgency = -2000 - (rProg > 0 ? 120 : 0) - rProg * 200;
+    } else if (!isBreached && other === 0) {
+      urgency = -500 + (pct < 0.4 ? -220 : pct < 0.8 ? -60 : 60);
+    } else if (isBreached) {
+      urgency = -150 - rProg * 60 + other * 120;
+    } else {
+      urgency = (pct < 0.4 ? -120 : pct < 0.8 ? -20 : 80) + other * 140;
+    }
+    const score = dd + urgency + localBonus + sticky;
     if (score < bestScore) {
       bestScore = score;
       best = seg;
@@ -858,16 +951,75 @@ function findRepairTarget(g, d) {
   return best;
 }
 
-function innerFacePoint(seg) {
+function innerFacePoint(seg, lat = 0, dep = 18) {
   const cx = seg.x + seg.w * 0.5;
   const cy = seg.y + seg.h * 0.5;
   switch (seg.approachDir) {
-    case 'up': return { x: cx, y: seg.y - 10 };
-    case 'down': return { x: cx, y: seg.y + seg.h + 10 };
-    case 'right': return { x: seg.x + seg.w + 10, y: cy };
-    case 'left': return { x: seg.x - 10, y: cy };
+    case 'up': return { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: seg.y - dep };
+    case 'down': return { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: seg.y + seg.h + dep };
+    case 'right': return { x: seg.x + seg.w + dep, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) };
+    case 'left': return { x: seg.x - dep, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) };
     default: return { x: cx, y: cy };
   }
+}
+
+function repairStandPoint(g, seg, d) {
+  const group = [];
+  for (const u of g.defenders) {
+    if (u.state === 'death' || u.remove || !u.cfg || !u.cfg.repair) continue;
+    if (u.id === d.id || u.activeRepairId === seg.id || (u.repairRoute && u.repairSegId === seg.id)) {
+      group.push(u.id);
+    }
+  }
+  if (group.length <= 1) {
+    const solo = innerFacePoint(seg, 0, 18);
+    if (isOnCourtyardFloor(g.castle, solo.x, solo.y, 8)) return solo;
+    return innerFacePoint(seg, 0, 10);
+  }
+  group.sort((a, b) => a - b);
+  const idx = Math.max(0, group.indexOf(d.id));
+  const horiz = seg.approachDir === 'up' || seg.approachDir === 'down';
+  const span = Math.max(24, (horiz ? seg.w : seg.h) - 16);
+  const cols = Math.max(2, Math.floor(span / 22) + 1);
+  const rank = Math.floor(idx / cols);
+  const rowsTotal = Math.floor(group.length / cols);
+  const inRank = rank < rowsTotal ? cols : (group.length % cols || cols);
+  const posInRank = idx % cols;
+  const step = cols > 1 ? span / (cols - 1) : 0;
+  const stagger = (rank % 2) * Math.min(6, step * 0.25);
+  const lat = clamp((posInRank - (inRank - 1) * 0.5) * step + stagger, -span * 0.5, span * 0.5);
+  const dep = 18 + rank * 18;
+  for (const cand of [innerFacePoint(seg, lat, dep), innerFacePoint(seg, lat * 0.5, dep), innerFacePoint(seg, lat, 16), innerFacePoint(seg, 0, 18), innerFacePoint(seg, 0, 10)]) {
+    if (isOnCourtyardFloor(g.castle, cand.x, cand.y, 8)) return cand;
+  }
+  return innerFacePoint(seg, 0, 10);
+}
+
+function keepRepairPoint(g, d) {
+  const kd = g.castle.keepDoor;
+  const k = g.castle.keep;
+  const group = [];
+  for (const u of g.defenders) {
+    if (u.state === 'death' || u.remove || !u.cfg || !u.cfg.repair) continue;
+    if (u.id === d.id || u.activeRepairId === '__keep__' || (u.repairRoute && u.repairSegId === '__keep__')) {
+      group.push(u.id);
+    }
+  }
+  if (group.length <= 1) return kd;
+  group.sort((a, b) => a - b);
+  const idx = Math.max(0, group.indexOf(d.id));
+  const span = Math.max(32, k.w - 16);
+  const cols = Math.max(3, Math.floor(span / 22) + 1);
+  const rank = Math.floor(idx / cols);
+  const rowsTotal = Math.floor(group.length / cols);
+  const inRank = rank < rowsTotal ? cols : (group.length % cols || cols);
+  const posInRank = idx % cols;
+  const step = cols > 1 ? span / (cols - 1) : 0;
+  const lat = clamp((posInRank - (inRank - 1) * 0.5) * step, -span * 0.5, span * 0.5);
+  const px = kd.x + lat;
+  const py = kd.y + rank * 18;
+  if (isOnCourtyardFloor(g.castle, px, py, 8)) return { x: px, y: py };
+  return kd;
 }
 
 export function masonTeamMultiplier(n) {
@@ -919,8 +1071,6 @@ function doRepair(g, d, seg) {
     g.stats.repairs++;
 
     if (nextProg < seg.maxHp) {
-      const pctDone = Math.round((nextProg / seg.maxHp) * 100);
-      emitPopup(g.fx, np.x, np.y - 16, `REBUILD ${pctDone}%`, '#7dd3fc', 10.5, { tag: 'rebuild_tick', cooldown: 1.2, radius: 60 });
       emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });
       sfx(g, 'hammerTap');
       return;
@@ -933,7 +1083,7 @@ function doRepair(g, d, seg) {
     g.breached.delete(seg.id);
     if (g.nav) g.nav.markDirty();
     for (const inv of g.invaders) {
-      if (inv.state === 'death' || inv.remove || inv.descending) continue;
+      if (inv.state === 'death' || inv.remove || inv.descending || inv.layer !== 0) continue;
       const inGap = pointInRectPad(inv.x, inv.y, seg, 6);
       const inApron = !inGap
         && pointInRectPad(inv.x, inv.y, seg, seg.approachDir === 'up' ? 24 : 12)
@@ -943,7 +1093,6 @@ function doRepair(g, d, seg) {
       inv.x = p.x;
       inv.y = p.y;
       inv.inCourt = false;
-      emitPopup(g.fx, inv.x, inv.y - 20, 'PUSHED OUT', '#e8a838', 10);
     }
     const label = seg.kind === 'gate' ? 'GATE REBUILT!' : 'WALL REBUILT!';
     emitPopup(g.fx, np.x, np.y - 16, label, '#7dd3fc', 12.5, { priority: true });
@@ -957,7 +1106,6 @@ function doRepair(g, d, seg) {
     const gained = Math.round(g.segmentHp[seg.id] - before);
     if (gained <= 0) return;
     g.stats.repairs++;
-    emitPopup(g.fx, np.x, np.y - 14, `+${gained}`, '#9fe6a0', 10.5, { coalesce: 'repair', amount: gained });
     emitBurst(g.fx, np.x, np.y, { count: 5, kind: 'dust', color: '#cfc4a8', speed: 46, life: 0.45, size: 2.4, gravity: 60 });
     sfx(g, 'hammerTap');
   }
@@ -1012,26 +1160,67 @@ export function updateDefender(g, d, dt) {
 
   if (d.route && d.route.length) {
     if (d.repairRoute) {
-      const seg = getSegment(g, d.repairSegId);
-      if (!seg || g.segmentHp[seg.id] >= seg.maxHp) {
-        d.route.length = 0;
-        d.repairRoute = false;
-        d.repairWalk = false;
-        d.repairSegId = null;
-      } else {
-        if (d.repairNavVer !== g.nav.version) {
-          const ap = innerFacePoint(seg);
-          d.route = findDefenderPath(g, d.x, d.y, d.layer, ap.x, ap.y, 0);
-          d.repairNavVer = g.nav.version;
+      if (d.repairSegId === '__keep__') {
+        const segTarget = ((g.tick + d.id) % 6 === 0) ? findRepairTarget(g, d, '__keep__') : null;
+        if (g.keepHp >= g.keepMaxHp || segTarget) {
+          d.route.length = 0;
+          d.repairRoute = false;
+          d.repairWalk = false;
+          d.repairSegId = null;
+        } else {
+          if (d.repairNavVer !== g.nav.version) {
+            const kd = keepRepairPoint(g, d);
+            d.route = findDefenderPath(g, d.x, d.y, d.layer, kd.x, kd.y, 0);
+            d.repairNavVer = g.nav.version;
+          }
+          marchDefender(g, d, dt);
+          return;
         }
-        marchDefender(g, d, dt);
-        return;
+      } else {
+        const seg = getSegment(g, d.repairSegId);
+        const slotPt = seg ? repairStandPoint(g, seg, d) : null;
+        if (!seg || (!g.breached.has(seg.id) && g.segmentHp[seg.id] >= seg.maxHp)) {
+          d.route.length = 0;
+          d.repairRoute = false;
+          d.repairWalk = false;
+          d.repairSegId = null;
+        } else if (d.layer === 0 && slotPt && dist(d.x, d.y, slotPt.x, slotPt.y) <= 10) {
+          d.route.length = 0;
+          d.repairRoute = false;
+          d.repairWalk = false;
+          d.activeRepairId = seg.id;
+          d.repairSegId = null;
+        } else {
+          const onBreach = g.breached.has(seg.id) || g.segmentHp[seg.id] <= 0;
+          if (!onBreach && ((g.tick + d.id) % 6 === 0)) {
+            const better = findRepairTarget(g, d, seg.id);
+            if (better && better.id !== seg.id && (g.breached.has(better.id) || g.segmentHp[better.id] <= 0)) {
+              const ap = repairStandPoint(g, better, d);
+              d.repairSegId = better.id;
+              d.route = findDefenderPath(g, d.x, d.y, d.layer, ap.x, ap.y, 0);
+              d.repairNavVer = g.nav.version;
+              marchDefender(g, d, dt);
+              return;
+            }
+          }
+          const routeEnd = d.route[d.route.length - 1];
+          const slotMoved = slotPt && routeEnd && dist(routeEnd.x, routeEnd.y, slotPt.x, slotPt.y) > 16 && ((g.tick + d.id) % 6 === 0);
+          if (d.repairNavVer !== g.nav.version || slotMoved) {
+            const ap = slotPt || repairStandPoint(g, seg, d);
+            d.route = findDefenderPath(g, d.x, d.y, d.layer, ap.x, ap.y, 0);
+            d.repairNavVer = g.nav.version;
+          }
+          marchDefender(g, d, dt);
+          return;
+        }
       }
     } else {
       // Inside its own zone with an enemy to fight: drop the march and engage
       // (it walks back to its guard spot once the zone is clear).
       let engage = false;
-      if (marchingInOwnZone(g, d)) {
+      if (d.cfg.repair && ((g.tick + d.id) % 4 === 0)) {
+        if (findRepairTarget(g, d) || (g.keepHp < g.keepMaxHp && d.cfg.keepRepairAmount)) engage = true;
+      } else if (marchingInOwnZone(g, d)) {
         const zt0 = d.zoneTarget;
         engage = !!(zt0 && zt0.ref && !zt0.ref.remove && zt0.ref.state !== 'death' && zt0.ref.state !== 'destroyed')
           || !!acquireTarget(g, d, effectiveRange(g, d));
@@ -1055,7 +1244,7 @@ export function updateDefender(g, d, dt) {
       const cluster = findOilCluster(g, d, cfg.oil);
       if (cluster) {
         fireProjectile(g, d, { x: cluster.x, y: cluster.y, entity: null, kind: 'ground' }, 'oil', cfg.oil.dmg, {
-          faction: 'defender', splash: cfg.oil.radius, ownerType: d.type,
+          faction: 'defender', splash: cfg.oil.radius, ownerType: d.type, auraBonus: !!d.buffed,
         });
         d.oilCd = cfg.oil.cd;
         sfx(g, 'oilHiss');
@@ -1066,11 +1255,14 @@ export function updateDefender(g, d, dt) {
   }
 
   if (cfg.repair) {
+    const prevRepairId = d.activeRepairId || (d.repairRoute ? d.repairSegId : null);
     d.activeRepairId = null;
-    const seg = findRepairTarget(g, d);
+    const seg = findRepairTarget(g, d, prevRepairId);
     if (seg) {
-      const ap = innerFacePoint(seg);
-      if (d.layer !== 0 || (dist(d.x, d.y, ap.x, ap.y) > 22 && rectDist(d.x, d.y, seg) > 24)) {
+      d.activeRepairId = seg.id;
+      const ap = repairStandPoint(g, seg, d);
+      if (d.layer !== 0 || dist(d.x, d.y, ap.x, ap.y) > 14) {
+        d.activeRepairId = null;
         d.repairWalk = true;
         d.repairRoute = true;
         d.repairSegId = seg.id;
@@ -1084,7 +1276,6 @@ export function updateDefender(g, d, dt) {
       d.repairWalk = false;
       d.repairRoute = false;
       d.repairSegId = null;
-      d.activeRepairId = seg.id;
       const np = nearestPointOnRect(d.x, d.y, seg);
       if (np.x < d.x - 2) setFacing(g, d, -1);
       else if (np.x > d.x + 2) setFacing(g, d, 1);
@@ -1093,11 +1284,13 @@ export function updateDefender(g, d, dt) {
       return;
     }
     if (g.keepHp < g.keepMaxHp && cfg.keepRepairAmount) {
-      const kd = g.castle.keepDoor;
-      if (d.layer !== 0 || dist(d.x, d.y, kd.x, kd.y) > 26) {
+      d.activeRepairId = '__keep__';
+      const kd = keepRepairPoint(g, d);
+      if (d.layer !== 0 || dist(d.x, d.y, kd.x, kd.y) > 14) {
+        d.activeRepairId = null;
         d.repairWalk = true;
         d.repairRoute = true;
-        d.repairSegId = null;
+        d.repairSegId = '__keep__';
         d.repairNavVer = g.nav.version;
         d.route = findDefenderPath(g, d.x, d.y, d.layer, kd.x, kd.y, 0);
         d.routeNavVer = g.nav ? g.nav.version : 0;
@@ -1108,7 +1301,6 @@ export function updateDefender(g, d, dt) {
       d.repairWalk = false;
       d.repairRoute = false;
       d.repairSegId = null;
-      d.activeRepairId = '__keep__';
       setFacing(g, d, kd.x >= d.x ? 1 : -1);
       beginAttack(d);
       if (tickAttack(d, dt, UNIT_TYPES.defender_mason.hitPhase)) {
@@ -1119,7 +1311,6 @@ export function updateDefender(g, d, dt) {
           const gained = Math.round(g.keepHp - before);
           if (gained > 0) {
             g.stats.repairs++;
-            emitPopup(g.fx, kd.x, kd.y - 26, `+${gained} KEEP`, '#9fe6a0', 10.5, { coalesce: 'repair', amount: gained });
             emitBurst(g.fx, kd.x, kd.y - 12, { count: 5, kind: 'dust', color: '#cfc4a8', speed: 46, life: 0.45, size: 2.4, gravity: 60 });
             sfx(g, 'hammerTap');
           }

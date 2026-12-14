@@ -25,7 +25,9 @@ export const COMMANDER = {
 // The Commander's presence is a PERMANENT passive aura — no key required.
 export const AURA_RADIUS = 115;
 export const BUFF_ATK_SPEED = 1.25;        // +25% attack speed inside the aura
-export const BUFF_DMG_REDUCTION = 0.25;    // -25% damage taken inside the aura
+export const BUFF_DMG_REDUCTION = 0.20;    // -20% damage taken inside the aura
+export const BUFF_GOLD_BONUS = 0.20;       // +20% kill bounty (rounded up) inside the aura
+export const TOWER_RANGED_COVER = 0.25;    // -25% incoming ranged/magic dmg for ranged defenders on watchtowers
 
 // ---------------------------------------------------------------- keep assault doctrine
 // The attackers' true objective is the central Keep — but they only rush it
@@ -58,35 +60,37 @@ export const DEFENDER_ORDER = [
 export const DEFENDERS = {
   defender_shieldbearer: {
     id: 'defender_shieldbearer', hotkey: '1', name: 'Shieldbearer', cost: 40,
-    hp: 260, dmg: 16, range: 30, atkDur: 1.00, ranged: false, cleave: 1,
+    hp: 215, dmg: 12, range: 30, atkDur: 1.00, ranged: false, cleave: 1,
     arrowResist: 0.35,
     blurb: 'Zone tank (-35% arrow dmg). Defends entire assigned wall or courtyard, splits across threats & chops ladders.',
   },
   defender_longbowman: {
     id: 'defender_longbowman', hotkey: '2', name: 'Longbowman', cost: 50,
-    hp: 130, dmg: 13, range: 210, atkDur: 1.10, ranged: true, proj: 'arrow',
+    hp: 115, dmg: 13, range: 210, atkDur: 1.10, ranged: true, proj: 'arrow',
     arrowArc: 0.30,
-    blurb: 'Rapid arcing arrows (210px). Best vs raiders, archers, carriers & ram crews. Tower posts multiply range.',
+    rangeDecay: { fullFrac: 0.25, minMul: 0.82 },
+    blurb: 'Rapid arcing arrows (210px, 100%→82% dmg over live reach). Best vs light troops & crews. Towers boost range & grant -25% ranged cover.',
   },
   defender_crossbowman: {
-    id: 'defender_crossbowman', hotkey: '3', name: 'Crossbowman', cost: 80,
+    id: 'defender_crossbowman', hotkey: '3', name: 'Crossbowman', cost: 75,
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.2, ork_giant: 2.5, ork_boyz: 1.6 },
-    blurb: 'Weak vs light troops, devastating armor-piercer: 3.6x vs Heavy Knights, 3x vs Black Orks, Towers & Rams.',
+    rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1 },
+    blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Towers/Rams, 2.6x Trolls, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
     id: 'defender_halberdier', hotkey: '4', name: 'Halberdier', cost: 85,
-    hp: 225, dmg: 26, range: 36, atkDur: 1.40, ranged: false, cleave: 3,
+    hp: 165, dmg: 26, range: 36, atkDur: 1.40, ranged: false, cleave: 2,
     antiSiege: 2.2,
-    oil: { cd: 6.0, dmg: 32, radius: 54, triggerCount: 2, triggerRange: 92, beneathRange: 74 },
+    oil: { cd: 7.5, dmg: 24, radius: 54, triggerCount: 2, triggerRange: 92, beneathRange: 74 },
     blurb: 'Zone anti-siege (2.2x) + cleave & boiling oil. Patrols assigned wall/courtyard to smash ladders, towers & rams.',
   },
   defender_mason: {
     id: 'defender_mason', hotkey: '5', name: 'Castle Mason', cost: 150,
     hp: 210, dmg: 7, range: 26, atkDur: 1.20, ranged: false, cleave: 1,
-    marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 17, rebuildStep: 43, keepRepairAmount: 10,
-    blurb: 'Master builder. Prioritizes assigned sector while mending all walls, rebuilding breaches to 100%, & repairing the Keep.',
+    marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 13.6, rebuildStep: 34.4, keepRepairAmount: 8,
+    blurb: 'Master builder. Serves the full castle from the courtyard, prioritizing unattended breach rebuilds before repairing damaged walls & the Keep.',
   },
 };
 
@@ -161,18 +165,18 @@ export const INVADERS = {
   },
   // Cave Goblins: tunnel-born sappers. They never climb: they dig into the wall with picks.
   ork_cave_goblin: {
-    id: 'ork_cave_goblin', name: 'Cave Goblin', faction: 'ork', hp: 30, dmg: 5, range: 24, atkDur: 0.8,
-    speed: 58, bounty: 4, chip: 11, noClimb: true, aggroR: 46, sapper: true,
+    id: 'ork_cave_goblin', name: 'Cave Goblin', faction: 'ork', hp: 30, dmg: 5, range: 24, atkDur: 1.0,
+    speed: 58, bounty: 4, chip: 8, noClimb: true, aggroR: 46, sapper: true,
     mob: { radius: 48, count: 4, dmgMul: 1.3 },
     coward: { hpFrac: 0.6, allyRadius: 52, threatRadius: 70, fleeT: 1.6, cooldown: 6 },
-    blurb: 'Sappers with miner\'s picks: never climb, dig at the wall for 11 per blow (almost 4x a Night Goblin) and ignore defenders unless cornered. Flee when alone.',
+    blurb: 'Sappers with miner\'s picks: never climb, dig at the wall for 8 per blow (almost 3x a Night Goblin) and ignore defenders unless cornered. Flee when alone.',
   },
   // Wolf Riders: fast goblin cavalry. Too clumsy for ladders, deadly through a breach.
   ork_wolf_rider: {
     id: 'ork_wolf_rider', name: 'Goblin Wolf Rider', faction: 'ork', hp: 76, dmg: 12, range: 30, atkDur: 1.0,
-    speed: 86, bounty: 11, chip: 3, noClimb: true, aggroR: 210,
+    speed: 86, bounty: 11, chip: 6, noClimb: true, aggroR: 210,
     pounce: { dist: 70, mul: 2.2 },
-    blurb: 'Fastest thing on the field. Can\'t climb; hunts any defender within 210px. After a 70px run the first bite is a POUNCE (2.2x damage).',
+    blurb: 'Fastest thing on the field. Can\'t climb; hunts any defender within 210px, rams wooden gates with a 2.2x opening POUNCE after a 70px run, and flanks elsewhere if blocked.',
   },
   // Orc Boyz: the shield-carrying mob between Savage and Black Orks.
   ork_boyz: {
@@ -252,12 +256,13 @@ export const DIRECTORS = [
   },
   {
     id: 'gorgrak', name: 'Warboss Gorgrak', short: 'GORGRAK', tag: 'Ork · Brute Krump', faction: 'ork',
-    desc: 'Wants da BIGGEST fight: hurls Black Orks, Savage Orks, Trolls and a Giant at your strongest wall. Every dead ork feeds his RAGE.',
+    desc: 'Wants da BIGGEST fight: hurls Orc Boyz, Black Orks, Savage Orks, Trolls and a Giant at your strongest wall. Every dead ork feeds his RAGE.',
     lore: [
       'Picks the wall you defend HARDEST ("Where da fightin\' is!") and holds a grudge against it.',
       'RAGE meter fills as his orks die and engines burn. At 100% he BELLOWS: every ork on the field frenzies and fresh Savage Orks charge in.',
       'Impatient: no breach by 1:40 and he throws everything at the gate.',
       'Brings a Giant to the third surge. Kill it AWAY from your walls — it falls forward.',
+      'Red Tusk outriders: a few Wolf Riders always swing round to your second-busiest wall.',
     ],
   },
   {
@@ -268,6 +273,27 @@ export const DIRECTORS = [
       'Always attacks the walls farthest from your Commander — move the Commander to bait him.',
       'Any breach makes him slip a Troll off its leash, straight for the hole.',
       'Kill goblins fast and he loses his nerve: a pause to "regroup"… followed by a spiteful counter-wave.',
+      'Cave Goblin sappers and Wolf Riders slip round to the SECOND-quietest wall: watch two fronts.',
+    ],
+  },
+  {
+    id: 'grubnak', name: 'Grubnak Deepdelve', short: 'GRUBNAK', tag: 'Goblin · Undermine', faction: 'ork',
+    desc: 'Goblin mine-boss. Never climbs: picks one DIG SITE and swarms it with Cave Goblin sappers, some bursting out of tunnels right under your walls.',
+    lore: [
+      'Chooses one wall as his dig site and keeps at it until it breaks. Clear the sappers off it!',
+      'TUNNELS: a dust mound and "TUNNEL!" give ~3s warning before goblins (and later a Troll) climb out right below the wall.',
+      'Sapper digging fills his DIG meter. At 100% the ground rumbles: kill every Cave Goblin at that wall within 6s or it CAVES IN (huge wall damage).',
+      'Every dead sapper drains the meter. Archers and boiling oil on the dig site are your best friends.',
+    ],
+  },
+  {
+    id: 'ulka', name: 'Ulka Fangrunner', short: 'ULKA', tag: 'Ork · Wolf Hunt', faction: 'ork',
+    desc: 'Hammer and anvil: Orc Boyz shieldwalls pin your best-held wall while wolf packs circle to the weakest. Keep a reserve: the pack never stays put.',
+    lore: [
+      'The Boyz (shields: -30% arrow damage) always march on the wall you hold HARDEST, to pin your best troops.',
+      'HOWL: every ~18s the whole pack outside your walls turns and runs for the least-defended, most-damaged wall.',
+      'SMELL BLOOD: any breach pulls every wolf to it at once. Plug holes fast.',
+      'HUNT meter fills over time and when wolves kill defenders. At 100%: BLOOD MOON HUNT, every wolf frenzies and fresh riders charge.',
     ],
   },
 ];
@@ -409,3 +435,5 @@ export const TRICKLE = {
   groupMax: 5,
   maxInvaders: 192,
 };
+
+export const ROUT_THRESHOLD = 12;

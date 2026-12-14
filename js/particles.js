@@ -71,9 +71,10 @@ export function emitPopup(fx, x, y, text, color = '#ffd479', size = 12, opts = {
   }
 
   if (opts.coalesce && typeof opts.amount === 'number' && opts.amount > 0) {
+    const rad = opts.coalesce === 'gold' ? 56 : 32;
     for (let i = fx.popups.length - 1; i >= 0; i--) {
       const p = fx.popups[i];
-      if (p.coalesce === opts.coalesce && (p.maxLife - p.life) < 0.48 && Math.hypot(p.x - x, p.y - y) <= 32) {
+      if (p.coalesce === opts.coalesce && (p.maxLife - p.life) < 0.48 && Math.hypot(p.x - x, p.y - y) <= rad) {
         p.amount += opts.amount;
         p.text = opts.coalesce === 'gold' ? `+${p.amount}g` : `+${p.amount}`;
         p.life = Math.max(p.life, p.maxLife * 0.88);

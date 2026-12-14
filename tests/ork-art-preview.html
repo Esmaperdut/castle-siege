@@ -18,6 +18,7 @@
 </header>
 <canvas id="c"></canvas>
 <script type="module">
+import { drawSiegeEngine } from '../js/siegeEngineArt.js';
 const qs = new URLSearchParams(location.search);
 const A = await import('../js/' + (qs.get('a') || 'orkArt.js'));
 const B = await import('../js/' + (qs.get('b') || 'orkArt.js'));
@@ -85,7 +86,9 @@ function drawEnginePanel(M, kind, x, y, h, t) {
   slots.forEach(([label, dir, state, hp = 1], i) => {
     const px = x + 75 + i * 135;
     const phase = state === 'attack' ? (t * 0.6) % 1 : state === 'docked' ? Math.min(1, (t * 0.4) % 1.5) : 0;
-    M.drawOrkSiege(ctx, kind, px, cy, { dir, state, phase, hpPct: hp, time: t, scale: 1.45 });
+    ctx.save(); ctx.translate(px, cy); ctx.scale(1.45, 1.45);
+    drawSiegeEngine(ctx, kind, 0, 0, { faction: 'ork', dir, state: state === 'carried' ? 'approach' : state, phase, hpPct: hp, time: t });
+    ctx.restore();
     ctx.fillStyle = '#3a2d1c'; ctx.font = '11px Georgia';
     ctx.fillText(label, px - 20, y + h - 18);
   });

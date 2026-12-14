@@ -8,7 +8,7 @@ import {
 } from '../castles.js';
 import { clamp, dist } from '../utils.js';
 import {
-  invaderSolidAt, pointInCliffs, layer1Walkable,
+  isOnBattlefield, invaderSolidAt, pointInCliffs, layer1Walkable,
 } from './movement.js';
 import { getSegment } from './state.js';
 
@@ -26,6 +26,8 @@ const _seenStamp = new Uint32Array(GRID_N);
 const _closedStamp = new Uint32Array(GRID_N);
 const _heapIds = new Int32Array(GRID_N);
 const _heapPri = new Float32Array(GRID_N);
+const _avoidEngGrid = new Uint8Array(GRID_N);
+const _ENG_R = { ladder: 18, ram: 28, tower: 34 };
 let _astarStamp = 1;
 const DIRS = [
   [1, 0, 1],
@@ -450,6 +452,8 @@ function pathLength(sx, sy, pts) {
   return total;
 }
 
+const ROOM_DIRS = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+
 export function createNav(g) {
   const nav = {
     version: 0,
@@ -459,6 +463,8 @@ export function createNav(g) {
     defL0: new Uint8Array(GRID_N),
     defL1: new Uint8Array(GRID_N),
     invL1: new Uint8Array(GRID_N),
+    roomGridL0: new Float32Array(GRID_N),
+    roomGridL1: new Float32Array(GRID_N),
     keepField: null,
     stairField: null,
     segFields: new Map(),
@@ -506,7 +512,19 @@ export function createNav(g) {
           nav.defL1[i] = isOnRampartSurface(castle, x, y, game.breached, 5) ? 1 : 0;
 
           // 4. Layer 1 invaders (ramparts, towers, stairs, excluding breached gaps)
-          nav.invL1[i] = (layer1Walkable(game, x, y) && !insideBreachRect(game, x, y, -6)) ? 1 : 0;
+          nav.invL1[i] = layer1Walkable(game, x, y) ? 1 : 0;
+
+          // 5. Perf-4 clearance lookup (8 radial probes at 24px around cell center)
+          let freeL0 = 0;
+          let freeL1 = 0;
+          for (const [dx, dy] of ROOM_DIRS) {
+            const px = x + dx * 24;
+            const py = y + dy * 24;
+            if (isOnBattlefield(px, py, 2) && !invaderSolidAt(game, px, py)) freeL0++;
+            if (layer1Walkable(game, px, py)) freeL1++;
+          }
+          nav.roomGridL0[i] = clamp((freeL0 / 8 - 0.5) / 0.5, 0, 1);
+          nav.roomGridL1[i] = clamp((freeL1 / 8 - 0.5) / 0.5, 0, 1);
         }
       }
 
@@ -619,6 +637,36 @@ export function getSegmentFlow(g, segId) {
 export function findEnginePath(g, sx, sy, tx, ty) {
   g.nav.ensureBuilt(g);
   return findGridPath(g.nav.engineGrid, sx, sy, tx, ty);
+}
+
+/**
+ * Engine A* detour avoiding live stationary (docked / attacking) siege engines
+ * when a corridor is too tight to pass through.
+ */
+export function findEnginePathAvoiding(g, sx, sy, tx, ty, selfId, rSelf = 24) {
+  g.nav.ensureBuilt(g);
+  _avoidEngGrid.set(g.nav.engineGrid);
+
+  for (const other of g.sieges) {
+    if (other.id === selfId || other.remove || other.state === 'destroyed') continue;
+    if (other.state !== 'docked' && other.state !== 'attack') continue;
+    const pad = (_ENG_R[other.kind] || 24) + rSelf * 0.55;
+    const cMin = worldToCell(other.x - pad, other.y - pad);
+    const cMax = worldToCell(other.x + pad, other.y + pad);
+    for (let cy = cMin.cy; cy <= cMax.cy; cy++) {
+      for (let cx = cMin.cx; cx <= cMax.cx; cx++) {
+        const wp = cellToWorld(cx, cy);
+        if (dist(wp.x, wp.y, other.x, other.y) <= pad
+          && dist(wp.x, wp.y, tx, ty) > 24
+          && dist(wp.x, wp.y, sx, sy) > 24) {
+          _avoidEngGrid[cellIdx(cx, cy)] = 0;
+        }
+      }
+    }
+  }
+
+  const path = findGridPath(_avoidEngGrid, sx, sy, tx, ty);
+  return (path && path.length) ? path : findEnginePath(g, sx, sy, tx, ty);
 }
 
 export function findInvaderPath(g, sx, sy, tx, ty) {

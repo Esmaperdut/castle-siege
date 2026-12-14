@@ -1,10 +1,10 @@
 // js/sim/step.js
 // Main fixed-timestep simulation step, safety post-passes, and dev test helpers.
 
-import { FINAL_WAVE_SECONDS, GOLD_PER_SEC } from '../config.js';
+import { FINAL_WAVE_SECONDS, GOLD_PER_SEC, ROUT_THRESHOLD } from '../config.js';
 import { getOuterRects, isInTowerFootprint } from '../castles.js';
-import { updateFx } from '../particles.js';
-import { reapEntities, endMatch, toast } from './state.js';
+import { updateFx, emitBurst, emitPopup } from '../particles.js';
+import { reapEntities, endMatch, toast, sfx } from './state.js';
 import {
   inCourtyard, invaderSolidAt, engineSolidAt,
   wallStandPoint, nearestSegmentTo, relaxInvaderCrowds,
@@ -16,7 +16,8 @@ import { updateSiege } from './sieges.js';
 import {
   updateProjectiles, damageSegment, destroySiege, damageDefender, damageCommander,
 } from './combat.js';
-import { emitBurst } from '../particles.js';
+
+const ROUT_VICTORY_DELAY = 2.2;
 
 /** Forest-goblin poison: ticks every 0.5s so the hit flash pulses instead of strobing. */
 function tickPoison(g, u, dt, isCmd) {
@@ -183,15 +184,42 @@ export function stepGame(g, dt) {
   }
   g.remainingAttackers = rem;
 
-  if (!g.finalStand && g.director && g.director.spawningComplete && g.director.spawningComplete()) {
+  const spawnDone = !!(g.director && g.director.spawningComplete && g.director.spawningComplete());
+  if (!g.finalStand && spawnDone) {
     g.finalStand = true;
-    if (rem > 0) {
-      toast(g, 'FINAL ASSAULT ON THE FIELD!', `Eliminate all ${rem} remaining attackers to win`, '#f0ca72');
+    if (rem > ROUT_THRESHOLD) {
+      toast(g, 'FINAL ASSAULT ON THE FIELD!', `Break the assault — survivors rout at ${ROUT_THRESHOLD} or fewer (${rem} left)`, '#f0ca72');
     }
   }
 
-  if (g.keepHp <= 0) endMatch(g, 'defeat');
-  else if (g.director && g.director.spawningComplete && g.director.spawningComplete() && rem === 0) endMatch(g, 'victory');
+  if (g.keepHp <= 0) {
+    endMatch(g, 'defeat');
+  } else if (spawnDone) {
+    if (!g.routing && rem <= ROUT_THRESHOLD) {
+      if (rem === 0) {
+        endMatch(g, 'victory');
+      } else {
+        g.routing = true;
+        g.routT = 0;
+        let pCount = 0;
+        for (let i = 0; i < g.invaders.length; i++) {
+          const inv = g.invaders[i];
+          if (inv.state === 'death' || inv.remove) continue;
+          inv.routing = true;
+          if (pCount < 6) {
+            const word = pCount % 3 === 0 ? 'ROUT!' : pCount % 3 === 1 ? 'FLEE!' : 'RUN!';
+            emitPopup(g.fx, inv.x, inv.y - 26, word, '#9fe6a0', 10.5);
+            pCount++;
+          }
+        }
+        toast(g, 'THE ENEMY ROUTS!', `${rem} survivors break and flee — victory is yours!`, '#9fe6a0');
+        sfx(g, 'horn', false);
+      }
+    } else if (g.routing) {
+      g.routT += simDt;
+      if (g.routT >= ROUT_VICTORY_DELAY || rem === 0) endMatch(g, 'victory');
+    }
+  }
 }
 
 export function devDamageSegment(g, segId, amount) {

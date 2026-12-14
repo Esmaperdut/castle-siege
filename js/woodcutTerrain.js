@@ -519,7 +519,121 @@ function door(ctx, x, y, w, h, pal, arch = true) {
 }
 
 // ------------------------------------------------------------------ castle pieces
-function drawStairs(ctx, s, pal) {
+function fanWedgePts(cx, cy, rIn, rOut, a0, a1, segs = 12) {
+  const pts = [];
+  for (let i = 0; i <= segs; i++) {
+    const a = a0 + (a1 - a0) * (i / segs);
+    pts.push(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+  }
+  if (rIn > 0.5) {
+    for (let i = segs; i >= 0; i--) {
+      const a = a0 + (a1 - a0) * (i / segs);
+      pts.push(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+    }
+  } else {
+    pts.push(cx, cy);
+  }
+  return pts;
+}
+
+function drawStairs(ctx, s, pal, castle) {
+  if (s.fan) {
+    const { cx, cy, r, a0, a1 } = s.fan;
+    const tiers = 6;
+    const minR = Math.max(13, r * 0.28);
+    const dr = (r - minR) / (tiers - 1);
+
+    ctx.save();
+    if (castle) {
+      ctx.beginPath();
+      for (const cr of getCourtyardRects(castle)) ctx.rect(cr.x, cr.y, cr.w, cr.h);
+      ctx.clip();
+    }
+
+    // Cast courtyard shadow
+    ctx.beginPath();
+    ctx.moveTo(cx + 3, cy + 4);
+    ctx.arc(cx + 3, cy + 4, r + 2, a0, a1);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(23, 17, 10, 0.24)';
+    ctx.fill();
+
+    // Concentric stone arcs from lowest outer tread to top wall-flush landing
+    for (let k = tiers - 1; k >= 0; k--) {
+      const rk = minR + k * dr;
+      const rIn = k === 0 ? 0 : minR + (k - 1) * dr;
+      const tone = k <= 1 ? pal.stoneL : k <= 3 ? pal.stone : pal.stoneD;
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, rk, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = tone;
+      ctx.fill();
+
+      if (k >= 2) {
+        const t = k / (tiers - 1);
+        hatch(ctx, fanWedgePts(cx, cy, rIn, rk, a0, a1, 10), 2.8, 0.08 + t * 0.16, 1, 0.7);
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, rk, a0, a1);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = k === 0 || k === tiers - 1 ? 1.5 : 1.15;
+      ctx.stroke();
+
+      // Staggered radial block joints along each arc step
+      if (k >= 1) {
+        const span = a1 - a0;
+        const count = Math.max(2, Math.round((span / (Math.PI * 0.5)) * (k + 1)));
+        ctx.strokeStyle = 'rgba(23, 17, 10, 0.36)';
+        ctx.lineWidth = 0.95;
+        for (let i = 1; i < count; i++) {
+          const frac = (i + (k % 2 === 0 ? 0.14 : -0.14)) / count;
+          const ang = a0 + span * Math.max(0.08, Math.min(0.92, frac));
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
+          ctx.lineTo(cx + Math.cos(ang) * rk,  cy + Math.sin(ang) * rk);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Carved stone newel finials at the wall-flush ends of the bottom arc
+    const caps = [
+      {
+        px: cx + Math.cos(a0) * (r - 3) - Math.sin(a0) * 3.8,
+        py: cy + Math.sin(a0) * (r - 3) + Math.cos(a0) * 3.8,
+      },
+      {
+        px: cx + Math.cos(a1) * (r - 3) + Math.sin(a1) * 3.8,
+        py: cy + Math.sin(a1) * (r - 3) - Math.cos(a1) * 3.8,
+      },
+    ];
+    for (const p of caps) {
+      ctx.beginPath();
+      ctx.arc(p.px, p.py, 3.8, 0, TAU);
+      ctx.fillStyle = pal.stoneL;
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // Crisp wall-junction ink border
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(a0) * r, cy + Math.sin(a0) * r);
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r);
+    ctx.stroke();
+
+    ctx.restore();
+    return;
+  }
+
   ctx.fillStyle = 'rgba(23, 17, 10, 0.22)';
   ctx.fillRect(s.x + 3, s.y + 4, s.w, s.h);
   inkPoly(ctx, rectPts(s.x, s.y, s.w, s.h), pal.stoneL, 1.8);
@@ -993,7 +1107,7 @@ export function bakeWoodcutBase(castle, scale = 2) {
   for (const cr of getCourtyardRects(castle)) {
     exposedBand(ctx, cr.x, cr.x + cr.w, cr.y, INNER_NORTH_FACE_H, (mx) => !isInCourtyardArea(castle, mx, cr.y - 2, 0), pal, rng);
   }
-  for (const s of castle.stairs) drawStairs(ctx, s, pal);
+  for (const s of castle.stairs) drawStairs(ctx, s, pal, castle);
   for (const o of getOuterRects(castle)) {
     exposedBand(ctx, o.x, o.x + o.w, o.y + o.h, WALL_FACE_H, (mx) => !isInOuterFootprint(castle, mx, o.y + o.h + 2, 0), pal, rng);
   }

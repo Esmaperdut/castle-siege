@@ -2,7 +2,7 @@
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
 import { isOnRampartSurface, getZoneAt, getOuterRects } from '../castles.js';
-import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, SIEGE, INVADERS } from '../config.js';
+import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import {
@@ -93,6 +93,7 @@ export function fireProjectile(g, from, aim, kind, dmg, opts = {}) {
     targetRef: aim.entity || null,
     targetKind: opts.targetKind || (aim.kind === 'siege' ? 'siege' : 'unit'),
     ownerType: opts.ownerType || null,
+    auraBonus: !!opts.auraBonus,
     remove: false,
   });
 }
@@ -142,14 +143,14 @@ export function projectileImpact(g, p) {
 
     g.invaderGrid.forEachInRadius(p.ex, p.ey, r, (inv) => {
       if (inv.insideTower) return;
-      applyDamage(g, { ref: inv, kind: 'unit' }, p.dmg, 'oil');
+      applyDamage(g, { ref: inv, kind: 'unit' }, p.dmg, 'oil', p.auraBonus);
     });
     for (const s of g.sieges) {
       if (s.state === 'destroyed' || s.remove) continue;
       const sp = siegeStrikePoint(s);
       if (dist(p.ex, p.ey, sp.x, sp.y) <= r || dist(p.ex, p.ey, s.x, s.y) <= r) {
         const mult = (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower') ? 2.0 : 1.0;
-        applyDamage(g, { ref: s, kind: 'siege' }, p.dmg * mult, 'oil');
+        applyDamage(g, { ref: s, kind: 'siege' }, p.dmg * mult, 'oil', p.auraBonus);
       }
     }
     return;
@@ -187,9 +188,8 @@ export function projectileImpact(g, p) {
       const key = t.type || t.kind;
       if (p.pierce[key]) mult = p.pierce[key];
     }
-    applyDamage(g, { ref: t, kind: p.targetKind }, p.dmg * mult, p.ownerType);
+    applyDamage(g, { ref: t, kind: p.targetKind }, p.dmg * mult, p.ownerType, p.auraBonus);
     emitBurst(g.fx, p.ex, p.ey - 8, { count: 5, kind: 'spark', color: mult > 1 ? '#fff3b0' : '#e8dcc0', speed: 90, life: 0.25, size: 1.8 });
-    if (mult > 1) emitPopup(g.fx, p.ex, p.ey - 26, 'PIERCE!', '#ffe27a', 10, { tag: 'pierce', cooldown: 1.4, radius: 64 });
   } else {
     emitBurst(g.fx, p.ex, p.ey, { count: 4, kind: 'dust', color: '#c9bb99', speed: 50, life: 0.3, size: 2, gravity: 80 });
   }
@@ -198,11 +198,11 @@ export function projectileImpact(g, p) {
 // =====================================================================
 //  damage
 // =====================================================================
-export function applyDamage(g, target, amount, sourceType) {
+export function applyDamage(g, target, amount, sourceType, auraBonus = false) {
   if (!target || !target.ref) return;
   const ref = target.ref;
   if (target.kind === 'siege') {
-    damageSiege(g, ref, amount, sourceType);
+    damageSiege(g, ref, amount, sourceType, auraBonus);
     return;
   }
   if (ref === g.commander || ref.type === 'defender_commander') {
@@ -210,7 +210,7 @@ export function applyDamage(g, target, amount, sourceType) {
     return;
   }
   if (ref.type && ref.type.indexOf('defender_') === 0) damageDefender(g, ref, amount, sourceType);
-  else damageInvader(g, ref, amount, sourceType);
+  else damageInvader(g, ref, amount, sourceType, auraBonus);
 }
 
 /** Black Ork plate: arrows glance off, blades bite less; bolts and oil ignore it. */
@@ -223,12 +223,11 @@ function armorMul(cfg, sourceType) {
   return 1;
 }
 
-export function damageInvader(g, inv, amount, sourceType = null) {
+export function damageInvader(g, inv, amount, sourceType = null, auraBonus = false) {
   if (inv.state === 'death' || inv.remove) return;
   if (inv.cfg) {
     amount *= armorMul(inv.cfg, sourceType);
     if (sourceType === 'oil' && inv.cfg.burnStops) {
-      if (!(inv.burnT > 0)) emitPopup(g.fx, inv.x, inv.y - 54, 'SCALDED! NO REGEN', '#ffb43c', 10, { tag: 'scald', cooldown: 2, radius: 80 });
       inv.burnT = inv.cfg.burnStops;
     }
   }
@@ -240,13 +239,21 @@ export function damageInvader(g, inv, amount, sourceType = null) {
     inv.deathT = 0;
     inv.attacking = false;
     inv.climbing = false;
-    const bounty = Math.round(inv.cfg.bounty * g.diff.goldMul);
+    const baseBounty = Math.round(inv.cfg.bounty * g.diff.goldMul);
+    const auraKill = sourceType === 'defender_commander' || !!auraBonus;
+    const bounty = auraKill ? Math.ceil(baseBounty * (1 + BUFF_GOLD_BONUS)) : baseBounty;
     addGold(g, bounty);
     g.stats.slain++;
     if (g.stats.slainByType && g.stats.slainByType[inv.type] !== undefined) {
       g.stats.slainByType[inv.type]++;
     }
-    emitPopup(g.fx, inv.x, inv.y - 30, `+${bounty}g`, '#ffd479', 11.5, { coalesce: 'gold', amount: bounty });
+    if (auraKill || bounty >= 20) {
+      emitPopup(
+        g.fx, inv.x, inv.y - 30, `+${bounty}g`,
+        auraKill ? '#ffe484' : '#ffd479', auraKill ? 12 : 11.5,
+        { coalesce: 'gold', amount: bounty },
+      );
+    }
     const ork = inv.cfg && inv.cfg.faction === 'ork';
     emitBurst(g.fx, inv.x, inv.y - 12, { count: 9, kind: 'blood', color: ork ? '#4f6a1e' : '#a8322a', speed: 80, life: 0.45, size: 2.2, gravity: 150 });
     sfx(g, 'unitDeath');
@@ -298,8 +305,12 @@ function giantTopple(g, inv) {
 export function damageDefender(g, d, amount, sourceType = null) {
   if (d.state === 'death' || d.remove) return;
   let dmg = d.buffed ? amount * (1 - BUFF_DMG_REDUCTION) : amount;
-  if (d.cfg && d.cfg.arrowResist && sourceType && INVADERS[sourceType] && INVADERS[sourceType].proj === 'arrow') {
+  const srcCfg = sourceType ? INVADERS[sourceType] : null;
+  if (d.cfg && d.cfg.arrowResist && srcCfg && srcCfg.proj === 'arrow') {
     dmg *= (1 - d.cfg.arrowResist);
+  }
+  if (d.cfg && d.cfg.ranged && d.onTower && d.layer === 1 && srcCfg && srcCfg.proj) {
+    dmg *= (1 - TOWER_RANGED_COVER);
   }
   d.hp -= dmg;
   d.flash = 1;
@@ -311,7 +322,6 @@ export function damageDefender(g, d, amount, sourceType = null) {
     g.stats.defendersLost++;
     g.posts = g.posts.filter((p) => p.ownerId !== d.id);
     emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });
-    emitPopup(g.fx, d.x, d.y - 30, `${d.cfg.name} fallen`, '#e8735c', 11);
     sfx(g, 'unitDeath');
     if (g.events) g.events.emit('defenderDeath', { d, sourceType });
   }
@@ -335,7 +345,7 @@ export function damageCommander(g, amount) {
   }
 }
 
-export function damageSiege(g, s, amount, sourceType = null) {
+export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) {
   if (s.state === 'destroyed' || s.remove) return;
   const towerResist = s.arrowResist !== undefined ? s.arrowResist : SIEGE.tower.arrowResist;
   if (s.kind === 'tower' && towerResist && (sourceType === 'defender_longbowman' || sourceType === 'invader_archer')) {
@@ -344,21 +354,29 @@ export function damageSiege(g, s, amount, sourceType = null) {
   g.stats.damageDealt += Math.min(Math.max(0, s.hp), Math.max(0, amount));
   s.hp -= amount;
   s.flash = 1;
-  if (s.hp <= 0) destroySiege(g, s, 'destroyed');
+  if (s.hp <= 0) destroySiege(g, s, 'destroyed', sourceType, auraBonus);
   else if (g.rng.next() < 0.5) {
     emitBurst(g.fx, s.x, s.y - 8, { count: 3, kind: 'debris', color: '#8c6137', speed: 60, life: 0.4, size: 2, gravity: 180 });
   }
 }
 
-export function destroySiege(g, s, how) {
+export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
   s.state = 'destroyed';
   s.hp = 0;
   s.wreckT = 0;
-  const bounty = Math.round((s.bounty || SIEGE[s.kind].bounty) * g.diff.goldMul);
+  const baseBounty = Math.round((s.bounty || SIEGE[s.kind].bounty) * g.diff.goldMul);
+  const auraKill = sourceType === 'defender_commander' || !!auraBonus;
+  const bounty = auraKill ? Math.ceil(baseBounty * (1 + BUFF_GOLD_BONUS)) : baseBounty;
   addGold(g, bounty);
   g.stats.engines++;
   g.events.emit('engineDestroyed', { s, how });
-  emitPopup(g.fx, s.x, s.y - 26, `+${bounty}g`, '#ffd479', 12);
+  if (auraKill || bounty >= 20) {
+    emitPopup(
+      g.fx, s.x, s.y - 26, `+${bounty}g`,
+      auraKill ? '#ffe484' : '#ffd479', 12,
+      { coalesce: 'gold', amount: bounty },
+    );
+  }
   emitBurst(g.fx, s.x, s.y - 6, { count: 16, kind: 'debris', color: '#7a5330', speed: 110, life: 0.7, size: 3, gravity: 200 });
   emitBurst(g.fx, s.x, s.y - 6, { count: 8, kind: 'smoke', color: '#5d5145', speed: 40, life: 1.1, size: 6, gravity: -12 });
   sfx(g, 'woodCrack');
@@ -422,7 +440,6 @@ export function destroySiege(g, s, how) {
           inv.hp -= 26;
           inv.flash = 1;
           if (inv.hp <= 0) damageInvader(g, inv, 1);
-          else emitPopup(g.fx, inv.x, inv.y - 28, 'FELL!', '#e8a838', 11);
         }
       }
     }

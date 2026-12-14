@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Siege engines — validation</title>
+<style>
+  body { margin: 0; background: #17140f; color: #e8dcc0; font: 13px Georgia, serif; }
+  header { padding: 14px 22px 6px; }
+  h1 { margin: 0 0 4px; font-size: 19px; letter-spacing: 0.08em; color: #e5c687; }
+  h2 { margin: 0 0 6px; font-size: 16px; color: #e5c687; }
+  p { margin: 0 0 8px; color: #b8a986; max-width: 1100px; }
+  .card { margin: 10px 22px 18px; padding: 12px 14px; background: #201b14; border: 1px solid #3a3022; border-radius: 8px; }
+  .sum { font-size: 15px; margin: 6px 0 10px; }
+  .ok { color: #8fd17a; } .bad { color: #ff7a66; font-weight: bold; }
+  .grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  figure { margin: 0; background: #2a241a; border: 2px solid #3a3022; border-radius: 6px; padding: 4px; }
+  figure.fail { border-color: #d9483b; }
+  figure canvas { display: block; width: 180px; height: 180px; image-rendering: auto; }
+  figcaption { font-size: 11px; color: #cdbf9c; max-width: 180px; line-height: 1.3; margin-top: 3px; }
+  label { color: #cdbf9c; margin-right: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SIEGE ENGINES — VALIDATION</h1>
+  <p>Runs the real sim and the real renderer on every castle, for both factions. Ladders are docked on every slot and a climber is frozen at several heights up each one. Rams are parked at every gate and wall they can attack and swept through a whole strike. Failures are framed in red. <code>window.__SIEGE_VALIDATION__</code> holds the full results.</p>
+  <label><input type="checkbox" id="onlyFail"> show failures only</label>
+</header>
+<div class="card">
+  <h2>Ladder climbers</h2>
+  <p>A climber passes when (1) at least 97% of their sprite shows in the finished frame: nothing draws over them, so the ladder can't either; (2) their feet stay on the ladder (within 3 px of its centre line, between its foot and the rampart).
+  Visible fraction: the real frame is compared, over the climber's sprite, with the same frame drawn without the climber and the climber then pasted on top of everything. Any pixel that differs is something drawn over the climber.</p>
+  <div class="sum" id="ladSum">running…</div>
+  <div class="grid" id="ladGrid"></div>
+</div>
+<div class="card">
+  <h2>Ram strikes</h2>
+  <p>The head's striking point is read from the painter at the hit moment (phase 0.62) and at its furthest reach over the whole swing.
+  North walls: the head lands on the wall's outer edge (±2.5 px). East and west walls: on the edge, within the gate's span. South faces: the head lands on the stone face, between its top and foot, and never rises onto the parapet.
+  Red line = the wall contact line; cyan cross = the head at the hit.</p>
+  <div class="sum" id="ramSum">running…</div>
+  <div class="grid" id="ramGrid"></div>
+</div>
+<script type="module">
+import { createGame } from '../js/game.js';
+import { stepGame } from '../js/sim/step.js';
+import { spawnSiege } from '../js/sim/sieges.js';
+import { renderWorld } from '../js/render.js';
+import { drawAnyUnit } from '../js/artStyle.js';
+import { CASTLE_LIST, WALL_FACE_H } from '../js/castles.js';
+
+const FACTIONS = [['human', 'ironmaw'], ['ork', 'gorgrak']];
+const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const LADDER_T = [0.08, 0.3, 0.48, 0.62, 0.85];
+const SC = 4, CW = 240, CH = 240;
+const results = { ladders: [], rams: [] };
+window.__SIEGE_VALIDATION__ = results;
+
+const yieldUI = () => new Promise((r) => setTimeout(r, 0));
+function mk(w = CW, h = CH) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function frame(ctx, cx, cy, sc = SC) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.setTransform(sc, 0, 0, sc, ctx.canvas.width / 2 - cx * sc, ctx.canvas.height / 2 - cy * sc);
+}
+function newGame(castleId, director) {
+  const g = createGame({ castleId, difficultyId: 'skirmish', directorId: director });
+  g.defenders.length = 0;
+  return g;
+}
+function parkCommander(g) {
+  const k = g.castle.keep;
+  g.commander.x = k.x + k.w / 2; g.commander.y = k.y + k.h + 30;
+}
+function step(g, dt, keep) {
+  parkCommander(g);
+  g.defenders.length = 0;
+  stepGame(g, dt);
+  if (keep) g.invaders = g.invaders.filter((u) => keep.has(u.id));
+  g.projectiles.length = 0;
+}
+function addFigure(grid, canvas, caption, pass) {
+  const f = document.createElement('figure');
+  if (!pass) f.className = 'fail';
+  f.dataset.pass = pass ? '1' : '0';
+  f.append(canvas);
+  const fc = document.createElement('figcaption');
+  fc.innerHTML = caption;
+  f.append(fc);
+  grid.append(f);
+}
+
+// ------------------------------------------------------------------ ladders
+async function ladderCases(castle, faction, director) {
+  const g = newGame(castle.id, director);
+  const slots = castle.dockSlots.filter((sl) => sl.types.includes('ladder'));
+  const roads = castle.approachRoads;
+  const ladders = [];
+  for (let i = 0; i < slots.length; i++) {
+    const s = spawnSiege(g, 'ladder', roads[i % roads.length].id);
+    if (!s) continue;
+    const sl = slots[i];
+    const [dx, dy] = DIRV[sl.approachDir];
+    Object.assign(s, {
+      slotId: sl.id, segId: sl.segmentId, dir: sl.approachDir, path: null,
+      groundX: sl.groundPt.x, groundY: sl.groundPt.y, rampartX: sl.rampartPt.x, rampartY: sl.rampartPt.y,
+      x: sl.groundPt.x - dx * 2, y: sl.groundPt.y - dy * 2,
+    });
+    for (const id of s.carrierIds) {
+      const c = g.invaders.find((u) => u.id === id);
+      if (c) { c.x = s.x - dx * 14; c.y = s.y - dy * 14; c.entered = true; }
+    }
+    ladders.push({ s, slot: sl });
+  }
+  for (let n = 0; n < 240 && ladders.some((l) => l.s.state !== 'docked'); n++) step(g, 1 / 60);
+  // one climber per ladder, everybody else off the field
+  const keep = new Set();
+  for (const l of ladders) {
+    if (l.s.state !== 'docked') { l.err = `never docked (${l.s.state})`; continue; }
+    l.s.dockT = 10;
+    if (l.s.ax !== undefined) { l.s.x = l.s.ax; l.s.y = l.s.ay; } // where the sim settles it within a few frames
+    const cid = l.s.climberIds.find((id) => g.invaders.some((u) => u.id === id));
+    l.s.climberIds = cid !== undefined ? [cid] : [];
+    if (cid === undefined) { l.err = 'no climber'; continue; }
+    keep.add(cid);
+    l.cid = cid;
+  }
+  g.invaders = g.invaders.filter((u) => keep.has(u.id));
+  g.sieges = g.sieges.filter((s) => ladders.some((l) => l.s === s));
+  const full = mk(), without = mk(), alone = mk();
+  const fctx = full.getContext('2d'), wctx = without.getContext('2d'), actx = alone.getContext('2d');
+  for (const t of LADDER_T) {
+    for (const l of ladders) if (l.cid !== undefined) {
+      const c = g.invaders.find((u) => u.id === l.cid);
+      if (c) { c.climbT = t; c.climbing = true; c.ladderId = l.s.id; }
+      if (!l.s.climberIds.includes(l.cid)) l.s.climberIds = [l.cid];
+    }
+    step(g, 1e-4, keep);
+    for (const l of ladders) {
+      const base = { castle: castle.id, faction, slot: l.slot.id, dir: l.slot.approachDir, t };
+      if (l.err) { results.ladders.push({ ...base, pass: false, why: l.err }); continue; }
+      const c = g.invaders.find((u) => u.id === l.cid);
+      if (!c || !c.climbing) { results.ladders.push({ ...base, pass: false, why: 'climber left the ladder early' }); continue; }
+      const cx = c.x, cy = c.y - 12;
+      frame(fctx, cx, cy); renderWorld(fctx, g, null);
+      const idx = g.invaders.indexOf(c);
+      g.invaders.splice(idx, 1);
+      frame(wctx, cx, cy); renderWorld(wctx, g, null);
+      g.invaders.splice(idx, 0, c);
+      // reference: the same frame without the climber, then the climber pasted on top of everything
+      const uopts = () => ({ state: c.state, phase: c.phase, facing: c.facing, time: g.time, buffed: !!c.buffed, flash: c.flash, scale: 1, seed: c.id });
+      frame(actx, cx, cy); drawAnyUnit(actx, c.type, c.x, c.y, uopts());
+      drawAnyUnit(wctx, c.type, c.x, c.y, uopts()); // on top of the frame rendered without the climber
+      const F = fctx.getImageData(0, 0, CW, CH).data, E = wctx.getImageData(0, 0, CW, CH).data, A = actx.getImageData(0, 0, CW, CH).data;
+      let mask = 0, hidden = 0;
+      for (let i = 0; i < A.length; i += 4) {
+        if (A[i + 3] < 200) continue;
+        mask++;
+        if (Math.abs(F[i] - E[i]) + Math.abs(F[i + 1] - E[i + 1]) + Math.abs(F[i + 2] - E[i + 2]) > 30) hidden++;
+      }
+      const visible = mask ? 1 - hidden / mask : 0;
+      // feet on the ladder's centre line, between its foot and the rampart
+      const [dx, dy] = DIRV[l.s.dir];
+      const ra = (c.x - l.s.x) * dx + (c.y - l.s.y) * dy, rb = -(c.x - l.s.x) * dy + (c.y - l.s.y) * dx;
+      const rpA = (l.slot.rampartPt.x - l.s.x) * dx + (l.slot.rampartPt.y - l.s.y) * dy; // the climb ends on the rampart
+      const onLadder = Math.abs(rb) <= 3 && ra >= -27 && ra <= rpA + 1;
+      const pass = visible >= 0.97 && onLadder;
+      const rec = { ...base, pass, visible: +visible.toFixed(3), layer: c.layer, a: +ra.toFixed(1), b: +rb.toFixed(1) };
+      if (!pass) rec.why = [visible < 0.97 ? `only ${(visible * 100).toFixed(0)}% visible` : '', !onLadder ? `off the ladder (a ${ra.toFixed(0)}, b ${rb.toFixed(0)})` : ''].filter(Boolean).join('; ');
+      results.ladders.push(rec);
+      // thumbnail: the finished frame, climber outlined
+      const th = mk(); const tctx = th.getContext('2d');
+      tctx.drawImage(full, 0, 0);
+      tctx.globalAlpha = 0.9; tctx.strokeStyle = pass ? 'rgba(120,230,120,0.9)' : 'rgba(255,70,50,0.95)'; tctx.lineWidth = 2;
+      tctx.beginPath(); tctx.arc(CW / 2, CH / 2 + 12 * SC - 2, 5, 0, Math.PI * 2); tctx.stroke();
+      addFigure(document.getElementById('ladGrid'), th,
+        `${castle.id} · ${faction} · ${l.slot.id} (${l.s.dir}) · t ${t}<br>${(visible * 100).toFixed(0)}% visible · layer ${c.layer}${rec.why ? '<br><b>' + rec.why + '</b>' : ''}`, pass);
+    }
+    await yieldUI();
+  }
+}
+
+// ------------------------------------------------------------------ rams
+function contactOf(seg, dir) {
+  // the wall's outer edge the ram faces; south walls show a stone face hanging below the rampart
+  if (dir === 'down') return { kind: 'y', v: seg.y, span: [seg.x, seg.x + seg.w] };
+  if (dir === 'up') return { kind: 'face', top: seg.y + seg.h, bot: seg.y + seg.h + WALL_FACE_H, span: [seg.x, seg.x + seg.w] };
+  if (dir === 'right') return { kind: 'x', v: seg.x, span: [seg.y, seg.y + seg.h] };
+  return { kind: 'x', v: seg.x + seg.w, span: [seg.y, seg.y + seg.h] };
+}
+function judge(front, ct, dir) {
+  const [x, y] = front;
+  const cross = ct.kind === 'x' ? y : x;
+  const inSpan = cross >= ct.span[0] - 2 && cross <= ct.span[1] + 2;
+  if (ct.kind === 'face') return { hit: inSpan && y >= ct.top + 1 && y <= ct.bot - 1, over: y < ct.top - 0.5, off: y - (ct.top + ct.bot) / 2 };
+  const along = ct.kind === 'x' ? x : y;
+  const sgn = dir === 'down' || dir === 'right' ? 1 : -1;
+  const pen = (along - ct.v) * sgn; // >0 = into the wall
+  return { hit: inSpan && pen >= -2.5 && pen <= 2.5, over: pen > 2.5, off: pen };
+}
+async function ramCases(castle, faction, director) {
+  const g = newGame(castle.id, director);
+  const segs = castle.segments.filter((sg) => sg.dockPoint && sg.approachDir);
+  const roads = castle.approachRoads;
+  const rams = [];
+  for (const seg of segs) {
+    const road = roads.find((r) => r.targetSegment === seg.id) || roads[0];
+    const s = spawnSiege(g, 'ram', road.id);
+    if (!s) { rams.push({ seg, err: 'could not spawn' }); continue; }
+    Object.assign(s, { segId: seg.id, x: seg.dockPoint.x, y: seg.dockPoint.y, path: null, dir: seg.approachDir });
+    s._probe = {};
+    rams.push({ seg, s });
+  }
+  for (let n = 0; n < 30 && rams.some((r) => r.s && r.s.state !== 'attack'); n++) step(g, 1 / 60);
+  g.invaders.length = 0;
+  g.sieges = g.sieges.filter((s) => rams.some((r) => r.s === s));
+  const tiny = mk(8, 8), tctx = tiny.getContext('2d');
+  const at = (p) => { for (const r of rams) if (r.s) { r.s.phase = p; r.s.state = 'attack'; } frame(tctx, 0, 0, 0.01); renderWorld(tctx, g, null); };
+  // the hit, then the furthest reach over the whole swing
+  at(0.62);
+  for (const r of rams) if (r.s) r.hit = r.s._probe.front && [...r.s._probe.front];
+  for (let p = 0; p <= 1.0001; p += 0.02) {
+    at(p);
+    for (const r of rams) if (r.s && r.s._probe.front) {
+      const ct = contactOf(r.seg, r.s.dir), j = judge(r.s._probe.front, ct, r.s.dir);
+      if (!r.worst || j.over && !r.worst.over || (ct.kind === 'face' ? j.off < r.worst.off : j.off > r.worst.off)) r.worst = { ...j, p, front: [...r.s._probe.front] };
+    }
+  }
+  at(0.62);
+  const big = mk(); const bctx = big.getContext('2d');
+  for (const r of rams) {
+    const base = { castle: castle.id, faction, seg: r.seg.id, dir: r.seg.approachDir };
+    if (r.err || !r.s || !r.hit) { results.rams.push({ ...base, pass: false, why: r.err || `no strike (${r.s && r.s.state})` }); continue; }
+    const ct = contactOf(r.seg, r.s.dir), j = judge(r.hit, ct, r.s.dir);
+    const pass = j.hit && !r.worst.over;
+    const rec = { ...base, pass, front: r.hit.map((v) => +v.toFixed(1)), off: +j.off.toFixed(1), worstOff: +r.worst.off.toFixed(1), worstP: +r.worst.p.toFixed(2) };
+    if (!pass) rec.why = !j.hit ? `head misses the wall at the hit (off ${j.off.toFixed(1)} px)` : `head goes past the wall at phase ${r.worst.p.toFixed(2)}`;
+    results.rams.push(rec);
+    const cx = (r.s.x + r.hit[0]) / 2, cy = (r.s.y + r.hit[1]) / 2 - 4;
+    const sc = 3.2;
+    frame(bctx, cx, cy, sc); renderWorld(bctx, g, null);
+    bctx.lineWidth = 1 / sc * 2;
+    bctx.strokeStyle = 'rgba(255, 40, 30, 0.85)';
+    bctx.beginPath();
+    if (ct.kind === 'y') { bctx.moveTo(ct.span[0], ct.v); bctx.lineTo(ct.span[1], ct.v); }
+    else if (ct.kind === 'x') { bctx.moveTo(ct.v, ct.span[0]); bctx.lineTo(ct.v, ct.span[1]); }
+    else { bctx.rect(ct.span[0], ct.top, ct.span[1] - ct.span[0], ct.bot - ct.top); }
+    bctx.stroke();
+    bctx.strokeStyle = '#38e8ff';
+    const [hx, hy] = r.hit;
+    bctx.beginPath(); bctx.moveTo(hx - 3, hy); bctx.lineTo(hx + 3, hy); bctx.moveTo(hx, hy - 3); bctx.lineTo(hx, hy + 3); bctx.stroke();
+    const th = mk(); th.getContext('2d').drawImage(big, 0, 0);
+    addFigure(document.getElementById('ramGrid'), th,
+      `${castle.id} · ${faction} · ${r.seg.id} (${r.s.dir})<br>off ${j.off.toFixed(1)} px at the hit${rec.why ? '<br><b>' + rec.why + '</b>' : ''}`, pass);
+  }
+  await yieldUI();
+}
+
+function summary(id, list, label) {
+  const bad = list.filter((r) => !r.pass);
+  const el = document.getElementById(id);
+  el.innerHTML = bad.length
+    ? `<span class="bad">${bad.length} of ${list.length} ${label} fail</span>`
+    : `<span class="ok">All ${list.length} ${label} pass</span>`;
+}
+
+const t0 = performance.now();
+for (const castle of CASTLE_LIST) for (const [faction, director] of FACTIONS) {
+  try { await ladderCases(castle, faction, director); } catch (e) { results.ladders.push({ castle: castle.id, faction, pass: false, why: 'error: ' + e.message }); console.error(e); }
+  summary('ladSum', results.ladders, 'climber checks');
+}
+for (const castle of CASTLE_LIST) for (const [faction, director] of FACTIONS) {
+  try { await ramCases(castle, faction, director); } catch (e) { results.rams.push({ castle: castle.id, faction, pass: false, why: 'error: ' + e.message }); console.error(e); }
+  summary('ramSum', results.rams, 'ram checks');
+}
+results.done = true;
+results.ms = Math.round(performance.now() - t0);
+document.getElementById('onlyFail').onchange = (e) => {
+  for (const f of document.querySelectorAll('figure')) f.style.display = e.target.checked && f.dataset.pass === '1' ? 'none' : '';
+};
+</script>
+</body>
+</html>

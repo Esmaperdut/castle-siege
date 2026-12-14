@@ -9,7 +9,7 @@ import { dist } from './utils.js';
 import { AURA_RADIUS, bodyRadius } from './config.js';
 import {
   getZoneById, isPointInZone, isInOuterFootprint, isInOuterFootprintAsym,
-  isInTowerFootprint, isInCourtyardArea, WALL_FACE_H,
+  isInTowerFootprint, isInCourtyardArea, getStairCorridorAt, WALL_FACE_H,
 } from './castles.js';
 import { engineSolidAt, pointInCliffs, isInBreachPass } from './game.js';
 import { findGridPath, hasGridLOS } from './sim/nav.js';
@@ -25,6 +25,7 @@ function onRampartOrTower(castle, x, y) {
 }
 
 function onStairRect(castle, x, y) {
+  if (getStairCorridorAt(castle, x, y)) return true;
   for (const s of castle.stairs) if (inRect(x, y, s, 4)) return true;
   return false;
 }
@@ -239,6 +240,8 @@ export function geometryViolations(g) {
 export function createIdleTracker(windowSecs = 3) {
   const hist = new Map(); // id -> [{t,x,y}]
   const piledSince = new Map(); // id -> time the unit became buried in a heap
+  const engHist = new Map(); // siege.id -> [{t,x,y}]
+  const engWin = Math.max(4, windowSecs + 1);
   return function check(g, now) {
     const out = [];
     // unit-stacked: an attacker buried under 3+ others (closer than 80% of their
@@ -273,7 +276,9 @@ export function createIdleTracker(windowSecs = 3) {
       const old = h[0];
       if (now - old.t < windowSecs) return;
       const moved = Math.hypot(u.x - old.x, u.y - old.y);
-      if (moved < 2) out.push({
+      let maxSpan = 0;
+      for (const pt of h) maxSpan = Math.max(maxSpan, Math.hypot(pt.x - old.x, pt.y - old.y));
+      if (moved < 2 && maxSpan < 8) out.push({
         kind: 'idle-stuck', who: u.role === 'commander' ? 'commander' : 'unit',
         id: u.id, type: u.type || u.kind, x: Math.round(u.x), y: Math.round(u.y),
         layer: u.layer, detail: `no movement for ${(now - old.t).toFixed(1)}s`,
@@ -288,6 +293,30 @@ export function createIdleTracker(windowSecs = 3) {
       // crowdWait = second-rank melee holding behind a full front rank (by design)
       const skip = (inv.role === 'archer' && (inv.layer === 0 || !anyTarget)) || inv.ladderId || inv.towerId || inv.ramId || inv.climbing || inv.descending || inv.crowdWait || inv.hackWait || inv.breachWait || inv._jamHold;
       consider(inv, skip);
+    }
+
+    for (const s of g.sieges) {
+      if (s.state !== 'approach' || s.remove || !s.entered) {
+        engHist.delete(s.id);
+        continue;
+      }
+      let eh = engHist.get(s.id);
+      if (!eh) { eh = []; engHist.set(s.id, eh); }
+      eh.push({ t: now, x: s.x, y: s.y });
+      while (eh.length > 2 && now - eh[0].t > engWin + 0.5) eh.shift();
+      if (eh.length < 2) continue;
+      const old = eh[0];
+      if (now - old.t < engWin) continue;
+      const moved = Math.hypot(s.x - old.x, s.y - old.y);
+      let maxSpan = 0;
+      for (const pt of eh) maxSpan = Math.max(maxSpan, Math.hypot(pt.x - old.x, pt.y - old.y));
+      if (moved < 3 && maxSpan < 10) {
+        out.push({
+          kind: 'engine-stuck', who: 'engine',
+          id: s.id, type: s.kind, x: Math.round(s.x), y: Math.round(s.y),
+          layer: 0, detail: `no movement for ${(now - old.t).toFixed(1)}s`,
+        });
+      }
     }
     return out;
   };
