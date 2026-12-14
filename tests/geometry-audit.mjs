@@ -2088,6 +2088,219 @@ try {
     if (!p11Ok) out.P11_FAIL = `South wall/tower anti-clipping failed: ${JSON.stringify(p11Results)}`;
   }
 
+  // P12 — Phase 12: Flexible stairs, watchtower seam aggro, perfOpt target stability,
+  //        Mason 3x repair cap, and post-210s wave-clear victory / Keep destruction defeat
+  {
+    const stairsOkMap = {};
+    let stairsAllOk = true;
+    for (const castleId of ['frostmarch', 'riverwatch', 'emberhold']) {
+      const g = A.createGame({ castleId, difficultyId: 'siege' });
+      const perStair = {};
+      for (const s of g.castle.stairs) {
+        const startX = s.botPt.x, startY = s.botPt.y;
+        const endX = s.topPt.x, endY = s.topPt.y;
+
+        let x = startX, y = startY, layer = 0, upReached = false;
+        for (let step = 0; step < 60; step++) {
+          const dx = endX - x, dy = endY - y;
+          const d = Math.hypot(dx, dy);
+          if (d < 4) break;
+          const stepLen = Math.min(4, d);
+          const r = A.resolveDefenderMovement(g.castle, x, y, layer, x + (dx / d) * stepLen, y + (dy / d) * stepLen, g.breached);
+          x = r.x; y = r.y; layer = r.layer;
+          if (layer === 1) { upReached = true; break; }
+        }
+        let downReached = false;
+        for (let step = 0; step < 60; step++) {
+          const dx = startX - x, dy = startY - y;
+          const d = Math.hypot(dx, dy);
+          if (d < 4) break;
+          const stepLen = Math.min(4, d);
+          const r = A.resolveDefenderMovement(g.castle, x, y, layer, x + (dx / d) * stepLen, y + (dy / d) * stepLen, g.breached);
+          x = r.x; y = r.y; layer = r.layer;
+          if (layer === 0 && d < 20) { downReached = true; break; }
+        }
+        const ok = upReached && downReached;
+        perStair[s.id] = { ascendDir: s.ascendDir, upReached, downReached };
+        if (!ok) stairsAllOk = false;
+      }
+      stairsOkMap[castleId] = perStair;
+    }
+    const fmStairsCount = (gSt => gSt.castle.stairs.length)(A.createGame({ castleId: 'frostmarch' }));
+
+    const silenceDirector = (g) => {
+      g.director.nextTrickle = 9999;
+      for (const s of g.director.surges) { s.telegraphed = true; s.launched = true; }
+      g.director.pending = [];
+    };
+
+    // Watchtower Shieldbearer engaging adjacent East rampart enemy on Frostmarch
+    const towerResults = {};
+    let towerOk = true;
+    for (const perfOpt of [false, true]) {
+      const g = A.createGame({ castleId: 'frostmarch', difficultyId: 'siege', perfOpt, seed: 41 });
+      silenceDirector(g);
+      g.gold = 9999;
+      const tNE = g.castle.towers.find((t) => t.id === 'tower_ne_horn');
+      g.commander.layer = 1;
+      g.commander.x = tNE.x;
+      g.commander.y = tNE.y;
+      const sh1 = A.station(g, 'defender_shieldbearer');
+      const sh2 = A.station(g, 'defender_shieldbearer');
+      g.commander.layer = 0;
+      g.commander.x = 640; g.commander.y = 380;
+
+      const inv = A.spawnInvader(g, 'invader_raider', 'road_e', 'assault');
+      inv.layer = 1;
+      inv.climbing = false;
+      inv.descending = false;
+      inv.ladderId = null;
+      inv.x = tNE.x + tNE.r + 34;
+      inv.y = tNE.y;
+      inv.state = 'march';
+
+      const viol = [];
+      for (let t = 0; t < 12; t += DT) {
+        A.stepGame(g, DT);
+        if (Math.round(t / DT) % 6 === 0) {
+          for (const v of A.violations(g)) viol.push(v);
+        }
+        if (inv.state === 'death' || inv.remove) break;
+      }
+      const engaged = inv.hp < inv.maxHp || inv.state === 'death';
+      const outZone = viol.filter((v) => v.kind === 'defender-out-of-zone').length;
+      const ok = !!(sh1 && sh2 && engaged && outZone === 0);
+      towerResults[perfOpt ? 'opt' : 'orig'] = { ok, engaged, invHp: Math.round(inv.hp), outZone };
+      if (!ok) towerOk = false;
+    }
+
+    // perfOpt target stability check (flip count across defenders/invaders)
+    let stabOk = true;
+    const gStab = A.createGame({ castleId: 'frostmarch', difficultyId: 'onslaught', perfOpt: true, seed: 77 });
+    gStab.gold = 9999;
+    silenceDirector(gStab);
+    const stabPosts = [
+      ...gStab.castle.ramparts.slice(0, 3).map((r) => [r.x + r.w * 0.5, r.y + r.h * 0.5, 1]),
+      [640, 360, 0],
+    ];
+    for (const [px, py, layer] of stabPosts) {
+      gStab.commander.layer = layer;
+      gStab.commander.x = px; gStab.commander.y = py;
+      A.station(gStab, 'defender_shieldbearer');
+      A.station(gStab, 'defender_halberdier');
+    }
+    const nGate = gStab.castle.segments.find((s) => s.kind === 'gate' && s.side === 'N')
+      || gStab.castle.segments.find((s) => s.kind === 'gate');
+    if (nGate) A.damageSegment(gStab, nGate.id, 9999);
+    for (let i = 0; i < 6; i++) A.spawnInvader(gStab, 'invader_raider', 'road_n', 'assault');
+    const prevDir = new Map();
+    const flips = new Map();
+    for (let t = 0; t < 18; t += DT) {
+      A.stepGame(gStab, DT);
+      if (Math.round(t / DT) % 15 === 0) {
+        for (const u of [...gStab.defenders, ...gStab.invaders]) {
+          if (u.state === 'death' || u.remove) continue;
+          const prev = prevDir.get(u.id);
+          const vx = prev ? u.x - prev.x : 0;
+          const vy = prev ? u.y - prev.y : 0;
+          const mag = Math.hypot(vx, vy);
+          if (mag > 2) {
+            const nx = vx / mag, ny = vy / mag;
+            if (prev && prev.hasDir && (nx * prev.nx + ny * prev.ny) < -0.5) {
+              flips.set(u.id, (flips.get(u.id) || 0) + 1);
+            }
+            prevDir.set(u.id, { x: u.x, y: u.y, hasDir: true, nx, ny });
+          } else {
+            prevDir.set(u.id, { x: u.x, y: u.y, hasDir: prev?.hasDir || false, nx: prev?.nx || 0, ny: prev?.ny || 0 });
+          }
+        }
+      }
+    }
+    const maxFlips = Math.max(0, ...flips.values());
+    if (maxFlips > 4) stabOk = false;
+
+    // Mason diminishing-returns 3x rebuild cap (1 vs 8 vs 12 Masons)
+    const runMasonTiming = (nMasons) => {
+      const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 19 });
+      silenceDirector(g);
+      g.gold = 99999;
+      const seg = g.castle.segments.find((s) => s.kind === 'gate');
+      A.damageSegment(g, seg.id, 9999);
+      const isVert = seg.w < seg.h;
+      const baseX = isVert ? (seg.x < 640 ? seg.x + seg.w + 10 : seg.x - 10) : seg.x + seg.w * 0.5;
+      const baseY = isVert ? seg.y + seg.h * 0.5 : (seg.y < 360 ? seg.y + seg.h + 10 : seg.y - 10);
+      for (let i = 0; i < nMasons; i++) {
+        g.commander.layer = 0;
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        const ox = isVert ? row * 6 : (col - 1.5) * 8;
+        const oy = isVert ? (col - 1.5) * 8 : (seg.y < 360 ? row * 6 : -row * 6);
+        g.commander.x = baseX + (isVert && seg.x >= 640 ? -ox : ox);
+        g.commander.y = baseY + oy;
+        if (A.station(g, 'defender_mason')) {
+          const mas = g.defenders[g.defenders.length - 1];
+          mas.x = baseX; mas.y = baseY; mas.route = []; mas.state = 'idle';
+        }
+      }
+      const stationed = g.defenders.length;
+      let elapsed = 0;
+      for (let t = 0; t < 45; t += DT) {
+        A.stepGame(g, DT);
+        elapsed = t;
+        if (!g.breached.has(seg.id)) break;
+      }
+      return { stationed, rebuilt: !g.breached.has(seg.id), time: +elapsed.toFixed(2) };
+    };
+    const m1 = runMasonTiming(1);
+    const m8 = runMasonTiming(8);
+    const m12 = runMasonTiming(12);
+    const ratio8 = m8.time > 0 ? +(m1.time / m8.time).toFixed(2) : 0;
+    const ratio12 = m12.time > 0 ? +(m1.time / m12.time).toFixed(2) : 0;
+    const masonCapOk = m1.stationed === 1 && m8.stationed === 8 && m12.stationed === 12 &&
+      m1.rebuilt && m8.rebuilt && m12.rebuilt &&
+      ratio8 >= 2.60 && ratio8 <= 3.15 &&
+      ratio12 >= 2.60 && ratio12 <= 3.15 &&
+      Math.abs(m8.time - m12.time) <= 0.35;
+
+    // Post-210s final wave + wave-clear victory & Keep destruction defeat
+    const gWave = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 99 });
+    gWave.time = 212;
+    gWave.director.elapsed = 212;
+    gWave.director.nextTrickle = 214;
+    gWave.director.pending = [];
+    for (const s of gWave.director.surges) { s.telegraphed = true; s.launched = true; }
+    const survivor = A.spawnInvader(gWave, 'invader_raider', 'road_n', 'assault');
+    survivor.hp = 500; survivor.maxHp = 500;
+    for (let t = 0; t < 35; t += DT) A.stepGame(gWave, DT);
+    const stillPlayingPast240 = gWave.time > 240 && gWave.phase === 'playing' && gWave.director.spawningComplete();
+    A.damageInvader(gWave, survivor, 9999);
+    for (let t = 0; t < 3; t += DT) A.stepGame(gWave, DT);
+    const victoryAfterClear = gWave.phase === 'victory';
+
+    const gKeep = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 101 });
+    gKeep.keepHp = 0;
+    A.stepGame(gKeep, DT);
+    const defeatOnKeepFall = gKeep.phase === 'defeat';
+
+    const waveClearOk = stillPlayingPast240 && victoryAfterClear && defeatOnKeepFall;
+    const p12Ok = stairsAllOk && fmStairsCount === 8 && towerOk && stabOk && masonCapOk && waveClearOk;
+
+    out.P12 = {
+      stairsAllOk,
+      fmStairsCount,
+      stairs: stairsOkMap,
+      towerOk,
+      towerResults,
+      stabOk,
+      maxFlips,
+      masonCapOk,
+      masonTimes: { m1, m8, m12, ratio8, ratio12 },
+      waveClearOk,
+      waveState: { stillPlayingPast240, victoryAfterClear, defeatOnKeepFall, finalT: +gWave.time.toFixed(1) },
+    };
+    if (!p12Ok) out.P12_FAIL = `Phase 12 regression failed: ${JSON.stringify(out.P12)}`;
+  }
+
   // self-test — injected violations must be caught
   {
     const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege' });
@@ -2254,7 +2467,7 @@ server.close();
 console.log(JSON.stringify(report, null, 2));
 if (consoleErrors.length) { console.error('CONSOLE ERRORS:', consoleErrors); process.exit(1); }
 const failed = report.A_FAIL || report.SELFTEST_FAIL || report.H_FAIL || report.K_FAIL || report.L_FAIL ||
-  report.T_FAIL || report.MAS_FAIL || report.DEF_FAIL || report.U_FAIL || report.P1_FAIL || report.P2_FAIL || report.P2_5_FAIL || report.P3_FAIL || report.P4_FAIL || report.P4_5_FAIL || report.P5_FAIL || report.P6_FAIL || report.P7_FAIL || report.P8_FAIL || report.P9_FAIL || report.P10_FAIL || report.P11_FAIL ||
+  report.T_FAIL || report.MAS_FAIL || report.DEF_FAIL || report.U_FAIL || report.P1_FAIL || report.P2_FAIL || report.P2_5_FAIL || report.P3_FAIL || report.P4_FAIL || report.P4_5_FAIL || report.P5_FAIL || report.P6_FAIL || report.P7_FAIL || report.P8_FAIL || report.P9_FAIL || report.P10_FAIL || report.P11_FAIL || report.P12_FAIL ||
   Object.keys(report.U_intel.viol).length > 0 ||
   Object.values(report.auto).some((r) => Object.keys(r.viol).length > 0) ||
   Object.keys(report.garrison.viol).length > 0 ||

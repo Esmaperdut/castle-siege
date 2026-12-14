@@ -5,7 +5,8 @@
 // ---------------------------------------------------------------- loop / match
 export const FIXED_DT = 1 / 60;
 export const MAX_FRAME_DT = 0.05;
-export const MATCH_SECONDS = 240;          // 4:00 siege timer -> Relief Army arrives
+export const FINAL_WAVE_SECONDS = 210;     // 3:30 final enemy reinforcement wave
+export const MATCH_SECONDS = 240;          // legacy reference duration (match ends on wave clear)
 export const START_GOLD = 150;
 export const GOLD_PER_SEC = 10;            // passive treasury income
 

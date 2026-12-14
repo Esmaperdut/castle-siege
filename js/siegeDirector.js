@@ -2,7 +2,7 @@
 // Adaptive, personality-driven Siege Director ("Lord Ironmaw" vs "Lady Vesper").
 // Pure scheduling: every spawn funnels through the game's own entity APIs.
 
-import { SURGE_TELEGRAPH, SURGE_BADGE_TIME, TRICKLE } from './config.js';
+import { SURGE_TELEGRAPH, SURGE_BADGE_TIME, TRICKLE, FINAL_WAVE_SECONDS } from './config.js';
 import { clamp, lerp, dist } from './utils.js';
 import { ORK_PERSONAS } from './orkDirectors.js';
 
@@ -483,7 +483,9 @@ export function createSiegeDirector(g) {
         persona.update(dt);
       }
 
-      if (director.elapsed >= director.nextTrickle) director.scheduleTrickle();
+      if (director.elapsed < FINAL_WAVE_SECONDS && director.elapsed >= director.nextTrickle) {
+        director.scheduleTrickle();
+      }
 
       for (const s of director.surges) {
         if (!s.telegraphed && director.elapsed >= s.at - SURGE_TELEGRAPH) {
@@ -506,6 +508,13 @@ export function createSiegeDirector(g) {
       }
     },
 
+    /** True once the 3:30 trickle cutoff passed, every surge launched, and all queued spawns entered. */
+    spawningComplete() {
+      return director.elapsed >= FINAL_WAVE_SECONDS
+        && director.surges.every((s) => s.launched)
+        && director.pending.length === 0;
+    },
+
     /** Warlord-specific meter (Gorgrak's RAGE, Skabnatch's NERVE) or null. */
     personaMeter() {
       return persona && persona.meter ? persona.meter() : null;
@@ -515,7 +524,7 @@ export function createSiegeDirector(g) {
 
     /** 0..1 pressure meter for the HUD. */
     threat() {
-      const t = clamp(director.elapsed / 240, 0, 1);
+      const t = clamp(director.elapsed / FINAL_WAVE_SECONDS, 0, 1);
       const pressure = clamp(director.aliveInvaders() / 16, 0, 1);
       const surges = clamp(director.launchedCount / 4, 0, 1);
       return clamp(0.10 + t * 0.34 + pressure * 0.36 + surges * 0.20, 0, 1);

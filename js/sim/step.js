@@ -1,10 +1,10 @@
 // js/sim/step.js
 // Main fixed-timestep simulation step, safety post-passes, and dev test helpers.
 
-import { MATCH_SECONDS, GOLD_PER_SEC } from '../config.js';
+import { FINAL_WAVE_SECONDS, GOLD_PER_SEC } from '../config.js';
 import { getOuterRects, isInTowerFootprint } from '../castles.js';
 import { updateFx } from '../particles.js';
-import { reapEntities, endMatch } from './state.js';
+import { reapEntities, endMatch, toast } from './state.js';
 import {
   inCourtyard, invaderSolidAt, engineSolidAt,
   wallStandPoint, nearestSegmentTo, relaxInvaderCrowds,
@@ -52,7 +52,7 @@ export function stepGame(g, dt) {
 
   g.tick = (g.tick || 0) + 1;
   g.time += dt;
-  g.timeLeft = Math.max(0, MATCH_SECONDS - g.time);
+  g.timeLeft = Math.max(0, FINAL_WAVE_SECONDS - g.time);
   g.gold += GOLD_PER_SEC * dt;
 
   if (g.bark) {
@@ -167,8 +167,28 @@ export function stepGame(g, dt) {
   updateFx(g.fx, dt, !!g.perfOpt);
   reapEntities(g);
 
+  let rem = 0;
+  for (let i = 0; i < g.invaders.length; i++) {
+    const inv = g.invaders[i];
+    if (inv.state !== 'death' && !inv.remove) rem++;
+  }
+  for (let i = 0; i < g.sieges.length; i++) {
+    const s = g.sieges[i];
+    if (!s.remove && s.state !== 'destroyed' && (s.kind === 'ram' || (s.kind === 'tower' && (s.state === 'approach' || (s.squadLeft || 0) > 0)))) {
+      rem++;
+    }
+  }
+  g.remainingAttackers = rem;
+
+  if (!g.finalStand && g.director && g.director.spawningComplete && g.director.spawningComplete()) {
+    g.finalStand = true;
+    if (rem > 0) {
+      toast(g, 'FINAL ASSAULT ON THE FIELD!', `Eliminate all ${rem} remaining attackers to win`, '#f0ca72');
+    }
+  }
+
   if (g.keepHp <= 0) endMatch(g, 'defeat');
-  else if (g.time >= MATCH_SECONDS) endMatch(g, 'victory');
+  else if (g.director && g.director.spawningComplete && g.director.spawningComplete() && rem === 0) endMatch(g, 'victory');
 }
 
 export function devDamageSegment(g, segId, amount) {

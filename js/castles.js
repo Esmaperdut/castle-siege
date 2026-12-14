@@ -288,8 +288,8 @@ export const CASTLES = {
     stairs: [
       { id: 'stair_nw',     x: 416, y: 204, w: 74, h: 34, ascendDir: 'left',  topPt: { x: 392, y: 192 }, botPt: { x: 500, y: 228 } },
       { id: 'stair_ne',     x: 790, y: 204, w: 74, h: 34, ascendDir: 'right', topPt: { x: 888, y: 192 }, botPt: { x: 780, y: 228 } },
-      { id: 'stair_barb_w', x: 552, y: 392, w: 66, h: 34, ascendDir: 'left',  topPt: { x: 532, y: 409 }, botPt: { x: 630, y: 409 } },
-      { id: 'stair_barb_e', x: 662, y: 454, w: 66, h: 34, ascendDir: 'right', topPt: { x: 748, y: 471 }, botPt: { x: 650, y: 471 } },
+      { id: 'stair_barb_w', x: 554, y: 458, w: 30, h: 66, ascendDir: 'down',  topPt: { x: 568, y: 544 }, botPt: { x: 572, y: 446 } },
+      { id: 'stair_barb_e', x: 696, y: 458, w: 30, h: 66, ascendDir: 'down',  topPt: { x: 712, y: 544 }, botPt: { x: 708, y: 446 } },
     ],
     segments: [
       {
@@ -414,10 +414,12 @@ export const CASTLES = {
       { id: 'tower_e_bastion', name: 'East Ember Bastion', x: 932, y: 360, r: 42, rangeBonus: 1.40 },
     ],
     stairs: [
-      { id: 'stair_n', x: 526, y: 182, w: 72, h: 34, ascendDir: 'left',  topPt: { x: 504, y: 170 }, botPt: { x: 608, y: 204 } },
-      { id: 'stair_s', x: 682, y: 504, w: 72, h: 34, ascendDir: 'right', topPt: { x: 776, y: 550 }, botPt: { x: 672, y: 516 } },
-      { id: 'stair_w', x: 382, y: 406, w: 66, h: 34, ascendDir: 'left',  topPt: { x: 362, y: 423 }, botPt: { x: 458, y: 423 } },
-      { id: 'stair_e', x: 832, y: 280, w: 66, h: 34, ascendDir: 'right', topPt: { x: 918, y: 297 }, botPt: { x: 822, y: 297 } },
+      { id: 'stair_nw', x: 526, y: 182, w: 66, h: 32, ascendDir: 'left',  topPt: { x: 504, y: 170 }, botPt: { x: 602, y: 204 } },
+      { id: 'stair_ne', x: 688, y: 182, w: 66, h: 32, ascendDir: 'right', topPt: { x: 776, y: 170 }, botPt: { x: 678, y: 204 } },
+      { id: 'stair_sw', x: 526, y: 506, w: 66, h: 32, ascendDir: 'left',  topPt: { x: 504, y: 550 }, botPt: { x: 602, y: 516 } },
+      { id: 'stair_se', x: 688, y: 506, w: 66, h: 32, ascendDir: 'right', topPt: { x: 776, y: 550 }, botPt: { x: 678, y: 516 } },
+      { id: 'stair_w',  x: 382, y: 406, w: 66, h: 32, ascendDir: 'left',  topPt: { x: 362, y: 422 }, botPt: { x: 458, y: 422 } },
+      { id: 'stair_e',  x: 832, y: 282, w: 66, h: 32, ascendDir: 'right', topPt: { x: 918, y: 298 }, botPt: { x: 822, y: 298 } },
     ],
     segments: [
       {
@@ -546,10 +548,14 @@ export const CASTLES = {
       { id: 'tower_se_horn', name: 'SE Horn Bastion', x: 776, y: 560, r: 38, rangeBonus: 1.42 },
     ],
     stairs: [
-      { id: 'stair_nw', x: 392, y: 198, w: 62, h: 32, ascendDir: 'left',  topPt: { x: 374, y: 214 }, botPt: { x: 462, y: 214 } },
-      { id: 'stair_sw', x: 392, y: 490, w: 62, h: 32, ascendDir: 'left',  topPt: { x: 374, y: 506 }, botPt: { x: 462, y: 506 } },
-      { id: 'stair_ne', x: 826, y: 198, w: 62, h: 32, ascendDir: 'right', topPt: { x: 906, y: 214 }, botPt: { x: 818, y: 214 } },
-      { id: 'stair_se', x: 826, y: 490, w: 62, h: 32, ascendDir: 'right', topPt: { x: 906, y: 506 }, botPt: { x: 818, y: 506 } },
+      { id: 'stair_nw',  x: 394, y: 190, w: 32, h: 66, ascendDir: 'up',   topPt: { x: 410, y: 174 }, botPt: { x: 410, y: 268 } },
+      { id: 'stair_sw',  x: 394, y: 464, w: 32, h: 66, ascendDir: 'down', topPt: { x: 410, y: 546 }, botPt: { x: 410, y: 452 } },
+      { id: 'stair_ne',  x: 854, y: 190, w: 32, h: 66, ascendDir: 'up',   topPt: { x: 870, y: 174 }, botPt: { x: 870, y: 268 } },
+      { id: 'stair_se',  x: 854, y: 464, w: 32, h: 66, ascendDir: 'down', topPt: { x: 870, y: 546 }, botPt: { x: 870, y: 452 } },
+      { id: 'stair_n_w', x: 528, y: 268, w: 32, h: 50, ascendDir: 'up',   topPt: { x: 544, y: 254 }, botPt: { x: 544, y: 328 } },
+      { id: 'stair_n_e', x: 720, y: 268, w: 32, h: 50, ascendDir: 'up',   topPt: { x: 736, y: 254 }, botPt: { x: 736, y: 328 } },
+      { id: 'stair_s_w', x: 528, y: 402, w: 32, h: 50, ascendDir: 'down', topPt: { x: 544, y: 466 }, botPt: { x: 544, y: 392 } },
+      { id: 'stair_s_e', x: 720, y: 402, w: 32, h: 50, ascendDir: 'down', topPt: { x: 736, y: 466 }, botPt: { x: 736, y: 392 } },
     ],
     segments: [
       {
@@ -747,7 +753,7 @@ function buildCastleZones(castle) {
     const zid = `wall_${group.toLowerCase()}`;
     const meta = castle.zoneNames?.[zid] || SIDE_META[group] || { name: `${group} Wall`, shortName: `${group} WALL` };
     const towers = castle.towers.filter((t) => {
-      const pad = t.r * 0.6 + 8;
+      const pad = t.r + 2;
       return rects.some((r) => pointInRect(t.x, t.y, r, pad));
     });
     const segs = castle.segments.filter((s) => (s.zoneGroup || s.side) === group);
@@ -1007,6 +1013,25 @@ export function getStairCorridorAt(castle, x, y) {
   for (const s of castle.stairs) {
     if (pointInRect(x, y, s, 2)) return s;
 
+    if (s.ascendDir === 'up' || s.ascendDir === 'down') {
+      const cx = s.x + s.w * 0.5;
+      const highY = s.ascendDir === 'up' ? s.y : s.y + s.h;
+      const lowY = s.ascendDir === 'up' ? s.y + s.h : s.y;
+
+      const tMinX = Math.min(cx, s.topPt.x) - 10;
+      const tMaxX = Math.max(cx, s.topPt.x) + 10;
+      const tMinY = Math.min(highY, s.topPt.y) - 8;
+      const tMaxY = Math.max(highY, s.topPt.y) + 8;
+      if (x >= tMinX && x <= tMaxX && y >= tMinY && y <= tMaxY) return s;
+
+      const bMinX = Math.min(cx, s.botPt.x) - 10;
+      const bMaxX = Math.max(cx, s.botPt.x) + 10;
+      const bMinY = Math.min(lowY, s.botPt.y) - 12;
+      const bMaxY = Math.max(lowY, s.botPt.y) + 12;
+      if (x >= bMinX && x <= bMaxX && y >= bMinY && y <= bMaxY) return s;
+      continue;
+    }
+
     const cy = s.y + s.h * 0.5;
     const highX = s.ascendDir === 'left' ? s.x : s.x + s.w;
     const lowX = s.ascendDir === 'left' ? s.x + s.w : s.x;
@@ -1028,7 +1053,11 @@ export function getStairCorridorAt(castle, x, y) {
   return null;
 }
 
-function stairProgress(s, x) {
+function stairProgress(s, x, y) {
+  if (s.ascendDir === 'up' || s.ascendDir === 'down') {
+    const t = Math.max(0, Math.min(1, (y - s.y) / Math.max(1, s.h)));
+    return s.ascendDir === 'up' ? (1 - t) : t;
+  }
   const t = Math.max(0, Math.min(1, (x - s.x) / Math.max(1, s.w)));
   return s.ascendDir === 'left' ? (1 - t) : t;
 }
@@ -1061,7 +1090,7 @@ export function resolveDefenderMovement(castle, x, y, layer, nx, ny, breachedSet
 
     if (curLayer === 1) {
       if (onStairNow && isOnCourtyardFloor(castle, tx, ty, 8)
-          && (!stairAtTarget || stairProgress(onStairNow, tx) <= 0.5)) {
+          && (!stairAtTarget || stairProgress(onStairNow, tx, ty) <= 0.5)) {
         return 0;
       }
       if (isOnRampartSurface(castle, tx, ty, breachedSet, 5)) return 1;
@@ -1071,7 +1100,7 @@ export function resolveDefenderMovement(castle, x, y, layer, nx, ny, breachedSet
     }
 
     if (onStairNow && isOnRampartSurface(castle, tx, ty, breachedSet, 5)
-        && (!stairAtTarget || stairProgress(onStairNow, tx) >= 0.5)) {
+        && (!stairAtTarget || stairProgress(onStairNow, tx, ty) >= 0.5)) {
       return 1;
     }
     if (isOnCourtyardFloor(castle, tx, ty, 8)) return 0;
@@ -1105,7 +1134,7 @@ export function resolveDefenderMovement(castle, x, y, layer, nx, ny, breachedSet
     const onRamp = isOnRampartSurface(castle, outX, outY, breachedSet, 5);
     const onCourt = isOnCourtyardFloor(castle, outX, outY, 8);
     if (!onRamp && !onCourt) {
-      const p = stairProgress(st, outX);
+      const p = stairProgress(st, outX, outY);
       if (p >= 0.6) outLayer = 1;
       else if (p <= 0.4) outLayer = 0;
     }

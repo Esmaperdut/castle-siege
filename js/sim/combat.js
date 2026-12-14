@@ -520,6 +520,7 @@ export function damageSegment(g, segId, amount) {
   if (next <= 0) {
     g.breached.add(segId);
     if (g.rebuildProgress) g.rebuildProgress[segId] = 0;
+    if (g.repairBuckets) delete g.repairBuckets[`${segId}:rebuild`];
     if (g.nav) g.nav.markDirty();
     evacuateBreachedRampart(g, seg);
     g.stats.breaches++;

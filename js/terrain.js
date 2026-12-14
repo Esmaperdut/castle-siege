@@ -802,26 +802,51 @@ export function bakeCastleBase(castle, scale = 2) {
     ctx.lineWidth = 1.8;
     ctx.fillRect(s.x, s.y, s.w, s.h);
     ctx.strokeRect(s.x, s.y, s.w, s.h);
-    // Individual steps (darker toward bottom)
+    // Individual steps (darker toward bottom landing)
     const steps = 8;
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
-      const sx = s.ascendDir === 'left' ? s.x + t * s.w : s.x + (1 - t) * s.w;
-      ctx.fillStyle = `rgba(38, 34, 28, ${0.06 + t * 0.24})`;
-      ctx.fillRect(Math.min(sx, sx + (s.ascendDir === 'left' ? s.w / steps : -s.w / steps)), s.y + 2, s.w / steps, s.h - 4);
-      ctx.strokeStyle = 'rgba(42, 36, 28, 0.55)';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(sx, s.y + 1);
-      ctx.lineTo(sx, s.y + s.h - 1);
-      ctx.stroke();
+    const isVert = s.ascendDir === 'up' || s.ascendDir === 'down';
+    if (isVert) {
+      const stepH = s.h / steps;
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const sy = s.ascendDir === 'up' ? s.y + t * s.h : s.y + (1 - t) * s.h;
+        ctx.fillStyle = `rgba(38, 34, 28, ${0.06 + t * 0.24})`;
+        ctx.fillRect(s.x + 2, Math.min(sy, sy + (s.ascendDir === 'up' ? stepH : -stepH)), s.w - 4, stepH);
+        ctx.strokeStyle = 'rgba(42, 36, 28, 0.55)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(s.x + 1, sy);
+        ctx.lineTo(s.x + s.w - 1, sy);
+        ctx.stroke();
+      }
+      // Stone curb along inner courtyard-facing edge
+      const railOnRight = s.x < WORLD_W * 0.5;
+      const rx = railOnRight ? s.x + s.w - 5 : s.x;
+      ctx.fillStyle = pal.wallFace;
+      ctx.fillRect(rx, s.y, 5, s.h);
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(rx, s.y, 5, s.h);
+    } else {
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const sx = s.ascendDir === 'left' ? s.x + t * s.w : s.x + (1 - t) * s.w;
+        ctx.fillStyle = `rgba(38, 34, 28, ${0.06 + t * 0.24})`;
+        ctx.fillRect(Math.min(sx, sx + (s.ascendDir === 'left' ? s.w / steps : -s.w / steps)), s.y + 2, s.w / steps, s.h - 4);
+        ctx.strokeStyle = 'rgba(42, 36, 28, 0.55)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(sx, s.y + 1);
+        ctx.lineTo(sx, s.y + s.h - 1);
+        ctx.stroke();
+      }
+      // Parapet stone railing along inner edge
+      ctx.fillStyle = pal.wallFace;
+      ctx.fillRect(s.x, s.y + s.h - 5, s.w, 5);
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(s.x, s.y + s.h - 5, s.w, 5);
     }
-    // Parapet stone railing along inner edge
-    ctx.fillStyle = pal.wallFace;
-    ctx.fillRect(s.x, s.y + s.h - 5, s.w, 5);
-    ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(s.x, s.y + s.h - 5, s.w, 5);
     ctx.restore();
   }
 
@@ -1125,7 +1150,10 @@ export function bakeCastleBase(castle, scale = 2) {
  * - Full breached rubble passage when segment HP === 0
  */
 export function drawCastleDynamic(ctx, castle, state = {}) {
-  const { time = 0, segmentHp = {}, breached = null, rebuildProgress = {}, keepHpPct = 1 } = state;
+  const {
+    time = 0, segmentHp = {}, breached = null, rebuildProgress = {},
+    keepHpPct = 1, keepHp = null, keepMaxHp = null,
+  } = state;
   const pal = getBiomePalette(castle.biome);
 
   // 1. Segment cracks, open breaches, and sky-blue scaffolding reconstruction
@@ -1282,31 +1310,161 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     ctx.restore();
   }
 
-  // 2. Keep Damage Cracks (when Keep < 80% HP)
-  if (keepHpPct < 0.8) {
-    const k = castle.keep;
+  // 2. Keep Progressive Destruction & Visible Keep Health Bar
+  const k = castle.keep;
+  const kPct = Math.max(0, Math.min(1, keepHpPct));
+  const kDestroyed = kPct <= 0;
+
+  if (kDestroyed) {
+    // Stage 4 (0% HP): Keep collapsed into blackened rubble ruins + charred crater + embers + smoke
     ctx.save();
-    ctx.strokeStyle = '#221c15';
-    ctx.lineWidth = keepHpPct < 0.4 ? 2.4 : 1.6;
+    ctx.fillStyle = '#3c3329';
+    ctx.strokeStyle = '#19140e';
+    ctx.lineWidth = 2.2;
+    ctx.fillRect(k.x + 2, k.y + 4, k.w - 4, k.h - 6);
+    ctx.strokeRect(k.x + 2, k.y + 4, k.w - 4, k.h - 6);
+
+    ctx.fillStyle = 'rgba(20, 14, 10, 0.72)';
     ctx.beginPath();
-    ctx.moveTo(k.x + 24, k.y + 18);
-    ctx.lineTo(k.x + 42, k.y + 38);
-    ctx.lineTo(k.x + 36, k.y + 58);
-    if (keepHpPct < 0.45) {
-      ctx.moveTo(k.x + k.w - 22, k.y + 22);
-      ctx.lineTo(k.x + k.w - 40, k.y + 44);
-      ctx.lineTo(k.x + k.w - 28, k.y + 66);
+    ctx.ellipse(k.x + k.w * 0.5, k.y + k.h * 0.54, k.w * 0.44, k.h * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const kRng = mulberry32(k.x * 41 + k.y * 23);
+    for (let i = 0; i < 30; i++) {
+      const rx = k.x + 8 + kRng() * (k.w - 16);
+      const ry = k.y + 10 + kRng() * (k.h - 18);
+      const rw = 6 + kRng() * 12;
+      const rh = 5 + kRng() * 8;
+      ctx.fillStyle = kRng() < 0.28 ? '#4c3522' : (kRng() < 0.55 ? '#8a8376' : '#656056');
+      ctx.strokeStyle = '#1e1913';
+      ctx.lineWidth = 1.2;
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(kRng() * Math.PI);
+      ctx.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
+      ctx.strokeRect(-rw * 0.5, -rh * 0.5, rw, rh);
+      ctx.restore();
+    }
+    // Flickering fire embers across collapsed ruins
+    for (let i = 0; i < 6; i++) {
+      const ex = k.x + 22 + i * 13;
+      const ey = k.y + 34 + ((i * 19) % 28);
+      const flick = 0.45 + 0.35 * Math.sin(time * 9 + i * 1.7);
+      ctx.fillStyle = `rgba(255, 130, 36, ${flick.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 3.2 + Math.sin(time * 7 + i) * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (kPct < 0.80) {
+    ctx.save();
+    // Stage 1 (< 80%): Stone fissures & chipped battlements
+    ctx.strokeStyle = '#221c15';
+    ctx.lineWidth = kPct < 0.45 ? 2.4 : 1.6;
+    ctx.beginPath();
+    ctx.moveTo(k.x + 20, k.y + 14);
+    ctx.lineTo(k.x + 40, k.y + 36);
+    ctx.lineTo(k.x + 34, k.y + 56);
+    if (kPct < 0.55) {
+      // Stage 2 (< 55%): Deep facade fractures & splintered doorway
+      ctx.moveTo(k.x + k.w - 22, k.y + 18);
+      ctx.lineTo(k.x + k.w - 42, k.y + 42);
+      ctx.lineTo(k.x + k.w - 26, k.y + k.h - 4);
+      ctx.moveTo(k.x + 48, k.y + k.h - 22);
+      ctx.lineTo(k.x + 62, k.y + k.h - 2);
     }
     ctx.stroke();
+
+    if (kPct < 0.55) {
+      // Scorched scorch holes along roof
+      ctx.fillStyle = 'rgba(28, 22, 16, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(k.x + 32, k.y + 28, 8, 5, 0.3, 0, Math.PI * 2);
+      ctx.ellipse(k.x + k.w - 28, k.y + 44, 7, 5, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (kPct < 0.30) {
+      // Stage 3 (< 30%): Partial roof collapse crater, rubble & glowing embers
+      ctx.fillStyle = 'rgba(26, 18, 12, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(k.x + k.w * 0.52, k.y + k.h * 0.38, 20, 13, -0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1c150f';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      const flick = 0.48 + 0.35 * Math.sin(time * 8.5);
+      ctx.fillStyle = `rgba(255, 136, 38, ${flick.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(k.x + k.w * 0.46, k.y + k.h * 0.38, 3.6, 0, Math.PI * 2);
+      ctx.arc(k.x + k.w * 0.58, k.y + k.h * 0.41, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
-  // 3. Waving Royal Blue Keep Banner
-  const k = castle.keep;
+  // Rising smoke wisps whenever Keep is below 55% HP
+  if (kPct < 0.55) {
+    ctx.save();
+    const smokeN = kDestroyed ? 6 : kPct < 0.30 ? 4 : 2;
+    for (let i = 0; i < smokeN; i++) {
+      const cyc = (time * 0.65 + i * (1 / smokeN)) % 1;
+      const sx = k.x + k.w * (0.3 + (i % 3) * 0.2) + Math.sin(time * 2 + i * 2.1) * 6;
+      const sy = k.y + k.h * 0.38 - cyc * 34;
+      const rad = 5 + cyc * (kDestroyed ? 12 : 8);
+      const a = (1 - cyc) * (kDestroyed ? 0.42 : 0.28);
+      ctx.fillStyle = `rgba(60, 52, 44, ${a.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Always-visible Keep health bar directly above the Keep
+  {
+    const maxHpVal = keepMaxHp || k.maxHp || 2500;
+    const curHpVal = keepHp !== null ? Math.max(0, Math.ceil(keepHp)) : Math.round(maxHpVal * kPct);
+    const barW = 78;
+    const barH = 8;
+    const barX = k.x + k.w * 0.5 - barW * 0.5;
+    const barY = k.y - 12;
+    ctx.save();
+    ctx.fillStyle = 'rgba(14, 11, 8, 0.90)';
+    ctx.fillRect(barX - 1.5, barY - 1.5, barW + 3, barH + 3);
+    if (kPct > 0) {
+      ctx.fillStyle = kPct > 0.6 ? '#6fbf5e' : kPct > 0.3 ? '#e8a838' : '#d9483b';
+      ctx.fillRect(barX, barY, barW * kPct, barH);
+    }
+    ctx.strokeStyle = 'rgba(240, 202, 114, 0.80)';
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(barX - 0.5, barY - 0.5, barW + 1, barH + 1);
+    ctx.font = 'bold 8px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = kPct > 0 ? '#f6ecd2' : '#ff8e7a';
+    ctx.strokeStyle = 'rgba(14, 11, 8, 0.92)';
+    ctx.lineWidth = 2.2;
+    const hpTxt = kPct > 0 ? `KEEP ${curHpVal}` : 'KEEP FALLEN';
+    ctx.strokeText(hpTxt, k.x + k.w * 0.5, barY - 2);
+    ctx.fillText(hpTxt, k.x + k.w * 0.5, barY - 2);
+    ctx.restore();
+  }
+
+  // 3. Waving Royal Blue Keep Banner (leans at <30% HP, snapped & lying in debris at 0%)
   const bx = k.bannerX;
   const by = k.bannerY;
   const wave = Math.sin(time * 4.5) * 3;
   ctx.save();
+  if (kDestroyed) {
+    ctx.translate(bx - 4, by + 10);
+    ctx.rotate(1.32);
+  } else if (kPct < 0.30) {
+    ctx.translate(bx, by);
+    ctx.rotate(0.24);
+    ctx.translate(-bx, -by);
+  }
   // Pole shadow
   ctx.strokeStyle = 'rgba(30, 24, 16, 0.35)';
   ctx.lineWidth = 2.5;
@@ -1322,15 +1480,15 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
   ctx.lineTo(bx, by - 26);
   ctx.stroke();
   // Cloth pennant
-  ctx.fillStyle = '#2b5ea8';
+  ctx.fillStyle = kDestroyed ? '#1f3f72' : '#2b5ea8';
   ctx.strokeStyle = '#182c4d';
   ctx.lineWidth = 1.3;
   ctx.beginPath();
   ctx.moveTo(bx + 1, by - 25);
-  ctx.quadraticCurveTo(bx + 12, by - 27 + wave, bx + 24, by - 22 - wave * 0.5);
+  ctx.quadraticCurveTo(bx + 12, by - 27 + (kDestroyed ? 0 : wave), bx + 24, by - 22 - (kDestroyed ? 0 : wave * 0.5));
   ctx.lineTo(bx + 19, by - 17);
-  ctx.lineTo(bx + 24, by - 12 - wave * 0.5);
-  ctx.quadraticCurveTo(bx + 12, by - 14 + wave, bx + 1, by - 12);
+  ctx.lineTo(bx + 24, by - 12 - (kDestroyed ? 0 : wave * 0.5));
+  ctx.quadraticCurveTo(bx + 12, by - 14 + (kDestroyed ? 0 : wave), bx + 1, by - 12);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();

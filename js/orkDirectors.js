@@ -13,6 +13,7 @@
 //     ladders, leashes trolls to breaches, and loses his NERVE when goblins die fast.
 
 import { bark, toast, sfx } from './sim/state.js';
+import { FINAL_WAVE_SECONDS } from './config.js';
 import { clamp, dist } from './utils.js';
 import { emitPopup, emitRing } from './particles.js';
 
@@ -151,9 +152,11 @@ function gorgrakPersona(director, g, rand) {
       n++;
       if (n % 6 === 0) emitRing(g.fx, inv.x, inv.y - 8, { r0: 4, r1: 26, life: 0.5, color: 'rgba(230, 70, 40, 0.85)', width: 2 });
     }
-    const side = st.grudgeSide || strongest()[0]?.side;
-    director.scheduleWave({ side, type: 'ork_savage', role: 'assault', count: 5 + st.bellows, gap: 0.35 }, 0.6);
-    director.scheduleWave({ side, type: 'ork_black', role: 'assault', count: 2, gap: 0.7 }, 1.4);
+    if (director.elapsed < FINAL_WAVE_SECONDS) {
+      const side = st.grudgeSide || strongest()[0]?.side;
+      director.scheduleWave({ side, type: 'ork_savage', role: 'assault', count: 5 + st.bellows, gap: 0.35 }, 0.6);
+      director.scheduleWave({ side, type: 'ork_black', role: 'assault', count: 2, gap: 0.7 }, 1.4);
+    }
     sfx(g, 'orkRoar', true);
     toast(g, 'GORGRAK BELLOWS!', `Every ork on the field is FRENZIED for 8s${forced ? ' — the Great Krump begins' : ''}`, '#e8553a');
     say('bellow', { force: true, mood: 'rage' });
@@ -466,21 +469,25 @@ function skabnatchPersona(director, g, rand) {
       if (st.spitePending && now >= st.sulkUntil) {
         st.spitePending = false;
         st.gobDeaths.length = 0;
-        const side = sneaky()[0]?.side || director.allSides[0];
-        say('spite', { force: true, mood: 'rage' });
-        sfx(g, 'gobShriek');
-        director.scheduleWave({ side, type: 'ork_night_goblin', role: 'assault', count: 12, gap: 0.2 }, 0);
-        director.scheduleWave({ side, type: 'ork_forest_goblin', role: 'archer', count: 4, gap: 0.4 }, 0.8);
-        director.scheduleWave({ side, type: 'ork_shaman', role: 'archer', count: 1 }, 1.5);
-        director.scheduleWave({ side, type: 'ladder', count: 1 }, 0.5);
+        if (director.elapsed < FINAL_WAVE_SECONDS) {
+          const side = sneaky()[0]?.side || director.allSides[0];
+          say('spite', { force: true, mood: 'rage' });
+          sfx(g, 'gobShriek');
+          director.scheduleWave({ side, type: 'ork_night_goblin', role: 'assault', count: 12, gap: 0.2 }, 0);
+          director.scheduleWave({ side, type: 'ork_forest_goblin', role: 'archer', count: 4, gap: 0.4 }, 0.8);
+          director.scheduleWave({ side, type: 'ork_shaman', role: 'archer', count: 1 }, 1.5);
+          director.scheduleWave({ side, type: 'ladder', count: 1 }, 0.5);
+        }
       }
 
       const cmdDead = !!g.commander.dead;
       if (cmdDead && !st.cmdDead) {
         say('cmd', { force: true, mood: 'glee' });
-        const side = sneaky()[0]?.side;
-        director.scheduleWave({ side, type: 'ladder', count: 1 }, 0.4);
-        director.scheduleWave({ side, type: 'ork_night_goblin', role: 'assault', count: 6, gap: 0.25 }, 0.6);
+        if (director.elapsed < FINAL_WAVE_SECONDS) {
+          const side = sneaky()[0]?.side;
+          director.scheduleWave({ side, type: 'ladder', count: 1 }, 0.4);
+          director.scheduleWave({ side, type: 'ork_night_goblin', role: 'assault', count: 6, gap: 0.25 }, 0.6);
+        }
       }
       st.cmdDead = cmdDead;
 

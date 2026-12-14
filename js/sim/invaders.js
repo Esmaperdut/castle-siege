@@ -165,7 +165,7 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
     const dd = dist(inv.x, inv.y, d.x, d.y);
     // Shieldbearers pull nearby melee aggro so they reliably hold choke points.
     const aggroBonus = (!keepRush && d.type === 'defender_shieldbearer' && dd <= 75) ? 42 : 0;
-    const sticky = d.id === inv._meleeTargetId ? 14 : 0;
+    const sticky = d.id === inv._meleeTargetId ? 26 : 0;
     const score = dd - aggroBonus - sticky + slotPenalty(d);
     if (score < bestScore) { bestScore = score; best = { ref: d, kind: 'unit', x: d.x, y: d.y }; }
   });
@@ -173,12 +173,26 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
   const c = g.commander;
   if (!c.dead && c.layer === inv.layer && (inv.layer === 1 || invInBreach || inCourtyard(g, c.x, c.y) === invInside)) {
     const dd = dist(inv.x, inv.y, c.x, c.y);
-    const sticky = c.id === inv._meleeTargetId ? 14 : 0;
+    const sticky = c.id === inv._meleeTargetId ? 26 : 0;
     const score = dd - sticky + slotPenalty(c);
     if (dd <= searchR && score < bestScore) {
       bestScore = score;
       best = { ref: c, kind: 'unit', x: c.x, y: c.y };
     }
+  }
+  if (best && inv._meleeTargetId != null && best.ref.id !== inv._meleeTargetId && g.time < (inv._meleeLockUntil || 0)) {
+    const lockedRef = (!c.dead && c.id === inv._meleeTargetId)
+      ? c
+      : g.defenders.find((d) => d.id === inv._meleeTargetId && d.state !== 'death' && !d.remove);
+    if (lockedRef && lockedRef.layer === inv.layer
+        && (inv.layer === 1 || invInBreach || inCourtyard(g, lockedRef.x, lockedRef.y) === invInside)
+        && dist(inv.x, inv.y, lockedRef.x, lockedRef.y) <= searchR + 24
+        && dist(inv.x, inv.y, best.x, best.y) > inv.cfg.range + 16) {
+      best = { ref: lockedRef, kind: 'unit', x: lockedRef.x, y: lockedRef.y };
+    }
+  }
+  if (best && best.ref.id !== inv._meleeTargetId) {
+    inv._meleeLockUntil = g.time + 1.15;
   }
   inv._meleeTargetId = best ? best.ref.id : null;
   return best;

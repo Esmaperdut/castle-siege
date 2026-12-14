@@ -5,7 +5,7 @@
 import { WORLD_W, WORLD_H, getCastle, getZoneAt } from '../castles.js';
 import { bakeCastleBase } from '../terrain.js';
 import {
-  MATCH_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS,
+  FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS,
   BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
   getDifficulty, getDirector, DIRECTORS, INVADERS,
 } from '../config.js';
@@ -217,11 +217,14 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     time: 0,
     tick: 0,
     perfOpt: !!perfOpt,
-    timeLeft: MATCH_SECONDS,
+    timeLeft: FINAL_WAVE_SECONDS,
+    finalStand: false,
+    remainingAttackers: 0,
 
     gold: START_GOLD,
     segmentHp,
     rebuildProgress,
+    repairBuckets: {},
     segDmg,
     breached: new Set(),
     keepHp: castle.keep.maxHp,
@@ -331,6 +334,9 @@ export function buildSnapshot(g) {
     phase: g.phase,
     time: +g.time.toFixed(2),
     timeLeft: +g.timeLeft.toFixed(2),
+    finalStand: !!g.finalStand,
+    remainingAttackers: g.remainingAttackers || 0,
+    spawningComplete: g.director && g.director.spawningComplete ? !!g.director.spawningComplete() : false,
     gold: Math.floor(g.gold),
     commander: {
       x: +c.x.toFixed(1),

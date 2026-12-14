@@ -319,18 +319,21 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
 
   const ttl = g.perfOpt ? (dGoal > 120 ? 0.90 : 0.55) : 0.45;
   const dueReplan = !g.perfOpt || ((g.tick + (u.id || 0)) & 3) === 0 || (g.time - (u._navTime || 0)) > 1.2;
+  const movedRecently = g.perfOpt && (g.time - (u._navProgT || 0)) < 0.45;
   const cacheValid = u._navPath
     && u._navPath.length > 0
     && u._navVer === g.nav.version
     && u._navGoal
     && dist(u._navGoal.x, u._navGoal.y, tx, ty) <= 22
-    && (!dueReplan || (g.time - (u._navTime || 0)) < ttl);
+    && ((movedRecently && (g.time - (u._navTime || 0)) < 1.8) || !dueReplan || (g.time - (u._navTime || 0)) < ttl);
 
   if (!cacheValid) {
     u._navPath = findInvaderPath(g, u.x, u.y, tx, ty);
     u._navVer = g.nav.version;
     u._navGoal = { x: tx, y: ty };
     u._navTime = g.time;
+    u._navProgT = g.time;
+    u._navBestWpD = u._navPath && u._navPath.length ? dist(u.x, u.y, u._navPath[0].x, u._navPath[0].y) : Infinity;
   }
 
   if (!u._navPath || !u._navPath.length) {
@@ -340,15 +343,23 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
 
   while (u._navPath.length > 1 && dist(u.x, u.y, u._navPath[0].x, u._navPath[0].y) < 10) {
     u._navPath.shift();
+    u._navProgT = g.time;
+    u._navBestWpD = Infinity;
   }
   const wp = u._navPath[0];
   const dw = dist(u.x, u.y, wp.x, wp.y);
+  if (dw < (u._navBestWpD ?? Infinity) - 3) {
+    u._navBestWpD = dw;
+    u._navProgT = g.time;
+  }
   if (dw >= 1) {
     const sw = u._navPath.length === 1 && dw < 6 ? 0 : (u._navPath.length === 1 && dw < 18 ? sepWeight * 0.45 : sepWeight);
     invaderSteer(g, u, (wp.x - u.x) / dw, (wp.y - u.y) / dw, speed, dt, sw);
   }
   if (u._navPath.length > 1 && dist(u.x, u.y, wp.x, wp.y) < 10) {
     u._navPath.shift();
+    u._navProgT = g.time;
+    u._navBestWpD = Infinity;
   }
   return dist(u.x, u.y, tx, ty) < 4;
 }

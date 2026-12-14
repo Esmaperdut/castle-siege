@@ -184,22 +184,28 @@ export function geometryViolations(g) {
     if (d.cfg.repair && d.repairWalk) continue;
     const isZoneDef = !d.cfg.ranged && !d.cfg.repair && !!d.zoneId;
     const zone = isZoneDef ? getZoneById(c, d.zoneId) : null;
-    if (zone && !isPointInZone(c, zone, d.x, d.y, 20)) {
+    const assistingAcrossSeam = !!(isZoneDef && zone && zone.layer === 1 && (
+      d.zoneTarget?.crossSeam
+      || g.invaders.some((inv) => !inv.insideTower && inv.state !== 'death' && !inv.remove && inv.layer === 1 && dist(inv.x, inv.y, d.x, d.y) <= 135)
+    ));
+    if (zone && !assistingAcrossSeam && !isPointInZone(c, zone, d.x, d.y, 20)) {
       push('defender-out-of-zone', 'defender', d, `outside assigned ${zone.id} at (${Math.round(d.x)},${Math.round(d.y)})`);
       continue;
     }
     const drift = Math.hypot(d.x - d.postX, d.y - d.postY);
     if (drift <= (zone ? 24 : AURA_RADIUS + 24)) continue;
-    let threat = false;
-    for (const inv of g.invaders) {
-      if (inv.insideTower || inv.state === 'death' || inv.remove) continue;
-      if (inv.layer !== d.layer) continue;
-      if (d.layer === 0 && !d.cfg.ranged && !isInCourtyardArea(c, inv.x, inv.y, 4) && !inBreachOpening(g, inv.x, inv.y)) continue;
-      if (zone) {
-        if (zone.layer === 0 || isPointInZone(c, zone, inv.x, inv.y, 12)) { threat = true; break; }
-      } else if (dist(inv.x, inv.y, d.postX, d.postY) <= AURA_RADIUS) {
-        threat = true;
-        break;
+    let threat = assistingAcrossSeam;
+    if (!threat) {
+      for (const inv of g.invaders) {
+        if (inv.insideTower || inv.state === 'death' || inv.remove) continue;
+        if (inv.layer !== d.layer) continue;
+        if (d.layer === 0 && !d.cfg.ranged && !isInCourtyardArea(c, inv.x, inv.y, 4) && !inBreachOpening(g, inv.x, inv.y)) continue;
+        if (zone) {
+          if (zone.layer === 0 || isPointInZone(c, zone, inv.x, inv.y, 12)) { threat = true; break; }
+        } else if (dist(inv.x, inv.y, d.postX, d.postY) <= AURA_RADIUS) {
+          threat = true;
+          break;
+        }
       }
     }
     if (!threat && d.layer === 1) {

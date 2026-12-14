@@ -661,7 +661,7 @@ function onMatchEnd(result) {
   endTitle.classList.toggle('defeat', !win);
   const warlord = g.directorMeta ? ` vs. ${g.directorMeta.name}` : '';
   endSub.textContent = win
-    ? `${g.castleName} endures${warlord} — the Relief Army breaks the siege at ${fmtClock(MATCH_SECONDS)}.`
+    ? `${g.castleName} endures${warlord} — all invaders defeated in ${fmtClock(g.time)}.`
     : `${g.castleName} burns after ${fmtClock(g.time)}${warlord}. The invaders sack the courtyard.`;
 
   if (endMeta) {
@@ -692,7 +692,7 @@ function onMatchEnd(result) {
     : `${bt.invader_raider || 0}R · ${bt.invader_knight || 0}K · ${bt.invader_archer || 0}A`;
   endStats.innerHTML = '';
   endStats.append(
-    statCell(fmtClock(Math.min(g.time, MATCH_SECONDS)), 'Time Held'),
+    statCell(fmtClock(g.time), 'Time Held'),
     statCell(`${g.stats.slain}`, g.faction === 'ork' ? 'Greenskins Slain' : 'Invaders Slain', slainSub),
     statCell(`${g.stats.engines}`, 'Engines Destroyed'),
     statCell(`${fmtGold(g.stats.damageDealt)}`, 'Damage Dealt'),

@@ -8,7 +8,7 @@ import {
   getZoneAt, getZoneById, isPointInZone,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
-import { DEFENDERS, POST_LEASH, POST_MIN_SPACING, HEAVY_INVADERS } from '../config.js';
+import { DEFENDERS, POST_LEASH, POST_MIN_SPACING, HEAVY_INVADERS, BUFF_ATK_SPEED } from '../config.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, getSegment, registerDefender, toast, setFacing } from './state.js';
@@ -214,6 +214,46 @@ function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null) {
   return findPostSpot(g, nearX, nearY, zone.layer);
 }
 
+function findAdjacentSeamTarget(g, Z, d) {
+  if (!Z || Z.layer !== 1 || d.layer !== 1) return null;
+  g.nav.ensureBuilt(g);
+  let best = null;
+  let bestScore = Infinity;
+
+  for (const inv of g.invaders) {
+    if (inv.state === 'death' || inv.remove || inv.insideTower || inv.layer !== 1) continue;
+    const ed = dist(d.x, d.y, inv.x, inv.y);
+    if (ed > 120) continue;
+    const p = findGridPath(g.nav.defL1, d.x, d.y, inv.x, inv.y);
+    if (!p || !p.length) continue;
+    const pd = p.length === 1 ? ed : pathDist(d.x, d.y, p);
+    if (pd > 145) continue;
+    const sticky = d.zoneTargetKey === `u:${inv.id}` ? -60 : 0;
+    const score = pd + sticky;
+    if (score < bestScore) {
+      bestScore = score;
+      best = { key: `u:${inv.id}`, ref: inv, kind: 'unit', x: inv.x, y: inv.y, isSiege: false, uncovered: true, crossSeam: true };
+    }
+  }
+
+  for (const s of g.sieges) {
+    if (s.state === 'destroyed' || s.remove || (s.kind !== 'ladder' && s.kind !== 'tower') || s.state !== 'docked') continue;
+    const ed = dist(d.x, d.y, s.rampartX, s.rampartY);
+    if (ed > 120) continue;
+    const p = findGridPath(g.nav.defL1, d.x, d.y, s.rampartX, s.rampartY);
+    if (!p || !p.length) continue;
+    const pd = p.length === 1 ? ed : pathDist(d.x, d.y, p);
+    if (pd > 145) continue;
+    const sticky = d.zoneTargetKey === `s:${s.id}` ? -60 : 0;
+    const score = pd - 20 + sticky;
+    if (score < bestScore) {
+      bestScore = score;
+      best = { key: `s:${s.id}`, ref: s, kind: 'siege', x: s.rampartX, y: s.rampartY, isSiege: true, uncovered: true, crossSeam: true };
+    }
+  }
+  return best;
+}
+
 export function assignZoneThreats(g) {
   if (g.perfOpt) {
     g.nav.ensureBuilt(g);
@@ -335,14 +375,24 @@ export function assignZoneThreats(g) {
     }
 
     if (!threats.length) {
-      for (const d of defs) { d.zoneTarget = null; d.zoneTargetKey = null; }
+      for (const d of defs) {
+        const assist = Z.layer === 1 ? findAdjacentSeamTarget(g, Z, d) : null;
+        if (assist) {
+          if (d.zoneTargetKey !== assist.key) d.zoneLockUntil = g.time + 1.35;
+          d.zoneTargetKey = assist.key;
+          d.zoneTarget = assist;
+        } else {
+          d.zoneTarget = null;
+          d.zoneTargetKey = null;
+        }
+      }
       continue;
     }
 
     const threatByKey = new Map(threats.map((t) => [t.key, t]));
     const assigned = new Set();
 
-    // Pass 1: Keep defenders already locked in close melee (capped at threat capacity)
+    // Pass 1: Keep defenders already locked in close melee or actively committed (capped at threat capacity)
     const lockCandidates = [];
     for (const d of defs) {
       const strikeReach = d.cfg.range + 10;
@@ -350,7 +400,10 @@ export function assignZoneThreats(g) {
       const prevT = d.zoneTargetKey ? threatByKey.get(d.zoneTargetKey) : null;
       if (prevT && (!prevT.antiSiegeOnly || d.cfg.antiSiege)) {
         const reach = prevT.isSiege ? siegeMeleeReach(d.cfg, prevT.ref) : (strikeReach + 2);
-        if (dist(d.x, d.y, prevT.x, prevT.y) <= reach) lockedT = prevT;
+        const ddPrev = dist(d.x, d.y, prevT.x, prevT.y);
+        if (ddPrev <= reach || (g.time < (d.zoneLockUntil || 0) && ddPrev <= 160 && findInZonePath(g, Z, d.x, d.y, prevT.x, prevT.y))) {
+          lockedT = prevT;
+        }
       }
       if (!lockedT && d.attacking) {
         let bestD = Infinity;
@@ -368,6 +421,7 @@ export function assignZoneThreats(g) {
       if (lc.t.assigned >= lc.t.capacity) continue;
       assigned.add(lc.d.id);
       lc.t.assigned++;
+      if (lc.d.zoneTargetKey !== lc.t.key) lc.d.zoneLockUntil = g.time + 1.35;
       lc.d.zoneTargetKey = lc.t.key;
       lc.d.zoneTarget = {
         key: lc.t.key, ref: lc.t.ref, kind: lc.t.kind, x: lc.t.x, y: lc.t.y,
@@ -400,7 +454,7 @@ export function assignZoneThreats(g) {
             const satPenalty = t.assigned === 0
               ? -220
               : (t.assigned < t.capacity ? 55 : 280 + (t.assigned - t.capacity) * 160);
-            const stickyBonus = d.zoneTargetKey === t.key ? -32 : 0;
+            const stickyBonus = d.zoneTargetKey === t.key ? -85 : 0;
             let roleBonus = 0;
             if (d.type === 'defender_halberdier') {
               if (t.isSiege) roleBonus -= 40;
@@ -413,8 +467,7 @@ export function assignZoneThreats(g) {
             if (lb < bestCost) cands.push({ t, lb, satPenalty, stickyBonus, roleBonus });
           }
           cands.sort((a, b) => a.lb - b.lb);
-          const maxTry = Math.min(cands.length, 8);
-          for (let ci = 0; ci < maxTry; ci++) {
+          for (let ci = 0; ci < cands.length; ci++) {
             const c = cands[ci];
             if (c.lb >= bestCost) break;
             const p = getZonePath(d, c.t);
@@ -438,7 +491,7 @@ export function assignZoneThreats(g) {
           const satPenalty = t.assigned === 0
             ? -220
             : (t.assigned < t.capacity ? 55 : 280 + (t.assigned - t.capacity) * 160);
-          const stickyBonus = d.zoneTargetKey === t.key ? -32 : 0;
+          const stickyBonus = d.zoneTargetKey === t.key ? -85 : 0;
           let roleBonus = 0;
           if (d.type === 'defender_halberdier') {
             if (t.isSiege) roleBonus -= 40;
@@ -466,6 +519,7 @@ export function assignZoneThreats(g) {
       const { di, d, t } = bestPair;
       const wasUncovered = t.assigned === 0;
       t.assigned++;
+      if (d.zoneTargetKey !== t.key) d.zoneLockUntil = g.time + 1.35;
       d.zoneTargetKey = t.key;
       d.zoneTarget = {
         key: t.key, ref: t.ref, kind: t.kind, x: t.x, y: t.y,
@@ -846,13 +900,50 @@ function innerFacePoint(seg) {
   }
 }
 
+export function masonTeamMultiplier(n) {
+  if (n <= 1) return 1;
+  return Math.min(3.0, 1 + 2.0 * (Math.log(n) / Math.log(8)));
+}
+
+function countWorkingMasons(g, targetId) {
+  let n = 0;
+  for (const u of g.defenders) {
+    if (u.state === 'death' || u.remove) continue;
+    if (u.cfg && u.cfg.repair && u.layer === 0 && u.activeRepairId === targetId) n++;
+  }
+  return Math.max(1, n);
+}
+
+function consumeRepairStep(g, bucketKey, baseAmt, d, targetId) {
+  const n = countWorkingMasons(g, targetId);
+  const rawStep = baseAmt * (masonTeamMultiplier(n) / n);
+  if (!g.repairBuckets) g.repairBuckets = {};
+  let b = g.repairBuckets[bucketKey];
+  const buffMul = d.buffed ? (d.buffRate || BUFF_ATK_SPEED) : 1;
+  const atkDur = (d.cfg && d.cfg.atkDur) || 1.2;
+  const maxRate = (baseAmt / atkDur) * 3.0 * buffMul;
+  const maxCap = baseAmt * 3.0;
+  if (!b) {
+    b = { t: g.time, avail: maxCap };
+    g.repairBuckets[bucketKey] = b;
+  } else {
+    const elapsed = Math.max(0, g.time - b.t);
+    b.t = g.time;
+    b.avail = Math.min(maxCap, b.avail + elapsed * maxRate);
+  }
+  const grant = Math.min(rawStep, Math.max(0, b.avail));
+  b.avail -= grant;
+  return grant;
+}
+
 function doRepair(g, d, seg) {
   const cfg = d.cfg;
   const cur = g.segmentHp[seg.id];
   const np = nearestPointOnRect(d.x, d.y, seg);
   if (g.breached.has(seg.id) || cur <= 0) {
     if (!g.rebuildProgress) g.rebuildProgress = {};
-    const step = cfg.rebuildStep || 55;
+    const step = consumeRepairStep(g, `${seg.id}:rebuild`, cfg.rebuildStep || 55, d, seg.id);
+    if (step <= 0.05) return;
     const nextProg = Math.min(seg.maxHp, (g.rebuildProgress[seg.id] || 0) + step);
     g.rebuildProgress[seg.id] = nextProg;
     g.stats.repairs++;
@@ -867,6 +958,7 @@ function doRepair(g, d, seg) {
 
     // 100% reconstructed: seal the breach cleanly and push any occupiers outside.
     g.rebuildProgress[seg.id] = 0;
+    if (g.repairBuckets) delete g.repairBuckets[`${seg.id}:rebuild`];
     g.segmentHp[seg.id] = seg.maxHp;
     g.breached.delete(seg.id);
     if (g.nav) g.nav.markDirty();
@@ -889,7 +981,9 @@ function doRepair(g, d, seg) {
     sfx(g, 'stoneCrumble');
   } else {
     const before = cur;
-    g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + cfg.repairAmount);
+    const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
+    if (step <= 0.05) return;
+    g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + step);
     const gained = Math.round(g.segmentHp[seg.id] - before);
     if (gained <= 0) return;
     g.stats.repairs++;
@@ -1002,6 +1096,7 @@ export function updateDefender(g, d, dt) {
   }
 
   if (cfg.repair) {
+    d.activeRepairId = null;
     const seg = findRepairTarget(g, d);
     if (seg) {
       const ap = innerFacePoint(seg);
@@ -1019,6 +1114,7 @@ export function updateDefender(g, d, dt) {
       d.repairWalk = false;
       d.repairRoute = false;
       d.repairSegId = null;
+      d.activeRepairId = seg.id;
       const np = nearestPointOnRect(d.x, d.y, seg);
       if (np.x < d.x - 2) setFacing(g, d, -1);
       else if (np.x > d.x + 2) setFacing(g, d, 1);
@@ -1042,17 +1138,21 @@ export function updateDefender(g, d, dt) {
       d.repairWalk = false;
       d.repairRoute = false;
       d.repairSegId = null;
+      d.activeRepairId = '__keep__';
       setFacing(g, d, kd.x >= d.x ? 1 : -1);
       beginAttack(d);
       if (tickAttack(d, dt, UNIT_TYPES.defender_mason.hitPhase)) {
-        const before = g.keepHp;
-        g.keepHp = Math.min(g.keepMaxHp, g.keepHp + cfg.keepRepairAmount);
-        const gained = Math.round(g.keepHp - before);
-        if (gained > 0) {
-          g.stats.repairs++;
-          emitPopup(g.fx, kd.x, kd.y - 26, `+${gained} KEEP`, '#9fe6a0', 10.5, { coalesce: 'repair', amount: gained });
-          emitBurst(g.fx, kd.x, kd.y - 12, { count: 5, kind: 'dust', color: '#cfc4a8', speed: 46, life: 0.45, size: 2.4, gravity: 60 });
-          sfx(g, 'hammerTap');
+        const step = consumeRepairStep(g, '__keep__', cfg.keepRepairAmount, d, '__keep__');
+        if (step > 0.05) {
+          const before = g.keepHp;
+          g.keepHp = Math.min(g.keepMaxHp, g.keepHp + step);
+          const gained = Math.round(g.keepHp - before);
+          if (gained > 0) {
+            g.stats.repairs++;
+            emitPopup(g.fx, kd.x, kd.y - 26, `+${gained} KEEP`, '#9fe6a0', 10.5, { coalesce: 'repair', amount: gained });
+            emitBurst(g.fx, kd.x, kd.y - 12, { count: 5, kind: 'dust', color: '#cfc4a8', speed: 46, life: 0.45, size: 2.4, gravity: 60 });
+            sfx(g, 'hammerTap');
+          }
         }
       }
       return;
@@ -1125,7 +1225,15 @@ export function updateDefender(g, d, dt) {
       : Math.max(8, d.cfg.range - POST_LEASH.stopMelee);
 
     if (dd > stopDist && zone) {
-      const zp = findInZonePath(g, zone, d.x, d.y, pt.x, pt.y);
+      let zp = null;
+      if (zt.crossSeam && zone.layer === 1) {
+        g.nav.ensureBuilt(g);
+        zp = hasGridLOS(g.nav.defL1, d.x, d.y, pt.x, pt.y)
+          ? [{ x: pt.x, y: pt.y }]
+          : findGridPath(g.nav.defL1, d.x, d.y, pt.x, pt.y);
+      } else {
+        zp = findInZonePath(g, zone, d.x, d.y, pt.x, pt.y);
+      }
       const aimX = zp && zp.length ? zp[0].x : pt.x;
       const aimY = zp && zp.length ? zp[0].y : pt.y;
       const ad = dist(d.x, d.y, aimX, aimY);
@@ -1144,6 +1252,7 @@ export function updateDefender(g, d, dt) {
         }
         const speed = 76;
         const stepLen = Math.min(Math.max(ad, dd - stopDist), speed * dt);
+        const alreadyOutside = !isPointInZone(g.castle, zone, d.x, d.y, 12);
 
         const tryStep = (ux, uy) => {
           const nx = d.x + ux * stepLen;
@@ -1155,7 +1264,7 @@ export function updateDefender(g, d, dt) {
               : isOnRampartSurface(g.castle, res.x, res.y, g.breached, 5)
           );
           if (!validSurface) return null;
-          if (!isPointInZone(g.castle, zone, res.x, res.y, 12)) return null;
+          if (!zt.crossSeam && !alreadyOutside && !isPointInZone(g.castle, zone, res.x, res.y, 12)) return null;
           const movedDist = Math.hypot(res.x - d.x, res.y - d.y);
           return movedDist > 0.05 ? res : null;
         };
