@@ -3,7 +3,6 @@
 // geometry debug overlay, and deterministic PRNG helper shared with js/woodcutTerrain.js.
 
 import { WALL_FACE_H } from './castles.js';
-import { isPerfOpt } from './perfMode.js';
 
 const _rubbleCache = new WeakMap();
 function getBakedRubble(castle, seg, pal) {
@@ -131,38 +130,8 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     ctx.save();
     if (isBreached) {
       const breachH = seg.side === 'S' ? seg.h + WALL_FACE_H : seg.h;
-      if (isPerfOpt()) {
-        const baked = getBakedRubble(castle, seg, pal);
-        ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
-      } else {
-        // BREACHED! Replace wall/gate section with dark scorched earth + jagged broken stone rubble
-        ctx.fillStyle = pal.road;
-        ctx.fillRect(seg.x + 2, seg.y + 2, seg.w - 4, breachH - 4);
-
-        // Dark breach crater shadow
-        ctx.fillStyle = 'rgba(34, 26, 18, 0.52)';
-        ctx.beginPath();
-        ctx.ellipse(seg.x + seg.w * 0.5, seg.y + breachH * 0.5, seg.w * 0.42, breachH * 0.42, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Deterministic rubble stones & broken gate planks along the breach edges
-        const rng = mulberry32(seg.x * 31 + seg.y * 17);
-        for (let i = 0; i < 18; i++) {
-          const rx = seg.x + 6 + rng() * (seg.w - 12);
-          const ry = seg.y + 6 + rng() * (breachH - 12);
-          const rw = 5 + rng() * 9;
-          const rh = 4 + rng() * 6;
-          ctx.fillStyle = (seg.kind === 'gate' && i < 6) ? '#5a3b20' : (rng() < 0.5 ? '#888378' : '#69655c');
-          ctx.strokeStyle = '#252019';
-          ctx.lineWidth = 1.1;
-          ctx.save();
-          ctx.translate(rx, ry);
-          ctx.rotate(rng() * Math.PI);
-          ctx.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
-          ctx.strokeRect(-rw * 0.5, -rh * 0.5, rw, rh);
-          ctx.restore();
-        }
-      }
+      const baked = getBakedRubble(castle, seg, pal);
+      ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
 
       const rPct = Math.max(0, Math.min(1, (rebuildProgress[seg.id] || 0) / seg.maxHp));
       if (rPct > 0) {
@@ -462,19 +431,8 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
 export function drawCommanderAura(ctx, x, y, radius, time = 0, rallyActive = false) {
   ctx.save();
   const pulse = 0.88 + 0.12 * Math.sin(time * (rallyActive ? 10 : 3.5));
-  if (isPerfOpt()) {
-    const stamp = getAuraStamp(radius, rallyActive);
-    ctx.drawImage(stamp, x - stamp.width * 0.5, y - stamp.height * 0.5);
-  } else {
-    const grad = ctx.createRadialGradient(x, y, radius * 0.35, x, y, radius);
-    grad.addColorStop(0, rallyActive ? 'rgba(255, 224, 118, 0.24)' : 'rgba(252, 224, 128, 0.10)');
-    grad.addColorStop(0.82, rallyActive ? 'rgba(255, 214, 96, 0.34)' : 'rgba(248, 216, 112, 0.20)');
-    grad.addColorStop(1, 'rgba(255, 232, 140, 0.0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const stamp = getAuraStamp(radius, rallyActive);
+  ctx.drawImage(stamp, x - stamp.width * 0.5, y - stamp.height * 0.5);
 
   // Crisp outer golden halo ring
   ctx.strokeStyle = rallyActive

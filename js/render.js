@@ -19,7 +19,6 @@ import { drawSiegeEngine } from './siegeEngineArt.js';
 import { drawParticles, drawPopups } from './particles.js';
 import { POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
 import { clamp } from './utils.js';
-import { isPerfOpt } from './perfMode.js';
 
 function hpColor(pct) {
   if (pct > 0.6) return '#6fbf5e';
@@ -317,7 +316,6 @@ function getBakedZoneFill(g, zone, fill) {
 
 const _postSpotCache = { g: null, key: '', spot: null };
 function getCachedPostSpot(g, c) {
-  if (!isPerfOpt()) return findPostSpot(g, c.x, c.y, c.layer);
   const key = `${Math.round(c.x)}|${Math.round(c.y)}|${c.layer}|${g.defenders.length}|${g.nav ? g.nav.version : 0}`;
   if (_postSpotCache.g === g && _postSpotCache.key === key) return _postSpotCache.spot;
   const spot = findPostSpot(g, c.x, c.y, c.layer);
@@ -376,123 +374,54 @@ function drawZoneOverlay(ctx, g, zone, style) {
   const zRects = zone.rects || [zone.rect];
   const aClamp = clamp(alpha, 0, 1);
 
-  if (isPerfOpt()) {
-    // Fast direct path for simple rectangular non-courtyard zones with no watchtowers
-    if (zRects.length === 1 && !(zone.towers && zone.towers.length) && zone.layer !== 0) {
-      const r = zRects[0];
-      ctx.save();
-      ctx.globalAlpha = aClamp * fillAlpha;
-      ctx.fillStyle = fill;
-      ctx.fillRect(r.x, r.y, r.w, r.h);
-      ctx.globalAlpha = aClamp;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2.0;
-      ctx.setLineDash([7, 5]);
-      ctx.lineDashOffset = -t * 18;
-      ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-      ctx.setLineDash([]);
-      ctx.restore();
-      return;
-    }
-
-    const { bbox, fillCanvas } = getBakedZoneFill(g, zone, fill);
+  // Fast direct path for simple rectangular non-courtyard zones with no watchtowers
+  if (zRects.length === 1 && !(zone.towers && zone.towers.length) && zone.layer !== 0) {
+    const r = zRects[0];
     ctx.save();
     ctx.globalAlpha = aClamp * fillAlpha;
-    ctx.drawImage(fillCanvas, bbox.x, bbox.y);
-
+    ctx.fillStyle = fill;
+    ctx.fillRect(r.x, r.y, r.w, r.h);
     ctx.globalAlpha = aClamp;
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 2.0;
     ctx.setLineDash([7, 5]);
     ctx.lineDashOffset = -t * 18;
-    if (zRects.length === 1) {
-      const r = zRects[0];
-      ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-    } else {
-      const scratch = getZoneScratch();
-      const sctx = scratch.getContext('2d');
-      sctx.clearRect(0, 0, bbox.w, bbox.h);
-      sctx.save();
-      sctx.translate(-bbox.x, -bbox.y);
-      sctx.strokeStyle = stroke;
-      sctx.lineWidth = 2.0;
-      sctx.setLineDash([7, 5]);
-      sctx.lineDashOffset = -t * 18;
-      for (const r of zRects) sctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-      sctx.setLineDash([]);
-      sctx.globalCompositeOperation = 'destination-out';
-      for (const r of zRects) sctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
-      sctx.restore();
-      ctx.drawImage(scratch, 0, 0, bbox.w, bbox.h, bbox.x, bbox.y, bbox.w, bbox.h);
-    }
-    for (const tw of (zone.towers || [])) {
-      ctx.beginPath();
-      ctx.arc(tw.x, tw.y, tw.r - 3, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    if (zone.layer === 0) {
-      const k = g.castle.keep;
-      ctx.strokeRect(k.x - 2, k.y - 2, k.w + 4, k.h + 4);
-    }
+    ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
     ctx.setLineDash([]);
     ctx.restore();
     return;
   }
 
-  const scratch = getZoneScratch();
-  const sctx = scratch.getContext('2d');
-  sctx.clearRect(0, 0, WORLD_W, WORLD_H);
-  sctx.save();
-  sctx.fillStyle = fill;
-  for (const r of zRects) {
-    sctx.fillRect(r.x, r.y, r.w, r.h);
-  }
-  for (const tw of (zone.towers || [])) {
-    sctx.beginPath();
-    sctx.arc(tw.x, tw.y, tw.r - 3, 0, Math.PI * 2);
-    sctx.fill();
-  }
-  if (zone.layer === 0) {
-    sctx.globalCompositeOperation = 'destination-out';
-    const k = g.castle.keep;
-    sctx.fillRect(k.x - 2, k.y - 2, k.w + 4, k.h + 4);
-    for (const tw of g.castle.towers) {
-      sctx.beginPath();
-      sctx.arc(tw.x, tw.y, tw.r + 1, 0, Math.PI * 2);
-      sctx.fill();
-    }
-  }
-  sctx.restore();
-
+  const { bbox, fillCanvas } = getBakedZoneFill(g, zone, fill);
   ctx.save();
   ctx.globalAlpha = aClamp * fillAlpha;
-  ctx.drawImage(scratch, 0, 0);
-
-  // Render seamless dashed perimeter onto scratch, erasing internal seams between adjacent zone rects
-  sctx.clearRect(0, 0, WORLD_W, WORLD_H);
-  sctx.save();
-  sctx.strokeStyle = stroke;
-  sctx.lineWidth = 2.0;
-  sctx.setLineDash([7, 5]);
-  sctx.lineDashOffset = -t * 18;
-  for (const r of zRects) {
-    sctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-  }
-  if (zRects.length > 1) {
-    sctx.setLineDash([]);
-    sctx.globalCompositeOperation = 'destination-out';
-    for (const r of zRects) {
-      sctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
-    }
-  }
-  sctx.restore();
+  ctx.drawImage(fillCanvas, bbox.x, bbox.y);
 
   ctx.globalAlpha = aClamp;
-  ctx.drawImage(scratch, 0, 0);
   ctx.strokeStyle = stroke;
   ctx.lineWidth = 2.0;
   ctx.setLineDash([7, 5]);
   ctx.lineDashOffset = -t * 18;
+  if (zRects.length === 1) {
+    const r = zRects[0];
+    ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+  } else {
+    const scratch = getZoneScratch();
+    const sctx = scratch.getContext('2d');
+    sctx.clearRect(0, 0, bbox.w, bbox.h);
+    sctx.save();
+    sctx.translate(-bbox.x, -bbox.y);
+    sctx.strokeStyle = stroke;
+    sctx.lineWidth = 2.0;
+    sctx.setLineDash([7, 5]);
+    sctx.lineDashOffset = -t * 18;
+    for (const r of zRects) sctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+    sctx.setLineDash([]);
+    sctx.globalCompositeOperation = 'destination-out';
+    for (const r of zRects) sctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    sctx.restore();
+    ctx.drawImage(scratch, 0, 0, bbox.w, bbox.h, bbox.x, bbox.y, bbox.w, bbox.h);
+  }
   for (const tw of (zone.towers || [])) {
     ctx.beginPath();
     ctx.arc(tw.x, tw.y, tw.r - 3, 0, Math.PI * 2);
@@ -659,18 +588,8 @@ function drawSingleRangeRing(ctx, x, y, radius, stroke, fill, label, dash = [7, 
   ctx.save();
   ctx.globalAlpha = alpha;
   if (fill) {
-    if (isPerfOpt()) {
-      const stamp = getRangeFillStamp(radius, fill);
-      ctx.drawImage(stamp, x - stamp.width * 0.5, y - stamp.height * 0.5);
-    } else {
-      const grad = ctx.createRadialGradient(x, y, radius * 0.25, x, y, radius);
-      grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(1, fill);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const stamp = getRangeFillStamp(radius, fill);
+    ctx.drawImage(stamp, x - stamp.width * 0.5, y - stamp.height * 0.5);
   }
   ctx.strokeStyle = stroke;
   ctx.lineWidth = 1.6;

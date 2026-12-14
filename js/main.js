@@ -16,10 +16,6 @@ import { renderWorld, renderTitleBackdrop } from './render.js';
 import { initHud, setHudVisible, updateHud } from './hud.js';
 import { ORK_UNIT_TYPES } from './orkArt.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
-import { isPerfOpt, setPerfOpt, onPerfOptChange } from './perfMode.js';
-import { isFlickerFix, setFlickerFix, onFlickerFixChange } from './flickerFix.js';
-import { isWideGateAssault, setWideGateAssault, onWideGateAssaultChange } from './gateAssault.js';
-import { clearWoodcutSpriteCache } from './woodcutArt.js';
 import { audio } from './audio.js';
 import {
   FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES,
@@ -517,79 +513,6 @@ function setWorldPace(pace) {
   try { localStorage.setItem(LS_PACE, String(selectedWorldPace)); } catch (e) { /* private mode */ }
 }
 
-// ---------------------------------------------------------------- performance toggle
-function syncOptToggle() {
-  const cur = isPerfOpt();
-  for (const b of document.querySelectorAll('.opt-btn')) {
-    b.classList.toggle('selected', (b.dataset.opt === 'on') === cur);
-  }
-}
-
-function buildOptToggle() {
-  for (const b of document.querySelectorAll('.opt-btn')) {
-    b.addEventListener('click', () => {
-      b.blur();
-      setPerfOpt(b.dataset.opt === 'on');
-      audio.unlock();
-      audio.uiClick();
-    });
-  }
-  onPerfOptChange(syncOptToggle);
-  syncOptToggle();
-}
-
-function syncFlickerToggle() {
-  const cur = isFlickerFix();
-  for (const b of document.querySelectorAll('.flicker-btn')) {
-    b.classList.toggle('selected', (b.dataset.flicker === 'on') === cur);
-  }
-}
-
-function buildFlickerToggle() {
-  for (const b of document.querySelectorAll('.flicker-btn')) {
-    b.addEventListener('click', () => {
-      b.blur();
-      setFlickerFix(b.dataset.flicker === 'on');
-      audio.unlock();
-      audio.uiClick();
-    });
-  }
-  onFlickerFixChange(() => {
-    syncFlickerToggle();
-    clearWoodcutSpriteCache();
-    hudDirty = true;
-  });
-  syncFlickerToggle();
-}
-
-function syncGateToggle() {
-  const cur = isWideGateAssault();
-  for (const b of document.querySelectorAll('.gate-btn')) {
-    b.classList.toggle('selected', (b.dataset.gate === 'on') === cur);
-  }
-}
-
-function buildGateToggle() {
-  for (const b of document.querySelectorAll('.gate-btn')) {
-    b.addEventListener('click', () => {
-      b.blur();
-      setWideGateAssault(b.dataset.gate === 'on');
-      audio.unlock();
-      audio.uiClick();
-    });
-  }
-  onWideGateAssaultChange(() => {
-    syncGateToggle();
-    if (game) {
-      game._hackReg?.clear();
-      game._hackLay?.clear();
-      game._hackSlots?.clear();
-    }
-    hudDirty = true;
-  });
-  syncGateToggle();
-}
-
 function buildPaceToggle() {
   for (const b of document.querySelectorAll('.pace-btn[data-pace]')) {
     b.addEventListener('click', () => {
@@ -941,7 +864,7 @@ function render(ui, now = performance.now()) {
 
   if (game && screen !== 'title') {
     renderWorld(ctx, game, ui);
-    if (!isPerfOpt() || hudDirty || (now - lastHudSync) >= 66 || game.gold !== lastHudGold || game.phase !== lastHudPhase) {
+    if (hudDirty || (now - lastHudSync) >= 66 || game.gold !== lastHudGold || game.phase !== lastHudPhase) {
       updateHud(game, ui);
       lastHudSync = now;
       lastHudGold = game.gold;
@@ -1053,12 +976,6 @@ function installDebugHook() {
     setSpeed: (s) => setGameSpeed(s),
     get worldPace() { return selectedWorldPace; },
     setWorldPace: (p) => setWorldPace(p),
-    get perfOpt() { return isPerfOpt(); },
-    setPerfOpt: (on) => setPerfOpt(on),
-    get flickerFix() { return isFlickerFix(); },
-    setFlickerFix: (on) => setFlickerFix(on),
-    get wideGateAssault() { return isWideGateAssault(); },
-    setWideGateAssault: (on) => setWideGateAssault(on),
     get hoverUnitType() { return hoverUnitType; },
     setHoverUnit: (t) => { hoverUnitType = t; },
     openCodex: (tab) => openCodex(tab),
@@ -1094,12 +1011,6 @@ function installDebugHook() {
     getZoneById,
     isPointInZone,
     layer1Walkable,
-    isPerfOpt,
-    setPerfOpt,
-    isFlickerFix,
-    setFlickerFix,
-    isWideGateAssault,
-    setWideGateAssault,
     live: () => game,
     liveViolations: () => (game ? geometryViolations(game) : []),
   };
@@ -1135,9 +1046,6 @@ function boot() {
   buildDiffCards();
   buildDirectorCards();
   buildPaceToggle();
-  buildOptToggle();
-  buildFlickerToggle();
-  buildGateToggle();
   buildLegend(pauseLegend);
   buildCodexModal();
   selectCastle(selectedCastle);

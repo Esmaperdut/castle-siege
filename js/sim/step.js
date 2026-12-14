@@ -7,7 +7,7 @@ import { updateFx, emitBurst, emitPopup } from '../particles.js';
 import { reapEntities, endMatch, toast, sfx } from './state.js';
 import {
   inCourtyard, invaderSolidAt, engineSolidAt,
-  wallStandPoint, nearestSegmentTo, relaxInvaderCrowds,
+  wallStandPoint, nearestSegmentTo, relaxInvaderCrowds, relaxDefenderCrowds,
 } from './movement.js';
 import { updateCommander, updateBuffs } from './commander.js';
 import { updateDefender, assignZoneThreats } from './defenders.js';
@@ -98,6 +98,8 @@ export function stepGame(g, dt) {
 
   assignZoneThreats(g);
   for (const d of g.defenders) updateDefender(g, d, simDt);
+  g.defenderGrid.rebuild(g.defenders);
+  relaxDefenderCrowds(g, simDt);
 
   let insideN = 0;
   for (const inv of g.invaders) {

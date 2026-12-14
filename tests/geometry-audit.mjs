@@ -2685,34 +2685,27 @@ try {
       rangedDiag = { closeDmg, wallFarDmg, towerMidDmg, towerFarDmg, towerArrowTaken, wallArrowTaken, towerMeleeTaken, wallMeleeTaken };
     }
 
-    // Perf-1..6 + F1..F4 simulation parity check: Standard/Optimized & Original/Smooth
-    // run cleanly with zero geometry violations and zero ejects, keeping Perf-4 roomGrid coherent.
+    // Consolidated optimization & smoothing runtime invariant check
     let perfOptParityOk = false;
     let perfDiag = null;
     {
-      const runMode = (optOn, flickerOn = true) => {
-        A.setPerfOpt(optOn);
-        A.setFlickerFix(flickerOn);
-        const gp = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 1299 });
-        gp.director.nextTrickle = 1e9; gp.director.pending.length = 0;
-        gp.gold = 600;
-        A.station(gp, 'defender_shieldbearer');
-        A.station(gp, 'defender_longbowman');
-        A.station(gp, 'defender_mason');
-        A.damageSegment(gp, 'west_gate', 9999);
-        for (let i = 0; i < 6; i++) A.spawnInvader(gp, i % 2 ? 'invader_raider' : 'invader_archer', 'road_w', i % 2 ? 'assault' : 'archer');
-        const idle = A.idleTracker(3), combat = A.combatTracker(6);
-        const v = [];
-        for (let t = 0; t < 18; t += DT) {
-          A.stepGame(gp, DT);
-          if (Math.round(t / DT) % 6 === 0) sweep(gp, idle, combat, v, t);
-        }
-        return { viol: v.length, eject: gp.ejectCount, slain: gp.stats.slain, roomL0Built: !!(gp.nav && gp.nav.roomGridL0) };
-      };
-      const std = runMode(false, false);
-      const opt = runMode(true, true);
-      perfOptParityOk = std.viol === 0 && std.eject === 0 && opt.viol === 0 && opt.eject === 0 && opt.roomL0Built;
-      perfDiag = { std, opt };
+      const gp = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 1299 });
+      gp.director.nextTrickle = 1e9; gp.director.pending.length = 0;
+      gp.gold = 600;
+      A.station(gp, 'defender_shieldbearer');
+      A.station(gp, 'defender_longbowman');
+      A.station(gp, 'defender_mason');
+      A.damageSegment(gp, 'west_gate', 9999);
+      for (let i = 0; i < 6; i++) A.spawnInvader(gp, i % 2 ? 'invader_raider' : 'invader_archer', 'road_w', i % 2 ? 'assault' : 'archer');
+      const idle = A.idleTracker(3), combat = A.combatTracker(6);
+      const v = [];
+      for (let t = 0; t < 18; t += DT) {
+        A.stepGame(gp, DT);
+        if (Math.round(t / DT) % 6 === 0) sweep(gp, idle, combat, v, t);
+      }
+      const opt = { viol: v.length, eject: gp.ejectCount, slain: gp.stats.slain, roomL0Built: !!(gp.nav && gp.nav.roomGridL0) };
+      perfOptParityOk = opt.viol === 0 && opt.eject === 0 && opt.roomL0Built;
+      perfDiag = { opt };
     }
 
     // Layer-1 Black Orc stuck & rebuild-teleport regression check
@@ -2768,39 +2761,32 @@ try {
       };
     }
 
-    // G1–G4 wide gate assault toggle check (ORIGINAL vs WIDE ASSAULT)
+    // G1–G4 wide gate assault check (consolidated default)
     let wideGateAssaultOk = false;
     let wideGateDiag = null;
     {
-      const runGateMob = (wideOn) => {
-        A.setWideGateAssault(wideOn);
-        const gg = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', directorId: 'gorgrak', seed: 1320 });
-        gg.director.nextTrickle = 1e9; gg.director.pending.length = 0;
-        gg.commander.dead = true; gg.commander.respawnT = 9999;
-        for (let i = 0; i < 14; i++) {
-          const u = A.spawnInvader(gg, 'ork_boyz', 'road_s', 'assault');
-          u.x = 575 + (i % 7) * 20;
-          u.y = 615 + Math.floor(i / 7) * 24;
-          u.hp = 9999; u.maxHp = 9999; u.entered = true;
-        }
-        const idle = A.idleTracker(3), combat = A.combatTracker(6);
-        const v = [];
-        let maxHackers = 0;
-        for (let t = 0; t < 10; t += DT) {
-          A.stepGame(gg, DT);
-          let curHackers = 0;
-          for (const u of gg.invaders) if (u.dbg === 'hack') curHackers++;
-          if (curHackers > maxHackers) maxHackers = curHackers;
-          if (Math.round(t / DT) % 6 === 0) sweep(gg, idle, combat, v, t);
-        }
-        return { maxHackers, viol: v.length, eject: gg.ejectCount, segDmg: Math.round(gg.segDmg.south_gate || 0) };
-      };
-      const orig = runGateMob(false);
-      const wide = runGateMob(true);
-      A.setWideGateAssault(true);
-      wideGateAssaultOk = orig.viol === 0 && orig.eject === 0 && wide.viol === 0 && wide.eject === 0
-        && wide.maxHackers > orig.maxHackers && wide.maxHackers >= 8;
-      wideGateDiag = { orig, wide };
+      const gg = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', directorId: 'gorgrak', seed: 1320 });
+      gg.director.nextTrickle = 1e9; gg.director.pending.length = 0;
+      gg.commander.dead = true; gg.commander.respawnT = 9999;
+      for (let i = 0; i < 14; i++) {
+        const u = A.spawnInvader(gg, 'ork_boyz', 'road_s', 'assault');
+        u.x = 575 + (i % 7) * 20;
+        u.y = 615 + Math.floor(i / 7) * 24;
+        u.hp = 9999; u.maxHp = 9999; u.entered = true;
+      }
+      const idle = A.idleTracker(3), combat = A.combatTracker(6);
+      const v = [];
+      let maxHackers = 0;
+      for (let t = 0; t < 10; t += DT) {
+        A.stepGame(gg, DT);
+        let curHackers = 0;
+        for (const u of gg.invaders) if (u.dbg === 'hack') curHackers++;
+        if (curHackers > maxHackers) maxHackers = curHackers;
+        if (Math.round(t / DT) % 6 === 0) sweep(gg, idle, combat, v, t);
+      }
+      const wide = { maxHackers, viol: v.length, eject: gg.ejectCount, segDmg: Math.round(gg.segDmg.south_gate || 0) };
+      wideGateAssaultOk = wide.viol === 0 && wide.eject === 0 && wide.maxHackers >= 8;
+      wideGateDiag = { wide };
     }
 
     // 19. Siege-engine pathing & direction hysteresis: Ironcrag cliff/tower pinch repro + combo1 road bypass
@@ -2916,7 +2902,66 @@ try {
       };
     }
 
-    const p12Ok = stairsAllOk && cmdOmniStairsOk && fmStairsCount === 8 && towerOk && stabOk && masonCapOk && masonFullCastleAndPriorityOk && worldPaceOk && waveClearOk && stairEdgeToWallOk && masonSpreadSlotsOk && cmdKillBonusAndPopupsOk && wolfOverflowRerouteOk && courtyardStairAssaultOk && breachNoWallClipOrStrobeOk && rangedDecayAndTowerCoverOk && perfOptParityOk && layer1NoStuckOrTeleportOk && wideGateAssaultOk && enginePathingNoStuckOrFlickerOk;
+    // 20. Defender breach spacing (D1-D4): 5 melee defenders guarding Ironcrag north_wall_e breach crescent without piling
+    let defenderBreachSpacingOk = false, defenderBreachDiag = null;
+    {
+      const gb = A.createGame({ castleId: 'ironcrag', difficultyId: 'siege', directorId: 'ironmaw', seed: 2026 });
+      gb.director.nextTrickle = 1e9; gb.director.pending.length = 0;
+      A.damageSegment(gb, 'north_wall_e', 9999);
+      gb.commander.x = 640; gb.commander.y = 430; gb.commander.layer = 0;
+      gb.gold = 2000;
+      A.station(gb, 'defender_mason');
+      const mas = gb.defenders[gb.defenders.length - 1];
+      mas.route = []; mas.x = 774; mas.y = 256; mas.layer = 0; mas.postX = 774; mas.postY = 278; mas.postLayer = 0; mas.hp = 2000; mas.maxHp = 2000;
+      const defs = [];
+      for (const [tKey, sx, sy] of [
+        ['defender_halberdier', 722, 278],
+        ['defender_halberdier', 750, 286],
+        ['defender_shieldbearer', 778, 282],
+        ['defender_halberdier', 806, 286],
+        ['defender_shieldbearer', 832, 276],
+      ]) {
+        A.station(gb, tKey);
+        const d = gb.defenders[gb.defenders.length - 1];
+        d.route = []; d.x = sx; d.y = sy; d.layer = 0; d.postX = sx; d.postY = sy; d.postLayer = 0;
+        d.zoneId = 'courtyard'; d.hp = 2000; d.maxHp = 2000;
+        defs.push(d);
+      }
+      for (const [it, ix, iy] of [
+        ['invader_knight', 792, 224],
+        ['invader_knight', 816, 214],
+        ['invader_knight', 806, 196],
+        ['invader_raider', 768, 220],
+        ['invader_raider', 822, 188],
+      ]) {
+        const inv = A.spawnInvader(gb, it, 'road_ne', 'assault');
+        if (inv) { inv.x = ix; inv.y = iy; inv.entered = true; inv.hp = 1800; inv.maxHp = 1800; }
+      }
+      const idleDb = A.idleTracker(3);
+      let defStackedViols = 0, geomViols = 0;
+      for (let t = 0; t < 6; t += DT) {
+        A.stepGame(gb, DT);
+        for (const inv of gb.invaders) {
+          if (!inv.remove && inv.state !== 'death' && inv.layer === 0 && inv.y > 236 && inv.x > 700) inv.y = 228;
+        }
+        if (Math.round(t / DT) % 6 === 0) {
+          for (const v of A.violations(gb)) if (v.kind.startsWith('defender-')) geomViols++;
+          for (const v of idleDb(gb, gb.time)) if (v.kind === 'defender-stacked') defStackedViols++;
+        }
+      }
+      let minNN = Infinity, stackedPairs = 0;
+      for (let i = 0; i < defs.length; i++) {
+        for (let j = i + 1; j < defs.length; j++) {
+          const dd = Math.hypot(defs[i].x - defs[j].x, defs[i].y - defs[j].y);
+          if (dd < minNN) minNN = dd;
+          if (dd < 14) stackedPairs++;
+        }
+      }
+      defenderBreachSpacingOk = minNN >= 15 && stackedPairs === 0 && defStackedViols === 0 && geomViols === 0;
+      defenderBreachDiag = { minNN: +minNN.toFixed(1), stackedPairs, defStackedViols, geomViols };
+    }
+
+    const p12Ok = stairsAllOk && cmdOmniStairsOk && fmStairsCount === 8 && towerOk && stabOk && masonCapOk && masonFullCastleAndPriorityOk && worldPaceOk && waveClearOk && stairEdgeToWallOk && masonSpreadSlotsOk && cmdKillBonusAndPopupsOk && wolfOverflowRerouteOk && courtyardStairAssaultOk && breachNoWallClipOrStrobeOk && rangedDecayAndTowerCoverOk && perfOptParityOk && layer1NoStuckOrTeleportOk && wideGateAssaultOk && enginePathingNoStuckOrFlickerOk && defenderBreachSpacingOk;
 
     out.P12 = {
       stairsAllOk,
@@ -2957,6 +3002,8 @@ try {
       wideGateDiag,
       enginePathingNoStuckOrFlickerOk,
       enginePathDiag,
+      defenderBreachSpacingOk,
+      defenderBreachDiag,
     };
     if (!p12Ok) out.P12_FAIL = `Phase 12 regression failed: ${JSON.stringify(out.P12)}`;
   }
@@ -3001,6 +3048,16 @@ try {
       out.selfTestEngineStuck = stKinds;
       if (!stKinds.includes('engine-stuck')) out.SELFTEST_FAIL = 'idle tracker missed injected stuck engine';
     }
+    // idle tracker: 4 melee defenders piled on one pixel for 3+s must emit defender-stacked
+    const idleDef = A.idleTracker(3);
+    g.gold = 500;
+    g.commander.x = 640; g.commander.y = 440; g.commander.layer = 0;
+    for (let i = 0; i < 4; i++) A.station(g, 'defender_shieldbearer');
+    for (const d of g.defenders) { d.route = []; d.x = 640; d.y = 440; d.layer = 0; }
+    idleDef(g, 0);
+    const dsKinds = idleDef(g, 3.5).map((v) => v.kind);
+    out.selfTestDefenderStacked = dsKinds;
+    if (!dsKinds.includes('defender-stacked')) out.SELFTEST_FAIL = 'idle tracker missed injected stacked defenders';
   }
 
   return out;
@@ -3132,24 +3189,10 @@ try {
     ui: window.__KR_TEST__.worldPace,
     game: window.__KR_TEST__.game.worldPace,
   }));
-  await page.click('#optTogglePause .opt-btn[data-opt="off"]');
-  const optOff = await page.evaluate(() => window.__KR_TEST__.perfOpt);
-  await page.click('#optTogglePause .opt-btn[data-opt="on"]');
-  const optOn = await page.evaluate(() => window.__KR_TEST__.perfOpt);
-  await page.click('#flickerTogglePause .flicker-btn[data-flicker="off"]');
-  const flkOff = await page.evaluate(() => window.__KR_TEST__.flickerFix);
-  await page.click('#flickerTogglePause .flicker-btn[data-flicker="on"]');
-  const flkOn = await page.evaluate(() => window.__KR_TEST__.flickerFix);
-  await page.click('#gateTogglePause .gate-btn[data-gate="off"]');
-  const gateOff = await page.evaluate(() => window.__KR_TEST__.wideGateAssault);
-  await page.click('#gateTogglePause .gate-btn[data-gate="on"]');
-  const gateOn = await page.evaluate(() => window.__KR_TEST__.wideGateAssault);
   await page.click('#btnResume');
   await page.waitForTimeout(80);
-  const paceToggleOk = titleCheck.perfToggleGone && titleCheck.artToggleGone && titleCheck.optBtns === 2 &&
-    titleCheck.flickerBtns === 2 && titleCheck.gateBtns === 2 && titleCheck.paceBtns === 8 && noPauseScroll &&
-    optOff === false && optOn === true && flkOff === false && flkOn === true &&
-    gateOff === false && gateOn === true &&
+  const paceToggleOk = titleCheck.perfToggleGone && titleCheck.artToggleGone && titleCheck.optBtns === 0 &&
+    titleCheck.flickerBtns === 0 && titleCheck.gateBtns === 0 && titleCheck.paceBtns === 8 && noPauseScroll &&
     Math.abs(pace50.ui - 0.5) < 0.01 && Math.abs(pace50.game - 0.5) < 0.01 &&
     Math.abs(pace30.ui - 0.3) < 0.01 && Math.abs(pace30.game - 0.3) < 0.01 &&
     Math.abs(pace100.ui - 1) < 0.01 && Math.abs(pace100.game - 1) < 0.01;

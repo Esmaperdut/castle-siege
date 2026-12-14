@@ -240,6 +240,7 @@ export function geometryViolations(g) {
 export function createIdleTracker(windowSecs = 3) {
   const hist = new Map(); // id -> [{t,x,y}]
   const piledSince = new Map(); // id -> time the unit became buried in a heap
+  const defPiledSince = new Map(); // defender.id -> time stacked under 3+ allies
   const engHist = new Map(); // siege.id -> [{t,x,y}]
   const engWin = Math.max(4, windowSecs + 1);
   return function check(g, now) {
@@ -258,6 +259,19 @@ export function createIdleTracker(windowSecs = 3) {
       else if (now - piledSince.get(u.id) >= windowSecs) out.push({
         kind: 'unit-stacked', who: 'unit', id: u.id, type: u.type, x: Math.round(u.x), y: Math.round(u.y),
         layer: u.layer, detail: `buried under ${n} units for ${(now - piledSince.get(u.id)).toFixed(1)}s`,
+      });
+    }
+    const liveDefs = g.defenders.filter((d) => d.state !== 'death' && !d.remove && d.cfg && !d.cfg.ranged && !d.cfg.repair && (!d.route || !d.route.length));
+    for (const d of liveDefs) {
+      let n = 0;
+      for (const o of liveDefs) {
+        if (o !== d && o.layer === d.layer && dist(d.x, d.y, o.x, o.y) < (bodyRadius(d) + bodyRadius(o)) * 0.8) n++;
+      }
+      if (n < 3) { defPiledSince.delete(d.id); continue; }
+      if (!defPiledSince.has(d.id)) defPiledSince.set(d.id, now);
+      else if (now - defPiledSince.get(d.id) >= windowSecs) out.push({
+        kind: 'defender-stacked', who: 'defender', id: d.id, type: d.type, x: Math.round(d.x), y: Math.round(d.y),
+        layer: d.layer, detail: `stacked under ${n} defenders for ${(now - defPiledSince.get(d.id)).toFixed(1)}s`,
       });
     }
     const anyTarget = !g.commander.dead || g.defenders.some((d) => d.state !== 'death' && !d.remove);

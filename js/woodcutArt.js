@@ -8,8 +8,6 @@
 
 import { ORK_UNIT_TYPES } from './orkArt.js';
 import { UNIT_TYPES } from './unitArt.js';
-import { isPerfOpt } from './perfMode.js';
-import { isFlickerFix } from './flickerFix.js';
 
 const TAU = Math.PI * 2;
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
@@ -73,7 +71,7 @@ function aFill(ctx, pts, fill, lw = 1.6) {
 /** Keep the part of a polygon left of x = maxX (Sutherland-Hodgman, one edge). */
 const _clipOut = [];
 function clipLeft(pts, maxX) {
-  const out = isPerfOpt() ? (_clipOut.length = 0, _clipOut) : [];
+  const out = (_clipOut.length = 0, _clipOut);
   const n = pts.length / 2;
   for (let i = 0; i < n; i++) {
     const ax = pts[i * 2], ay = pts[i * 2 + 1];
@@ -1445,14 +1443,9 @@ function fxPose(type, state, phase, time, seed, hit, flash, buffed, isOrk) {
     dx -= 1.8 * f;
   }
   if (buffed && isOrk) {
-    if (isFlickerFix()) {
-      const bp = Math.sin(time * 8 + seed);
-      sx *= 1 - 0.014 * bp;
-      sy *= 1 + 0.022 * bp;
-    } else {
-      dx += Math.sin(time * 53 + seed) * 0.35;
-      dy += Math.cos(time * 47 + seed) * 0.25;
-    }
+    const bp = Math.sin(time * 8 + seed);
+    sx *= 1 - 0.014 * bp;
+    sy *= 1 + 0.022 * bp;
   }
   return { sx, sy, rot, dx, dy };
 }
@@ -1543,10 +1536,6 @@ const WIDE_SPRITES = new Set([
 const _spriteCache = new Map();
 let _flashStamp = null;
 
-export function clearWoodcutSpriteCache() {
-  _spriteCache.clear();
-}
-
 function getFlashStamp() {
   if (_flashStamp) return _flashStamp;
   const cv = document.createElement('canvas');
@@ -1567,24 +1556,12 @@ function getFlashStamp() {
 function drawFlashOverlay(ctx, flash) {
   if (flash <= 0.05) return;
   const a = Math.min(1, flash);
-  if (isPerfOpt()) {
-    const prevA = ctx.globalAlpha;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = prevA * 0.5 * a;
-    ctx.drawImage(getFlashStamp(), -20, -34, 40, 40);
-    ctx.globalAlpha = prevA;
-    ctx.globalCompositeOperation = 'source-over';
-  } else {
-    const grad = ctx.createRadialGradient(0, -14, 1, 0, -14, 20);
-    grad.addColorStop(0, `rgba(255, 248, 226, ${(0.5 * a).toFixed(2)})`);
-    grad.addColorStop(1, 'rgba(255, 248, 226, 0)');
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, -14, 20, 0, TAU);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-  }
+  const prevA = ctx.globalAlpha;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = prevA * 0.5 * a;
+  ctx.drawImage(getFlashStamp(), -20, -34, 40, 40);
+  ctx.globalAlpha = prevA;
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 function spriteSeedVariant(type, seed) {
@@ -1596,40 +1573,23 @@ function spriteSeedVariant(type, seed) {
 
 function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork) {
   const v = spriteSeedVariant(type, seed);
-  const smooth = isFlickerFix();
   let q, qPhase, qTime;
-  if (smooth) {
-    if (state === 'walk') {
-      q = Math.floor((((phase % 1) + 1) % 1) * 16) % 16;
-      qPhase = q / 16;
-      qTime = Math.sin(qPhase * TAU) * 0.25;
-    } else if (state === 'attack') {
-      const clampedP = Math.max(0, Math.min(0.999, phase));
-      q = Math.min(15, Math.floor(clampedP * 16));
-      qPhase = (q + 0.5) / 16;
-      qTime = Math.sin(qPhase * Math.PI) * 0.35;
-    } else {
-      const ph = ((((time * 0.5 + seed * 0.37) % 1) + 1) % 1);
-      q = Math.floor(ph * 12) % 12;
-      qPhase = 0;
-      qTime = Math.sin((q / 12) * TAU) * 0.35 + 0.35;
-    }
-  } else if (state === 'walk') {
-    q = Math.floor((((phase % 1) + 1) % 1) * 12) % 12;
-    qPhase = q / 12;
-    qTime = qPhase * 1.2;
+  if (state === 'walk') {
+    q = Math.floor((((phase % 1) + 1) % 1) * 16) % 16;
+    qPhase = q / 16;
+    qTime = Math.sin(qPhase * TAU) * 0.25;
   } else if (state === 'attack') {
     const clampedP = Math.max(0, Math.min(0.999, phase));
-    q = Math.min(13, Math.floor(clampedP * 14));
-    qPhase = (q + 0.5) / 14;
-    qTime = (q / 14) * 0.9;
+    q = Math.min(15, Math.floor(clampedP * 16));
+    qPhase = (q + 0.5) / 16;
+    qTime = Math.sin(qPhase * Math.PI) * 0.35;
   } else {
-    const ph = ((((time * 0.45 + seed * 0.37) % 1) + 1) % 1);
-    q = Math.floor(ph * 8) % 8;
+    const ph = ((((time * 0.5 + seed * 0.37) % 1) + 1) % 1);
+    q = Math.floor(ph * 12) % 12;
     qPhase = 0;
-    qTime = (q / 8) * 2.6;
+    qTime = Math.sin((q / 12) * TAU) * 0.35 + 0.35;
   }
-  const key = smooth ? `${type}|${state}|${v}|${q}|s` : `${type}|${state}|${v}|${q}`;
+  const key = `${type}|${state}|${v}|${q}|s`;
   let entry = _spriteCache.get(key);
   if (entry) return entry;
 
@@ -1709,15 +1669,11 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
   // ork swings (swingCurve) land a beat after hitPhase; human swings land on it
   const impactAt = Math.min(0.9, meta.hitPhase + (ork ? 0.07 : 0));
 
-  if (isPerfOpt() && fx && state !== 'death' && scale === 1 && type !== 'defender_commander') {
+  if (fx && state !== 'death' && scale === 1 && type !== 'defender_commander') {
     shadowAt(ctx, shx, shy, 0.3);
     if (buffed && ork) {
-      if (isFlickerFix()) {
-        const bp = Math.sin(time * 8 + seed);
-        ctx.scale(1 - 0.014 * bp, 1 + 0.022 * bp);
-      } else {
-        ctx.translate(Math.sin(time * 53 + seed) * 0.35, Math.cos(time * 47 + seed) * 0.25);
-      }
+      const bp = Math.sin(time * 8 + seed);
+      ctx.scale(1 - 0.014 * bp, 1 + 0.022 * bp);
     }
     if (flash > 0.05) {
       const f = Math.min(1, flash);

@@ -12,13 +12,12 @@ import { DEFENDERS, POST_LEASH, POST_MIN_SPACING, HEAVY_INVADERS, BUFF_ATK_SPEED
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, getSegment, registerDefender, toast, setFacing } from './state.js';
-import { computeSeparation, wallStandPoint, invaderSolidAt, isReachableGroundInvader, isOnBattlefield } from './movement.js';
+import { computeSeparation, wallStandPoint, invaderSolidAt, isReachableGroundInvader, isOnBattlefield, isInBreachGap } from './movement.js';
 import { findDefenderPath, hasGridLOS, findGridPath } from './nav.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, fireProjectile, applyDamage,
 } from './combat.js';
-import { isPerfOpt } from '../perfMode.js';
 
 const POST_RINGS = [0, 14, 18, 24, 30, 38, 46, 56, 68, 82, 98, 114];
 const POST_ANGLES = 24;
@@ -151,127 +150,163 @@ function findInZonePath(g, zone, sx, sy, tx, ty) {
 
 function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null) {
   const margin = zone.layer === 1 ? 5 : 8;
-  const opt = isPerfOpt();
-  const activeDefs = opt
-    ? g.defenders.filter((d) => d.id !== excludeDefId && d.state !== 'death' && !d.remove)
-    : null;
-  const allies = opt
-    ? activeDefs.filter((d) => isZoneUnit(d.cfg) && d.zoneId === zone.id)
-    : g.defenders.filter(
-      (d) => d.id !== excludeDefId && d.state !== 'death' && !d.remove && isZoneUnit(d.cfg) && d.zoneId === zone.id,
-    );
+  const activeDefs = g.defenders.filter((d) => d.id !== excludeDefId && d.state !== 'death' && !d.remove);
+  const allies = activeDefs.filter((d) => isZoneUnit(d.cfg) && d.zoneId === zone.id);
 
   const isSpotFree = (px, py) => {
     if (!isWalkableForDefender(g.castle, px, py, zone.layer, g.breached, margin, false)) return false;
     if (!isPointInZone(g.castle, zone, px, py, 2)) return false;
-    const list = activeDefs || g.defenders;
-    for (const d of list) {
-      if (!activeDefs && (d.id === excludeDefId || d.state === 'death' || d.remove)) continue;
+    for (const d of activeDefs) {
       if (dist(d.postX, d.postY, px, py) < POST_MIN_SPACING) return false;
     }
     return true;
   };
 
-  if (opt) {
-    const seen = new Set();
-    let best = null;
-    let bestScore = -Infinity;
-    let bestMinAllyD = 0;
-    let bestTowerPen = 45;
-    let bestNearD = Infinity;
-
-    const evalCand = (px, py) => {
-      const rx = Math.round(px);
-      const ry = Math.round(py);
-      const key = (rx + 256) * 4096 + (ry + 256);
-      if (seen.has(key)) return;
-      seen.add(key);
-      if (!isSpotFree(rx, ry)) return;
-      let minAllyD = 220;
-      for (const ally of allies) {
-        const ad = dist(rx, ry, ally.postX, ally.postY);
-        if (ad < minAllyD) minAllyD = ad;
-      }
-      const towerPen = (zone.layer === 1 && getTowerBonusAt(g.castle, rx, ry).onTower) ? 45 : 0;
-      const nearD = dist(rx, ry, nearX, nearY);
-      const score = Math.min(minAllyD, 160) * 1.6 - nearD * 0.25 - towerPen;
-      if (score > bestScore) {
-        bestScore = score;
-        best = { x: rx, y: ry };
-        bestMinAllyD = minAllyD;
-        bestTowerPen = towerPen;
-        bestNearD = nearD;
-      }
-    };
-
-    for (const pt of (zone.guardPts || [])) evalCand(pt.x, pt.y);
-    if (best && bestMinAllyD >= 145 && bestTowerPen === 0 && bestNearD <= 80) return best;
-
-    const offsets = zone.layer === 1 ? [[13, 0], [-13, 0], [0, 13], [0, -13]] : [[18, 0], [-18, 0], [0, 18], [0, -18]];
-    for (const pt of (zone.guardPts || [])) {
-      for (const [ox, oy] of offsets) evalCand(pt.x + ox, pt.y + oy);
-    }
-    for (const r of POST_RINGS) {
-      const steps = r === 0 ? 1 : 12;
-      for (let i = 0; i < steps; i++) {
-        const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
-        evalCand(nearX + Math.cos(a) * r, nearY + Math.sin(a) * r);
-      }
-      // Once a ring yields saturated ally clearance off-tower, larger rings can only worsen nearD
-      if (best && bestMinAllyD >= 160 && bestTowerPen === 0) break;
-    }
-    if (best) return best;
-    return findPostSpot(g, nearX, nearY, zone.layer);
-  }
-
-  const candidates = [];
   const seen = new Set();
-  const pushCand = (px, py) => {
+  let best = null;
+  let bestScore = -Infinity;
+  let bestMinAllyD = 0;
+  let bestTowerPen = 45;
+  let bestNearD = Infinity;
+
+  const evalCand = (px, py) => {
     const rx = Math.round(px);
     const ry = Math.round(py);
-    const key = `${rx},${ry}`;
+    const key = (rx + 256) * 4096 + (ry + 256);
     if (seen.has(key)) return;
     seen.add(key);
-    if (isSpotFree(rx, ry)) candidates.push({ x: rx, y: ry });
+    if (!isSpotFree(rx, ry)) return;
+    let minAllyD = 220;
+    for (const ally of allies) {
+      const ad = dist(rx, ry, ally.postX, ally.postY);
+      if (ad < minAllyD) minAllyD = ad;
+    }
+    const towerPen = (zone.layer === 1 && getTowerBonusAt(g.castle, rx, ry).onTower) ? 45 : 0;
+    const nearD = dist(rx, ry, nearX, nearY);
+    const score = Math.min(minAllyD, 160) * 1.6 - nearD * 0.25 - towerPen;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x: rx, y: ry };
+      bestMinAllyD = minAllyD;
+      bestTowerPen = towerPen;
+      bestNearD = nearD;
+    }
   };
 
+  for (const pt of (zone.guardPts || [])) evalCand(pt.x, pt.y);
+  if (best && bestMinAllyD >= 145 && bestTowerPen === 0 && bestNearD <= 80) return best;
+
+  const offsets = zone.layer === 1 ? [[13, 0], [-13, 0], [0, 13], [0, -13]] : [[18, 0], [-18, 0], [0, 18], [0, -18]];
   for (const pt of (zone.guardPts || [])) {
-    pushCand(pt.x, pt.y);
-    if (zone.layer === 1) {
-      for (const [ox, oy] of [[13, 0], [-13, 0], [0, 13], [0, -13]]) {
-        pushCand(pt.x + ox, pt.y + oy);
-      }
-    } else {
-      for (const [ox, oy] of [[18, 0], [-18, 0], [0, 18], [0, -18]]) {
-        pushCand(pt.x + ox, pt.y + oy);
-      }
-    }
+    for (const [ox, oy] of offsets) evalCand(pt.x + ox, pt.y + oy);
   }
   for (const r of POST_RINGS) {
     const steps = r === 0 ? 1 : 12;
     for (let i = 0; i < steps; i++) {
       const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
-      pushCand(nearX + Math.cos(a) * r, nearY + Math.sin(a) * r);
+      evalCand(nearX + Math.cos(a) * r, nearY + Math.sin(a) * r);
     }
+    // Once a ring yields saturated ally clearance off-tower, larger rings can only worsen nearD
+    if (best && bestMinAllyD >= 160 && bestTowerPen === 0) break;
   }
-
-  if (candidates.length) {
-    let best = null;
-    let bestScore = -Infinity;
-    for (const pt of candidates) {
-      let minAllyD = 220;
-      for (const ally of allies) {
-        const ad = dist(pt.x, pt.y, ally.postX, ally.postY);
-        if (ad < minAllyD) minAllyD = ad;
-      }
-      const towerPenalty = (zone.layer === 1 && getTowerBonusAt(g.castle, pt.x, pt.y).onTower) ? 45 : 0;
-      const score = Math.min(minAllyD, 160) * 1.6 - dist(pt.x, pt.y, nearX, nearY) * 0.25 - towerPenalty;
-      if (score > bestScore) { bestScore = score; best = pt; }
-    }
-    if (best) return best;
-  }
-
+  if (best) return best;
   return findPostSpot(g, nearX, nearY, zone.layer);
+}
+
+/**
+ * Computes tactical formation slots (D2) for melee defenders intercepting
+ * foes in a wall breach crescent or fanning out around a shared attacker.
+ */
+function computeCombatStandPoint(g, d, zt, zone, pt) {
+  if (!zt || zt.isSiege) return pt;
+
+  if (d.layer === 0 && g.breached && g.breached.size > 0) {
+    let breachSeg = null;
+    for (const segId of g.breached) {
+      const s = getSegment(g, segId);
+      if (s && pointInRectPad(pt.x, pt.y, s, 14)) { breachSeg = s; break; }
+    }
+    if (breachSeg) {
+      const group = [];
+      for (const u of g.defenders) {
+        if (u.state === 'death' || u.remove || u.layer !== 0 || !isZoneCombatUnit(u.cfg)) continue;
+        if (u.route && u.route.length) continue;
+        const uzt = u.zoneTarget;
+        if (uzt && uzt.ref && !uzt.isSiege && pointInRectPad(uzt.ref.x, uzt.ref.y, breachSeg, 14)) {
+          group.push(u.id);
+        }
+      }
+      if (group.length > 0) {
+        group.sort((a, b) => a - b);
+        const idx = Math.max(0, group.indexOf(d.id));
+        const horiz = breachSeg.approachDir === 'down' || breachSeg.approachDir === 'up';
+        const span = Math.max(24, (horiz ? breachSeg.w : breachSeg.h) - 20);
+        const maxFront = Math.max(3, Math.min(4, Math.floor(span / 24) + 1));
+        const frontCount = Math.min(maxFront, group.length);
+
+        const toWorld = (lat, dep) => {
+          const cx = breachSeg.x + breachSeg.w * 0.5;
+          const cy = breachSeg.y + breachSeg.h * 0.5;
+          switch (breachSeg.approachDir) {
+            case 'down': return { x: clamp(cx + lat, breachSeg.x + 8, breachSeg.x + breachSeg.w - 8), y: breachSeg.y + breachSeg.h + dep };
+            case 'up': return { x: clamp(cx + lat, breachSeg.x + 8, breachSeg.x + breachSeg.w - 8), y: breachSeg.y - dep };
+            case 'right': return { x: breachSeg.x + breachSeg.w + dep, y: clamp(cy + lat, breachSeg.y + 8, breachSeg.y + breachSeg.h - 8) };
+            case 'left': return { x: breachSeg.x - dep, y: clamp(cy + lat, breachSeg.y + 8, breachSeg.y + breachSeg.h - 8) };
+            default: return pt;
+          }
+        };
+
+        let cand;
+        if (idx < frontCount) {
+          const t = frontCount === 1 ? 0 : (idx / (frontCount - 1)) * 2 - 1;
+          const halfSpan = Math.min(span * 0.5, Math.max(24, (frontCount - 1) * 14));
+          const lat = t * halfSpan;
+          const dep = 12 + (1 - t * t) * 10;
+          cand = toWorld(lat, dep);
+        } else {
+          const rank2 = idx - frontCount;
+          const lat = clamp((rank2 % 2 === 0 ? -1 : 1) * (18 + Math.floor(rank2 / 2) * 24), -span * 0.5, span * 0.5);
+          cand = toWorld(lat, 34);
+        }
+        if (isOnCourtyardFloor(g.castle, cand.x, cand.y, 8) && isPointInZone(g.castle, zone, cand.x, cand.y, 12)) {
+          return cand;
+        }
+        const fb = toWorld(0, 14);
+        if (isOnCourtyardFloor(g.castle, fb.x, fb.y, 8) && isPointInZone(g.castle, zone, fb.x, fb.y, 12)) {
+          return fb;
+        }
+      }
+    }
+  }
+
+  // Fan out multiple defenders targeting the same attacker
+  const peerIds = [];
+  for (const u of g.defenders) {
+    if (u.state === 'death' || u.remove || u.layer !== d.layer || !isZoneCombatUnit(u.cfg)) continue;
+    if (u.route && u.route.length) continue;
+    if (u.zoneTargetKey === zt.key) peerIds.push(u.id);
+  }
+  if (peerIds.length > 1) {
+    peerIds.sort((a, b) => a - b);
+    const slotIdx = Math.max(0, peerIds.indexOf(d.id));
+    const standR = Math.max(12, d.cfg.range - 6);
+    if (d.layer === 0) {
+      const angs = [0, 0.85, -0.85, 1.7, -1.7];
+      const baseAng = Math.atan2(d.y - pt.y, d.x - pt.x);
+      const a = baseAng + angs[slotIdx % angs.length];
+      const cx = pt.x + Math.cos(a) * standR;
+      const cy = pt.y + Math.sin(a) * standR;
+      if (isOnCourtyardFloor(g.castle, cx, cy, 8) && isPointInZone(g.castle, zone, cx, cy, 12)) {
+        return { x: cx, y: cy };
+      }
+    } else if (d.layer === 1) {
+      const sgn = slotIdx % 2 === 0 ? 1 : -1;
+      const latOff = sgn * (slotIdx === 0 ? 0 : 18 * Math.ceil(slotIdx / 2));
+      const rx = clamp(pt.x + latOff, pt.x - 30, pt.x + 30);
+      if (isOnRampartSurface(g.castle, rx, pt.y, g.breached, 5)) return { x: rx, y: pt.y };
+    }
+  }
+  return pt;
 }
 
 function findAdjacentSeamTarget(g, Z, d) {
@@ -1362,6 +1397,7 @@ export function updateDefender(g, d, dt) {
 
     if (dd <= strikeLimit) {
       const strikeTarget = { ref: zt.ref, kind: zt.kind, x: pt.x, y: pt.y };
+      d._combatTargetPt = { x: pt.x, y: pt.y, maxR: strikeLimit };
       d.targetId = zt.ref.id;
       if (pt.x < d.x - 2) setFacing(g, d, -1);
       else if (pt.x > d.x + 2) setFacing(g, d, 1);
@@ -1373,6 +1409,7 @@ export function updateDefender(g, d, dt) {
     const oppRange = zt.uncovered ? Math.min(range, 22) : range;
     const opp = acquireTarget(g, d, oppRange);
     if (opp && (opp.kind !== 'siege' || dist(d.x, d.y, opp.x, opp.y) <= siegeMeleeReach(cfg, opp.ref))) {
+      d._combatTargetPt = { x: opp.x, y: opp.y, maxR: opp.kind === 'siege' ? siegeMeleeReach(cfg, opp.ref) : (range + 6) };
       d.targetId = opp.ref.id;
       if (opp.x < d.x - 2) setFacing(g, d, -1);
       else if (opp.x > d.x + 2) setFacing(g, d, 1);
@@ -1385,18 +1422,21 @@ export function updateDefender(g, d, dt) {
       ? ((zt.ref.kind === 'ladder' || zt.ref.kind === 'tower') ? (cfg.antiSiege ? 15 : 11) : Math.max(10, d.cfg.range - 6))
       : Math.max(8, d.cfg.range - POST_LEASH.stopMelee);
 
-    if (dd > stopDist && zone) {
+    const standPt = computeCombatStandPoint(g, d, zt, zone, pt);
+    const dStand = dist(d.x, d.y, standPt.x, standPt.y);
+
+    if ((standPt !== pt ? dStand > 4 : dd > stopDist) && zone) {
       let zp = null;
       if (zt.crossSeam && zone.layer === 1) {
         g.nav.ensureBuilt(g);
-        zp = hasGridLOS(g.nav.defL1, d.x, d.y, pt.x, pt.y)
-          ? [{ x: pt.x, y: pt.y }]
-          : findGridPath(g.nav.defL1, d.x, d.y, pt.x, pt.y);
+        zp = hasGridLOS(g.nav.defL1, d.x, d.y, standPt.x, standPt.y)
+          ? [{ x: standPt.x, y: standPt.y }]
+          : findGridPath(g.nav.defL1, d.x, d.y, standPt.x, standPt.y);
       } else {
-        zp = findInZonePath(g, zone, d.x, d.y, pt.x, pt.y);
+        zp = findInZonePath(g, zone, d.x, d.y, standPt.x, standPt.y);
       }
-      const aimX = zp && zp.length ? zp[0].x : pt.x;
-      const aimY = zp && zp.length ? zp[0].y : pt.y;
+      const aimX = zp && zp.length ? zp[0].x : standPt.x;
+      const aimY = zp && zp.length ? zp[0].y : standPt.y;
       const ad = dist(d.x, d.y, aimX, aimY);
 
       if (ad > 0.5) {
@@ -1405,14 +1445,15 @@ export function updateDefender(g, d, dt) {
         let hx = hx0;
         let hy = hy0;
         if (g.defenderGrid) {
-          const sep = computeSeparation(g, d, g.defenderGrid, 15, 0.25);
+          const sep = computeSeparation(g, d, g.defenderGrid, 22, 0.55);
           const vx = hx0 + sep.x;
           const vy = hy0 + sep.y;
           const mag = Math.hypot(vx, vy);
           if (mag > 0.01) { hx = vx / mag; hy = vy / mag; }
         }
         const speed = 76;
-        const stepLen = Math.min(Math.max(ad, dd - stopDist), speed * dt);
+        const remD = standPt !== pt ? dStand : (dd - stopDist);
+        const stepLen = Math.min(Math.max(ad, remD), speed * dt);
         const alreadyOutside = !isPointInZone(g.castle, zone, d.x, d.y, 12);
 
         const tryStep = (ux, uy) => {
@@ -1431,6 +1472,8 @@ export function updateDefender(g, d, dt) {
         };
 
         let movedRes = tryStep(hx, hy);
+        if (!movedRes && Math.abs(hx) > 0.2) movedRes = tryStep(Math.sign(hx), 0);
+        if (!movedRes && Math.abs(hy) > 0.2) movedRes = tryStep(0, Math.sign(hy));
         if (!movedRes && (hx !== hx0 || hy !== hy0)) {
           movedRes = tryStep(hx0, hy0);
         }
@@ -1441,6 +1484,7 @@ export function updateDefender(g, d, dt) {
           d.x = movedRes.x;
           d.y = movedRes.y;
           d.targetId = null;
+          d._combatTargetPt = null;
           endAttack(d);
           tickLocomotion(d, dt, true, speed);
           return;
@@ -1450,6 +1494,7 @@ export function updateDefender(g, d, dt) {
   } else {
     const opp = acquireTarget(g, d, range);
     if (opp) {
+      d._combatTargetPt = { x: opp.x, y: opp.y, maxR: opp.kind === 'siege' ? siegeMeleeReach(cfg, opp.ref) : (range + 6) };
       d.targetId = opp.ref.id;
       if (opp.x < d.x - 2) setFacing(g, d, -1);
       else if (opp.x > d.x + 2) setFacing(g, d, 1);
@@ -1460,6 +1505,7 @@ export function updateDefender(g, d, dt) {
   }
 
   d.targetId = null;
+  d._combatTargetPt = null;
   if (!ztAlive && (dist(d.x, d.y, d.postX, d.postY) > 10 || d.layer !== d.postLayer)) {
     if (d.layer === 1 && d.postLayer === 1 && zone && !findInZonePath(g, zone, d.x, d.y, d.postX, d.postY)) {
       // Wall is split by a breach between current spot and old guard spot: adopt a local intact post

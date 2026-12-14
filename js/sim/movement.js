@@ -5,6 +5,7 @@
 import {
   WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H,
   isInOuterFootprintAsym, isInTowerFootprint, isInCourtyardArea,
+  isOnCourtyardFloor, isOnRampartSurface, resolveDefenderMovement, isPointInZone, getZoneById,
 } from '../castles.js';
 import { clamp, lerp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitPopup } from '../particles.js';
@@ -13,9 +14,6 @@ import {
   hasGridLOS, findGridPath, findEnginePath, findEnginePathAvoiding, findInvaderPath, CELL, COLS, ROWS,
 } from './nav.js';
 import { bodyRadius, crowdTraits } from '../config.js';
-import { isPerfOpt } from '../perfMode.js';
-import { isFlickerFix } from '../flickerFix.js';
-import { isWideGateAssault } from '../gateAssault.js';
 
 export function isOnBattlefield(x, y, margin = 4) {
   return x >= margin && x <= WORLD_W - margin && y >= margin && y <= WORLD_H - margin;
@@ -912,7 +910,6 @@ export function wideAssaultBounds(g, seg) {
   const horiz = seg.approachDir === 'down' || seg.approachDir === 'up';
   const baseMin = (horiz ? seg.x : seg.y) + 6;
   const baseMax = (horiz ? seg.x + seg.w : seg.y + seg.h) - 6;
-  if (!isWideGateAssault()) return { min: baseMin, max: baseMax };
 
   if (!g._wideBoundsCache) g._wideBoundsCache = new Map();
   const cached = g._wideBoundsCache.get(seg.id);
@@ -980,7 +977,6 @@ export function wideAssaultBounds(g, seg) {
 }
 
 export function assaultFaceRect(g, seg) {
-  if (!isWideGateAssault()) return seg;
   const horiz = seg.approachDir === 'down' || seg.approachDir === 'up';
   const b = wideAssaultBounds(g, seg);
   return horiz
@@ -1003,10 +999,9 @@ function wallPoint(g, seg, lat, dep) {
   const dv = dirVec(seg.approachDir);
   const cx = seg.x + seg.w * 0.5;
   const cy = seg.y + seg.h * 0.5;
-  const wide = isWideGateAssault();
-  const b = wide ? wideAssaultBounds(g, seg) : null;
-  const minL = wide ? b.min : (horiz ? seg.x + 8 : seg.y + 8);
-  const maxL = wide ? b.max : (horiz ? seg.x + seg.w - 8 : seg.y + seg.h - 8);
+  const b = wideAssaultBounds(g, seg);
+  const minL = b.min;
+  const maxL = b.max;
   const makePt = (la, de) => (
     horiz
       ? { x: clamp(cx + la, minL, maxL), y: (seg.approachDir === 'down' ? seg.y : seg.y + seg.h) - dv.y * de }
@@ -1020,12 +1015,8 @@ function wallPoint(g, seg, lat, dep) {
 }
 
 function wallSpan(g, seg) {
-  if (isWideGateAssault()) {
-    const b = wideAssaultBounds(g, seg);
-    return Math.max(24, b.max - b.min);
-  }
-  const horiz = seg.approachDir === 'down' || seg.approachDir === 'up';
-  return Math.max(24, (horiz ? seg.w : seg.h) - 14);
+  const b = wideAssaultBounds(g, seg);
+  return Math.max(24, b.max - b.min);
 }
 
 /** Default (unclaimed) hack spot: picked by unit id, spaced by body size. */
@@ -1081,15 +1072,12 @@ function findNearestFreeLat(occ, targetLat, w, minLat, maxLat) {
 }
 
 /**
- * Claimed hack spots:
- * - ORIGINAL: arrival-order cursor packing along the narrow gate rect.
- * - WIDE ASSAULT (G1/G2/G4): proximity-matched stable lateral slots across the
- *   gate + flanking curtain piers, promoting Rank-1 straight forward without shuffling.
- * Returns { pt, wait }.
+ * Assigns each wall-hacker a personal spot along the wall/gate using
+ * proximity-matched stable lateral slots across the gate + flanking curtain piers,
+ * promoting Rank-1 straight forward without shuffling. Returns { pt, wait }.
  */
 export function hackSpotFor(g, seg, inv) {
   if (!g._hackReg) { g._hackReg = new Map(); g._hackLay = new Map(); g._hackSlots = new Map(); }
-  const wide = isWideGateAssault();
   let reg = g._hackReg.get(seg.id);
   if (!reg) { reg = []; g._hackReg.set(seg.id, reg); }
   inv._hackClaimT = g.time;
@@ -1097,11 +1085,6 @@ export function hackSpotFor(g, seg, inv) {
   if (!reg.includes(inv.id)) reg.push(inv.id);
 
   let lay = g._hackLay.get(seg.id);
-  if (lay && lay.wide !== wide) {
-    g._hackLay.delete(seg.id);
-    g._hackSlots.delete(seg.id);
-    lay = null;
-  }
   const horiz = seg.approachDir === 'down' || seg.approachDir === 'up';
   const centerLat = horiz ? (seg.x + seg.w * 0.5) : (seg.y + seg.h * 0.5);
 
@@ -1116,99 +1099,77 @@ export function hackSpotFor(g, seg, inv) {
     const spots = new Map();
     const wait = new Set();
 
-    if (wide) {
-      const b = wideAssaultBounds(g, seg);
-      let prevSlots = g._hackSlots.get(seg.id);
-      if (!prevSlots) { prevSlots = new Map(); g._hackSlots.set(seg.id, prevSlots); }
+    const b = wideAssaultBounds(g, seg);
+    let prevSlots = g._hackSlots.get(seg.id);
+    if (!prevSlots) { prevSlots = new Map(); g._hackSlots.set(seg.id, prevSlots); }
 
-      const occ0 = [];
-      const occ1 = [];
-      const keptRank1 = [];
-      const unassigned = [];
+    const occ0 = [];
+    const occ1 = [];
+    const keptRank1 = [];
+    const unassigned = [];
 
-      // Keep existing valid slot holders at their lateral positions to prevent shuffling.
-      for (const id of reg) {
-        const u = g._invById.get(id);
-        const w = hackLane(u);
-        const held = prevSlots.get(id);
-        if (held && held.lat >= b.min && held.lat <= b.max) {
-          if (held.rank === 0) {
-            const lat = findNearestFreeLat(occ0, held.lat, w, b.min, b.max);
-            if (lat !== null && Math.abs(lat - held.lat) <= 12) {
-              occ0.push([lat - w * 0.5, lat + w * 0.5]);
-              spots.set(id, { spread: lat - centerLat, lat, rank: 0, w, depth: d0 });
-              continue;
-            }
-          }
-          keptRank1.push({ u, id, w, held });
-        } else {
-          unassigned.push({ u, id, w });
-        }
-      }
-
-      // Promote Rank-1 holders forward if Rank-0 opened up directly ahead of them.
-      const stillRank1 = [];
-      for (const k of keptRank1) {
-        const frontLat = findNearestFreeLat(occ0, k.held.lat, k.w, b.min, b.max);
-        if (frontLat !== null && Math.abs(frontLat - k.held.lat) <= 26) {
-          occ0.push([frontLat - k.w * 0.5, frontLat + k.w * 0.5]);
-          spots.set(k.id, { spread: frontLat - centerLat, lat: frontLat, rank: 0, w: k.w, depth: d0 });
-        } else {
-          const backLat = findNearestFreeLat(occ1, k.held.lat, k.w, b.min, b.max);
-          if (backLat !== null && Math.abs(backLat - k.held.lat) <= 14) {
-            occ1.push([backLat - k.w * 0.5, backLat + k.w * 0.5]);
-            spots.set(k.id, { spread: backLat - centerLat, lat: backLat, rank: 1, w: k.w, depth: d1 + (k.w - 19) * 0.5 });
-          } else {
-            stillRank1.push(k);
+    // Keep existing valid slot holders at their lateral positions to prevent shuffling.
+    for (const id of reg) {
+      const u = g._invById.get(id);
+      const w = hackLane(u);
+      const held = prevSlots.get(id);
+      if (held && held.lat >= b.min && held.lat <= b.max) {
+        if (held.rank === 0) {
+          const lat = findNearestFreeLat(occ0, held.lat, w, b.min, b.max);
+          if (lat !== null && Math.abs(lat - held.lat) <= 12) {
+            occ0.push([lat - w * 0.5, lat + w * 0.5]);
+            spots.set(id, { spread: lat - centerLat, lat, rank: 0, w, depth: d0 });
+            continue;
           }
         }
+        keptRank1.push({ u, id, w, held });
+      } else {
+        unassigned.push({ u, id, w });
       }
-
-      for (const k of stillRank1) unassigned.push({ u: k.u, id: k.id, w: k.w });
-      // Assign closest units first so frontline attackers don't trek behind latecomers.
-      unassigned.sort((a, c) => wallFaceDist(g, seg, a.u.x, a.u.y) - wallFaceDist(g, seg, c.u.x, c.u.y));
-      for (const item of unassigned) {
-        const uLat = horiz ? item.u.x : item.u.y;
-        const fLat = findNearestFreeLat(occ0, uLat, item.w, b.min, b.max);
-        if (fLat !== null) {
-          occ0.push([fLat - item.w * 0.5, fLat + item.w * 0.5]);
-          spots.set(item.id, { spread: fLat - centerLat, lat: fLat, rank: 0, w: item.w, depth: d0 });
-          continue;
-        }
-        const bLat = findNearestFreeLat(occ1, uLat, item.w, b.min, b.max);
-        if (bLat !== null) {
-          occ1.push([bLat - item.w * 0.5, bLat + item.w * 0.5]);
-          spots.set(item.id, { spread: bLat - centerLat, lat: bLat, rank: 1, w: item.w, depth: d1 + (item.w - 19) * 0.5 });
-        } else {
-          wait.add(item.id);
-        }
-      }
-
-      prevSlots.clear();
-      for (const [id, sp] of spots.entries()) prevSlots.set(id, sp);
-      lay = { t: g.time, wide: true, b, spots, wait, back: d1 + 10 };
-      g._hackLay.set(seg.id, lay);
-    } else {
-      const span = wallSpan(g, seg);
-      let rank = 0;
-      let cursor = -span * 0.5;
-      let rowMax = 19;
-      for (const id of reg) {
-        const u = g._invById.get(id);
-        const w = hackLane(u);
-        if (cursor + w * 0.5 > span * 0.5 + 0.01 && cursor > -span * 0.5) {
-          if (rank === 1) { wait.add(id); continue; }
-          rank = 1; cursor = -span * 0.5 + 9; rowMax = 19;
-        }
-        if (rank === 1 && cursor + w * 0.5 > span * 0.5 + 0.01) { wait.add(id); continue; }
-        rowMax = Math.max(rowMax, w);
-        spots.set(id, { spread: cursor + w * 0.5, rank, w });
-        cursor += w;
-      }
-      for (const sp of spots.values()) sp.depth = sp.rank === 0 ? d0 : d1 + (sp.w - 19) * 0.5;
-      lay = { t: g.time, wide: false, spots, wait, back: d1 + 10 };
-      g._hackLay.set(seg.id, lay);
     }
+
+    // Promote Rank-1 holders forward if Rank-0 opened up directly ahead of them.
+    const stillRank1 = [];
+    for (const k of keptRank1) {
+      const frontLat = findNearestFreeLat(occ0, k.held.lat, k.w, b.min, b.max);
+      if (frontLat !== null && Math.abs(frontLat - k.held.lat) <= 26) {
+        occ0.push([frontLat - k.w * 0.5, frontLat + k.w * 0.5]);
+        spots.set(k.id, { spread: frontLat - centerLat, lat: frontLat, rank: 0, w: k.w, depth: d0 });
+      } else {
+        const backLat = findNearestFreeLat(occ1, k.held.lat, k.w, b.min, b.max);
+        if (backLat !== null && Math.abs(backLat - k.held.lat) <= 14) {
+          occ1.push([backLat - k.w * 0.5, backLat + k.w * 0.5]);
+          spots.set(k.id, { spread: backLat - centerLat, lat: backLat, rank: 1, w: k.w, depth: d1 + (k.w - 19) * 0.5 });
+        } else {
+          stillRank1.push(k);
+        }
+      }
+    }
+
+    for (const k of stillRank1) unassigned.push({ u: k.u, id: k.id, w: k.w });
+    // Assign closest units first so frontline attackers don't trek behind latecomers.
+    unassigned.sort((a, c) => wallFaceDist(g, seg, a.u.x, a.u.y) - wallFaceDist(g, seg, c.u.x, c.u.y));
+    for (const item of unassigned) {
+      const uLat = horiz ? item.u.x : item.u.y;
+      const fLat = findNearestFreeLat(occ0, uLat, item.w, b.min, b.max);
+      if (fLat !== null) {
+        occ0.push([fLat - item.w * 0.5, fLat + item.w * 0.5]);
+        spots.set(item.id, { spread: fLat - centerLat, lat: fLat, rank: 0, w: item.w, depth: d0 });
+        continue;
+      }
+      const bLat = findNearestFreeLat(occ1, uLat, item.w, b.min, b.max);
+      if (bLat !== null) {
+        occ1.push([bLat - item.w * 0.5, bLat + item.w * 0.5]);
+        spots.set(item.id, { spread: bLat - centerLat, lat: bLat, rank: 1, w: item.w, depth: d1 + (item.w - 19) * 0.5 });
+      } else {
+        wait.add(item.id);
+      }
+    }
+
+    prevSlots.clear();
+    for (const [id, sp] of spots.entries()) prevSlots.set(id, sp);
+    lay = { t: g.time, b, spots, wait, back: d1 + 10 };
+    g._hackLay.set(seg.id, lay);
   }
   const spot = lay.spots.get(inv.id);
   if (spot) {
@@ -1219,7 +1180,7 @@ export function hackSpotFor(g, seg, inv) {
     if ((inv._jam || 0) >= 1 && dist(inv.x, inv.y, pt.x, pt.y) > 14) {
       const occ = g.invaders.find((o) => o !== inv && o.dbg === 'hack' && o._hackSeg === seg.id && o.state !== 'death'
         && dist(o.x, o.y, pt.x, pt.y) < (bodyRadius(o) + bodyRadius(inv)) * 1.2);
-      if (wide && occ) {
+      if (occ) {
         const prevSlots = g._hackSlots.get(seg.id);
         const sa = prevSlots && prevSlots.get(inv.id);
         const sb = prevSlots && prevSlots.get(occ.id);
@@ -1230,28 +1191,13 @@ export function hackSpotFor(g, seg, inv) {
           inv._jam = 0;
           return hackSpotFor(g, seg, inv);
         }
-      } else {
-        const ia = reg.indexOf(inv.id);
-        const ib = occ ? reg.indexOf(occ.id) : -1;
-        if (ia >= 0 && ib >= 0) {
-          reg[ia] = occ.id;
-          reg[ib] = inv.id;
-          g._hackLay.delete(seg.id);
-          inv._jam = 0;
-          return hackSpotFor(g, seg, inv);
-        }
       }
     }
     return { pt, wait: false };
   }
-  if (wide) {
-    const uLat = horiz ? inv.x : inv.y;
-    const clampedLat = clamp(uLat, lay.b.min, lay.b.max) - centerLat;
-    return { pt: wallPoint(g, seg, clampedLat, lay.back + hackLane(inv) + 10), wait: true };
-  }
-  const span = wallSpan(g, seg);
-  const lat = ((((inv.id * 37) % 100) / 100) - 0.5) * span;
-  return { pt: wallPoint(g, seg, lat, lay.back + hackLane(inv) + 8), wait: true };
+  const uLat = horiz ? inv.x : inv.y;
+  const clampedLat = clamp(uLat, lay.b.min, lay.b.max) - centerLat;
+  return { pt: wallPoint(g, seg, clampedLat, lay.back + hackLane(inv) + 10), wait: true };
 }
 
 function projectTangential(mx, my, rx, ry) {
@@ -1277,7 +1223,7 @@ export function roomOf(g, u) {
     u._roomY = u.y;
     return 0;
   }
-  if (isPerfOpt() && g.nav && g.nav.roomGridL0) {
+  if (g.nav && g.nav.roomGridL0) {
     g.nav.ensureBuilt(g);
     const cx = clamp(Math.floor(u.x / CELL), 0, COLS - 1);
     const cy = clamp(Math.floor(u.y / CELL), 0, ROWS - 1);
@@ -1472,7 +1418,7 @@ export function relaxInvaderCrowds(g, dt) {
         mx = t.x + (rx / rLen) * inward;
         my = t.y + (ry / rLen) * inward;
       }
-    } else if (a.attacking && a._meleeAnchor && (isFlickerFix() || !deep)) {
+    } else if (a.attacking && a._meleeAnchor) {
       const anc = a._meleeAnchor;
       if (anc.kind === 'unit') {
         if (dist(a.x + mx, a.y + my, anc.x, anc.y) > anc.maxR) {
@@ -1487,8 +1433,7 @@ export function relaxInvaderCrowds(g, dt) {
         }
       } else if (anc.kind === 'seg') {
         const seg = getSegment(g, anc.segId);
-        const wide = isWideGateAssault();
-        const segMaxR = seg && seg.approachDir === 'up' ? (wide ? 44 : 39) : (wide ? 32 : 26);
+        const segMaxR = seg && seg.approachDir === 'up' ? 44 : 32;
         const segD = seg ? wallFaceDist(g, seg, a.x + mx, a.y + my) : 0;
         if (seg && (segD > segMaxR || dist(a.x + mx, a.y + my, anc.standX, anc.standY) > 28)) {
           const dv = dirVec(seg.approachDir);
@@ -1508,14 +1453,13 @@ export function relaxInvaderCrowds(g, dt) {
         const allowR = Math.max(a.cfg.range - 0.5, aimCurD);
         if (dist(nx, ny, a._aimTarget.x, a._aimTarget.y) > allowR) return false;
       }
-      if (a.attacking && a._meleeAnchor && (isFlickerFix() || !deep)) {
+      if (a.attacking && a._meleeAnchor) {
         const anc = a._meleeAnchor;
         if (anc.kind === 'unit' && dist(nx, ny, anc.x, anc.y) > anc.maxR + 0.5) return false;
         if (anc.kind === 'keep' && rectDist(nx, ny, g.castle.keep) > a.cfg.range + 3.5) return false;
         if (anc.kind === 'seg') {
           const seg = getSegment(g, anc.segId);
-          const wide = isWideGateAssault();
-          const segMaxR = seg && seg.approachDir === 'up' ? (wide ? 44 : 40) : (wide ? 32 : 27);
+          const segMaxR = seg && seg.approachDir === 'up' ? 44 : 32;
           const segD = seg ? wallFaceDist(g, seg, nx, ny) : 0;
           if (seg && (segD > segMaxR || dist(nx, ny, anc.standX, anc.standY) > 30)) return false;
         }
@@ -1530,6 +1474,99 @@ export function relaxInvaderCrowds(g, dt) {
       a.x += mx;
     } else if (Math.abs(my) > 0.02 && canPlace(a.x, a.y + my)) {
       a.y += my;
+    }
+  }
+}
+
+/**
+ * Pairwise post-step relaxation for active melee defenders (D1) so units fanning
+ * along breach lips, ramparts, and around Masons keep readable separation.
+ */
+export function relaxDefenderCrowds(g, dt) {
+  if (!g.defenderGrid || dt <= 0) return;
+  const maxStep = Math.min(3.5, 5.5 * 14 * dt);
+
+  for (const d of g.defenders) {
+    if (d.state === 'death' || d.remove || !d.cfg || d.cfg.ranged || d.cfg.repair) continue;
+    if (d.route && d.route.length) continue;
+
+    let px = 0;
+    let py = 0;
+    const rd = bodyRadius(d);
+    g.defenderGrid.forEachInRadius(d.x, d.y, 40, (o) => {
+      if (o === d || o.state === 'death' || o.remove || o.layer !== d.layer) return;
+      const ro = bodyRadius(o);
+      const targetSep = (o.cfg && o.cfg.repair)
+        ? (rd + ro) * 1.18
+        : (o.cfg && o.cfg.ranged)
+          ? (rd + ro) * 1.10
+          : (d.layer === 0 ? (rd + ro) * 1.52 : (rd + ro) * 1.18);
+
+      let dx = d.x - o.x;
+      let dy = d.y - o.y;
+      let dd = Math.hypot(dx, dy);
+      if (dd >= targetSep) return;
+      if (dd < 0.05) {
+        const ang = ((d.id * 1.618 + o.id * 2.718) % (Math.PI * 2));
+        dx = Math.cos(ang);
+        dy = Math.sin(ang);
+        dd = 0.05;
+      }
+      const w = ((targetSep - dd) / targetSep) * (o.cfg && o.cfg.repair ? 1.25 : 1.0);
+      px += (dx / dd) * w;
+      py += (dy / dd) * w;
+    });
+
+    const pLen = Math.hypot(px, py);
+    if (pLen < 0.005) continue;
+
+    const mag = Math.min(maxStep, pLen * maxStep * 1.6);
+    const sx = (px / pLen) * mag;
+    const sy = (py / pLen) * mag;
+    const zone = d.zoneId ? getZoneById(g.castle, d.zoneId) : null;
+    const crossSeam = !!(d.zoneTarget && d.zoneTarget.crossSeam);
+
+    const canPlaceDef = (nx, ny) => {
+      const res = resolveDefenderMovement(g.castle, d.x, d.y, d.layer, nx, ny, g.breached);
+      if (res.layer !== d.layer) return null;
+      const validSurface = d.layer === 0
+        ? isOnCourtyardFloor(g.castle, res.x, res.y, 8)
+        : isOnRampartSurface(g.castle, res.x, res.y, g.breached, 5);
+      if (!validSurface) return null;
+      if (zone && !crossSeam && !isPointInZone(g.castle, zone, res.x, res.y, 12)) return null;
+      return res;
+    };
+
+    let picked = canPlaceDef(d.x + sx, d.y + sy);
+    if (picked && d.attacking && d._combatTargetPt) {
+      const ct = d._combatTargetPt;
+      if (dist(picked.x, picked.y, ct.x, ct.y) > ct.maxR) {
+        const rx = ct.x - d.x;
+        const ry = ct.y - d.y;
+        const rLen = Math.hypot(rx, ry) || 1;
+        const tx = -ry / rLen;
+        const ty = rx / rLen;
+        const tang = (picked.x - d.x) * tx + (picked.y - d.y) * ty;
+        const alt = Math.abs(tang) > 0.05 ? canPlaceDef(d.x + tx * tang, d.y + ty * tang) : null;
+        picked = (alt && dist(alt.x, alt.y, ct.x, ct.y) <= ct.maxR) ? alt : null;
+      }
+    }
+    if (!picked && Math.abs(sx) > 0.05) {
+      const ax = canPlaceDef(d.x + sx, d.y);
+      if (ax && (!d.attacking || !d._combatTargetPt || dist(ax.x, ax.y, d._combatTargetPt.x, d._combatTargetPt.y) <= d._combatTargetPt.maxR)) {
+        picked = ax;
+      }
+    }
+    if (!picked && Math.abs(sy) > 0.05) {
+      const ay = canPlaceDef(d.x, d.y + sy);
+      if (ay && (!d.attacking || !d._combatTargetPt || dist(ay.x, ay.y, d._combatTargetPt.x, d._combatTargetPt.y) <= d._combatTargetPt.maxR)) {
+        picked = ay;
+      }
+    }
+
+    if (picked && Math.hypot(picked.x - d.x, picked.y - d.y) > 0.02) {
+      d.x = picked.x;
+      d.y = picked.y;
     }
   }
 }

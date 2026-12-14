@@ -1129,16 +1129,6 @@ h2 {
   background: rgba(14, 16, 20, 0.78);
   border: 1px solid rgba(201, 166, 107, 0.36);
 }
-.pause-toggle-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.45em;
-  margin-top: 0.45em;
-}
-.pause-toggle-grid .pace-control {
-  margin: 0;
-  width: 100%;
-}
 .pace-head {
   display: flex;
   align-items: baseline;
