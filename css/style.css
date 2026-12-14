@@ -1115,6 +1115,65 @@ h2 {
 }
 .hud-debug.hidden { display: none; }
 
+/* ------------------------------------------------------------ engine perf mode toggle & Ch.4 blur removal */
+.perf-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  padding: 0.2em 0.3em 0.2em 0.5em;
+  border-radius: 7px;
+  background: rgba(14, 16, 20, 0.72);
+  border: 1px solid rgba(201, 166, 107, 0.42);
+}
+.perf-toggle-pause { margin: 0.75em auto 0; }
+.perf-lbl {
+  font-size: 0.58em;
+  font-weight: bold;
+  letter-spacing: 0.14em;
+  color: var(--text-dim);
+  margin-right: 0.2em;
+}
+.perf-btn {
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.68em;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  padding: 0.28em 0.62em;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.perf-btn:hover { color: var(--text-main); background: rgba(223, 193, 132, 0.10); }
+.perf-btn.selected {
+  color: #14120e;
+  background: linear-gradient(180deg, #e5c687, #b58d46);
+  border-color: #f4dcab;
+}
+
+/* Ch. 4: Disable per-frame GPU backdrop-filter blur on live HUD overlays in Optimized mode */
+#frame.perf-mode .hud-island,
+#frame.perf-mode .recruit-card,
+#frame.perf-mode .aura-card,
+#frame.perf-mode .hud-hints,
+#frame.perf-mode .hud-tooltip,
+#frame.perf-mode .hud-surge-banner,
+#frame.perf-mode .hud-toast,
+#frame.perf-mode .hud-bark,
+#frame.perf-mode .hud-debug {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#frame.perf-mode .hud-island,
+#frame.perf-mode .aura-card,
+#frame.perf-mode .hud-hints { background: rgba(14, 16, 20, 0.92); }
+#frame.perf-mode .recruit-card { background: rgba(22, 26, 32, 0.94); }
+#frame.perf-mode .hud-toast,
+#frame.perf-mode .hud-tooltip { background: rgba(14, 16, 20, 0.95); }
+#frame.perf-mode .hud-surge-banner { background: rgba(68, 14, 10, 0.95); }
+
 @media (max-width: 720px) {
   .castle-row, .diff-row, .codex-grid { grid-template-columns: 1fr; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }

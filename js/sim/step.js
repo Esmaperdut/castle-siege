@@ -17,6 +17,7 @@ import {
   updateProjectiles, damageSegment, destroySiege, damageDefender, damageCommander,
 } from './combat.js';
 import { emitBurst } from '../particles.js';
+import { setNavFastMode } from './nav.js';
 
 /** Forest-goblin poison: ticks every 0.5s so the hit flash pulses instead of strobing. */
 function tickPoison(g, u, dt, isCmd) {
@@ -35,8 +36,9 @@ function tickPoison(g, u, dt, isCmd) {
 }
 
 export function stepGame(g, dt) {
+  setNavFastMode(!!g.perfOpt);
   if (g.phase !== 'playing') {
-    updateFx(g.fx, dt);
+    updateFx(g.fx, dt, !!g.perfOpt);
     return;
   }
 
@@ -44,10 +46,11 @@ export function stepGame(g, dt) {
   if (g.hitstop > 0) {
     g.hitstop = Math.max(0, g.hitstop - dt);
     g.redFlash = Math.max(0, g.redFlash - dt * 1.4);
-    updateFx(g.fx, dt);
+    updateFx(g.fx, dt, !!g.perfOpt);
     return;
   }
 
+  g.tick = (g.tick || 0) + 1;
   g.time += dt;
   g.timeLeft = Math.max(0, MATCH_SECONDS - g.time);
   g.gold += GOLD_PER_SEC * dt;
@@ -144,7 +147,7 @@ export function stepGame(g, dt) {
     if (g.puddles[i].life <= 0) g.puddles.splice(i, 1);
   }
 
-  updateFx(g.fx, dt);
+  updateFx(g.fx, dt, !!g.perfOpt);
   reapEntities(g);
 
   if (g.keepHp <= 0) endMatch(g, 'defeat');

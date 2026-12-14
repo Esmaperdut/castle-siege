@@ -4,11 +4,16 @@
 const MAX_PARTICLES = 420;
 
 export function makeFx() {
-  return { particles: [], rings: [], popups: [], popupCooldowns: [], clock: 0 };
+  return { particles: [], rings: [], popups: [], popupCooldowns: [], clock: 0, _pOver: 0 };
 }
 
 function push(fx, p) {
-  if (fx.particles.length >= MAX_PARTICLES) fx.particles.shift();
+  if (fx.particles.length >= MAX_PARTICLES) {
+    const idx = (fx._pOver || 0) % MAX_PARTICLES;
+    fx.particles[idx] = p;
+    fx._pOver = idx + 1;
+    return;
+  }
   fx.particles.push(p);
 }
 
@@ -103,18 +108,25 @@ export function emitPopup(fx, x, y, text, color = '#ffd479', size = 12, opts = {
   });
 }
 
-export function updateFx(fx, dt) {
+function swapPop(arr, i) {
+  const last = arr.length - 1;
+  if (i !== last) arr[i] = arr[last];
+  arr.pop();
+}
+
+export function updateFx(fx, dt, fast = false) {
   fx.clock = (fx.clock || 0) + dt;
+  const rem = fast ? swapPop : (arr, idx) => arr.splice(idx, 1);
   if (fx.popupCooldowns && fx.popupCooldowns.length) {
     for (let i = fx.popupCooldowns.length - 1; i >= 0; i--) {
-      if (fx.popupCooldowns[i].until <= fx.clock) fx.popupCooldowns.splice(i, 1);
+      if (fx.popupCooldowns[i].until <= fx.clock) rem(fx.popupCooldowns, i);
     }
   }
   const ps = fx.particles;
   for (let i = ps.length - 1; i >= 0; i--) {
     const p = ps[i];
     p.life -= dt;
-    if (p.life <= 0) { ps.splice(i, 1); continue; }
+    if (p.life <= 0) { rem(ps, i); continue; }
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.vy += p.g * dt;
@@ -125,12 +137,12 @@ export function updateFx(fx, dt) {
   for (let i = fx.rings.length - 1; i >= 0; i--) {
     const r = fx.rings[i];
     r.life -= dt;
-    if (r.life <= 0) fx.rings.splice(i, 1);
+    if (r.life <= 0) rem(fx.rings, i);
   }
   for (let i = fx.popups.length - 1; i >= 0; i--) {
     const p = fx.popups[i];
     p.life -= dt;
-    if (p.life <= 0) { fx.popups.splice(i, 1); continue; }
+    if (p.life <= 0) { rem(fx.popups, i); continue; }
     p.y += p.vy * dt;
     p.vy *= 1 - Math.min(1, dt * 2.2);
   }

@@ -164,7 +164,7 @@ export function endMatch(g, result) {
  * Creates a fresh simulation state. `spawnInvaderFn` and `spawnSiegeFn` are
  * injected by the top-level factory to avoid circular module initialization.
  */
-export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter }, { spawnInvaderFn, spawnSiegeFn }) {
+export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, perfOpt = false }, { spawnInvaderFn, spawnSiegeFn }) {
   const castle = getCastle(castleId);
   const diff = getDifficulty(difficultyId);
   const matchSeed = seed !== undefined ? seed : ((castle.seed ^ 0x9e3779b9) >>> 0);
@@ -215,6 +215,8 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     castle,
     phase: 'playing',           // playing | victory | defeat
     time: 0,
+    tick: 0,
+    perfOpt: !!perfOpt,
     timeLeft: MATCH_SECONDS,
 
     gold: START_GOLD,

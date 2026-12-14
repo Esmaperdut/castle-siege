@@ -160,7 +160,8 @@ export function updateOrkTraits(g, inv, dt) {
       return true;
     }
     const k = cfg.coward;
-    if (inv.panicCd <= 0 && freeAgent(inv) && inv.hp < inv.maxHp * k.hpFrac && !blackOrkNear(g, inv)) {
+    const panicReady = !g.perfOpt || (((g.tick || 0) + inv.id) % 6) === 0;
+    if (panicReady && inv.panicCd <= 0 && freeAgent(inv) && inv.hp < inv.maxHp * k.hpFrac && !blackOrkNear(g, inv)) {
       const threat = nearestThreat(g, inv, k.threatRadius);
       if (threat && countAllies(g, inv, k.allyRadius, isOrk) === 0) {
         inv.fleeT = k.fleeT;

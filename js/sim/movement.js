@@ -301,12 +301,14 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
     return dist(u.x, u.y, tx, ty) < 4;
   }
 
+  const ttl = g.perfOpt ? (dGoal > 120 ? 0.90 : 0.55) : 0.45;
+  const dueReplan = !g.perfOpt || ((g.tick + (u.id || 0)) & 3) === 0 || (g.time - (u._navTime || 0)) > 1.2;
   const cacheValid = u._navPath
     && u._navPath.length > 0
     && u._navVer === g.nav.version
     && u._navGoal
     && dist(u._navGoal.x, u._navGoal.y, tx, ty) <= 22
-    && (g.time - (u._navTime || 0)) < 0.45;
+    && (!dueReplan || (g.time - (u._navTime || 0)) < ttl);
 
   if (!cacheValid) {
     u._navPath = findInvaderPath(g, u.x, u.y, tx, ty);
@@ -641,20 +643,29 @@ const ROOM_DIRS = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4)
  */
 export function roomOf(g, u) {
   if (u._roomT === g.time) return u._room;
-  let f;
-  if (u.layer === 0 && isInBreachGap(g, u.x, u.y, 6)) f = 0;
-  else {
-    let free = 0;
-    for (const [dx, dy] of ROOM_DIRS) {
-      const px = u.x + dx * 24;
-      const py = u.y + dy * 24;
-      const ok = u.layer === 1 ? layer1Walkable(g, px, py) : (isOnBattlefield(px, py, 2) && !invaderSolidAt(g, px, py));
-      if (ok) free++;
-    }
-    f = clamp((free / 8 - 0.5) / 0.5, 0, 1);
+  if (u.layer === 0 && isInBreachGap(g, u.x, u.y, 6)) {
+    u._room = 0;
+    u._roomT = g.time;
+    u._roomX = u.x;
+    u._roomY = u.y;
+    return 0;
   }
+  if (g.perfOpt && u._roomT !== undefined && (g.time - u._roomT) < 0.1
+      && (Math.abs(u.x - u._roomX) + Math.abs(u.y - u._roomY)) < 10) {
+    return u._room;
+  }
+  let free = 0;
+  for (const [dx, dy] of ROOM_DIRS) {
+    const px = u.x + dx * 24;
+    const py = u.y + dy * 24;
+    const ok = u.layer === 1 ? layer1Walkable(g, px, py) : (isOnBattlefield(px, py, 2) && !invaderSolidAt(g, px, py));
+    if (ok) free++;
+  }
+  const f = clamp((free / 8 - 0.5) / 0.5, 0, 1);
   u._room = f;
   u._roomT = g.time;
+  u._roomX = u.x;
+  u._roomY = u.y;
   return f;
 }
 

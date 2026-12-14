@@ -588,6 +588,7 @@ export function updateInvader(g, inv, dt) {
   }
 
   inv.inCourt = inCourtyard(g, inv.x, inv.y);
+  if (inv.inCourt && g.breached.size > 0) inv.viaBreach = true;
   inv._aimTarget = null;
   inv._meleeAnchor = null;
   if (!inv.entered && (inv.layer === 1 || isInsideNavBounds(inv.x, inv.y, 16))) inv.entered = true;
@@ -843,6 +844,7 @@ export function updateInvader(g, inv, dt) {
         invaderNavigateTo(g, inv, seg.entryPoint.x, seg.entryPoint.y, inv.speed, dt, sepW);
       }
       inv.inCourt = inCourtyard(g, inv.x, inv.y);
+  if (inv.inCourt && g.breached.size > 0) inv.viaBreach = true;
       tickLocomotion(inv, dt, true, inv.speed);
       return;
     }

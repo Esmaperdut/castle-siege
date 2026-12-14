@@ -35,6 +35,11 @@
         <div class="start-row">
           <button id="btnStart" class="btn-primary" type="button">BEGIN THE SIEGE</button>
           <button id="btnCodex" class="btn-ghost" type="button">FIELD CODEX [C]</button>
+          <div id="perfToggle" class="perf-toggle" role="group" aria-label="Engine mode">
+            <span class="perf-lbl">ENGINE</span>
+            <button type="button" class="perf-btn" data-perf="classic" title="Original simulation &amp; HUD pipeline">Classic</button>
+            <button type="button" class="perf-btn" data-perf="optimized" title="Chapters 2–6: throttled zone A*, stamp A*, cached roomOf, no live HUD blur, fast bars &amp; O(1) FX">Optimized</button>
+          </div>
           <div class="start-hint">
             <span><b>Enter</b> start</span>
             <span><b>&larr; &rarr;</b> castle</span>
@@ -52,6 +57,11 @@
         <h2>SIEGE PAUSED</h2>
         <p class="tagline">The horns fall silent&hellip; for now.</p>
         <div id="pauseLegend" class="legend"></div>
+        <div id="perfTogglePause" class="perf-toggle perf-toggle-pause" role="group" aria-label="Engine mode">
+          <span class="perf-lbl">ENGINE</span>
+          <button type="button" class="perf-btn" data-perf="classic">Classic</button>
+          <button type="button" class="perf-btn" data-perf="optimized">Optimized</button>
+        </div>
         <div class="start-row">
           <button id="btnResume" class="btn-primary" type="button">RESUME</button>
           <button id="btnCodexPause" class="btn-ghost" type="button">FIELD CODEX [C]</button>

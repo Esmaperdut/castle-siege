@@ -1969,6 +1969,37 @@ try {
     else if (!fmSiegeOk) out.P9_FAIL = `Frostmarch 110s siege failed: ${JSON.stringify(violFm.slice(0, 3))} eject=${gFm.ejectCount}`;
   }
 
+  // ---- Phase 10: Perf Chapters 2-6 (perfOpt: true) correctness & invariants ----
+  {
+    const runOpt = (castleId, seed) => {
+      const g = A.createGame({ castleId, difficultyId: 'siege', seed, perfOpt: true });
+      g.gold = 750;
+      A.station(g, 'defender_shieldbearer');
+      A.station(g, 'defender_halberdier');
+      g.commander.layer = 1;
+      g.commander.x = g.castle.towers[0].x;
+      g.commander.y = g.castle.towers[0].y;
+      A.station(g, 'defender_longbowman');
+      A.station(g, 'defender_crossbowman');
+      A.station(g, 'defender_mason');
+      const idle = A.idleTracker(3), combat = A.combatTracker(6);
+      const viol = [];
+      for (let t = 0; t < 110; t += DT) {
+        if (Math.abs(t - 40) < DT * 0.5) A.damageSegment(g, g.castle.segments[0].id, 9999);
+        A.stepGame(g, DT);
+        if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
+        if (g.phase !== 'playing') break;
+      }
+      return { ok: viol.length === 0 && g.ejectCount === 0, viol: viol.slice(0, 3), eject: g.ejectCount };
+    };
+    const optSk = runOpt('stonekeep', 1001);
+    const optFm = runOpt('frostmarch', 1002);
+    out.P10 = { stonekeep: optSk, frostmarch: optFm };
+    if (!optSk.ok || !optFm.ok) {
+      out.P10_FAIL = `perfOpt invariants failed: sk=${JSON.stringify(optSk)} fm=${JSON.stringify(optFm)}`;
+    }
+  }
+
   // self-test — injected violations must be caught
   {
     const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege' });
@@ -2016,8 +2047,22 @@ try {
     const panel = document.querySelector('#titleScreen .panel');
     const noTitleScroll = panel.scrollHeight <= panel.clientHeight + 2;
     const castleCardCount = document.querySelectorAll('#castleRow .castle-card').length;
-    return { hudHidden, noTitleScroll, castleCardCount, scrollH: panel.scrollHeight, clientH: panel.clientHeight };
+    const perfBtns = document.querySelectorAll('#perfToggle .perf-btn').length;
+    return { hudHidden, noTitleScroll, castleCardCount, perfBtns, scrollH: panel.scrollHeight, clientH: panel.clientHeight };
   });
+
+  await page.click('#perfToggle .perf-btn[data-perf="classic"]');
+  const classicSet = await page.evaluate(() => ({
+    mode: window.__KR_TEST__.perfMode,
+    hasClass: document.getElementById('frame').classList.contains('perf-mode'),
+  }));
+  await page.click('#perfToggle .perf-btn[data-perf="optimized"]');
+  const optSet = await page.evaluate(() => ({
+    mode: window.__KR_TEST__.perfMode,
+    hasClass: document.getElementById('frame').classList.contains('perf-mode'),
+  }));
+  const perfToggleOk = titleCheck.perfBtns === 2 && classicSet.mode === 'classic' && !classicSet.hasClass
+    && optSet.mode === 'optimized' && optSet.hasClass;
 
   await page.click('#btnCodex');
   await page.waitForTimeout(80);
@@ -2092,6 +2137,7 @@ try {
 
   report.P4 = {
     titleCheck,
+    perfToggleOk,
     codexOpenOk,
     codexClosedOk,
     hudLayout,
@@ -2100,7 +2146,7 @@ try {
     popupCheck,
   };
 
-  if (!titleCheck.hudHidden || !titleCheck.noTitleScroll || titleCheck.castleCardCount !== 5) report.P4_FAIL = 'Title screen HUD/scroll/5-card check failed';
+  if (!titleCheck.hudHidden || !titleCheck.noTitleScroll || titleCheck.castleCardCount !== 5 || !perfToggleOk) report.P4_FAIL = 'Title screen HUD/scroll/5-card/perfToggle check failed';
   else if (!codexOpenOk.open || !codexOpenOk.hasShield || !codexClosedOk) report.P4_FAIL = 'Codex modal check failed';
   else if (!hudLayout.hudVisible || !hudLayout.warlordText.includes('VESPER') || !hudLayout.hasVesperNodes ||
            hudLayout.cardCount !== 5 || hudLayout.cardsOverlap || !hudLayout.auraFits) {
@@ -2120,7 +2166,7 @@ server.close();
 console.log(JSON.stringify(report, null, 2));
 if (consoleErrors.length) { console.error('CONSOLE ERRORS:', consoleErrors); process.exit(1); }
 const failed = report.A_FAIL || report.SELFTEST_FAIL || report.H_FAIL || report.K_FAIL || report.L_FAIL ||
-  report.T_FAIL || report.MAS_FAIL || report.DEF_FAIL || report.U_FAIL || report.P1_FAIL || report.P2_FAIL || report.P2_5_FAIL || report.P3_FAIL || report.P4_FAIL || report.P4_5_FAIL || report.P5_FAIL || report.P6_FAIL || report.P7_FAIL || report.P8_FAIL || report.P9_FAIL ||
+  report.T_FAIL || report.MAS_FAIL || report.DEF_FAIL || report.U_FAIL || report.P1_FAIL || report.P2_FAIL || report.P2_5_FAIL || report.P3_FAIL || report.P4_FAIL || report.P4_5_FAIL || report.P5_FAIL || report.P6_FAIL || report.P7_FAIL || report.P8_FAIL || report.P9_FAIL || report.P10_FAIL ||
   Object.keys(report.U_intel.viol).length > 0 ||
   Object.values(report.auto).some((r) => Object.keys(r.viol).length > 0) ||
   Object.keys(report.garrison.viol).length > 0 ||

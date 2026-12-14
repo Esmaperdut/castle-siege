@@ -59,6 +59,9 @@ let selectedCastle = 'stonekeep';
 let selectedDiff = 'siege';
 let selectedDirector = 'random';
 let gameSpeed = 1;
+let selectedPerfMode = 'optimized';   // 'classic' | 'optimized'
+let dprCap = 2;
+let lowFpsStreak = 0;
 let hoverUnitType = null;
 let codexOpen = false;
 let codexPausedMatch = false;
@@ -70,11 +73,12 @@ let viewScale = 1;
 const LS_CASTLE = 'kr_castle';
 const LS_DIFF = 'kr_difficulty';
 const LS_DIRECTOR = 'kr_director';
+const LS_PERF = 'kr_perf_mode';
 
 // ---------------------------------------------------------------- canvas sizing
 function resize() {
   const rect = frameEl.getBoundingClientRect();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(dprCap, window.devicePixelRatio || 1);
   const w = Math.max(320, Math.round(rect.width * dpr));
   const h = Math.max(180, Math.round(rect.height * dpr));
   if (cv.width !== w || cv.height !== h) {
@@ -482,6 +486,31 @@ function selectDirector(id) {
   try { localStorage.setItem(LS_DIRECTOR, id); } catch (e) { /* private mode */ }
 }
 
+function setPerfMode(mode) {
+  selectedPerfMode = mode === 'classic' ? 'classic' : 'optimized';
+  const opt = selectedPerfMode === 'optimized';
+  frameEl.classList.toggle('perf-mode', opt);
+  for (const b of document.querySelectorAll('.perf-btn')) {
+    b.classList.toggle('selected', b.dataset.perf === selectedPerfMode);
+  }
+  if (game) game.perfOpt = opt;
+  dprCap = 2;
+  lowFpsStreak = 0;
+  resize();
+  try { localStorage.setItem(LS_PERF, selectedPerfMode); } catch (e) { /* private mode */ }
+}
+
+function buildPerfToggle() {
+  for (const b of document.querySelectorAll('.perf-btn')) {
+    b.addEventListener('click', () => {
+      b.blur();
+      setPerfMode(b.dataset.perf);
+      audio.unlock();
+      audio.uiClick();
+    });
+  }
+}
+
 function cycleCastle(dir) {
   const ids = CASTLE_LIST.map((c) => c.id);
   const i = ids.indexOf(selectedCastle);
@@ -550,11 +579,15 @@ function startMatch() {
   audio.unlock();
   closeCodex(true);
   gameSpeed = 1;
+  dprCap = 2;
+  lowFpsStreak = 0;
+  resize();
   hoverUnitType = null;
   game = createGame({
     castleId: selectedCastle,
     difficultyId: selectedDiff,
     directorId: selectedDirector,
+    perfOpt: selectedPerfMode === 'optimized',
     seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
   });
   attachAudio(game, audio);
@@ -588,6 +621,9 @@ function toTitle() {
   closeCodex(true);
   screen = 'title';
   game = null;
+  dprCap = 2;
+  lowFpsStreak = 0;
+  resize();
   hoverUnitType = null;
   setHudVisible(false);
   show(titleScreen, true);
@@ -823,7 +859,22 @@ function frame(now) {
   fpsTimer += dt;
   fpsFrames++;
   if (fpsTimer >= 0.5) {
-    if (game) game.fps = Math.round(fpsFrames / fpsTimer);
+    const fps = Math.round(fpsFrames / fpsTimer);
+    if (game) {
+      game.fps = fps;
+      if (screen === 'playing' && selectedPerfMode === 'optimized') {
+        if (fps > 0 && fps < 45) {
+          lowFpsStreak++;
+          if (lowFpsStreak >= 3 && dprCap > 1) {
+            dprCap = dprCap > 1.5 ? 1.5 : 1;
+            lowFpsStreak = 0;
+            resize();
+          }
+        } else {
+          lowFpsStreak = 0;
+        }
+      }
+    }
     fpsTimer = 0;
     fpsFrames = 0;
   }
@@ -831,7 +882,9 @@ function frame(now) {
   if (screen === 'playing' && game) {
     syncInput();
     acc += dt * gameSpeed;
-    const maxSteps = Math.max(6, Math.ceil(6 * gameSpeed));
+    const maxSteps = selectedPerfMode === 'optimized'
+      ? Math.max(3, Math.ceil(2.5 * gameSpeed))
+      : Math.max(6, Math.ceil(6 * gameSpeed));
     let steps = 0;
     while (acc >= FIXED_DT && steps < maxSteps) {
       stepGame(game, FIXED_DT);
@@ -891,6 +944,8 @@ function installDebugHook() {
     },
     get speed() { return gameSpeed; },
     setSpeed: (s) => setGameSpeed(s),
+    get perfMode() { return selectedPerfMode; },
+    setPerfMode: (m) => setPerfMode(m),
     get hoverUnitType() { return hoverUnitType; },
     setHoverUnit: (t) => { hoverUnitType = t; },
     openCodex: (tab) => openCodex(tab),
@@ -937,9 +992,11 @@ function boot() {
     const c = localStorage.getItem(LS_CASTLE);
     const d = localStorage.getItem(LS_DIFF);
     const w = localStorage.getItem(LS_DIRECTOR);
+    const p = localStorage.getItem(LS_PERF);
     if (c && CASTLE_LIST.some((x) => x.id === c)) selectedCastle = c;
     if (d && DIFFICULTIES.some((x) => x.id === d)) selectedDiff = d;
     if (w && DIRECTORS.some((x) => x.id === w)) selectedDirector = w;
+    if (p === 'classic' || p === 'optimized') selectedPerfMode = p;
   } catch (e) { /* private mode */ }
 
   initHud({
@@ -957,11 +1014,13 @@ function boot() {
   buildCastleCards();
   buildDiffCards();
   buildDirectorCards();
+  buildPerfToggle();
   buildLegend(pauseLegend);
   buildCodexModal();
   selectCastle(selectedCastle);
   selectDiff(selectedDiff);
   selectDirector(selectedDirector);
+  setPerfMode(selectedPerfMode);
   installDebugHook();
   resize();
   requestAnimationFrame(frame);

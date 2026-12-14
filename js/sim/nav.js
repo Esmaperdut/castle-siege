@@ -15,6 +15,17 @@ export const ROWS = Math.ceil(WORLD_H / CELL); // 45
 export const GRID_N = COLS * ROWS;             // 3600
 
 const INF = 1e9;
+let _fastNav = false;
+export function setNavFastMode(on) { _fastNav = !!on; }
+
+// Pre-allocated stamp-based A* scratch buffers (used when _fastNav is active)
+const _gScore = new Float32Array(GRID_N);
+const _parent = new Int32Array(GRID_N);
+const _seenStamp = new Uint32Array(GRID_N);
+const _closedStamp = new Uint32Array(GRID_N);
+const _heapIds = new Int32Array(GRID_N);
+const _heapPri = new Float32Array(GRID_N);
+let _astarStamp = 1;
 const DIRS = [
   [1, 0, 1],
   [-1, 0, 1],
@@ -135,11 +146,36 @@ function findNearestWalkableCell(grid, cx0, cy0, maxR = 4) {
   return -1;
 }
 
+function hasGridLOSFast(grid, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  let pcx = Math.max(0, Math.min(COLS - 1, (x1 / CELL) | 0));
+  let pcy = Math.max(0, Math.min(ROWS - 1, (y1 / CELL) | 0));
+  if (grid[pcy * COLS + pcx] !== 1) return false;
+  if (len < 1) return true;
+  const steps = Math.max(2, Math.ceil(len / 6));
+  const invSteps = 1 / steps;
+  for (let i = 1; i <= steps; i++) {
+    const t = i * invSteps;
+    const cx = Math.max(0, Math.min(COLS - 1, ((x1 + dx * t) / CELL) | 0));
+    const cy = Math.max(0, Math.min(ROWS - 1, ((y1 + dy * t) / CELL) | 0));
+    if (grid[cy * COLS + cx] !== 1) return false;
+    if (cx !== pcx && cy !== pcy) {
+      if (grid[cy * COLS + pcx] !== 1 || grid[pcy * COLS + cx] !== 1) return false;
+    }
+    pcx = cx;
+    pcy = cy;
+  }
+  return true;
+}
+
 /**
  * Checks whether the straight segment from (x1, y1) to (x2, y2) stays in walkable
  * cells on `grid` without cutting diagonally across blocked corners.
  */
 export function hasGridLOS(grid, x1, y1, x2, y2) {
+  if (_fastNav) return hasGridLOSFast(grid, x1, y1, x2, y2);
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len = Math.hypot(dx, dy);
@@ -278,11 +314,151 @@ export function sampleFlow(grid, field, x, y) {
   return { vx: dx / len, vy: dy / len, dist: field.dist[bestIdx], ok: true };
 }
 
+function findGridPathFast(grid, sx, sy, tx, ty) {
+  const scx = Math.max(0, Math.min(COLS - 1, (sx / CELL) | 0));
+  const scy = Math.max(0, Math.min(ROWS - 1, (sy / CELL) | 0));
+  const tcx = Math.max(0, Math.min(COLS - 1, (tx / CELL) | 0));
+  const tcy = Math.max(0, Math.min(ROWS - 1, (ty / CELL) | 0));
+  const startIdx = findNearestWalkableCell(grid, scx, scy, 4);
+  const goalIdx = findNearestWalkableCell(grid, tcx, tcy, 4);
+  if (startIdx === -1 || goalIdx === -1) return null;
+  if (startIdx === goalIdx) return [{ x: tx, y: ty }];
+
+  _astarStamp++;
+  if (_astarStamp >= 0xffffffff) {
+    _seenStamp.fill(0);
+    _closedStamp.fill(0);
+    _astarStamp = 1;
+  }
+  const stamp = _astarStamp;
+
+  const gx = goalIdx % COLS;
+  const gy = (goalIdx - gx) / COLS;
+
+  _seenStamp[startIdx] = stamp;
+  _gScore[startIdx] = 0;
+  _parent[startIdx] = -1;
+
+  const sx0 = startIdx % COLS;
+  const sy0 = (startIdx - sx0) / COLS;
+  const dx0 = Math.abs(sx0 - gx);
+  const dy0 = Math.abs(sy0 - gy);
+  let heapSize = 1;
+  _heapIds[0] = startIdx;
+  _heapPri[0] = Math.max(dx0, dy0) + 0.41421356 * Math.min(dx0, dy0);
+
+  let found = false;
+  while (heapSize > 0) {
+    const u = _heapIds[0];
+    heapSize--;
+    if (heapSize > 0) {
+      const lastId = _heapIds[heapSize];
+      const lastP = _heapPri[heapSize];
+      let i = 0;
+      while (true) {
+        const l = (i << 1) + 1;
+        if (l >= heapSize) break;
+        const r = l + 1;
+        let c = l;
+        if (r < heapSize && _heapPri[r] < _heapPri[l]) c = r;
+        if (_heapPri[c] >= lastP) break;
+        _heapIds[i] = _heapIds[c];
+        _heapPri[i] = _heapPri[c];
+        i = c;
+      }
+      _heapIds[i] = lastId;
+      _heapPri[i] = lastP;
+    }
+
+    if (u === goalIdx) { found = true; break; }
+    if (_closedStamp[u] === stamp) continue;
+    _closedStamp[u] = stamp;
+
+    const ux = u % COLS;
+    const uy = (u - ux) / COLS;
+    const gu = _gScore[u];
+
+    for (let k = 0; k < DIRS.length; k++) {
+      const d = DIRS[k];
+      const nx = ux + d[0];
+      const ny = uy + d[1];
+      if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
+      const v = ny * COLS + nx;
+      if (_closedStamp[v] === stamp || grid[v] !== 1) continue;
+      if (d[0] !== 0 && d[1] !== 0) {
+        if (grid[uy * COLS + nx] !== 1 || grid[ny * COLS + ux] !== 1) continue;
+      }
+      const ng = gu + d[2];
+      if (_seenStamp[v] !== stamp || ng < _gScore[v]) {
+        _seenStamp[v] = stamp;
+        _gScore[v] = ng;
+        _parent[v] = u;
+        const hdx = Math.abs(nx - gx);
+        const hdy = Math.abs(ny - gy);
+        const pri = ng + Math.max(hdx, hdy) + 0.41421356 * Math.min(hdx, hdy);
+        let hi = heapSize++;
+        while (hi > 0) {
+          const p = (hi - 1) >> 1;
+          if (_heapPri[p] <= pri) break;
+          _heapIds[hi] = _heapIds[p];
+          _heapPri[hi] = _heapPri[p];
+          hi = p;
+        }
+        _heapIds[hi] = v;
+        _heapPri[hi] = pri;
+      }
+    }
+  }
+
+  if (!found) return null;
+
+  const raw = [];
+  let cur = goalIdx;
+  while (cur !== -1) {
+    const cx = cur % COLS;
+    const cy = (cur - cx) / COLS;
+    raw.push(cellToWorld(cx, cy));
+    if (cur === startIdx) break;
+    cur = _parent[cur];
+  }
+  raw.reverse();
+
+  const pts = [{ x: sx, y: sy }];
+  let anchor = 0;
+  while (anchor < raw.length - 1) {
+    let farthest = anchor + 1;
+    for (let probe = raw.length - 1; probe > anchor + 1; probe--) {
+      if (hasGridLOSFast(grid, raw[anchor].x, raw[anchor].y, raw[probe].x, raw[probe].y)) {
+        farthest = probe;
+        break;
+      }
+    }
+    pts.push(raw[farthest]);
+    anchor = farthest;
+  }
+
+  const out = pts.slice(1);
+  const goalCenter = cellToWorld(gx, gy);
+  const goalCellIdx = tcy * COLS + tcx;
+  const last = out.length ? out[out.length - 1] : { x: sx, y: sy };
+  if (grid[goalCellIdx] === 1 && hasGridLOSFast(grid, last.x, last.y, tx, ty)) {
+    if (out.length && dist(last.x, last.y, goalCenter.x, goalCenter.y) < 1) {
+      out[out.length - 1] = { x: tx, y: ty };
+    } else {
+      out.push({ x: tx, y: ty });
+    }
+  } else if (!out.length) {
+    out.push(goalCenter);
+  }
+  return out;
+}
+
 /**
  * Single-layer A* search on `grid` with octile heuristic, strict no-corner-cutting,
  * and LOS string-pulling. Returns array of `{ x, y }` waypoints or `null`.
  */
 export function findGridPath(grid, sx, sy, tx, ty) {
+  if (_fastNav) return findGridPathFast(grid, sx, sy, tx, ty);
   const sc = worldToCell(sx, sy);
   const tc = worldToCell(tx, ty);
   const startIdx = findNearestWalkableCell(grid, sc.cx, sc.cy, 4);

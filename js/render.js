@@ -27,14 +27,26 @@ function hpColor(pct) {
   return '#d9483b';
 }
 
-function drawBar(ctx, x, y, w, h, pct, color, alpha = 1) {
+function drawBar(ctx, x, y, w, h, pct, color, alpha = 1, fast = false) {
+  const fillW = Math.max(0, w * clamp(pct, 0, 1));
+  if (fast) {
+    const prevA = ctx.globalAlpha;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(12, 9, 6, 0.82)';
+    ctx.fillRect(x - w * 0.5 - 1, y - 1, w + 2, h + 2);
+    if (fillW > 0.4) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x - w * 0.5, y, fillW, h);
+    }
+    ctx.globalAlpha = prevA;
+    return;
+  }
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.fillStyle = 'rgba(12, 9, 6, 0.82)';
   ctx.beginPath();
   ctx.roundRect(x - w * 0.5 - 1, y - 1, w + 2, h + 2, 2);
   ctx.fill();
-  const fillW = Math.max(0, w * clamp(pct, 0, 1));
   if (fillW > 0.4) {
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -129,7 +141,7 @@ function drawUnitEntity(ctx, g, u, t) {
   const h = isCmd ? 4 : (orkMeta && orkMeta.barW >= 28) ? 4.5 : (isDefender || isKnight || (orkMeta && orkMeta.barW >= 18) ? 3.5 : 3);
   const alpha = (!isDefender && pct > 0.85) ? 0.72 : 0.96;
   const barY = orkMeta ? orkMeta.barY : (isCmd ? -40 : -34);
-  drawBar(ctx, u.x, u.y + barY, w, h, pct, hpColor(pct), alpha);
+  drawBar(ctx, u.x, u.y + barY, w, h, pct, hpColor(pct), alpha, !!g.perfOpt);
   if (orkMeta && u.burnT > 0 && u.cfg && u.cfg.regen) {
     ctx.save();
     ctx.fillStyle = '#ffb43c';
@@ -153,7 +165,7 @@ function drawSiegeEntity(ctx, g, s, t) {
 
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
-  if (pct < 0.999) drawBar(ctx, s.x, s.y - 34, 30, 4, pct, hpColor(pct), 0.95);
+  if (pct < 0.999) drawBar(ctx, s.x, s.y - 34, 30, 4, pct, hpColor(pct), 0.95, !!g.perfOpt);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
     const queue = (s.squadQueue && s.squadQueue.length === s.squadLeft)
@@ -682,6 +694,10 @@ function drawTowerBadges(ctx, g) {
   ctx.restore();
 }
 
+let _ground = [];
+let _towers = [];
+let _upper = [];
+
 export function renderWorld(ctx, g, uiState = null) {
   const t = g.time;
 
@@ -722,9 +738,12 @@ export function renderWorld(ctx, g, uiState = null) {
   drawRangePreview(ctx, g, uiState);
 
   // ---- collect renderables ---------------------------------------------
-  const ground = [];
-  const towers = [];
-  const upper = [];
+  const ground = g.perfOpt ? _ground : [];
+  const towers = g.perfOpt ? _towers : [];
+  const upper = g.perfOpt ? _upper : [];
+  ground.length = 0;
+  towers.length = 0;
+  upper.length = 0;
 
   const pushUnit = (u) => {
     if (u.layer === 1) upper.push(u);

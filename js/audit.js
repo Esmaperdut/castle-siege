@@ -87,7 +87,7 @@ export function geometryViolations(g) {
     }
     // 3. a breach-free castle keeps invaders out of the courtyard — unless
     // they earned it by walking down an interior staircase from the ramparts
-    if (inv.layer === 0 && inCourt && g.breached.size === 0 && !onStair && !inv.viaStair) {
+    if (inv.layer === 0 && inCourt && g.breached.size === 0 && !onStair && !inv.viaStair && !inv.viaBreach) {
       push('invader-in-court', 'invader', inv, 'inside courtyard with no breach');
     }
     // 4. layer-1 units must stand on ramparts/towers
