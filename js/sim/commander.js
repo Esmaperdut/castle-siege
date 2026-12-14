@@ -1,0 +1,132 @@
+// js/sim/commander.js
+// Player-controlled Commander movement, melee combat, respawn, and passive golden aura.
+
+import { resolveDefenderMovement, getZoneAt } from '../castles.js';
+import { isReachableGroundInvader } from './movement.js';
+import { UNIT_TYPES } from '../unitArt.js';
+import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED } from '../config.js';
+import { dist, dist2 } from '../utils.js';
+import { emitBurst, emitRing, emitPopup } from '../particles.js';
+import { sfx, setFacing } from './state.js';
+import {
+  beginAttack, endAttack, tickAttack, tickLocomotion,
+  siegeStrikePoint, applyDamage,
+} from './combat.js';
+
+export function respawnCommander(g) {
+  const c = g.commander;
+  c.dead = false;
+  c.hp = c.maxHp;
+  c.x = g.castle.commanderStart.x;
+  c.y = g.castle.commanderStart.y;
+  c.layer = g.castle.commanderStart.layer;
+  c.zoneId = (getZoneAt(g.castle, c.x, c.y, c.layer) || {}).id || 'courtyard';
+  c.invulnT = 2.2;
+  c.state = 'idle';
+  emitRing(g.fx, c.x, c.y, { r0: 8, r1: 60, life: 0.5, color: 'rgba(250,222,126,0.9)', width: 3 });
+  emitPopup(g.fx, c.x, c.y - 30, 'COMMANDER REGROUPS', '#f0ca72', 12);
+  sfx(g, 'beacon');
+}
+
+export function findCommanderTarget(g) {
+  const c = g.commander;
+  const maxR = COMMANDER.range + 8;
+  let best = null;
+  let bestD = maxR;
+
+  g.invaderGrid.forEachInRadius(c.x, c.y, maxR, (inv) => {
+    if (inv.insideTower || inv.layer !== c.layer) return;
+    if (c.layer === 0 && !isReachableGroundInvader(g, inv.x, inv.y)) return;
+    const d = dist(c.x, c.y, inv.x, inv.y);
+    if (d < bestD) { bestD = d; best = { ref: inv, kind: 'unit', x: inv.x, y: inv.y }; }
+  });
+
+  for (const s of g.sieges) {
+    if (s.state === 'destroyed' || s.remove) continue;
+    if ((s.kind === 'ladder' || s.kind === 'tower') && s.state !== 'docked') continue;
+    const p = siegeStrikePoint(s);
+    const overParapetRam = s.kind === 'ram' && s.state === 'attack' && c.layer === 1;
+    if (!overParapetRam && p.layer !== c.layer) continue;
+    const d = dist(c.x, c.y, p.x, p.y);
+    const effR = (s.kind === 'ladder' || s.kind === 'tower') ? 26 : (overParapetRam ? maxR + 24 : maxR);
+    if (d < effR && d < bestD + (overParapetRam ? 24 : 0)) {
+      bestD = Math.min(bestD, d);
+      best = { ref: s, kind: 'siege', x: p.x, y: p.y };
+    }
+  }
+  return best;
+}
+
+export function commanderStrike(g, c, target) {
+  emitBurst(g.fx, target.x, target.y - 12, { count: 7, kind: 'spark', color: '#fff0c0', speed: 110, life: 0.32, size: 2.2 });
+  sfx(g, 'clang', false);
+  applyDamage(g, target, COMMANDER.dmg, 'defender_commander');
+}
+
+export function updateCommander(g, dt) {
+  const c = g.commander;
+  c.flash = Math.max(0, c.flash - dt * 4);
+
+  if (c.dead) {
+    c.respawnT -= dt;
+    if (c.respawnT <= 0) respawnCommander(g);
+    return;
+  }
+  if (c.invulnT > 0) c.invulnT -= dt;
+  c.hp = Math.min(c.maxHp, c.hp + COMMANDER.regen * dt);
+
+  const inp = g.input;
+  let mx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+  let my = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
+  const mag = Math.hypot(mx, my);
+  if (mag > 0) { mx /= mag; my /= mag; }
+
+  const speed = COMMANDER.speed;
+  let moved = false;
+  if (mag > 0) {
+    const nx = c.x + mx * speed * dt;
+    const ny = c.y + my * speed * dt;
+    const res = resolveDefenderMovement(g.castle, c.x, c.y, c.layer, nx, ny, g.breached);
+    const dx = res.x - c.x;
+    const dy = res.y - c.y;
+    c.x = res.x;
+    c.y = res.y;
+    c.layer = res.layer;
+    const nextZone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
+    if (nextZone && nextZone.id !== c.zoneId) {
+      c.zoneId = nextZone.id;
+      if (g.time > 0.25) g.zoneEnterFlash = { zoneId: c.zoneId, t: 1.0, max: 1.0 };
+    }
+    if (Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005) moved = true;
+    const vx = dx / dt;
+    if (vx < -10) setFacing(g, c, -1);
+    else if (vx > 10) setFacing(g, c, 1);
+  }
+
+  const target = findCommanderTarget(g);
+  if (target) {
+    if (target.x < c.x - 2) setFacing(g, c, -1);
+    else if (target.x > c.x + 2) setFacing(g, c, 1);
+    beginAttack(c);
+    if (tickAttack(c, dt, UNIT_TYPES.defender_commander.hitPhase)) {
+      commanderStrike(g, c, target);
+    }
+  } else {
+    endAttack(c);
+    tickLocomotion(c, dt, moved, speed);
+  }
+}
+
+export function updateBuffs(g, dt) {
+  g.auraRadius += (AURA_RADIUS - g.auraRadius) * Math.min(1, dt * 7);
+  const r2 = g.auraRadius * g.auraRadius;
+  const c = g.commander;
+  const live = !c.dead;
+
+  for (const d of g.defenders) {
+    if (d.state === 'death') { d.buffed = false; continue; }
+    const on = live && dist2(d.x, d.y, c.x, c.y) <= r2;
+    d.buffed = on;
+    d.buffRate = BUFF_ATK_SPEED;
+  }
+}

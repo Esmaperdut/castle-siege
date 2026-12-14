@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Keep &amp; Rampart — Real-Time Medieval Castle Defense</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20fill='%231a1409'/%3E%3Cpath%20d='M4%2026V12h4V8h4v4h4V8h4v4h4v14z'%20fill='%23c9c2b2'%20stroke='%23f0ca72'%20stroke-width='1.6'/%3E%3Crect%20x='13'%20y='18'%20width='6'%20height='8'%20fill='%235c3c22'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div id="stage">
+  <div id="frame">
+    <canvas id="cv" width="1280" height="720" aria-label="Keep and Rampart battlefield"></canvas>
+
+    <!-- ============================ BATTLE HUD ======================== -->
+    <div id="hud" class="hud hidden" aria-label="Battlefield HUD"></div>
+
+    <!-- ============================ TITLE ============================= -->
+    <div id="titleScreen" class="overlay">
+      <div class="panel">
+        <header class="masthead">
+          <h1>KEEP <span class="amp">&amp;</span> RAMPART</h1>
+          <p class="tagline">Real-Time Medieval Castle Defense &middot; Hold for 4:00 until the Relief Army arrives</p>
+        </header>
+
+        <div class="section-label">I. Choose your fortress</div>
+        <div id="castleRow" class="castle-row"></div>
+
+        <div class="section-label">II. Choose the siege</div>
+        <div id="diffRow" class="diff-row tier-row"></div>
+
+        <div class="section-label">III. Choose the enemy warlord</div>
+        <div id="directorRow" class="diff-row"></div>
+
+        <div class="start-row">
+          <button id="btnStart" class="btn-primary" type="button">BEGIN THE SIEGE</button>
+          <button id="btnCodex" class="btn-ghost" type="button">FIELD CODEX [C]</button>
+          <div class="start-hint">
+            <span><b>Enter</b> start</span>
+            <span><b>&larr; &rarr;</b> castle</span>
+            <span><b>&uarr; &darr;</b> difficulty</span>
+            <span><b>Q / E</b> warlord</span>
+            <span><b>C</b> codex</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================ PAUSE ============================= -->
+    <div id="pauseScreen" class="overlay hidden">
+      <div class="panel panel-sm">
+        <h2>SIEGE PAUSED</h2>
+        <p class="tagline">The horns fall silent&hellip; for now.</p>
+        <div id="pauseLegend" class="legend"></div>
+        <div class="start-row">
+          <button id="btnResume" class="btn-primary" type="button">RESUME</button>
+          <button id="btnCodexPause" class="btn-ghost" type="button">FIELD CODEX [C]</button>
+          <button id="btnRestartPause" class="btn-ghost" type="button">RESTART</button>
+          <button id="btnMenuPause" class="btn-ghost" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================ END =============================== -->
+    <div id="endScreen" class="overlay hidden">
+      <div class="panel">
+        <h2 id="endTitle">THE KEEP HOLDS</h2>
+        <p id="endSub" class="tagline"></p>
+        <div id="endMeta" class="end-meta"></div>
+        <div id="endStats" class="stats-grid"></div>
+        <div class="start-row">
+          <button id="btnRematch" class="btn-primary" type="button">REMATCH &nbsp;[R]</button>
+          <button id="btnMenuEnd" class="btn-ghost" type="button">MAIN MENU &nbsp;[Esc]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================ FIELD CODEX ======================= -->
+    <div id="codexModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="codexTitle">
+      <div class="panel codex-panel">
+        <div class="codex-head">
+          <div>
+            <h2 id="codexTitle">FIELD CODEX &amp; CONTROLS</h2>
+            <p class="tagline">Counters, siege doctrines, warlords, and garrison commands</p>
+          </div>
+          <button id="btnCloseCodex" class="btn-ghost" type="button">CLOSE [Esc]</button>
+        </div>
+        <div id="codexTabs" class="codex-tabs" role="tablist"></div>
+        <div id="codexBody" class="codex-body"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

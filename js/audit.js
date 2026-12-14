@@ -1,0 +1,396 @@
+// js/audit.js
+// Development-only invariant checker. It inspects live simulation state and
+// reports geometry/AI rule violations (units inside masonry, orphaned climbers,
+// stuck soldiers, wrong elevation layers...). Used by the automated verification
+// pass (tests/geometry-audit.mjs) and by window.__KR_AUDIT_API__ in the browser.
+// The shipped game never calls this; it is pure read-only inspection.
+
+import { dist } from './utils.js';
+import { AURA_RADIUS } from './config.js';
+import { getZoneById, isPointInZone, isInOuterFootprint, isInCourtyardArea } from './castles.js';
+import { engineSolidAt, pointInCliffs } from './game.js';
+import { findGridPath, hasGridLOS } from './sim/nav.js';
+
+function inRect(x, y, r, pad = 0) {
+  return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+}
+
+function onRampartOrTower(castle, x, y) {
+  for (const r of castle.ramparts) if (inRect(x, y, r, 2)) return true;
+  for (const t of castle.towers) if (dist(x, y, t.x, t.y) <= t.r + 2) return true;
+  return false;
+}
+
+function onStairRect(castle, x, y) {
+  for (const s of castle.stairs) if (inRect(x, y, s, 4)) return true;
+  return false;
+}
+
+function inBreachOpening(g, x, y) {
+  for (const id of g.breached) {
+    const seg = g.castle.segments.find((s) => s.id === id);
+    if (seg && inRect(x, y, seg, 2)) return true;
+  }
+  return false;
+}
+
+/** True when the point lies in the solid wall ring (outer minus courtyard). */
+function inWallRing(castle, x, y) {
+  if (!isInOuterFootprint(castle, x, y, 0)) return false;
+  // exact courtyard bounds, matching invaderSolidAt in the sim: units standing
+  // on the inner wall-face line are on the floor, not in masonry
+  return !isInCourtyardArea(castle, x, y, 0);
+}
+
+/**
+ * Per-frame invariant sweep. Returns an array of
+ * { kind, who, id, type, x, y, layer, detail }.
+ */
+export function geometryViolations(g) {
+  const out = [];
+  const c = g.castle;
+  const push = (kind, who, u, detail) => out.push({
+    kind, who, id: u.id, type: u.type || u.kind,
+    x: Math.round(u.x), y: Math.round(u.y), layer: u.layer, detail,
+  });
+
+  for (const inv of g.invaders) {
+    if (inv.state === 'death' || inv.remove) continue;
+
+    // 1. climbers must always have a live ladder under them
+    if (inv.climbing) {
+      const lad = g.sieges.find((s) => s.id === inv.ladderId);
+      if (!lad || lad.remove || lad.state === 'destroyed') {
+        push('orphan-climber', 'invader', inv, `climbing with ladder ${inv.ladderId} gone`);
+      }
+      continue; // mid-climb positions are authored, not simulated
+    }
+
+    // 1b. a unit on the ramparts still tied to a ladder and not climbing is
+    // frozen there (the top-out release bug): nobody keeps the tie off-climb
+    if (inv.layer === 1 && inv.ladderId) {
+      push('stranded-climber', 'invader', inv, 'on ramparts still tied to a ladder, not climbing');
+    }
+
+    const inCourt = isInCourtyardArea(c, inv.x, inv.y, -2);
+    const ring = inWallRing(c, inv.x, inv.y);
+    // interior staircases bridge both layers by design; a unit on (or walking
+    // down) a stair is not clipping masonry
+    const onStair = onStairRect(c, inv.x, inv.y) || !!inv.descending;
+
+    // 2. ground invaders may never stand in intact masonry or highland cliffs
+    if (inv.layer === 0 && ring && !onStair && !inBreachOpening(g, inv.x, inv.y)) {
+      push('invader-in-wall', 'invader', inv, 'layer-0 unit inside solid wall ring');
+    }
+    if (inv.layer === 0 && pointInCliffs(c, inv.x, inv.y, -2)) {
+      push('invader-in-cliff', 'invader', inv, 'layer-0 unit inside impassable highland cliff');
+    }
+    // 3. a breach-free castle keeps invaders out of the courtyard — unless
+    // they earned it by walking down an interior staircase from the ramparts
+    if (inv.layer === 0 && inCourt && g.breached.size === 0 && !onStair && !inv.viaStair) {
+      push('invader-in-court', 'invader', inv, 'inside courtyard with no breach');
+    }
+    // 4. layer-1 units must stand on ramparts/towers
+    if (inv.layer === 1 && !onStair && !onRampartOrTower(c, inv.x, inv.y)) {
+      push('layer1-off-walk', 'invader', inv, 'layer-1 unit off ramparts/towers');
+    }
+  }
+
+  for (const d of g.defenders) {
+    if (d.state === 'death' || d.remove) continue;
+    const marching = !!(d.route && d.route.length);
+    if (marching) continue; // route waypoints are walkable by construction
+    if (d.layer === 0) {
+      if (!isInCourtyardArea(c, d.x, d.y, 6)) push('defender-off-court', 'defender', d, 'layer-0 defender outside courtyard');
+      if (inRect(d.x, d.y, c.keep, 2)) push('defender-in-keep', 'defender', d, 'defender inside solid keep');
+    } else if (!onRampartOrTower(c, d.x, d.y)) {
+      push('defender-off-rampart', 'defender', d, 'layer-1 defender off ramparts/towers');
+    }
+  }
+
+  const cmd = g.commander;
+  if (!cmd.dead) {
+    const cmdStair = onStairRect(c, cmd.x, cmd.y);
+    if (!cmdStair && cmd.layer === 0 && !isInCourtyardArea(c, cmd.x, cmd.y, 6)) {
+      push('commander-off-court', 'commander', cmd, 'commander outside courtyard on layer 0');
+    }
+    if (!cmdStair && cmd.layer === 1 && !onRampartOrTower(c, cmd.x, cmd.y)) {
+      push('commander-off-rampart', 'commander', cmd, 'commander off ramparts on layer 1');
+    }
+  }
+
+  // hard rule: nobody leaves the battlefield once entered (spawn apron allowed strictly during inward entry)
+  const bounds = (u, who) => {
+    const strict = (who !== 'invader' && who !== 'siege') || u.entered || u.layer === 1;
+    const minX = strict ? -4 : -220;
+    const maxX = strict ? 1284 : 1500;
+    const minY = strict ? -4 : -220;
+    const maxY = strict ? 724 : 940;
+    if (u.x < minX || u.x > maxX || u.y < minY || u.y > maxY) {
+      push('out-of-bounds', who, u, `position (${Math.round(u.x)},${Math.round(u.y)}) off ${strict ? '1280x720 field' : 'spawn apron'}`);
+    }
+  };
+  for (const inv of g.invaders) if (inv.state !== 'death' && !inv.remove) bounds(inv, 'invader');
+  for (const s of g.sieges) if (s.state !== 'destroyed' && !s.remove) bounds(s, 'siege');
+  for (const d of g.defenders) if (d.state !== 'death' && !d.remove) bounds(d, 'defender');
+  if (!cmd.dead) bounds(cmd, 'commander');
+
+  // hard rule: a ladder (or siege tower) never leans on a breached (hole)
+  // segment — it topples the moment the segment breaches
+  for (const s of g.sieges) {
+    if (s.kind !== 'ladder' && s.kind !== 'tower') continue;
+    if (s.remove || s.state === 'destroyed') continue;
+    if (g.breached.has(s.segId)) {
+      push('engine-on-breach', 'siege', s, `${s.kind} ${s.id} still docked/approaching breached ${s.segId}`);
+    }
+  }
+
+  // hard rule: the collision safety-net must never have to fire. An eject
+  // means some steering path put a unit inside masonry, even for one frame.
+  if (g.ejectCount > 0) {
+    push('eject-used', 'game', { id: 0, type: 'game', x: 0, y: 0, layer: 0 }, `${g.ejectCount} collision eject(s) this match`);
+  }
+
+  // hard rule: no siege engine ever rolls through the castle footprint
+  // (wall ring, courtyard, keep) — rams wrap around it instead
+  for (const s of g.sieges) {
+    if (s.remove || s.state === 'destroyed') continue;
+    if (engineSolidAt(g, s.x, s.y)) {
+      push('engine-in-footprint', 'siege', s, `${s.kind} ${s.id} inside the footprint at (${Math.round(s.x)},${Math.round(s.y)})`);
+    }
+  }
+
+  // hard rule: a defender with no threat in its zone and nothing to fight
+  // must be back home (walking home is fine — being parked outside the zone
+  // with an empty zone is not)
+  for (const d of g.defenders) {
+    if (d.state === 'death' || d.remove || d.attacking) continue;
+    if (d.route && d.route.length) continue;
+    // a mason mid-march to a damaged wall is on repair duty, not loitering
+    if (d.cfg.repair && d.repairWalk) continue;
+    const isZoneDef = !d.cfg.ranged && !d.cfg.repair && !!d.zoneId;
+    const zone = isZoneDef ? getZoneById(c, d.zoneId) : null;
+    if (zone && !isPointInZone(c, zone, d.x, d.y, 20)) {
+      push('defender-out-of-zone', 'defender', d, `outside assigned ${zone.id} at (${Math.round(d.x)},${Math.round(d.y)})`);
+      continue;
+    }
+    const drift = Math.hypot(d.x - d.postX, d.y - d.postY);
+    if (drift <= (zone ? 24 : AURA_RADIUS + 24)) continue;
+    let threat = false;
+    for (const inv of g.invaders) {
+      if (inv.insideTower || inv.state === 'death' || inv.remove) continue;
+      if (inv.layer !== d.layer) continue;
+      if (d.layer === 0 && !d.cfg.ranged && !isInCourtyardArea(c, inv.x, inv.y, 4) && !inBreachOpening(g, inv.x, inv.y)) continue;
+      if (zone) {
+        if (zone.layer === 0 || isPointInZone(c, zone, inv.x, inv.y, 12)) { threat = true; break; }
+      } else if (dist(inv.x, inv.y, d.postX, d.postY) <= AURA_RADIUS) {
+        threat = true;
+        break;
+      }
+    }
+    if (!threat && d.layer === 1) {
+      for (const s of g.sieges) {
+        if (s.state === 'destroyed' || s.remove) continue;
+        if ((s.kind === 'ladder' || s.kind === 'tower') && s.state === 'docked') {
+          if (zone ? (zone.dockSlotIds.includes(s.slotId) || zone.segmentIds.includes(s.segId))
+                   : dist(s.rampartX, s.rampartY, d.postX, d.postY) <= AURA_RADIUS + 20) {
+            threat = true;
+            break;
+          }
+        } else if (zone && d.cfg.antiSiege && s.kind === 'ram' && s.state === 'attack' && zone.segmentIds.includes(s.segId)) {
+          threat = true;
+          break;
+        }
+      }
+    }
+    if (!threat) {
+      push('defender-out-of-zone', 'defender', d, `parked ${Math.round(drift)}px from post with an empty zone`);
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Idle-stuck detector: keeps a short position history per entity and flags
+ * living combatants that have made no progress for `window` seconds while
+ * neither attacking, climbing nor holding a ranged line.
+ */
+export function createIdleTracker(windowSecs = 3) {
+  const hist = new Map(); // id -> [{t,x,y}]
+  return function check(g, now) {
+    const out = [];
+    const consider = (u, skip) => {
+      if (skip || u.state === 'death' || u.remove || u.attacking) {
+        // gaps in coverage (attacking/climbing/etc.) must not linger in the
+        // history, or a unit that fought for 20s then moved 2px reads as frozen
+        hist.delete(u.id);
+        return;
+      }
+      let h = hist.get(u.id);
+      if (!h) { h = []; hist.set(u.id, h); }
+      h.push({ t: now, x: u.x, y: u.y });
+      while (h.length > 2 && now - h[0].t > windowSecs + 0.5) h.shift();
+      if (h.length < 2) return;
+      const old = h[0];
+      if (now - old.t < windowSecs) return;
+      const moved = Math.hypot(u.x - old.x, u.y - old.y);
+      if (moved < 2) out.push({
+        kind: 'idle-stuck', who: u.role === 'commander' ? 'commander' : 'unit',
+        id: u.id, type: u.type || u.kind, x: Math.round(u.x), y: Math.round(u.y),
+        layer: u.layer, detail: `no movement for ${(now - old.t).toFixed(1)}s`,
+      });
+    };
+
+    for (const inv of g.invaders) {
+      // archers hold a fire line on purpose; carriers/escorts follow engines;
+      // stationed defenders waiting at an empty post are by design — the
+      // combat tracker's defender-passive check owns that case instead.
+      // crowdWait = second-rank melee holding behind a full front rank (by design)
+      const skip = inv.role === 'archer' || inv.ladderId || inv.towerId || inv.ramId || inv.climbing || inv.crowdWait;
+      consider(inv, skip);
+    }
+    return out;
+  };
+}
+
+/**
+ * Combat-effectiveness tracker: catches AI that LOOKS busy but changes nothing.
+ *  - wall-attack-no-damage: attackers pressing a segment for `windowSecs`
+ *    while its HP never moves (swings that never land).
+ *  - defender-passive: a threat inside a defender's post zone while the
+ *    defender neither moves nor fights.
+ */
+export function createCombatTracker(windowSecs = 6) {
+  const segHist = new Map(); // segId -> { t, hp }
+  const dHist = new Map();   // defenderId -> [{t,x,y}]
+  return function check(g, now) {
+    const out = [];
+
+    for (const seg of g.castle.segments) {
+      const hp = g.segmentHp[seg.id];
+      let h = segHist.get(seg.id);
+      if (!h) { h = { t: now, hp, dmg0: g.segDmg[seg.id] || 0, streak: 0 }; segHist.set(seg.id, h); }
+      if (now - h.t < windowSecs) continue;
+      let pressing = 0;
+      for (const inv of g.invaders) {
+        if (inv.state === 'death' || inv.remove || inv.climbing) continue;
+        if (!inv.attacking) continue;
+        // only count swings that actually target the masonry: an archer lobbing
+        // arrows over the wall, or a raider brawling with a defender at the
+        // wall face, is busy but not "pressing the wall"
+        if (inv.dbg !== 'hack') continue;
+        const cx = seg.x + seg.w * 0.5;
+        const cy = seg.y + seg.h * 0.5;
+        if (Math.hypot(inv.x - cx, inv.y - cy) < 90) pressing++;
+      }
+      // Damage dealt inside this window — even if a mason repaired it straight
+      // back — means the swings are landing. Only an untouched section while
+      // attackers press it is a real frozen-attacker bug. Net HP alone would
+      // misread a chip==repair stalemate as "no damage".
+      const damaged = (g.segDmg[seg.id] || 0) > h.dmg0;
+      const idleWindow = pressing > 0 && !damaged && g.breached.size === 0;
+      h.streak = idleWindow ? h.streak + 1 : 0;
+      // two consecutive silent windows: a real frozen attacker, not a blip
+      if (h.streak >= 2) {
+        out.push({
+          kind: 'wall-attack-no-damage', who: 'segment', id: seg.id, type: seg.id,
+          x: Math.round(cx0(seg)), y: Math.round(cy0(seg)), layer: 0,
+          detail: `${pressing} attacker(s), segment took no damage for ${((now - h.t) * 2).toFixed(1)}s (2 windows)`,
+        });
+      }
+      segHist.set(seg.id, { t: now, hp, dmg0: g.segDmg[seg.id] || 0, streak: h.streak });
+    }
+
+    for (const d of g.defenders) {
+      if ((d.cfg && d.cfg.repair) || d.state === 'death' || d.remove || d.attacking || (d.route && d.route.length)) {
+        dHist.delete(d.id);
+        continue;
+      }
+      const isZoneDef = !d.cfg.ranged && !!d.zoneId;
+      const zone = isZoneDef ? getZoneById(g.castle, d.zoneId) : null;
+      const wallHasBreach = !!(zone && zone.layer === 1 && zone.segmentIds.some((id) => g.breached.has(id)));
+      const reachableInZone = (tx, ty) => {
+        if (!zone || zone.layer === 0 || !wallHasBreach) return true;
+        g.nav.ensureBuilt(g);
+        if (hasGridLOS(g.nav.defL1, d.x, d.y, tx, ty) && isPointInZone(g.castle, zone, (d.x + tx) * 0.5, (d.y + ty) * 0.5, 14)) return true;
+        const p = findGridPath(g.nav.defL1, d.x, d.y, tx, ty);
+        return !!(p && p.length && p.every((pt) => isPointInZone(g.castle, zone, pt.x, pt.y, 16)));
+      };
+      let threat = false;
+      for (const inv of g.invaders) {
+        if (inv.insideTower || inv.state === 'death' || inv.remove) continue;
+        if (inv.layer !== d.layer) continue;
+        if (d.layer === 0 && !d.cfg.ranged && !isInCourtyardArea(g.castle, inv.x, inv.y, 4) && !inBreachOpening(g, inv.x, inv.y)) continue;
+        if (zone) {
+          if ((zone.layer === 0 || isPointInZone(g.castle, zone, inv.x, inv.y, 12)) && reachableInZone(inv.x, inv.y)) {
+            threat = true;
+            break;
+          }
+        } else if (dist(inv.x, inv.y, d.postX, d.postY) <= AURA_RADIUS) {
+          threat = true;
+          break;
+        }
+      }
+      if (!threat && zone && d.layer === 1) {
+        for (const s of g.sieges) {
+          if (s.state === 'destroyed' || s.remove) continue;
+          if ((s.kind === 'ladder' || s.kind === 'tower') && s.state === 'docked'
+              && (zone.dockSlotIds.includes(s.slotId) || zone.segmentIds.includes(s.segId))
+              && reachableInZone(s.rampartX, s.rampartY)) {
+            threat = true;
+            break;
+          }
+        }
+      }
+      if (!threat) { dHist.delete(d.id); continue; }
+      let h = dHist.get(d.id);
+      if (!h) { h = []; dHist.set(d.id, h); }
+      h.push({ t: now, x: d.x, y: d.y });
+      while (h.length > 2 && now - h[0].t > windowSecs + 0.5) h.shift();
+      if (h.length < 2 || now - h[0].t < windowSecs) continue;
+      const moved = Math.hypot(d.x - h[0].x, d.y - h[0].y);
+      if (moved < 2) {
+        out.push({
+          kind: 'defender-passive', who: 'defender', id: d.id, type: d.type,
+          x: Math.round(d.x), y: Math.round(d.y), layer: d.layer,
+          detail: `threat in post zone, no movement/fight for ${(now - h[0].t).toFixed(1)}s`,
+        });
+      }
+    }
+    return out;
+  };
+}
+
+function cx0(seg) { return seg.x + seg.w * 0.5; }
+function cy0(seg) { return seg.y + seg.h * 0.5; }
+
+/**
+ * Teleport tracker: an elevation change must be gradual — staircases and
+ * climbs move a unit a few px per frame. A layer flip with a large position
+ * jump means a unit teleported off a wall (the old "jump down" behaviour),
+ * skipping the castle interior entirely.
+ */
+export function createTeleportTracker(maxJump = 24) {
+  const byGame = new WeakMap();
+  return function check(g) {
+    let seen = byGame.get(g);
+    if (!seen) { seen = new Map(); byGame.set(g, seen); }
+    const out = [];
+    for (const inv of g.invaders) {
+      if (inv.state === 'death' || inv.remove) { seen.delete(inv.id); continue; }
+      const prev = seen.get(inv.id);
+      seen.set(inv.id, { x: inv.x, y: inv.y, layer: inv.layer });
+      if (!prev || prev.layer === inv.layer) continue;
+      const jump = Math.hypot(inv.x - prev.x, inv.y - prev.y);
+      if (jump > maxJump) {
+        out.push({
+          kind: 'teleport-jump', who: 'unit', id: inv.id, type: inv.type,
+          x: Math.round(inv.x), y: Math.round(inv.y), layer: inv.layer,
+          detail: `layer ${prev.layer}->${inv.layer} across a ${Math.round(jump)}px jump`,
+        });
+      }
+    }
+    return out;
+  };
+}

@@ -1,0 +1,1094 @@
+// js/castles.js
+// Single source of truth for castle geometry, elevation layers, staircases,
+// watchtowers, breachable walls/gates, ladder/tower dock slots, and approach roads.
+// Canonical logical coordinate system: 1280 x 720.
+
+export const WORLD_W = 1280;
+export const WORLD_H = 720;
+
+export const CASTLES = {
+  stonekeep: {
+    id: 'stonekeep',
+    name: 'Stonekeep Bastion',
+    subtitle: 'Open Plains · Four-Front Square Fortress',
+    description: 'Balanced square stone keep on sun-baked plains. Broad 62px ramparts and four corner watchtowers guard straight roads from every compass point.',
+    biome: 'plains',
+    seed: 20260701,
+    hudSafeTop: 46,
+    hudSafeBottom: 58,
+    // Outer wall rectangle (stonework outer perimeter)
+    outerRect: { x: 392, y: 158, w: 496, h: 404 },
+    wallThickness: 62,
+    // Walkable courtyard (layer 0) - inner floor rectangle
+    courtyard: { x: 454, y: 220, w: 372, h: 280 },
+    // Central Keep (solid obstacle on courtyard; spawns defenders at keepDoor)
+    keep: { x: 586, y: 310, w: 108, h: 92, bannerX: 640, bannerY: 344, maxHp: 2500 },
+    keepDoor: { x: 640, y: 414 },
+    commanderStart: { x: 640, y: 446, layer: 0 },
+    // Walkable rampart rectangles (layer 1)
+    ramparts: [
+      { id: 'ramp_n', side: 'N', x: 392, y: 158, w: 496, h: 62 },
+      { id: 'ramp_s', side: 'S', x: 392, y: 500, w: 496, h: 62 },
+      { id: 'ramp_w', side: 'W', x: 392, y: 158, w: 62,  h: 404 },
+      { id: 'ramp_e', side: 'E', x: 826, y: 158, w: 62,  h: 404 },
+    ],
+    // Watchtowers (layer 1, grant ranged bonus)
+    towers: [
+      { id: 'tower_nw', name: 'NW Tower', x: 418, y: 184, r: 42, rangeBonus: 1.35 },
+      { id: 'tower_ne', name: 'NE Tower', x: 862, y: 184, r: 42, rangeBonus: 1.35 },
+      { id: 'tower_sw', name: 'SW Tower', x: 418, y: 536, r: 42, rangeBonus: 1.35 },
+      { id: 'tower_se', name: 'SE Tower', x: 862, y: 536, r: 42, rangeBonus: 1.35 },
+    ],
+    // Interior stone staircases bridging layer 0 (courtyard) <-> layer 1 (ramparts)
+    stairs: [
+      { id: 'stair_nw', x: 460, y: 214, w: 80, h: 36, ascendDir: 'left',  topPt: { x: 438, y: 204 }, botPt: { x: 552, y: 242 } },
+      { id: 'stair_ne', x: 740, y: 214, w: 80, h: 36, ascendDir: 'right', topPt: { x: 842, y: 204 }, botPt: { x: 728, y: 242 } },
+      { id: 'stair_sw', x: 460, y: 470, w: 80, h: 36, ascendDir: 'left',  topPt: { x: 438, y: 516 }, botPt: { x: 552, y: 478 } },
+      { id: 'stair_se', x: 740, y: 470, w: 80, h: 36, ascendDir: 'right', topPt: { x: 842, y: 516 }, botPt: { x: 728, y: 478 } },
+    ],
+    // Breachable gates & curtain wall segments
+    segments: [
+      {
+        id: 'south_gate', name: 'South Main Gate', kind: 'gate', side: 'S',
+        x: 592, y: 498, w: 96, h: 66, maxHp: 900,
+        approachDir: 'up',
+        dockPoint: { x: 640, y: 598 },
+        entryPoint: { x: 640, y: 484 },
+        rampartPoint: { x: 640, y: 546 },
+        hasTurrets: true,
+      },
+      {
+        id: 'north_gate', name: 'North Postern Gate', kind: 'gate', side: 'N',
+        x: 602, y: 156, w: 76, h: 66, maxHp: 680,
+        approachDir: 'down',
+        dockPoint: { x: 640, y: 122 },
+        entryPoint: { x: 640, y: 236 },
+        rampartPoint: { x: 640, y: 174 },
+        hasTurrets: false,
+      },
+      {
+        id: 'west_wall', name: 'West Curtain Wall', kind: 'wall', side: 'W',
+        x: 392, y: 300, w: 62, h: 120, maxHp: 760,
+        approachDir: 'right',
+        dockPoint: { x: 356, y: 360 },
+        entryPoint: { x: 470, y: 360 },
+        rampartPoint: { x: 408, y: 360 },
+      },
+      {
+        id: 'east_wall', name: 'East Curtain Wall', kind: 'wall', side: 'E',
+        x: 826, y: 300, w: 62, h: 120, maxHp: 760,
+        approachDir: 'left',
+        dockPoint: { x: 924, y: 360 },
+        entryPoint: { x: 810, y: 360 },
+        rampartPoint: { x: 872, y: 360 },
+      },
+    ],
+    // Dedicated docking slots for Assault Ladders and Siege Towers (cleanly spaced off corners/gates)
+    dockSlots: [
+      { id: 'n_left',  side: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 526, y: 128 }, rampartPt: { x: 526, y: 176 }, segmentId: 'north_gate' },
+      { id: 'n_right', side: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 754, y: 128 }, rampartPt: { x: 754, y: 176 }, segmentId: 'north_gate' },
+      { id: 'e_top',   side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 918, y: 284 }, rampartPt: { x: 870, y: 284 }, segmentId: 'east_wall' },
+      { id: 'e_bot',   side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 918, y: 436 }, rampartPt: { x: 870, y: 436 }, segmentId: 'east_wall' },
+      { id: 'w_top',   side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 362, y: 284 }, rampartPt: { x: 410, y: 284 }, segmentId: 'west_wall' },
+      { id: 'w_bot',   side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 362, y: 436 }, rampartPt: { x: 410, y: 436 }, segmentId: 'west_wall' },
+      { id: 's_left',  side: 'S', approachDir: 'up',    types: ['ladder'],          groundPt: { x: 522, y: 592 }, rampartPt: { x: 522, y: 544 }, segmentId: 'south_gate' },
+      { id: 's_right', side: 'S', approachDir: 'up',    types: ['ladder'],          groundPt: { x: 758, y: 592 }, rampartPt: { x: 758, y: 544 }, segmentId: 'south_gate' },
+    ],
+    // Enemy spawn lanes (roads from outside screen edge toward fortress)
+    approachRoads: [
+      { id: 'road_n',  side: 'N', spawnPt: { x: 640,  y: -44 }, targetSegment: 'north_gate', waypoints: [{ x: 640, y: -44 },   { x: 640, y: 102 },  { x: 640, y: 122 }] },
+      { id: 'road_s',  side: 'S', spawnPt: { x: 640,  y: 774 }, targetSegment: 'south_gate', waypoints: [{ x: 640, y: 774 },  { x: 640, y: 618 },  { x: 640, y: 598 }] },
+      { id: 'road_w',  side: 'W', spawnPt: { x: -52,  y: 360 }, targetSegment: 'west_wall',  waypoints: [{ x: -52, y: 360 },   { x: 220, y: 360 },  { x: 356, y: 360 }] },
+      { id: 'road_e',  side: 'E', spawnPt: { x: 1332, y: 360 }, targetSegment: 'east_wall',  waypoints: [{ x: 1332, y: 360 }, { x: 1060, y: 360 }, { x: 924, y: 360 }] },
+      { id: 'road_nw', side: 'N', spawnPt: { x: -52,  y: 118 }, targetSegment: 'north_gate', waypoints: [{ x: -52, y: 118 },   { x: 130, y: 118 },  { x: 340, y: 124 }, { x: 526, y: 128 }] },
+      { id: 'road_ne', side: 'N', spawnPt: { x: 1332, y: 118 }, targetSegment: 'north_gate', waypoints: [{ x: 1332, y: 118 }, { x: 1150, y: 118 }, { x: 940, y: 124 }, { x: 754, y: 128 }] },
+      { id: 'road_sw', side: 'S', spawnPt: { x: -52,  y: 636 }, targetSegment: 'south_gate', waypoints: [{ x: -52, y: 636 },   { x: 160, y: 628 },  { x: 340, y: 608 }, { x: 522, y: 592 }] },
+      { id: 'road_se', side: 'S', spawnPt: { x: 1332, y: 636 }, targetSegment: 'south_gate', waypoints: [{ x: 1332, y: 636 }, { x: 1120, y: 628 }, { x: 940, y: 608 }, { x: 758, y: 592 }] },
+    ],
+    // Scenic props outside castle (avoiding roads)
+    scenicTrees: [
+      { x: 215, y: 195, count: 4 }, { x: 175, y: 265, count: 3 }, { x: 265, y: 475, count: 3 },
+      { x: 135, y: 520, count: 4 }, { x: 1020, y: 185, count: 4 }, { x: 1110, y: 245, count: 3 },
+      { x: 990, y: 465, count: 3 }, { x: 1135, y: 520, count: 4 }, { x: 310, y: 225, count: 2 },
+      { x: 970, y: 230, count: 2 },
+    ],
+    cliffs: [],
+  },
+
+  ironcrag: {
+    id: 'ironcrag',
+    name: 'Ironcrag Citadel',
+    subtitle: 'Highland Pass · 5-Tower Asymmetric Fortress',
+    description: 'Elongated highland citadel wedged between rocky crags. Thick 60px walls, a North Great Bastion, and an off-center East Keep guard the pass.',
+    biome: 'highlands',
+    seed: 20260819,
+    hudSafeTop: 46,
+    hudSafeBottom: 58,
+    outerRect: { x: 330, y: 178, w: 620, h: 364 },
+    wallThickness: 60,
+    courtyard: { x: 390, y: 238, w: 500, h: 244 },
+    // Off-center Eastern Keep!
+    keep: { x: 708, y: 314, w: 106, h: 92, bannerX: 761, bannerY: 348, maxHp: 2600 },
+    keepDoor: { x: 761, y: 418 },
+    commanderStart: { x: 640, y: 366, layer: 0 },
+    ramparts: [
+      { id: 'ramp_n', side: 'N', x: 330, y: 178, w: 620, h: 60 },
+      { id: 'ramp_s', side: 'S', x: 330, y: 482, w: 620, h: 60 },
+      { id: 'ramp_w', side: 'W', x: 330, y: 178, w: 60,  h: 364 },
+      { id: 'ramp_e', side: 'E', x: 890, y: 178, w: 60,  h: 364 },
+    ],
+    towers: [
+      { id: 'tower_nw',     name: 'NW Watchtower',     x: 356, y: 204, r: 40, rangeBonus: 1.35 },
+      { id: 'tower_ne',     name: 'NE Watchtower',     x: 924, y: 204, r: 40, rangeBonus: 1.35 },
+      { id: 'tower_sw',     name: 'SW Watchtower',     x: 356, y: 516, r: 40, rangeBonus: 1.35 },
+      { id: 'tower_se',     name: 'SE Watchtower',     x: 924, y: 516, r: 40, rangeBonus: 1.35 },
+      { id: 'tower_bastion',name: 'North Great Bastion',x: 640, y: 208, r: 50, rangeBonus: 1.45 },
+    ],
+    stairs: [
+      { id: 'stair_nw',  x: 394, y: 232, w: 78, h: 36, ascendDir: 'left',  topPt: { x: 374, y: 222 }, botPt: { x: 484, y: 258 } },
+      { id: 'stair_bnw', x: 514, y: 232, w: 76, h: 36, ascendDir: 'right', topPt: { x: 598, y: 222 }, botPt: { x: 504, y: 258 } },
+      { id: 'stair_bne', x: 690, y: 232, w: 76, h: 36, ascendDir: 'left',  topPt: { x: 682, y: 222 }, botPt: { x: 776, y: 258 } },
+      { id: 'stair_ne',  x: 808, y: 232, w: 78, h: 36, ascendDir: 'right', topPt: { x: 906, y: 222 }, botPt: { x: 796, y: 258 } },
+      { id: 'stair_sw',  x: 394, y: 452, w: 78, h: 36, ascendDir: 'left',  topPt: { x: 374, y: 498 }, botPt: { x: 484, y: 462 } },
+      { id: 'stair_se',  x: 808, y: 452, w: 78, h: 36, ascendDir: 'right', topPt: { x: 906, y: 498 }, botPt: { x: 796, y: 462 } },
+    ],
+    segments: [
+      {
+        id: 'west_gate', name: 'West Twin-Turret Gate', kind: 'gate', side: 'W',
+        x: 328, y: 312, w: 64, h: 96, maxHp: 1050,
+        approachDir: 'right',
+        dockPoint: { x: 292, y: 360 },
+        entryPoint: { x: 408, y: 360 },
+        rampartPoint: { x: 346, y: 360 },
+        hasTurrets: true,
+      },
+      {
+        id: 'east_gate', name: 'East Postern Gate', kind: 'gate', side: 'E',
+        x: 888, y: 322, w: 64, h: 76, maxHp: 700,
+        approachDir: 'left',
+        dockPoint: { x: 988, y: 360 },
+        entryPoint: { x: 872, y: 360 },
+        rampartPoint: { x: 934, y: 360 },
+        hasTurrets: false,
+      },
+      {
+        id: 'north_wall_w', name: 'NW Curtain Wall', kind: 'wall', side: 'N',
+        x: 446, y: 178, w: 120, h: 60, maxHp: 750,
+        approachDir: 'down',
+        dockPoint: { x: 506, y: 142 },
+        entryPoint: { x: 506, y: 256 },
+        rampartPoint: { x: 506, y: 194 },
+      },
+      {
+        id: 'north_wall_e', name: 'NE Curtain Wall', kind: 'wall', side: 'N',
+        x: 714, y: 178, w: 120, h: 60, maxHp: 750,
+        approachDir: 'down',
+        dockPoint: { x: 774, y: 142 },
+        entryPoint: { x: 774, y: 256 },
+        rampartPoint: { x: 774, y: 194 },
+      },
+      {
+        id: 'south_wall', name: 'South Curtain Wall', kind: 'wall', side: 'S',
+        x: 560, y: 482, w: 160, h: 60, maxHp: 820,
+        approachDir: 'up',
+        dockPoint: { x: 640, y: 578 },
+        entryPoint: { x: 640, y: 466 },
+        rampartPoint: { x: 640, y: 526 },
+      },
+    ],
+    dockSlots: [
+      { id: 'nw_wall', side: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 492, y: 148 }, rampartPt: { x: 492, y: 194 }, segmentId: 'north_wall_w' },
+      { id: 'ne_wall', side: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 788, y: 148 }, rampartPt: { x: 788, y: 194 }, segmentId: 'north_wall_e' },
+      { id: 's_west',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 520, y: 572 }, rampartPt: { x: 520, y: 526 }, segmentId: 'south_wall' },
+      { id: 's_east',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 760, y: 572 }, rampartPt: { x: 760, y: 526 }, segmentId: 'south_wall' },
+      { id: 'w_north', side: 'W', approachDir: 'right', types: ['ladder'],          groundPt: { x: 300, y: 270 }, rampartPt: { x: 346, y: 270 }, segmentId: 'west_gate' },
+      { id: 'w_south', side: 'W', approachDir: 'right', types: ['ladder'],          groundPt: { x: 300, y: 450 }, rampartPt: { x: 346, y: 450 }, segmentId: 'west_gate' },
+      { id: 'e_north', side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 980, y: 270 }, rampartPt: { x: 934, y: 270 }, segmentId: 'east_gate' },
+      { id: 'e_south', side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 980, y: 450 }, rampartPt: { x: 934, y: 450 }, segmentId: 'east_gate' },
+    ],
+    approachRoads: [
+      { id: 'road_w',  side: 'W', spawnPt: { x: -52,  y: 360 }, targetSegment: 'west_gate',    waypoints: [{ x: -52, y: 360 },  { x: 170, y: 360 },  { x: 292, y: 360 }] },
+      { id: 'road_e',  side: 'E', spawnPt: { x: 1332, y: 360 }, targetSegment: 'east_gate',    waypoints: [{ x: 1332, y: 360 }, { x: 1110, y: 360 }, { x: 988, y: 360 }] },
+      { id: 'road_nw', side: 'N', spawnPt: { x: -52,  y: 148 }, targetSegment: 'north_wall_w', waypoints: [{ x: -52, y: 148 },  { x: 64, y: 148 },   { x: 255, y: 148 }, { x: 492, y: 148 }] },
+      { id: 'road_ne', side: 'N', spawnPt: { x: 1332, y: 148 }, targetSegment: 'north_wall_e', waypoints: [{ x: 1332, y: 148 }, { x: 1216, y: 148 }, { x: 1020, y: 148 }, { x: 788, y: 148 }] },
+      { id: 'road_sw', side: 'S', spawnPt: { x: -52,  y: 592 }, targetSegment: 'south_wall',   waypoints: [{ x: -52, y: 592 },  { x: 85, y: 592 },   { x: 265, y: 578 }, { x: 520, y: 572 }] },
+      { id: 'road_se', side: 'S', spawnPt: { x: 1332, y: 592 }, targetSegment: 'south_wall',   waypoints: [{ x: 1332, y: 592 }, { x: 1195, y: 592 }, { x: 1015, y: 578 }, { x: 760, y: 572 }] },
+    ],
+    scenicTrees: [
+      { x: 140, y: 245, count: 4 }, { x: 225, y: 270, count: 2 }, { x: 150, y: 470, count: 4 },
+      { x: 240, y: 500, count: 2 }, { x: 1120, y: 238, count: 4 }, { x: 1050, y: 280, count: 2 },
+      { x: 1125, y: 475, count: 4 }, { x: 1045, y: 512, count: 2 },
+    ],
+    // Impassable rocky crags framing the highland pass (clear 72px engine corridors)
+    cliffs: [
+      { x: 0,   y: 42,  w: 390, h: 64, edge: 'top' },
+      { x: 430, y: 42,  w: 420, h: 58, edge: 'top' },
+      { x: 890, y: 42,  w: 390, h: 64, edge: 'top' },
+      { x: 260, y: 614, w: 760, h: 64, edge: 'bottom' },
+    ],
+  },
+
+  riverwatch: {
+    id: 'riverwatch',
+    name: 'Riverwatch Keep',
+    subtitle: 'River Island · T-Shaped Barbican & Enfilade Wings',
+    description: 'T-shaped river citadel. A northern Keep sits safely behind the river while overhanging West/East wings create lethal crossfire pockets around the narrow Southern Barbican.',
+    biome: 'river',
+    seed: 20261011,
+    hudSafeTop: 46,
+    hudSafeBottom: 58,
+    outerRect: { x: 344, y: 144, w: 592, h: 444 },
+    outerRects: [
+      { x: 344, y: 144, w: 592, h: 264 },
+      { x: 492, y: 344, w: 296, h: 244 },
+    ],
+    wallThickness: 64,
+    courtyard: { x: 408, y: 208, w: 464, h: 316 },
+    courtyardRects: [
+      { x: 408, y: 208, w: 464, h: 136 },
+      { x: 556, y: 312, w: 168, h: 212 },
+    ],
+    keep: { x: 588, y: 244, w: 104, h: 82, bannerX: 640, bannerY: 274, maxHp: 2550 },
+    keepDoor: { x: 640, y: 338 },
+    commanderStart: { x: 640, y: 374, layer: 0 },
+    zoneNames: {
+      courtyard: { name: 'Barbican & River Yard', shortName: 'RIVER YARD' },
+      wall_n:    { name: 'North River Gallery',   shortName: 'NORTH GALLERY' },
+      wall_w:    { name: 'West Causeway Wing',    shortName: 'WEST WING' },
+      wall_e:    { name: 'East Causeway Wing',    shortName: 'EAST WING' },
+      wall_s:    { name: 'South Barbican',        shortName: 'SOUTH BARBICAN' },
+    },
+    zoneLabelPts: {
+      courtyard: { x: 640, y: 386 },
+      wall_n:    { x: 640, y: 126 },
+      wall_s:    { x: 640, y: 508 },
+      wall_w:    { x: 298, y: 340 },
+      wall_e:    { x: 982, y: 340 },
+    },
+    ramparts: [
+      { id: 'ramp_n',       side: 'N', zoneGroup: 'N', x: 344, y: 144, w: 592, h: 64 },
+      { id: 'ramp_w',       side: 'W', zoneGroup: 'W', x: 344, y: 144, w: 64,  h: 264 },
+      { id: 'ramp_sw_wing', side: 'S', zoneGroup: 'W', x: 344, y: 344, w: 212, h: 64 },
+      { id: 'ramp_e',       side: 'E', zoneGroup: 'E', x: 872, y: 144, w: 64,  h: 264 },
+      { id: 'ramp_se_wing', side: 'S', zoneGroup: 'E', x: 724, y: 344, w: 212, h: 64 },
+      { id: 'ramp_barb_w',  side: 'W', zoneGroup: 'S', x: 492, y: 344, w: 64,  h: 244 },
+      { id: 'ramp_barb_e',  side: 'E', zoneGroup: 'S', x: 724, y: 344, w: 64,  h: 244 },
+      { id: 'ramp_s',       side: 'S', zoneGroup: 'S', x: 492, y: 524, w: 296, h: 64 },
+    ],
+    towers: [
+      { id: 'tower_river',   name: 'North River Spire',     x: 640, y: 172, r: 42, rangeBonus: 1.45 },
+      { id: 'tower_w_wing',  name: 'West Enfilade Bastion', x: 374, y: 376, r: 42, rangeBonus: 1.40 },
+      { id: 'tower_e_wing',  name: 'East Enfilade Bastion', x: 906, y: 376, r: 42, rangeBonus: 1.40 },
+      { id: 'tower_barb_sw', name: 'SW Barbican Turret',    x: 522, y: 558, r: 40, rangeBonus: 1.35 },
+      { id: 'tower_barb_se', name: 'SE Barbican Turret',    x: 758, y: 558, r: 40, rangeBonus: 1.35 },
+    ],
+    stairs: [
+      { id: 'stair_nw',     x: 416, y: 204, w: 74, h: 34, ascendDir: 'left',  topPt: { x: 392, y: 192 }, botPt: { x: 500, y: 228 } },
+      { id: 'stair_ne',     x: 790, y: 204, w: 74, h: 34, ascendDir: 'right', topPt: { x: 888, y: 192 }, botPt: { x: 780, y: 228 } },
+      { id: 'stair_barb_w', x: 552, y: 392, w: 66, h: 34, ascendDir: 'left',  topPt: { x: 532, y: 409 }, botPt: { x: 630, y: 409 } },
+      { id: 'stair_barb_e', x: 662, y: 454, w: 66, h: 34, ascendDir: 'right', topPt: { x: 748, y: 471 }, botPt: { x: 650, y: 471 } },
+    ],
+    segments: [
+      {
+        id: 'west_gate', name: 'West Causeway Gate', kind: 'gate', side: 'W', zoneGroup: 'W',
+        x: 342, y: 228, w: 68, h: 96, maxHp: 940,
+        approachDir: 'right',
+        dockPoint: { x: 306, y: 276 },
+        entryPoint: { x: 426, y: 276 },
+        rampartPoint: { x: 376, y: 276 },
+        hasTurrets: true,
+      },
+      {
+        id: 'east_gate', name: 'East Causeway Gate', kind: 'gate', side: 'E', zoneGroup: 'E',
+        x: 870, y: 228, w: 68, h: 96, maxHp: 940,
+        approachDir: 'left',
+        dockPoint: { x: 974, y: 276 },
+        entryPoint: { x: 854, y: 276 },
+        rampartPoint: { x: 904, y: 276 },
+        hasTurrets: true,
+      },
+      {
+        id: 'south_gate', name: 'South Barbican Gate', kind: 'gate', side: 'S', zoneGroup: 'S',
+        x: 584, y: 522, w: 112, h: 68, maxHp: 900,
+        approachDir: 'up',
+        dockPoint: { x: 640, y: 622 },
+        entryPoint: { x: 640, y: 506 },
+        rampartPoint: { x: 640, y: 556 },
+        hasTurrets: false,
+      },
+    ],
+    dockSlots: [
+      { id: 'w_north', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 314, y: 196 }, rampartPt: { x: 376, y: 196 }, segmentId: 'west_gate' },
+      { id: 'e_north', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 966, y: 196 }, rampartPt: { x: 904, y: 196 }, segmentId: 'east_gate' },
+      { id: 'sw_wing', side: 'W', zoneGroup: 'W', approachDir: 'up',    types: ['ladder'],          groundPt: { x: 434, y: 438 }, rampartPt: { x: 434, y: 376 }, segmentId: 'west_gate' },
+      { id: 'se_wing', side: 'E', zoneGroup: 'E', approachDir: 'up',    types: ['ladder'],          groundPt: { x: 846, y: 438 }, rampartPt: { x: 846, y: 376 }, segmentId: 'east_gate' },
+      { id: 'barb_w',  side: 'S', zoneGroup: 'S', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 462, y: 486 }, rampartPt: { x: 524, y: 486 }, segmentId: 'south_gate' },
+      { id: 'barb_e',  side: 'S', zoneGroup: 'S', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 818, y: 486 }, rampartPt: { x: 756, y: 486 }, segmentId: 'south_gate' },
+    ],
+    approachRoads: [
+      { id: 'road_w_top', side: 'W', spawnPt: { x: -52,  y: 270 }, targetSegment: 'west_gate',  waypoints: [{ x: -52, y: 270 },   { x: 56, y: 270 },   { x: 220, y: 270 },  { x: 306, y: 276 }] },
+      { id: 'road_w_bot', side: 'W', spawnPt: { x: -52,  y: 344 }, targetSegment: 'west_gate',  waypoints: [{ x: -52, y: 344 },   { x: 56, y: 344 },   { x: 220, y: 344 },  { x: 306, y: 296 }] },
+      { id: 'road_e_top', side: 'E', spawnPt: { x: 1332, y: 270 }, targetSegment: 'east_gate',  waypoints: [{ x: 1332, y: 270 }, { x: 1224, y: 270 }, { x: 1060, y: 270 }, { x: 974, y: 276 }] },
+      { id: 'road_e_bot', side: 'E', spawnPt: { x: 1332, y: 344 }, targetSegment: 'east_gate',  waypoints: [{ x: 1332, y: 344 }, { x: 1224, y: 344 }, { x: 1060, y: 344 }, { x: 974, y: 296 }] },
+      { id: 'road_sw',    side: 'S', spawnPt: { x: -52,  y: 616 }, targetSegment: 'south_gate', waypoints: [{ x: -52, y: 616 },   { x: 140, y: 616 },  { x: 420, y: 616 },  { x: 604, y: 622 }] },
+      { id: 'road_se',    side: 'S', spawnPt: { x: 1332, y: 616 }, targetSegment: 'south_gate', waypoints: [{ x: 1332, y: 616 }, { x: 1140, y: 616 }, { x: 860, y: 616 },  { x: 676, y: 622 }] },
+    ],
+    bridges: [
+      { x: 46,   y: 238, w: 196, h: 134, horiz: true },
+      { x: 1038, y: 238, w: 196, h: 134, horiz: true },
+    ],
+    scenicTrees: [
+      { x: 292, y: 174, count: 2 }, { x: 296, y: 465, count: 3 },
+      { x: 984, y: 174, count: 2 }, { x: 984, y: 465, count: 3 },
+      { x: 375, y: 545, count: 3 }, { x: 905, y: 545, count: 3 },
+    ],
+    cliffs: [
+      { x: 0,    y: 40,  w: 1280, h: 92,  kind: 'water', edge: 'top' },
+      { x: 0,    y: 132, w: 250,  h: 92,  kind: 'water', edge: 'top' },
+      { x: 1030, y: 132, w: 250,  h: 92,  kind: 'water', edge: 'top' },
+      { x: 0,    y: 386, w: 230,  h: 146, kind: 'water', edge: 'bottom' },
+      { x: 1050, y: 386, w: 230,  h: 146, kind: 'water', edge: 'bottom' },
+    ],
+  },
+
+  emberhold: {
+    id: 'emberhold',
+    name: 'Emberhold Caldera',
+    subtitle: 'Volcanic Crucible · Cruciform Star Fortress',
+    description: 'Cruciform obsidian fortress with four protruding 72px bastion arms and four recessed Star-Notch mega-towers. Each inner tower overlaps fire across two arms while cross-corridors force defense-in-depth.',
+    biome: 'volcanic',
+    seed: 20261204,
+    hudSafeTop: 46,
+    hudSafeBottom: 58,
+    outerRect: { x: 312, y: 112, w: 656, h: 496 },
+    outerRects: [
+      { x: 452, y: 112, w: 376, h: 496 },
+      { x: 312, y: 208, w: 656, h: 304 },
+    ],
+    wallThickness: 72,
+    courtyard: { x: 384, y: 184, w: 512, h: 352 },
+    courtyardRects: [
+      { x: 524, y: 184, w: 232, h: 352 },
+      { x: 384, y: 280, w: 512, h: 160 },
+    ],
+    keep: { x: 588, y: 314, w: 104, h: 90, bannerX: 640, bannerY: 348, maxHp: 2700 },
+    keepDoor: { x: 640, y: 416 },
+    commanderStart: { x: 640, y: 448, layer: 0 },
+    zoneNames: {
+      courtyard: { name: 'Cross Cloister',       shortName: 'CROSS CLOISTER' },
+      wall_n:    { name: 'North Caldera Bastion', shortName: 'NORTH BASTION' },
+      wall_s:    { name: 'South Ash Bastion',     shortName: 'SOUTH BASTION' },
+      wall_w:    { name: 'West Obsidian Bastion', shortName: 'WEST BASTION' },
+      wall_e:    { name: 'East Obsidian Bastion', shortName: 'EAST BASTION' },
+    },
+    zoneLabelPts: {
+      courtyard: { x: 640, y: 456 },
+      wall_n:    { x: 640, y: 96 },
+      wall_s:    { x: 640, y: 522 },
+      wall_w:    { x: 266, y: 360 },
+      wall_e:    { x: 1014, y: 360 },
+    },
+    ramparts: [
+      { id: 'ramp_n',   side: 'N', zoneGroup: 'N', x: 452, y: 112, w: 376, h: 72 },
+      { id: 'ramp_n_w', side: 'W', zoneGroup: 'N', x: 452, y: 112, w: 72,  h: 168 },
+      { id: 'ramp_n_e', side: 'E', zoneGroup: 'N', x: 756, y: 112, w: 72,  h: 168 },
+      { id: 'ramp_s',   side: 'S', zoneGroup: 'S', x: 452, y: 536, w: 376, h: 72 },
+      { id: 'ramp_s_w', side: 'W', zoneGroup: 'S', x: 452, y: 440, w: 72,  h: 168 },
+      { id: 'ramp_s_e', side: 'E', zoneGroup: 'S', x: 756, y: 440, w: 72,  h: 168 },
+      { id: 'ramp_w',   side: 'W', zoneGroup: 'W', x: 312, y: 208, w: 72,  h: 304 },
+      { id: 'ramp_w_n', side: 'N', zoneGroup: 'W', x: 312, y: 208, w: 212, h: 72 },
+      { id: 'ramp_w_s', side: 'S', zoneGroup: 'W', x: 312, y: 440, w: 212, h: 72 },
+      { id: 'ramp_e',   side: 'E', zoneGroup: 'E', x: 896, y: 208, w: 72,  h: 304 },
+      { id: 'ramp_e_n', side: 'N', zoneGroup: 'E', x: 756, y: 208, w: 212, h: 72 },
+      { id: 'ramp_e_s', side: 'S', zoneGroup: 'E', x: 756, y: 440, w: 212, h: 72 },
+    ],
+    towers: [
+      { id: 'tower_nw_notch',  name: 'NW Star Bastion',    x: 486, y: 242, r: 46, rangeBonus: 1.45 },
+      { id: 'tower_ne_notch',  name: 'NE Star Bastion',    x: 794, y: 242, r: 46, rangeBonus: 1.45 },
+      { id: 'tower_sw_notch',  name: 'SW Star Bastion',    x: 486, y: 478, r: 46, rangeBonus: 1.45 },
+      { id: 'tower_se_notch',  name: 'SE Star Bastion',    x: 794, y: 478, r: 46, rangeBonus: 1.45 },
+      { id: 'tower_w_bastion', name: 'West Ember Bastion', x: 348, y: 360, r: 42, rangeBonus: 1.40 },
+      { id: 'tower_e_bastion', name: 'East Ember Bastion', x: 932, y: 360, r: 42, rangeBonus: 1.40 },
+    ],
+    stairs: [
+      { id: 'stair_n', x: 526, y: 182, w: 72, h: 34, ascendDir: 'left',  topPt: { x: 504, y: 170 }, botPt: { x: 608, y: 204 } },
+      { id: 'stair_s', x: 682, y: 504, w: 72, h: 34, ascendDir: 'right', topPt: { x: 776, y: 550 }, botPt: { x: 672, y: 516 } },
+      { id: 'stair_w', x: 382, y: 406, w: 66, h: 34, ascendDir: 'left',  topPt: { x: 362, y: 423 }, botPt: { x: 458, y: 423 } },
+      { id: 'stair_e', x: 832, y: 280, w: 66, h: 34, ascendDir: 'right', topPt: { x: 918, y: 297 }, botPt: { x: 822, y: 297 } },
+    ],
+    segments: [
+      {
+        id: 'north_gate', name: 'North Caldera Gate', kind: 'gate', side: 'N', zoneGroup: 'N',
+        x: 584, y: 110, w: 112, h: 76, maxHp: 980,
+        approachDir: 'down',
+        dockPoint: { x: 640, y: 78 },
+        entryPoint: { x: 640, y: 202 },
+        rampartPoint: { x: 640, y: 148 },
+        hasTurrets: true,
+      },
+      {
+        id: 'south_gate', name: 'South Ash Gate', kind: 'gate', side: 'S', zoneGroup: 'S',
+        x: 584, y: 534, w: 112, h: 76, maxHp: 980,
+        approachDir: 'up',
+        dockPoint: { x: 640, y: 642 },
+        entryPoint: { x: 640, y: 518 },
+        rampartPoint: { x: 640, y: 572 },
+        hasTurrets: true,
+      },
+      {
+        id: 'west_wall', name: 'NW Basalt Breachway', kind: 'wall', side: 'W', zoneGroup: 'W',
+        x: 312, y: 224, w: 72, h: 80, maxHp: 800,
+        approachDir: 'right',
+        dockPoint: { x: 276, y: 264 },
+        entryPoint: { x: 402, y: 264 },
+        rampartPoint: { x: 348, y: 264 },
+      },
+      {
+        id: 'east_wall', name: 'SE Basalt Breachway', kind: 'wall', side: 'E', zoneGroup: 'E',
+        x: 896, y: 416, w: 72, h: 80, maxHp: 800,
+        approachDir: 'left',
+        dockPoint: { x: 1004, y: 456 },
+        entryPoint: { x: 878, y: 456 },
+        rampartPoint: { x: 932, y: 456 },
+      },
+    ],
+    dockSlots: [
+      { id: 'n_left',  side: 'N', zoneGroup: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 526, y: 82 },  rampartPt: { x: 526, y: 148 }, segmentId: 'north_gate' },
+      { id: 'n_right', side: 'N', zoneGroup: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 754, y: 82 },  rampartPt: { x: 754, y: 148 }, segmentId: 'north_gate' },
+      { id: 's_left',  side: 'S', zoneGroup: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 526, y: 638 }, rampartPt: { x: 526, y: 572 }, segmentId: 'south_gate' },
+      { id: 's_right', side: 'S', zoneGroup: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 754, y: 638 }, rampartPt: { x: 754, y: 572 }, segmentId: 'south_gate' },
+      { id: 'w_north', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 282, y: 264 }, rampartPt: { x: 348, y: 264 }, segmentId: 'west_wall' },
+      { id: 'w_south', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder'],          groundPt: { x: 282, y: 456 }, rampartPt: { x: 348, y: 456 }, segmentId: 'south_gate' },
+      { id: 'e_north', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder'],          groundPt: { x: 998, y: 264 }, rampartPt: { x: 932, y: 264 }, segmentId: 'north_gate' },
+      { id: 'e_south', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 998, y: 456 }, rampartPt: { x: 932, y: 456 }, segmentId: 'east_wall' },
+    ],
+    approachRoads: [
+      { id: 'road_n',  side: 'N', spawnPt: { x: 640,  y: -44 }, targetSegment: 'north_gate', waypoints: [{ x: 640, y: -44 },  { x: 640, y: 54 },   { x: 640, y: 78 }] },
+      { id: 'road_nw', side: 'N', spawnPt: { x: 400,  y: -44 }, targetSegment: 'north_gate', waypoints: [{ x: 400, y: -44 },  { x: 400, y: 54 },   { x: 526, y: 82 }] },
+      { id: 'road_ne', side: 'N', spawnPt: { x: 880,  y: -44 }, targetSegment: 'north_gate', waypoints: [{ x: 880, y: -44 },  { x: 880, y: 54 },   { x: 754, y: 82 }] },
+      { id: 'road_s',  side: 'S', spawnPt: { x: 640,  y: 774 }, targetSegment: 'south_gate', waypoints: [{ x: 640, y: 774 },  { x: 640, y: 664 },  { x: 640, y: 642 }] },
+      { id: 'road_w',  side: 'W', spawnPt: { x: -52,  y: 360 }, targetSegment: 'west_wall',  waypoints: [{ x: -52, y: 360 },  { x: 180, y: 360 },  { x: 276, y: 264 }] },
+      { id: 'road_e',  side: 'E', spawnPt: { x: 1332, y: 360 }, targetSegment: 'east_wall',  waypoints: [{ x: 1332, y: 360 }, { x: 1100, y: 360 }, { x: 1004, y: 456 }] },
+    ],
+    scenicTrees: [
+      { x: 280, y: 178, count: 2 }, { x: 1000, y: 178, count: 2 },
+      { x: 280, y: 540, count: 2 }, { x: 1000, y: 540, count: 2 },
+      { x: 392, y: 152, count: 2 }, { x: 888, y: 568, count: 2 },
+    ],
+    cliffs: [
+      { x: 0,    y: 40,  w: 248, h: 106, kind: 'lava', edge: 'top' },
+      { x: 1032, y: 40,  w: 248, h: 106, kind: 'lava', edge: 'top' },
+      { x: 0,    y: 574, w: 248, h: 106, kind: 'lava', edge: 'bottom' },
+      { x: 1032, y: 574, w: 248, h: 106, kind: 'lava', edge: 'bottom' },
+    ],
+  },
+
+  frostmarch: {
+    id: 'frostmarch',
+    name: 'Frostmarch Bastion',
+    subtitle: 'Frozen Plains · H-Shaped Citadel',
+    description: 'Open snowfields on every side with zero natural cliffs. Twin forward bastion wings carve deep North and South killing pockets where recessed horn-towers crossfire.',
+    biome: 'frost',
+    seed: 20261214,
+    hudSafeTop: 46,
+    hudSafeBottom: 58,
+    outerRect: { x: 328, y: 128, w: 624, h: 464 },
+    outerRects: [
+      { x: 328, y: 128, w: 208, h: 464 },
+      { x: 744, y: 128, w: 208, h: 464 },
+      { x: 472, y: 208, w: 336, h: 304 },
+    ],
+    wallThickness: 64,
+    courtyard: { x: 392, y: 192, w: 496, h: 336 },
+    courtyardRects: [
+      { x: 392, y: 192, w: 80,  h: 336 },
+      { x: 808, y: 192, w: 80,  h: 336 },
+      { x: 392, y: 272, w: 496, h: 176 },
+    ],
+    keep: { x: 584, y: 318, w: 112, h: 84, bannerX: 640, bannerY: 350, maxHp: 2650 },
+    keepDoor: { x: 640, y: 416 },
+    commanderStart: { x: 640, y: 428, layer: 0 },
+    zoneNames: {
+      courtyard: { name: 'Citadel Cloister',  shortName: 'CLOISTER' },
+      wall_n:    { name: 'North Kill-Pocket', shortName: 'N KILL-POCKET' },
+      wall_s:    { name: 'South Kill-Pocket', shortName: 'S KILL-POCKET' },
+      wall_w:    { name: 'West Bastion Wing', shortName: 'WEST WING' },
+      wall_e:    { name: 'East Bastion Wing', shortName: 'EAST WING' },
+    },
+    zoneLabelPts: {
+      courtyard: { x: 640,  y: 424 },
+      wall_n:    { x: 640,  y: 192 },
+      wall_s:    { x: 640,  y: 528 },
+      wall_w:    { x: 278,  y: 360 },
+      wall_e:    { x: 1002, y: 360 },
+    },
+    ramparts: [
+      { id: 'w_outer',    side: 'W', zoneGroup: 'W', x: 328, y: 128, w: 64,  h: 464 },
+      { id: 'w_cap_n',    side: 'N', zoneGroup: 'W', x: 328, y: 128, w: 144, h: 64 },
+      { id: 'w_cap_s',    side: 'S', zoneGroup: 'W', x: 328, y: 528, w: 144, h: 64 },
+      { id: 'e_outer',    side: 'E', zoneGroup: 'E', x: 888, y: 128, w: 64,  h: 464 },
+      { id: 'e_cap_n',    side: 'N', zoneGroup: 'E', x: 808, y: 128, w: 144, h: 64 },
+      { id: 'e_cap_s',    side: 'S', zoneGroup: 'E', x: 808, y: 528, w: 144, h: 64 },
+      { id: 'w_pocket_n', side: 'E', zoneGroup: 'N', x: 472, y: 128, w: 64,  h: 144 },
+      { id: 'e_pocket_n', side: 'W', zoneGroup: 'N', x: 744, y: 128, w: 64,  h: 144 },
+      { id: 'n_bridge',   side: 'N', zoneGroup: 'N', x: 472, y: 208, w: 336, h: 64 },
+      { id: 'w_pocket_s', side: 'E', zoneGroup: 'S', x: 472, y: 448, w: 64,  h: 144 },
+      { id: 'e_pocket_s', side: 'W', zoneGroup: 'S', x: 744, y: 448, w: 64,  h: 144 },
+      { id: 's_bridge',   side: 'S', zoneGroup: 'S', x: 472, y: 448, w: 336, h: 64 },
+    ],
+    towers: [
+      { id: 'tower_nw_horn', name: 'NW Horn Bastion', x: 504, y: 160, r: 38, rangeBonus: 1.42 },
+      { id: 'tower_ne_horn', name: 'NE Horn Bastion', x: 776, y: 160, r: 38, rangeBonus: 1.42 },
+      { id: 'tower_sw_horn', name: 'SW Horn Bastion', x: 504, y: 560, r: 38, rangeBonus: 1.42 },
+      { id: 'tower_se_horn', name: 'SE Horn Bastion', x: 776, y: 560, r: 38, rangeBonus: 1.42 },
+    ],
+    stairs: [
+      { id: 'stair_nw', x: 392, y: 198, w: 62, h: 32, ascendDir: 'left',  topPt: { x: 374, y: 214 }, botPt: { x: 462, y: 214 } },
+      { id: 'stair_sw', x: 392, y: 490, w: 62, h: 32, ascendDir: 'left',  topPt: { x: 374, y: 506 }, botPt: { x: 462, y: 506 } },
+      { id: 'stair_ne', x: 826, y: 198, w: 62, h: 32, ascendDir: 'right', topPt: { x: 906, y: 214 }, botPt: { x: 818, y: 214 } },
+      { id: 'stair_se', x: 826, y: 490, w: 62, h: 32, ascendDir: 'right', topPt: { x: 906, y: 506 }, botPt: { x: 818, y: 506 } },
+    ],
+    segments: [
+      {
+        id: 'north_gate', name: 'North Forecourt Gate', kind: 'gate', side: 'N', zoneGroup: 'N',
+        x: 590, y: 206, w: 100, h: 68, maxHp: 900,
+        approachDir: 'down',
+        dockPoint: { x: 640, y: 174 },
+        entryPoint: { x: 640, y: 288 },
+        rampartPoint: { x: 640, y: 240 },
+        hasTurrets: true,
+      },
+      {
+        id: 'south_gate', name: 'South Forecourt Gate', kind: 'gate', side: 'S', zoneGroup: 'S',
+        x: 590, y: 446, w: 100, h: 68, maxHp: 900,
+        approachDir: 'up',
+        dockPoint: { x: 640, y: 546 },
+        entryPoint: { x: 640, y: 432 },
+        rampartPoint: { x: 640, y: 480 },
+        hasTurrets: true,
+      },
+      {
+        id: 'west_gate', name: 'West Wing Gate', kind: 'gate', side: 'W', zoneGroup: 'W',
+        x: 326, y: 312, w: 68, h: 96, maxHp: 880,
+        approachDir: 'right',
+        dockPoint: { x: 294, y: 360 },
+        entryPoint: { x: 408, y: 360 },
+        rampartPoint: { x: 360, y: 360 },
+        hasTurrets: true,
+      },
+      {
+        id: 'east_gate', name: 'East Wing Gate', kind: 'gate', side: 'E', zoneGroup: 'E',
+        x: 886, y: 312, w: 68, h: 96, maxHp: 880,
+        approachDir: 'left',
+        dockPoint: { x: 986, y: 360 },
+        entryPoint: { x: 872, y: 360 },
+        rampartPoint: { x: 920, y: 360 },
+        hasTurrets: true,
+      },
+    ],
+    dockSlots: [
+      { id: 'slot_n1', side: 'N', zoneGroup: 'W', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 400, y: 92 },  rampartPt: { x: 400, y: 160 }, segmentId: 'north_gate' },
+      { id: 'slot_n2', side: 'N', zoneGroup: 'E', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 880, y: 92 },  rampartPt: { x: 880, y: 160 }, segmentId: 'north_gate' },
+      { id: 'slot_s1', side: 'S', zoneGroup: 'W', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 400, y: 628 }, rampartPt: { x: 400, y: 560 }, segmentId: 'south_gate' },
+      { id: 'slot_s2', side: 'S', zoneGroup: 'E', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 880, y: 628 }, rampartPt: { x: 880, y: 560 }, segmentId: 'south_gate' },
+      { id: 'slot_w1', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 292, y: 236 }, rampartPt: { x: 360, y: 236 }, segmentId: 'west_gate' },
+      { id: 'slot_w2', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 292, y: 484 }, rampartPt: { x: 360, y: 484 }, segmentId: 'west_gate' },
+      { id: 'slot_e1', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 988, y: 236 }, rampartPt: { x: 920, y: 236 }, segmentId: 'east_gate' },
+      { id: 'slot_e2', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 988, y: 484 }, rampartPt: { x: 920, y: 484 }, segmentId: 'east_gate' },
+    ],
+    approachRoads: [
+      { id: 'road_n',       side: 'N', spawnPt: { x: 640,  y: -48 }, targetSegment: 'north_gate', waypoints: [{ x: 640, y: -48 },  { x: 640, y: 92 },  { x: 640, y: 174 }] },
+      { id: 'road_n_flank', side: 'N', spawnPt: { x: 400,  y: -48 }, targetSegment: 'north_gate', waypoints: [{ x: 400, y: -48 },  { x: 400, y: 80 },  { x: 560, y: 108 }, { x: 640, y: 174 }] },
+      { id: 'road_s',       side: 'S', spawnPt: { x: 640,  y: 774 }, targetSegment: 'south_gate', waypoints: [{ x: 640, y: 774 },  { x: 640, y: 632 }, { x: 640, y: 546 }] },
+      { id: 'road_s_flank', side: 'S', spawnPt: { x: 880,  y: 774 }, targetSegment: 'south_gate', waypoints: [{ x: 880, y: 774 },  { x: 880, y: 642 }, { x: 720, y: 612 }, { x: 640, y: 546 }] },
+      { id: 'road_w',       side: 'W', spawnPt: { x: -52,  y: 360 }, targetSegment: 'west_gate',  waypoints: [{ x: -52, y: 360 },  { x: 180, y: 360 }, { x: 294, y: 360 }] },
+      { id: 'road_e',       side: 'E', spawnPt: { x: 1332, y: 360 }, targetSegment: 'east_gate',  waypoints: [{ x: 1332, y: 360 }, { x: 1100, y: 360 }, { x: 986, y: 360 }] },
+    ],
+    scenicTrees: [
+      { x: 118,  y: 132, count: 5 }, { x: 176,  y: 568, count: 5 },
+      { x: 242,  y: 214, count: 4 }, { x: 1146, y: 142, count: 5 },
+      { x: 1094, y: 572, count: 5 }, { x: 1034, y: 492, count: 4 },
+      { x: 264,  y: 504, count: 3 }, { x: 1020, y: 204, count: 3 },
+    ],
+    cliffs: [],
+  },
+};
+
+export const CASTLE_LIST = [CASTLES.stonekeep, CASTLES.ironcrag, CASTLES.riverwatch, CASTLES.emberhold, CASTLES.frostmarch];
+
+const SIDE_META = {
+  N: { name: 'North Wall', shortName: 'NORTH WALL' },
+  S: { name: 'South Wall', shortName: 'SOUTH WALL' },
+  W: { name: 'West Wall', shortName: 'WEST WALL' },
+  E: { name: 'East Wall', shortName: 'EAST WALL' },
+};
+
+export function getOuterRects(castle) {
+  return castle.outerRects || [castle.outerRect];
+}
+
+export function getCourtyardRects(castle) {
+  return castle.courtyardRects || [castle.courtyard];
+}
+
+export function isInOuterFootprint(castle, x, y, pad = 0) {
+  const rects = getOuterRects(castle);
+  for (let i = 0; i < rects.length; i++) {
+    if (pointInRect(x, y, rects[i], pad)) return true;
+  }
+  return false;
+}
+
+export function isInCourtyardArea(castle, x, y, pad = 0) {
+  const rects = getCourtyardRects(castle);
+  for (let i = 0; i < rects.length; i++) {
+    if (pointInRect(x, y, rects[i], pad)) return true;
+  }
+  return false;
+}
+
+function buildCastleZones(castle) {
+  const zones = [];
+  const c = castle.courtyard;
+  const k = castle.keep;
+  const courtRects = getCourtyardRects(castle);
+
+  // Guard points evenly spread across the Layer-0 Courtyard around Keep & Gates
+  const rawCourtPts = [
+    { x: k.x + k.w * 0.5, y: c.y + 42 },
+    { x: k.x + k.w * 0.5, y: c.y + c.h - 32 },
+  ];
+  for (const cr of courtRects) {
+    rawCourtPts.push(
+      { x: cr.x + 48, y: cr.y + cr.h * 0.5 },
+      { x: cr.x + cr.w - 48, y: cr.y + cr.h * 0.5 },
+      { x: cr.x + cr.w * 0.5, y: cr.y + 38 },
+      { x: cr.x + cr.w * 0.5, y: cr.y + cr.h - 34 },
+      { x: cr.x + 58, y: cr.y + 48 },
+      { x: cr.x + cr.w - 58, y: cr.y + 48 },
+      { x: cr.x + 58, y: cr.y + cr.h - 48 },
+      { x: cr.x + cr.w - 58, y: cr.y + cr.h - 48 },
+    );
+  }
+  for (const seg of castle.segments) {
+    if (!seg.entryPoint) continue;
+    const dx = seg.side === 'W' ? 22 : seg.side === 'E' ? -22 : 0;
+    const dy = seg.side === 'N' ? 22 : seg.side === 'S' ? -22 : 0;
+    rawCourtPts.push({ x: seg.entryPoint.x + dx, y: seg.entryPoint.y + dy });
+  }
+  const courtGuardPts = rawCourtPts.filter((pt) => isOnCourtyardFloor(castle, pt.x, pt.y, 12));
+  const courtMeta = castle.zoneNames?.courtyard || { name: 'Courtyard', shortName: 'COURTYARD' };
+  const courtLabel = castle.zoneLabelPts?.courtyard || { x: k.x + k.w * 0.5, y: c.y + c.h - 24 };
+
+  zones.push({
+    id: 'courtyard',
+    name: courtMeta.name,
+    shortName: courtMeta.shortName,
+    layer: 0,
+    side: null,
+    rect: { x: c.x, y: c.y, w: c.w, h: c.h },
+    rects: courtRects,
+    towers: [],
+    towerIds: [],
+    segmentIds: castle.segments.map((s) => s.id),
+    dockSlotIds: [],
+    labelPt: courtLabel,
+    guardPts: courtGuardPts,
+  });
+
+  // Wall zones (North, South, West, East) supporting single or multi-segment compound ramparts
+  for (const group of ['N', 'S', 'W', 'E']) {
+    const rects = castle.ramparts.filter((r) => (r.zoneGroup || r.side) === group);
+    if (!rects.length) continue;
+
+    const minX = Math.min(...rects.map((r) => r.x));
+    const minY = Math.min(...rects.map((r) => r.y));
+    const maxX = Math.max(...rects.map((r) => r.x + r.w));
+    const maxY = Math.max(...rects.map((r) => r.y + r.h));
+    const bbox = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+
+    const zid = `wall_${group.toLowerCase()}`;
+    const meta = castle.zoneNames?.[zid] || SIDE_META[group] || { name: `${group} Wall`, shortName: `${group} WALL` };
+    const towers = castle.towers.filter((t) => {
+      const pad = t.r * 0.6 + 8;
+      return rects.some((r) => pointInRect(t.x, t.y, r, pad));
+    });
+    const segs = castle.segments.filter((s) => (s.zoneGroup || s.side) === group);
+    const slots = castle.dockSlots.filter((sl) => (sl.zoneGroup || sl.side) === group);
+
+    const defaultLabelPt = group === 'N'
+      ? { x: bbox.x + bbox.w * 0.5, y: bbox.y - 16 }
+      : group === 'S'
+        ? { x: bbox.x + bbox.w * 0.5, y: bbox.y - 12 }
+        : group === 'W'
+          ? { x: bbox.x - 48, y: bbox.y + bbox.h * 0.5 }
+          : { x: bbox.x + bbox.w + 48, y: bbox.y + bbox.h * 0.5 };
+    const labelPt = castle.zoneLabelPts?.[zid] || defaultLabelPt;
+
+    const pts = [];
+    const seen = new Set();
+    const pushGuard = (gx, gy) => {
+      const rx = Math.round(gx);
+      const ry = Math.round(gy);
+      const key = `${rx},${ry}`;
+      if (seen.has(key)) return;
+      if (!isOnRampartSurface(castle, rx, ry, null, 5)) return;
+      seen.add(key);
+      pts.push({ x: rx, y: ry });
+    };
+
+    for (const r of rects) {
+      const horiz = r.w > r.h;
+      const span = horiz ? r.w : r.h;
+      const thick = horiz ? r.h : r.w;
+      const marginEnd = Math.min(48, span * 0.25);
+      const usable = Math.max(24, span - marginEnd * 2);
+      const steps = Math.max(3, Math.round(usable / 54) + 1);
+      const laneOffsets = thick >= 56 ? [-14, 14] : [0];
+      for (let i = 0; i < steps; i++) {
+        const f = steps === 1 ? 0.5 : i / (steps - 1);
+        const laneOff = laneOffsets[i % laneOffsets.length];
+        const gx = horiz ? r.x + marginEnd + f * usable : r.x + r.w * 0.5 + laneOff;
+        const gy = horiz ? r.y + r.h * 0.5 + laneOff : r.y + marginEnd + f * usable;
+        pushGuard(gx, gy);
+      }
+    }
+    for (const seg of segs) {
+      if (seg.rampartPoint) pushGuard(seg.rampartPoint.x, seg.rampartPoint.y);
+    }
+    for (const sl of slots) {
+      if (sl.rampartPt) pushGuard(sl.rampartPt.x, sl.rampartPt.y);
+    }
+
+    // Prefer non-tower rampart tiles first so idle melee guards leave watchtowers open for archers
+    pts.sort((a, b) => {
+      const ta = getTowerBonusAt(castle, a.x, a.y).onTower ? 1 : 0;
+      const tb = getTowerBonusAt(castle, b.x, b.y).onTower ? 1 : 0;
+      return ta - tb;
+    });
+
+    zones.push({
+      id: zid,
+      name: meta.name,
+      shortName: meta.shortName,
+      layer: 1,
+      side: group,
+      rect: bbox,
+      rects,
+      towers,
+      towerIds: towers.map((t) => t.id),
+      segmentIds: segs.map((s) => s.id),
+      dockSlotIds: slots.map((sl) => sl.id),
+      labelPt,
+      guardPts: pts,
+    });
+  }
+
+  castle.zones = zones;
+  castle.zoneById = new Map(zones.map((z) => [z.id, z]));
+}
+
+for (const c of CASTLE_LIST) buildCastleZones(c);
+
+export function getZoneById(castle, zoneId) {
+  if (!castle || !zoneId) return null;
+  if (castle.zoneById) return castle.zoneById.get(zoneId) || null;
+  return (castle.zones || []).find((z) => z.id === zoneId) || null;
+}
+
+export function isPointInZone(castle, zone, x, y, pad = 6, breachedSet = null) {
+  if (!castle || !zone) return false;
+  if (zone.layer === 0) {
+    if (isInCourtyardArea(castle, x, y, pad)) return true;
+    if (breachedSet && breachedSet.size > 0) {
+      for (const id of breachedSet) {
+        const seg = castle.segments.find((s) => s.id === id);
+        if (seg && pointInRect(x, y, seg, pad)) return true;
+      }
+    }
+    return false;
+  }
+  const rects = zone.rects || [zone.rect];
+  for (let i = 0; i < rects.length; i++) {
+    if (pointInRect(x, y, rects[i], pad)) return true;
+  }
+  for (const t of zone.towers || []) {
+    if (pointInCircle(x, y, t.x, t.y, t.r + pad)) return true;
+  }
+  return false;
+}
+
+export function getZoneAt(castle, x, y, layer, prevZoneId = null) {
+  if (!castle || !castle.zones || !castle.zones.length) return null;
+  if (layer === 0) return getZoneById(castle, 'courtyard') || castle.zones[0];
+
+  const wallZones = castle.zones.filter((z) => z.layer === 1);
+  const matches = wallZones.filter((z) => isPointInZone(castle, z, x, y, 4));
+  if (matches.length === 1) return matches[0];
+
+  if (matches.length > 1) {
+    if (castle.outerRects) {
+      if (prevZoneId && matches.some((z) => z.id === prevZoneId)) {
+        return matches.find((z) => z.id === prevZoneId);
+      }
+      let bestM = matches[0];
+      let bestScore = Infinity;
+      for (const z of matches) {
+        for (const pt of (z.guardPts || [])) {
+          const d = Math.hypot(x - pt.x, y - pt.y);
+          if (d < bestScore) { bestScore = d; bestM = z; }
+        }
+      }
+      return bestM;
+    }
+
+    const o = castle.outerRect;
+    const dx = Math.min(Math.abs(x - o.x), Math.abs(o.x + o.w - x));
+    const dy = Math.min(Math.abs(y - o.y), Math.abs(o.y + o.h - y));
+    if (Math.abs(dx - dy) < 4 && prevZoneId) {
+      const kept = matches.find((z) => z.id === prevZoneId);
+      if (kept) return kept;
+    }
+    const wantHoriz = dx >= dy;
+    const picked = matches.find((z) => (wantHoriz ? (z.side === 'N' || z.side === 'S') : (z.side === 'W' || z.side === 'E')));
+    if (picked) return picked;
+    return matches[0];
+  }
+
+  let best = wallZones[0];
+  let bestD = Infinity;
+  for (const z of wallZones) {
+    for (const r of (z.rects || [z.rect])) {
+      const cx = Math.max(r.x, Math.min(x, r.x + r.w));
+      const cy = Math.max(r.y, Math.min(y, r.y + r.h));
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < bestD) { bestD = d; best = z; }
+    }
+  }
+  return best;
+}
+
+export function getCastle(id) {
+  return CASTLES[id] || CASTLES.stonekeep;
+}
+
+export function pointInRect(x, y, r, pad = 0) {
+  return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+}
+
+export function pointInCircle(x, y, cx, cy, rad) {
+  const dx = x - cx;
+  const dy = y - cy;
+  return dx * dx + dy * dy <= rad * rad;
+}
+
+export function getTowerBonusAt(castle, x, y) {
+  for (const t of castle.towers) {
+    if (pointInCircle(x, y, t.x, t.y, t.r - 4)) {
+      return { onTower: true, towerId: t.id, towerName: t.name, rangeMult: t.rangeBonus };
+    }
+  }
+  return { onTower: false, towerId: null, towerName: null, rangeMult: 1.0 };
+}
+
+export function isOnStair(castle, x, y, pad = 6) {
+  for (const s of castle.stairs) {
+    if (pointInRect(x, y, s, pad)) return s;
+  }
+  return null;
+}
+
+/**
+ * Pure Layer-0 courtyard surface (excludes the solid Keep and overhanging
+ * watchtower cylinder bases such as Ironcrag's North Great Bastion).
+ */
+export function isOnCourtyardFloor(castle, x, y, margin = 8) {
+  const diag = margin * 0.72;
+  const probes = margin > 0
+    ? [
+      [0, 0], [margin, 0], [-margin, 0], [0, margin], [0, -margin],
+      [diag, diag], [-diag, diag], [diag, -diag], [-diag, -diag],
+    ]
+    : [[0, 0]];
+  for (let i = 0; i < probes.length; i++) {
+    if (!isInCourtyardArea(castle, x + probes[i][0], y + probes[i][1], 0)) return false;
+  }
+  if (pointInRect(x, y, castle.keep, margin)) return false;
+  for (const t of castle.towers) {
+    if (pointInCircle(x, y, t.x, t.y, t.r + 1)) return false;
+  }
+  return true;
+}
+
+/**
+ * Pure Layer-1 walkable surface: watchtower inner decks (inset inside the
+ * crenellated rim) and intact rampart bands (excluding breached holes).
+ */
+export function isOnRampartSurface(castle, x, y, breachedSet = null, margin = 5) {
+  const towerMargin = Math.max(margin + 1, 7);
+  for (const t of castle.towers) {
+    if (pointInCircle(x, y, t.x, t.y, t.r - towerMargin)) return true;
+  }
+
+  const rawOnRampart = (px, py) => {
+    for (let i = 0; i < castle.ramparts.length; i++) {
+      if (pointInRect(px, py, castle.ramparts[i], 0)) return true;
+    }
+    for (let i = 0; i < castle.towers.length; i++) {
+      const t = castle.towers[i];
+      if (pointInCircle(px, py, t.x, t.y, t.r - 2)) return true;
+    }
+    return false;
+  };
+
+  const diag = margin * 0.72;
+  const probes = margin > 0
+    ? [
+      [0, 0], [margin, 0], [-margin, 0], [0, margin], [0, -margin],
+      [diag, diag], [-diag, diag], [diag, -diag], [-diag, -diag],
+    ]
+    : [[0, 0]];
+  for (let i = 0; i < probes.length; i++) {
+    if (!rawOnRampart(x + probes[i][0], y + probes[i][1])) return false;
+  }
+
+  if (breachedSet && breachedSet.size > 0) {
+    for (const seg of castle.segments) {
+      if (breachedSet.has(seg.id) && pointInRect(x, y, seg, -6)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Returns the staircase corridor covering (x, y), including tight top/bottom
+ * landing connectors to topPt and botPt so layer transitions have zero seams.
+ */
+export function getStairCorridorAt(castle, x, y) {
+  for (const s of castle.stairs) {
+    if (pointInRect(x, y, s, 2)) return s;
+
+    const cy = s.y + s.h * 0.5;
+    const highX = s.ascendDir === 'left' ? s.x : s.x + s.w;
+    const lowX = s.ascendDir === 'left' ? s.x + s.w : s.x;
+
+    // Top landing connector (high end <-> topPt)
+    const tMinX = Math.min(highX, s.topPt.x) - 8;
+    const tMaxX = Math.max(highX, s.topPt.x) + 8;
+    const tMinY = Math.min(cy, s.topPt.y) - 10;
+    const tMaxY = Math.max(cy, s.topPt.y) + 10;
+    if (x >= tMinX && x <= tMaxX && y >= tMinY && y <= tMaxY) return s;
+
+    // Bottom landing connector (low end <-> botPt)
+    const bMinX = Math.min(lowX, s.botPt.x) - 8;
+    const bMaxX = Math.max(lowX, s.botPt.x) + 8;
+    const bMinY = Math.min(cy, s.botPt.y) - 12;
+    const bMaxY = Math.max(cy, s.botPt.y) + 12;
+    if (x >= bMinX && x <= bMaxX && y >= bMinY && y <= bMaxY) return s;
+  }
+  return null;
+}
+
+function stairProgress(s, x) {
+  const t = Math.max(0, Math.min(1, (x - s.x) / Math.max(1, s.w)));
+  return s.ascendDir === 'left' ? (1 - t) : t;
+}
+
+/**
+ * Checks whether (x, y) is a valid walkable position for a defender on the given layer.
+ * Layer 0 = Courtyard + Staircases (unless allowStairs is false).
+ * Layer 1 = Ramparts + Watchtowers + Staircases (excluding collapsed wall breaches).
+ */
+export function isWalkableForDefender(castle, x, y, layer, breachedSet = null, margin = null, allowStairs = true) {
+  const m = margin !== null ? margin : (layer === 1 ? 5 : 8);
+  if (allowStairs && getStairCorridorAt(castle, x, y)) return true;
+  if (layer === 0) return isOnCourtyardFloor(castle, x, y, m);
+  return isOnRampartSurface(castle, x, y, breachedSet, m);
+}
+
+/**
+ * Smoothly resolves defender/commander movement across Courtyard (layer 0),
+ * Staircases (portal corridors), and Ramparts/Towers (layer 1) with wall sliding.
+ * Guarantees a unit never drops through a tower floor or gets trapped in a dead margin.
+ */
+export function resolveDefenderMovement(castle, x, y, layer, nx, ny, breachedSet = null) {
+  let outX = x;
+  let outY = y;
+  let outLayer = layer;
+
+  const canStep = (fromX, fromY, tx, ty, curLayer) => {
+    const onStairNow = getStairCorridorAt(castle, fromX, fromY);
+    const stairAtTarget = getStairCorridorAt(castle, tx, ty);
+
+    if (curLayer === 1) {
+      if (onStairNow && isOnCourtyardFloor(castle, tx, ty, 8)
+          && (!stairAtTarget || stairProgress(onStairNow, tx) <= 0.5)) {
+        return 0;
+      }
+      if (isOnRampartSurface(castle, tx, ty, breachedSet, 5)) return 1;
+      if (stairAtTarget) return 1;
+      if (onStairNow && isOnCourtyardFloor(castle, tx, ty, 8)) return 0;
+      return -1;
+    }
+
+    if (onStairNow && isOnRampartSurface(castle, tx, ty, breachedSet, 5)
+        && (!stairAtTarget || stairProgress(onStairNow, tx) >= 0.5)) {
+      return 1;
+    }
+    if (isOnCourtyardFloor(castle, tx, ty, 8)) return 0;
+    if (stairAtTarget) return 0;
+    if (onStairNow && isOnRampartSurface(castle, tx, ty, breachedSet, 5)) return 1;
+    return -1;
+  };
+
+  const res = canStep(x, y, nx, ny, layer);
+  if (res !== -1) {
+    outX = nx; outY = ny; outLayer = res;
+  } else {
+    const resX = canStep(x, y, nx, y, layer);
+    if (resX !== -1) { outX = nx; outLayer = resX; }
+    const resY = canStep(outX, y, outX, ny, outLayer);
+    if (resY !== -1) { outY = ny; outLayer = resY; }
+  }
+
+  // Emergency escape valve if the starting point became invalid (e.g. a wall breach
+  // opened right beneath a unit) and normal sliding could not move.
+  if (outX === x && outY === y && !isWalkableForDefender(castle, x, y, layer, breachedSet, layer === 1 ? 5 : 8)) {
+    const esc = (tx, ty) => isWalkableForDefender(castle, tx, ty, layer, breachedSet, 4);
+    if (esc(nx, ny)) { outX = nx; outY = ny; }
+    else if (esc(nx, y)) { outX = nx; }
+    else if (esc(x, ny)) { outY = ny; }
+  }
+
+  // Visual mid-stair elevation sync only when strictly on stair steps outside both decks.
+  const st = getStairCorridorAt(castle, outX, outY);
+  if (st) {
+    const onRamp = isOnRampartSurface(castle, outX, outY, breachedSet, 5);
+    const onCourt = isOnCourtyardFloor(castle, outX, outY, 8);
+    if (!onRamp && !onCourt) {
+      const p = stairProgress(st, outX);
+      if (p >= 0.6) outLayer = 1;
+      else if (p <= 0.4) outLayer = 0;
+    }
+  }
+
+  return { x: outX, y: outY, layer: outLayer };
+}
+
+/**
+ * Finds the nearest staircase portal to a target point (useful for routing newly
+ * recruited defenders from Keep Door (layer 0) up to a Rampart post (layer 1)).
+ */
+export function getNearestStair(castle, targetX, targetY) {
+  let best = castle.stairs[0];
+  let bestD = Infinity;
+  for (const s of castle.stairs) {
+    const dx = s.topPt.x - targetX;
+    const dy = s.topPt.y - targetY;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  return best;
+}

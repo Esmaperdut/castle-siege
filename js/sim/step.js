@@ -1,0 +1,161 @@
+// js/sim/step.js
+// Main fixed-timestep simulation step, safety post-passes, and dev test helpers.
+
+import { MATCH_SECONDS, GOLD_PER_SEC } from '../config.js';
+import { getOuterRects } from '../castles.js';
+import { updateFx } from '../particles.js';
+import { reapEntities, endMatch } from './state.js';
+import {
+  inCourtyard, invaderSolidAt, engineSolidAt,
+  wallStandPoint, nearestSegmentTo, relaxInvaderCrowds,
+} from './movement.js';
+import { updateCommander, updateBuffs } from './commander.js';
+import { updateDefender, assignZoneThreats } from './defenders.js';
+import { updateInvader } from './invaders.js';
+import { updateSiege } from './sieges.js';
+import {
+  updateProjectiles, damageSegment, destroySiege, damageDefender, damageCommander,
+} from './combat.js';
+import { emitBurst } from '../particles.js';
+
+/** Forest-goblin poison: ticks every 0.5s so the hit flash pulses instead of strobing. */
+function tickPoison(g, u, dt, isCmd) {
+  if (!(u.poisonT > 0)) return;
+  if (isCmd ? u.dead : (u.state === 'death' || u.remove)) { u.poisonT = 0; return; }
+  u.poisonT -= dt;
+  u.poisonAcc = (u.poisonAcc || 0) + dt;
+  if (u.poisonAcc >= 0.5) {
+    const dmg = (u.poisonDps || 3) * u.poisonAcc;
+    u.poisonAcc = 0;
+    emitBurst(g.fx, u.x, u.y - 16, { count: 2, kind: 'ember', color: '#9be15a', speed: 25, life: 0.5, size: 1.6, gravity: -50 });
+    if (isCmd) damageCommander(g, dmg);
+    else damageDefender(g, u, dmg, 'poison');
+  }
+  if (u.poisonT <= 0) { u.poisonT = 0; u.poisonAcc = 0; }
+}
+
+export function stepGame(g, dt) {
+  if (g.phase !== 'playing') {
+    updateFx(g.fx, dt);
+    return;
+  }
+
+  // Keep particles and red-flash fading smoothly even during brief impact hitstop.
+  if (g.hitstop > 0) {
+    g.hitstop = Math.max(0, g.hitstop - dt);
+    g.redFlash = Math.max(0, g.redFlash - dt * 1.4);
+    updateFx(g.fx, dt);
+    return;
+  }
+
+  g.time += dt;
+  g.timeLeft = Math.max(0, MATCH_SECONDS - g.time);
+  g.gold += GOLD_PER_SEC * dt;
+
+  if (g.bark) {
+    g.bark.t -= dt;
+    if (g.bark.t <= 0) g.bark = null;
+  }
+  if (g.toast) {
+    g.toast.t -= dt;
+    if (g.toast.t <= 0) g.toast = null;
+  }
+  if (g.surgeWarn) {
+    g.surgeWarn.t -= dt;
+    if (g.surgeWarn.t <= 0) g.surgeWarn = null;
+  }
+  if (g.surgeBadge) {
+    g.surgeBadge.t -= dt;
+    if (g.surgeBadge.t <= 0) g.surgeBadge = null;
+  }
+  if (g.lastStationPreview) {
+    g.lastStationPreview.t -= dt;
+    if (g.lastStationPreview.t <= 0) g.lastStationPreview = null;
+  }
+  if (g.zoneEnterFlash) {
+    g.zoneEnterFlash.t -= dt;
+    if (g.zoneEnterFlash.t <= 0) g.zoneEnterFlash = null;
+  }
+
+  g.redFlash = Math.max(0, g.redFlash - dt * 1.4);
+  while (g.flipLog.length && g.time - g.flipLog[0] > 1.2) g.flipLog.shift();
+
+  // Refresh spatial hash grids before AI & combat updates.
+  g.invaderGrid.rebuild(g.invaders);
+  g.defenderGrid.rebuild(g.defenders);
+
+  g.director.update(dt);
+
+  updateCommander(g, dt);
+  updateBuffs(g, dt);
+
+  assignZoneThreats(g);
+  for (const d of g.defenders) updateDefender(g, d, dt);
+
+  let insideN = 0;
+  for (const inv of g.invaders) {
+    if (inv.state !== 'death' && !inv.remove && inv.layer === 0 && inCourtyard(g, inv.x, inv.y)) insideN++;
+  }
+  g.insideCount = insideN;
+
+  for (const inv of g.invaders) updateInvader(g, inv, dt);
+  for (const s of g.sieges) updateSiege(g, s, dt);
+  g.invaderGrid.rebuild(g.invaders);
+  relaxInvaderCrowds(g, dt);
+  updateProjectiles(g, dt);
+  for (const d of g.defenders) tickPoison(g, d, dt, false);
+  tickPoison(g, g.commander, dt, true);
+
+  // Hard-rule safety post-pass for ground invaders.
+  for (const inv of g.invaders) {
+    if (inv.state === 'death' || inv.remove || inv.climbing || inv.descending) continue;
+    if (inv.layer !== 0 || !invaderSolidAt(g, inv.x, inv.y)) continue;
+    const seg2 = nearestSegmentTo(g, inv.x, inv.y);
+    if (!seg2) continue;
+    const p = wallStandPoint(g, seg2, inv);
+    inv.x = p.x;
+    inv.y = p.y;
+    inv.mouthDone = false;
+    g.ejectCount++;
+  }
+
+  // Hard-rule safety post-pass for siege engines.
+  for (const s of g.sieges) {
+    if (s.remove || s.state === 'destroyed') continue;
+    if (!engineSolidAt(g, s.x, s.y)) continue;
+    const o = getOuterRects(g.castle).find((r) =>
+      s.x >= r.x && s.x <= r.x + r.w && s.y >= r.y && s.y <= r.y + r.h,
+    ) || g.castle.outerRect;
+    const left = s.x - o.x;
+    const right = o.x + o.w - s.x;
+    const top = s.y - o.y;
+    const bot = o.y + o.h - s.y;
+    const m = Math.min(left, right, top, bot);
+    if (m === left) s.x = o.x - 6;
+    else if (m === right) s.x = o.x + o.w + 6;
+    else if (m === top) s.y = o.y - 6;
+    else s.y = o.y + o.h + 6;
+    s.detour = null;
+    g.ejectCount++;
+  }
+
+  for (let i = g.puddles.length - 1; i >= 0; i--) {
+    g.puddles[i].life -= dt;
+    if (g.puddles[i].life <= 0) g.puddles.splice(i, 1);
+  }
+
+  updateFx(g.fx, dt);
+  reapEntities(g);
+
+  if (g.keepHp <= 0) endMatch(g, 'defeat');
+  else if (g.time >= MATCH_SECONDS) endMatch(g, 'victory');
+}
+
+export function devDamageSegment(g, segId, amount) {
+  damageSegment(g, segId, amount);
+}
+
+export function devDestroySiege(g, siegeId) {
+  const s = g.sieges.find((x) => x.id === siegeId && x.state !== 'destroyed');
+  if (s) destroySiege(g, s, 'dev');
+}

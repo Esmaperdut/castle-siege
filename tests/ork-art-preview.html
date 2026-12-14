@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ork Horde — art review (current vs proposed)</title>
+<style>
+  body { margin: 0; background: #1a1712; color: #e8dcc0; font: 14px/1.35 Georgia, serif; }
+  header { padding: 14px 22px 4px; }
+  h1 { margin: 0; font-size: 20px; letter-spacing: 0.06em; }
+  header p { margin: 4px 0 0; color: #b9aa88; font-size: 13px; }
+  canvas { display: block; margin: 8px auto 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ORK HORDE — ART REVIEW</h1>
+  <p>Left: <b>current</b> art in the game · Right: <b>proposed</b> art (not yet in the game). Big view enlarged, strip below each = in-game size. Siege engines are unchanged.</p>
+</header>
+<canvas id="c"></canvas>
+<script type="module">
+const qs = new URLSearchParams(location.search);
+const A = await import('../js/' + (qs.get('a') || 'orkArt.js'));
+const B = await import('../js/' + (qs.get('b') || 'orkArt.js'));
+const freeze = qs.has('t') ? parseFloat(qs.get('t')) : null;
+const only = qs.get('only') || 'units'; // engines are unchanged; ?only=all shows them too
+
+const UNITS = ['ork_night_goblin', 'ork_forest_goblin', 'ork_savage', 'ork_black', 'ork_shaman', 'ork_troll', 'ork_giant'];
+const STATES = [['walk', 0.9], ['attack', 1.1], ['idle', 0.5], ['death', 0.45]];
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const COLW = 560, GAP = 40;
+const unitRowH = (t) => (t === 'ork_giant' ? 400 : t === 'ork_troll' ? 300 : 250);
+const ENG_H = 260;
+const rows = [];
+if (only !== 'engines') for (const u of UNITS) rows.push({ kind: 'unit', id: u, h: unitRowH(u) });
+if (only !== 'units') for (const e of ['ladder', 'tower', 'ram']) rows.push({ kind: 'engine', id: e, h: ENG_H });
+const W = COLW * 2 + GAP + 40;
+const H = rows.reduce((a, r) => a + r.h, 0) + 20;
+cv.width = W; cv.height = H;
+
+function ground(x, y, w, h) {
+  ctx.fillStyle = '#b8a27a';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = 'rgba(120, 100, 60, 0.18)';
+  for (let i = 0; i < 40; i++) {
+    const px = x + ((i * 97) % w), py = y + ((i * 53) % h);
+    ctx.fillRect(px, py, 3, 2);
+  }
+}
+
+function drawUnitPanel(M, type, x, y, h, t) {
+  ground(x, y, COLW, h - 8);
+  const meta = M.ORK_UNIT_TYPES[type];
+  const stripH = Math.abs(meta.barY) + 14;           // in-game size strip at the bottom
+  const big = (h - stripH - 70) / (Math.abs(meta.barY) * (type === 'ork_giant' ? 1.45 : 1)); // big view fills the rest
+  const footY = y + h - stripH - 26;
+  STATES.forEach(([st, rate], i) => {
+    const px = x + 75 + i * 135;
+    let phase = (t * rate + i * 0.13) % 1;
+    if (st === 'death') phase = Math.min(1, ((t * 0.5) % 1.6));
+    M.drawOrkUnit(ctx, type, px, footY, { state: st, phase, facing: 1, time: t, scale: big, seed: 3 + i * 3, buffed: st === 'attack' && type === 'ork_savage' });
+    ctx.fillStyle = '#3a2d1c'; ctx.font = '11px Georgia';
+    ctx.fillText(st, px - 14, footY + 16);
+  });
+  ctx.strokeStyle = 'rgba(58,45,28,0.35)';
+  ctx.beginPath(); ctx.moveTo(x + 8, y + h - stripH - 4); ctx.lineTo(x + COLW - 8, y + h - stripH - 4); ctx.stroke();
+  ctx.fillStyle = '#3a2d1c'; ctx.font = 'italic 10px Georgia';
+  ctx.fillText('in-game size', x + COLW - 80, y + h - 14);
+  const sy = y + h - 16;
+  const n = type === 'ork_giant' ? 3 : 6;
+  for (let k = 0; k < n; k++) {
+    const st = k === n - 1 ? 'attack' : 'walk';
+    M.drawOrkUnit(ctx, type, x + 40 + k * (type === 'ork_giant' ? 90 : type === 'ork_troll' ? 55 : 38), sy, { state: st, phase: (t * 0.9 + k * 0.21) % 1, facing: 1, time: t + k, scale: 1, seed: k });
+  }
+}
+
+function drawEnginePanel(M, kind, x, y, h, t) {
+  ground(x, y, COLW, h - 8);
+  const cy = y + h * 0.5;
+  const slots = kind === 'ladder'
+    ? [['carried', 'up', 'carried'], ['docked', 'up', 'docked'], ['damaged', 'up', 'docked', 0.35], ['destroyed', 'up', 'destroyed', 0]]
+    : kind === 'tower'
+      ? [['approach', 'right', 'approach'], ['docked', 'up', 'docked'], ['damaged', 'right', 'approach', 0.3], ['destroyed', 'up', 'destroyed', 0]]
+      : [['approach', 'right', 'approach'], ['attack', 'up', 'attack'], ['damaged', 'right', 'approach', 0.3], ['destroyed', 'up', 'destroyed', 0]];
+  slots.forEach(([label, dir, state, hp = 1], i) => {
+    const px = x + 75 + i * 135;
+    const phase = state === 'attack' ? (t * 0.6) % 1 : state === 'docked' ? Math.min(1, (t * 0.4) % 1.5) : 0;
+    M.drawOrkSiege(ctx, kind, px, cy, { dir, state, phase, hpPct: hp, time: t, scale: 1.45 });
+    ctx.fillStyle = '#3a2d1c'; ctx.font = '11px Georgia';
+    ctx.fillText(label, px - 20, y + h - 18);
+  });
+}
+
+function frame(now) {
+  const t = freeze !== null ? freeze : now / 1000;
+  ctx.fillStyle = '#1a1712';
+  ctx.fillRect(0, 0, W, H);
+  let y = 10;
+  for (const r of rows) {
+    const name = r.kind === 'unit' ? A.ORK_UNIT_TYPES[r.id].name : ({ ladder: 'Gobbo Ladder', tower: 'Jaw Tower', ram: 'Boar-Head Ram' })[r.id];
+    ctx.fillStyle = '#e8dcc0'; ctx.font = 'bold 14px Georgia';
+    ctx.fillText(name.toUpperCase() + '  — current', 20, y + 14);
+    ctx.fillText('proposed', 20 + COLW + GAP, y + 14);
+    const fn = r.kind === 'unit' ? drawUnitPanel : drawEnginePanel;
+    fn(A, r.id, 20, y + 20, r.h - 20, t);
+    fn(B, r.id, 20 + COLW + GAP, y + 20, r.h - 20, t);
+    y += r.h;
+  }
+  if (freeze === null) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

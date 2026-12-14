@@ -1,0 +1,651 @@
+// js/sim/nav.js
+// Dual-layer navigation grid, Dijkstra flow fields, and string-pulled A* pathfinding
+// for ground invaders, rampart units, defenders (across staircases), and siege engines.
+
+import { WORLD_W, WORLD_H, isOnCourtyardFloor, isOnRampartSurface, isInOuterFootprint } from '../castles.js';
+import { clamp, dist } from '../utils.js';
+import {
+  invaderSolidAt, pointInCliffs, layer1Walkable,
+} from './movement.js';
+import { getSegment } from './state.js';
+
+export const CELL = 16;
+export const COLS = Math.ceil(WORLD_W / CELL); // 80
+export const ROWS = Math.ceil(WORLD_H / CELL); // 45
+export const GRID_N = COLS * ROWS;             // 3600
+
+const INF = 1e9;
+const DIRS = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [1, 1, Math.SQRT2],
+  [1, -1, Math.SQRT2],
+  [-1, 1, Math.SQRT2],
+  [-1, -1, Math.SQRT2],
+];
+
+export function worldToCell(x, y) {
+  return {
+    cx: clamp(Math.floor(x / CELL), 0, COLS - 1),
+    cy: clamp(Math.floor(y / CELL), 0, ROWS - 1),
+  };
+}
+
+export function cellToWorld(cx, cy) {
+  return { x: cx * CELL + CELL * 0.5, y: cy * CELL + CELL * 0.5 };
+}
+
+export function cellIdx(cx, cy) {
+  return cy * COLS + cx;
+}
+
+// Lightweight binary min-heap on parallel arrays (zero GC churn per node).
+class MinHeap {
+  constructor() {
+    this.ids = [];
+    this.pri = [];
+  }
+
+  get size() {
+    return this.ids.length;
+  }
+
+  push(id, p) {
+    const ids = this.ids;
+    const pri = this.pri;
+    let i = ids.length;
+    ids.push(id);
+    pri.push(p);
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (pri[parent] <= p) break;
+      ids[i] = ids[parent];
+      pri[i] = pri[parent];
+      i = parent;
+    }
+    ids[i] = id;
+    pri[i] = p;
+  }
+
+  pop() {
+    const ids = this.ids;
+    const pri = this.pri;
+    const top = ids[0];
+    const lastId = ids.pop();
+    const lastP = pri.pop();
+    const n = ids.length;
+    if (n > 0) {
+      let i = 0;
+      while (true) {
+        const l = (i << 1) + 1;
+        const r = l + 1;
+        if (l >= n) break;
+        let c = l;
+        if (r < n && pri[r] < pri[l]) c = r;
+        if (pri[c] >= lastP) break;
+        ids[i] = ids[c];
+        pri[i] = pri[c];
+        i = c;
+      }
+      ids[i] = lastId;
+      pri[i] = lastP;
+    }
+    return top;
+  }
+}
+
+function insideBreachRect(g, x, y, pad = -6) {
+  if (!g.breached || g.breached.size === 0) return false;
+  for (const id of g.breached) {
+    const seg = getSegment(g, id);
+    if (seg && x >= seg.x - pad && x <= seg.x + seg.w + pad && y >= seg.y - pad && y <= seg.y + seg.h + pad) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function insideOuterPadded(castle, x, y, pad) {
+  return isInOuterFootprint(castle, x, y, pad);
+}
+
+function findNearestWalkableCell(grid, cx0, cy0, maxR = 4) {
+  const i0 = cellIdx(cx0, cy0);
+  if (grid[i0] === 1) return i0;
+  let best = -1;
+  let bestD2 = Infinity;
+  for (let r = 1; r <= maxR; r++) {
+    const minX = Math.max(0, cx0 - r);
+    const maxX = Math.min(COLS - 1, cx0 + r);
+    const minY = Math.max(0, cy0 - r);
+    const maxY = Math.min(ROWS - 1, cy0 + r);
+    for (let cy = minY; cy <= maxY; cy++) {
+      for (let cx = minX; cx <= maxX; cx++) {
+        if (cx !== minX && cx !== maxX && cy !== minY && cy !== maxY) continue;
+        const idx = cellIdx(cx, cy);
+        if (grid[idx] !== 1) continue;
+        const d2 = (cx - cx0) * (cx - cx0) + (cy - cy0) * (cy - cy0);
+        if (d2 < bestD2) { bestD2 = d2; best = idx; }
+      }
+    }
+    if (best !== -1) return best;
+  }
+  return -1;
+}
+
+/**
+ * Checks whether the straight segment from (x1, y1) to (x2, y2) stays in walkable
+ * cells on `grid` without cutting diagonally across blocked corners.
+ */
+export function hasGridLOS(grid, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) {
+    const c = worldToCell(x1, y1);
+    return grid[cellIdx(c.cx, c.cy)] === 1;
+  }
+  const steps = Math.max(2, Math.ceil(len / 6));
+  let prev = worldToCell(x1, y1);
+  if (grid[cellIdx(prev.cx, prev.cy)] !== 1) return false;
+
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const cur = worldToCell(x1 + dx * t, y1 + dy * t);
+    if (grid[cellIdx(cur.cx, cur.cy)] !== 1) return false;
+    if (cur.cx !== prev.cx && cur.cy !== prev.cy) {
+      if (grid[cellIdx(cur.cx, prev.cy)] !== 1 || grid[cellIdx(prev.cx, cur.cy)] !== 1) {
+        return false;
+      }
+    }
+    prev = cur;
+  }
+  return true;
+}
+
+/**
+ * Computes a multi-source Dijkstra distance + gradient flow field on `grid`.
+ * Each reachable cell stores a unit direction vector pointing to its lowest-cost
+ * neighbor (strict no-corner-cutting), guaranteeing zero local minima.
+ */
+export function buildFlowField(grid, seedIndices) {
+  const distArr = new Float32Array(GRID_N);
+  const dirX = new Float32Array(GRID_N);
+  const dirY = new Float32Array(GRID_N);
+  distArr.fill(INF);
+
+  const heap = new MinHeap();
+  for (let i = 0; i < seedIndices.length; i++) {
+    const idx = seedIndices[i];
+    if (idx < 0 || idx >= GRID_N || grid[idx] !== 1) continue;
+    if (distArr[idx] === 0) continue;
+    distArr[idx] = 0;
+    heap.push(idx, 0);
+  }
+
+  while (heap.size > 0) {
+    const u = heap.pop();
+    const du = distArr[u];
+    const ux = u % COLS;
+    const uy = (u - ux) / COLS;
+
+    for (let k = 0; k < DIRS.length; k++) {
+      const [ox, oy, cost] = DIRS[k];
+      const nx = ux + ox;
+      const ny = uy + oy;
+      if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
+      const v = ny * COLS + nx;
+      if (grid[v] !== 1) continue;
+      if (ox !== 0 && oy !== 0) {
+        if (grid[uy * COLS + nx] !== 1 || grid[ny * COLS + ux] !== 1) continue;
+      }
+      const nd = du + cost;
+      if (nd < distArr[v]) {
+        distArr[v] = nd;
+        heap.push(v, nd);
+      }
+    }
+  }
+
+  for (let cy = 0; cy < ROWS; cy++) {
+    for (let cx = 0; cx < COLS; cx++) {
+      const u = cy * COLS + cx;
+      const du = distArr[u];
+      if (du >= INF || du === 0) continue;
+      let bestIdx = -1;
+      let bestCost = du;
+      for (let k = 0; k < DIRS.length; k++) {
+        const [ox, oy] = DIRS[k];
+        const nx = cx + ox;
+        const ny = cy + oy;
+        if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
+        const v = ny * COLS + nx;
+        if (grid[v] !== 1) continue;
+        if (ox !== 0 && oy !== 0) {
+          if (grid[cy * COLS + nx] !== 1 || grid[ny * COLS + cx] !== 1) continue;
+        }
+        if (distArr[v] < bestCost) {
+          bestCost = distArr[v];
+          bestIdx = v;
+        }
+      }
+      if (bestIdx !== -1) {
+        const bx = bestIdx % COLS;
+        const by = (bestIdx - bx) / COLS;
+        const dx = bx - cx;
+        const dy = by - cy;
+        const len = Math.hypot(dx, dy) || 1;
+        dirX[u] = dx / len;
+        dirY[u] = dy / len;
+      }
+    }
+  }
+
+  return { dist: distArr, dirX, dirY };
+}
+
+export function sampleFlow(grid, field, x, y) {
+  if (!field) return { vx: 0, vy: 0, dist: INF, ok: false };
+  const { cx, cy } = worldToCell(x, y);
+  const idx = cellIdx(cx, cy);
+  if (field.dist[idx] < INF) {
+    return { vx: field.dirX[idx], vy: field.dirY[idx], dist: field.dist[idx], ok: true };
+  }
+  let bestIdx = -1;
+  let bestScore = INF;
+  for (let r = 1; r <= 3; r++) {
+    const minX = Math.max(0, cx - r);
+    const maxX = Math.min(COLS - 1, cx + r);
+    const minY = Math.max(0, cy - r);
+    const maxY = Math.min(ROWS - 1, cy + r);
+    for (let ny = minY; ny <= maxY; ny++) {
+      for (let nx = minX; nx <= maxX; nx++) {
+        const nIdx = cellIdx(nx, ny);
+        if (grid[nIdx] !== 1 || field.dist[nIdx] >= INF) continue;
+        const score = field.dist[nIdx] + Math.hypot(nx - cx, ny - cy) * 0.5;
+        if (score < bestScore) { bestScore = score; bestIdx = nIdx; }
+      }
+    }
+    if (bestIdx !== -1) break;
+  }
+  if (bestIdx === -1) return { vx: 0, vy: 0, dist: INF, ok: false };
+  const wp = cellToWorld(bestIdx % COLS, Math.floor(bestIdx / COLS));
+  const dx = wp.x - x;
+  const dy = wp.y - y;
+  const len = Math.hypot(dx, dy) || 1;
+  return { vx: dx / len, vy: dy / len, dist: field.dist[bestIdx], ok: true };
+}
+
+/**
+ * Single-layer A* search on `grid` with octile heuristic, strict no-corner-cutting,
+ * and LOS string-pulling. Returns array of `{ x, y }` waypoints or `null`.
+ */
+export function findGridPath(grid, sx, sy, tx, ty) {
+  const sc = worldToCell(sx, sy);
+  const tc = worldToCell(tx, ty);
+  const startIdx = findNearestWalkableCell(grid, sc.cx, sc.cy, 4);
+  const goalIdx = findNearestWalkableCell(grid, tc.cx, tc.cy, 4);
+  if (startIdx === -1 || goalIdx === -1) return null;
+
+  if (startIdx === goalIdx) {
+    return [{ x: tx, y: ty }];
+  }
+
+  const gx = goalIdx % COLS;
+  const gy = (goalIdx - gx) / COLS;
+
+  const gScore = new Float32Array(GRID_N);
+  const parent = new Int32Array(GRID_N);
+  const closed = new Uint8Array(GRID_N);
+  gScore.fill(INF);
+  parent.fill(-1);
+
+  const octile = (cx, cy) => {
+    const dx = Math.abs(cx - gx);
+    const dy = Math.abs(cy - gy);
+    return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+  };
+
+  const heap = new MinHeap();
+  gScore[startIdx] = 0;
+  const sx0 = startIdx % COLS;
+  const sy0 = (startIdx - sx0) / COLS;
+  heap.push(startIdx, octile(sx0, sy0));
+
+  let found = false;
+  while (heap.size > 0) {
+    const u = heap.pop();
+    if (u === goalIdx) { found = true; break; }
+    if (closed[u]) continue;
+    closed[u] = 1;
+
+    const ux = u % COLS;
+    const uy = (u - ux) / COLS;
+    const gu = gScore[u];
+
+    for (let k = 0; k < DIRS.length; k++) {
+      const [ox, oy, cost] = DIRS[k];
+      const nx = ux + ox;
+      const ny = uy + oy;
+      if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
+      const v = ny * COLS + nx;
+      if (closed[v] || grid[v] !== 1) continue;
+      if (ox !== 0 && oy !== 0) {
+        if (grid[uy * COLS + nx] !== 1 || grid[ny * COLS + ux] !== 1) continue;
+      }
+      const ng = gu + cost;
+      if (ng < gScore[v]) {
+        gScore[v] = ng;
+        parent[v] = u;
+        heap.push(v, ng + octile(nx, ny));
+      }
+    }
+  }
+
+  if (!found) return null;
+
+  const raw = [];
+  let cur = goalIdx;
+  while (cur !== -1) {
+    const cx = cur % COLS;
+    const cy = (cur - cx) / COLS;
+    raw.push(cellToWorld(cx, cy));
+    if (cur === startIdx) break;
+    cur = parent[cur];
+  }
+  raw.reverse();
+
+  // String-pull intermediate cell centers using strict grid LOS.
+  const pts = [{ x: sx, y: sy }];
+  let anchor = 0;
+  while (anchor < raw.length - 1) {
+    let farthest = anchor + 1;
+    for (let probe = raw.length - 1; probe > anchor + 1; probe--) {
+      if (hasGridLOS(grid, raw[anchor].x, raw[anchor].y, raw[probe].x, raw[probe].y)) {
+        farthest = probe;
+        break;
+      }
+    }
+    pts.push(raw[farthest]);
+    anchor = farthest;
+  }
+
+  // Drop the synthetic start point; keep subsequent waypoints.
+  const out = pts.slice(1);
+  const goalCenter = cellToWorld(gx, gy);
+  const goalCellIdx = cellIdx(tc.cx, tc.cy);
+  const last = out.length ? out[out.length - 1] : { x: sx, y: sy };
+  if (grid[goalCellIdx] === 1 && hasGridLOS(grid, last.x, last.y, tx, ty)) {
+    if (out.length && dist(last.x, last.y, goalCenter.x, goalCenter.y) < 1) {
+      out[out.length - 1] = { x: tx, y: ty };
+    } else {
+      out.push({ x: tx, y: ty });
+    }
+  } else if (!out.length) {
+    out.push(goalCenter);
+  }
+  return out;
+}
+
+function pathLength(sx, sy, pts) {
+  if (!pts || !pts.length) return INF;
+  let total = 0;
+  let px = sx;
+  let py = sy;
+  for (let i = 0; i < pts.length; i++) {
+    total += dist(px, py, pts[i].x, pts[i].y);
+    px = pts[i].x;
+    py = pts[i].y;
+  }
+  return total;
+}
+
+export function createNav(g) {
+  const nav = {
+    version: 0,
+    builtVersion: -1,
+    invGround: new Uint8Array(GRID_N),
+    engineGrid: new Uint8Array(GRID_N),
+    defL0: new Uint8Array(GRID_N),
+    defL1: new Uint8Array(GRID_N),
+    invL1: new Uint8Array(GRID_N),
+    keepField: null,
+    stairField: null,
+    segFields: new Map(),
+
+    markDirty() {
+      nav.version++;
+      nav.keepField = null;
+      nav.stairField = null;
+      nav.segFields.clear();
+    },
+
+    ensureBuilt(game = g) {
+      if (nav.builtVersion === nav.version) return;
+      nav.builtVersion = nav.version;
+      const castle = game.castle;
+
+      for (let cy = 0; cy < ROWS; cy++) {
+        for (let cx = 0; cx < COLS; cx++) {
+          const i = cy * COLS + cx;
+          const x = cx * CELL + CELL * 0.5;
+          const y = cy * CELL + CELL * 0.5;
+
+          // 1. Layer 0 ground invaders
+          const inBoundsInv = x >= 8 && x <= WORLD_W - 8 && y >= 8 && y <= WORLD_H - 8;
+          nav.invGround[i] = (
+            inBoundsInv
+            && !invaderSolidAt(game, x, y)
+            && !invaderSolidAt(game, x - 4, y)
+            && !invaderSolidAt(game, x + 4, y)
+            && !invaderSolidAt(game, x, y - 4)
+            && !invaderSolidAt(game, x, y + 4)
+          ) ? 1 : 0;
+
+          // 2. Siege engines (outside castle footprint + cliffs)
+          const inBoundsEng = x >= 16 && x <= WORLD_W - 16 && y >= 16 && y <= WORLD_H - 16;
+          nav.engineGrid[i] = (
+            inBoundsEng
+            && !insideOuterPadded(castle, x, y, 12)
+            && !pointInCliffs(castle, x, y, 8)
+          ) ? 1 : 0;
+
+          // 3. Layer 0 & Layer 1 defenders (strict surface separation; stairs act as explicit portals)
+          nav.defL0[i] = isOnCourtyardFloor(castle, x, y, 8) ? 1 : 0;
+          nav.defL1[i] = isOnRampartSurface(castle, x, y, game.breached, 5) ? 1 : 0;
+
+          // 4. Layer 1 invaders (ramparts, towers, stairs, excluding breached gaps)
+          nav.invL1[i] = (layer1Walkable(game, x, y) && !insideBreachRect(game, x, y, -6)) ? 1 : 0;
+        }
+      }
+
+      // Guarantee portal anchor cells are always traversable on their respective grids.
+      for (const s of castle.stairs) {
+        const topC = worldToCell(s.topPt.x, s.topPt.y);
+        const topI = cellIdx(topC.cx, topC.cy);
+        nav.invL1[topI] = 1;
+        nav.defL1[topI] = 1;
+
+        const botC = worldToCell(s.botPt.x, s.botPt.y);
+        nav.defL0[cellIdx(botC.cx, botC.cy)] = 1;
+      }
+      const kd = worldToCell(castle.keepDoor.x, castle.keepDoor.y);
+      nav.defL0[cellIdx(kd.cx, kd.cy)] = 1;
+    },
+  };
+
+  return nav;
+}
+
+export function getKeepFlow(g) {
+  g.nav.ensureBuilt(g);
+  if (g.nav.keepField) return g.nav.keepField;
+
+  const seeds = [];
+  const k = g.castle.keep;
+  const cyRect = g.castle.courtyard;
+  const minX = Math.max(cyRect.x, k.x - 24);
+  const maxX = Math.min(cyRect.x + cyRect.w, k.x + k.w + 24);
+  const minY = Math.max(cyRect.y, k.y - 24);
+  const maxY = Math.min(cyRect.y + cyRect.h, k.y + k.h + 24);
+
+  const c0 = worldToCell(minX, minY);
+  const c1 = worldToCell(maxX, maxY);
+  for (let cy = c0.cy; cy <= c1.cy; cy++) {
+    for (let cx = c0.cx; cx <= c1.cx; cx++) {
+      const idx = cellIdx(cx, cy);
+      if (g.nav.invGround[idx] !== 1) continue;
+      const wp = cellToWorld(cx, cy);
+      const dx = Math.max(k.x - wp.x, 0, wp.x - (k.x + k.w));
+      const dy = Math.max(k.y - wp.y, 0, wp.y - (k.y + k.h));
+      if (Math.hypot(dx, dy) <= 24) seeds.push(idx);
+    }
+  }
+  g.nav.keepField = buildFlowField(g.nav.invGround, seeds);
+  return g.nav.keepField;
+}
+
+export function getStairFlow(g) {
+  g.nav.ensureBuilt(g);
+  if (g.nav.stairField) return g.nav.stairField;
+
+  const seeds = [];
+  for (const s of g.castle.stairs) {
+    const c = worldToCell(s.topPt.x, s.topPt.y);
+    const idx = findNearestWalkableCell(g.nav.invL1, c.cx, c.cy, 2);
+    if (idx !== -1) seeds.push(idx);
+  }
+  g.nav.stairField = buildFlowField(g.nav.invL1, seeds);
+  return g.nav.stairField;
+}
+
+export function getSegmentFlow(g, segId) {
+  g.nav.ensureBuilt(g);
+  let field = g.nav.segFields.get(segId);
+  if (field) return field;
+
+  const seg = getSegment(g, segId);
+  if (!seg) return null;
+
+  const seeds = [];
+  let minX = seg.x;
+  let maxX = seg.x + seg.w;
+  let minY = seg.y;
+  let maxY = seg.y + seg.h;
+
+  if (seg.approachDir === 'down') {
+    minY = seg.y - 28;
+    maxY = seg.y - 8;
+  } else if (seg.approachDir === 'up') {
+    minY = seg.y + seg.h + 8;
+    maxY = seg.y + seg.h + 28;
+  } else if (seg.approachDir === 'right') {
+    minX = seg.x - 28;
+    maxX = seg.x - 8;
+  } else if (seg.approachDir === 'left') {
+    minX = seg.x + seg.w + 8;
+    maxX = seg.x + seg.w + 28;
+  }
+
+  const c0 = worldToCell(minX, minY);
+  const c1 = worldToCell(maxX, maxY);
+  for (let cy = c0.cy; cy <= c1.cy; cy++) {
+    for (let cx = c0.cx; cx <= c1.cx; cx++) {
+      const idx = cellIdx(cx, cy);
+      if (g.nav.invGround[idx] === 1) seeds.push(idx);
+    }
+  }
+  if (!seeds.length && seg.dockPoint) {
+    const dc = worldToCell(seg.dockPoint.x, seg.dockPoint.y);
+    const near = findNearestWalkableCell(g.nav.invGround, dc.cx, dc.cy, 3);
+    if (near !== -1) seeds.push(near);
+  }
+  field = buildFlowField(g.nav.invGround, seeds);
+  g.nav.segFields.set(segId, field);
+  return field;
+}
+
+export function findEnginePath(g, sx, sy, tx, ty) {
+  g.nav.ensureBuilt(g);
+  return findGridPath(g.nav.engineGrid, sx, sy, tx, ty);
+}
+
+export function findInvaderPath(g, sx, sy, tx, ty) {
+  g.nav.ensureBuilt(g);
+  return findGridPath(g.nav.invGround, sx, sy, tx, ty);
+}
+
+/**
+ * Dual-layer A* routing for defenders and Masons across Courtyard (layer 0),
+ * interior staircases, and Ramparts/Watchtowers (layer 1).
+ */
+export function findDefenderPath(g, sx, sy, sLayer, tx, ty, tLayer) {
+  g.nav.ensureBuilt(g);
+  const startGrid = sLayer === 0 ? g.nav.defL0 : g.nav.defL1;
+  const endGrid = tLayer === 0 ? g.nav.defL0 : g.nav.defL1;
+
+  if (sLayer === tLayer) {
+    const direct = findGridPath(startGrid, sx, sy, tx, ty);
+    if (direct && direct.length) {
+      return direct.map((p) => ({ x: p.x, y: p.y, layer: tLayer }));
+    }
+    // If Layer 1 is split by multiple breaches, route down a stair -> Layer 0 -> up another stair.
+    if (sLayer === 1) {
+      let bestRoute = null;
+      let bestCost = Infinity;
+      for (const s1 of g.castle.stairs) {
+        const leg1 = findGridPath(g.nav.defL1, sx, sy, s1.topPt.x, s1.topPt.y);
+        if (!leg1) continue;
+        const c1 = pathLength(sx, sy, leg1) + dist(s1.topPt.x, s1.topPt.y, s1.botPt.x, s1.botPt.y);
+        for (const s2 of g.castle.stairs) {
+          if (s2.id === s1.id) continue;
+          const leg2 = findGridPath(g.nav.defL0, s1.botPt.x, s1.botPt.y, s2.botPt.x, s2.botPt.y);
+          if (!leg2) continue;
+          const leg3 = findGridPath(g.nav.defL1, s2.topPt.x, s2.topPt.y, tx, ty);
+          if (!leg3) continue;
+          const total = c1
+            + pathLength(s1.botPt.x, s1.botPt.y, leg2)
+            + dist(s2.botPt.x, s2.botPt.y, s2.topPt.x, s2.topPt.y)
+            + pathLength(s2.topPt.x, s2.topPt.y, leg3);
+          if (total < bestCost) {
+            bestCost = total;
+            bestRoute = [
+              ...leg1.map((p) => ({ x: p.x, y: p.y, layer: 1 })),
+              { x: s1.botPt.x, y: s1.botPt.y, layer: 0, stair: { from: s1.topPt, to: s1.botPt } },
+              ...leg2.map((p) => ({ x: p.x, y: p.y, layer: 0 })),
+              { x: s2.topPt.x, y: s2.topPt.y, layer: 1, stair: { from: s2.botPt, to: s2.topPt } },
+              ...leg3.map((p) => ({ x: p.x, y: p.y, layer: 1 })),
+            ];
+          }
+        }
+      }
+      if (bestRoute) return bestRoute;
+    }
+    return [{ x: tx, y: ty, layer: tLayer }];
+  }
+
+  let bestRoute = null;
+  let bestCost = Infinity;
+  for (const st of g.castle.stairs) {
+    const entry = sLayer === 0 ? st.botPt : st.topPt;
+    const exit = sLayer === 0 ? st.topPt : st.botPt;
+    const leg1 = findGridPath(startGrid, sx, sy, entry.x, entry.y);
+    if (!leg1) continue;
+    const leg2 = findGridPath(endGrid, exit.x, exit.y, tx, ty);
+    if (!leg2) continue;
+    const total = pathLength(sx, sy, leg1) + dist(entry.x, entry.y, exit.x, exit.y) + pathLength(exit.x, exit.y, leg2);
+    if (total < bestCost) {
+      bestCost = total;
+      bestRoute = [
+        ...leg1.map((p) => ({ x: p.x, y: p.y, layer: sLayer })),
+        { x: exit.x, y: exit.y, layer: tLayer, stair: { from: entry, to: exit } },
+        ...leg2.map((p) => ({ x: p.x, y: p.y, layer: tLayer })),
+      ];
+    }
+  }
+
+  if (bestRoute) return bestRoute;
+  return [{ x: tx, y: ty, layer: tLayer }];
+}

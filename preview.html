@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Keep &amp; Rampart — Procedural Asset &amp; Animation Inspector</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #1a1611;
+    color: #ede2c8;
+    font-family: Georgia, 'Times New Roman', serif;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  header {
+    background: linear-gradient(180deg, #2b2318, #1e1912);
+    border-bottom: 2px solid #6b5634;
+    padding: 10px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h1 { font-size: 18px; letter-spacing: 1px; color: #f0ca72; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-family: system-ui, sans-serif; font-size: 13px; }
+  button, select {
+    background: #2f271b;
+    color: #efe3c8;
+    border: 1px solid #7c643c;
+    padding: 5px 11px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  button.active { background: #b88b35; color: #19130a; font-weight: 700; border-color: #f4d37e; }
+  button:hover:not(.active) { background: #3f3424; }
+  label { display: inline-flex; align-items: center; gap: 5px; color: #d4c4a1; }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 14px; gap: 12px; }
+  canvas {
+    width: 100%;
+    max-width: 1280px;
+    aspect-ratio: 16 / 9;
+    border: 2px solid #5c4a2e;
+    border-radius: 4px;
+    background: #14110d;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+  }
+  .subbar {
+    width: 100%;
+    max-width: 1280px;
+    background: #241e16;
+    border: 1px solid #4e3f27;
+    border-radius: 4px;
+    padding: 8px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    font-family: system-ui, sans-serif;
+    font-size: 12.5px;
+    color: #cbbba0;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>KEEP &amp; RAMPART — PROCEDURAL ASSET INSPECTOR</h1>
+  <div class="controls">
+    <button id="tabBattle" class="active">Castle &amp; Siege Scene</button>
+    <button id="tabGallery">Unit &amp; Siege Gallery (2x)</button>
+    <select id="castleSelect">
+      <option value="stonekeep">Castle 1: Stonekeep Bastion (Plains)</option>
+      <option value="ironcrag">Castle 2: Ironcrag Citadel (Highlands)</option>
+    </select>
+    <button id="btnDebug">Geometry Debug [G]</button>
+    <button id="btnBreach">Simulate Breach</button>
+    <button id="btnPause">Pause</button>
+  </div>
+</header>
+
+<main>
+  <canvas id="cv" width="1280" height="720"></canvas>
+  <div class="subbar" id="galleryControls" style="display:none;">
+    <label>Unit State:
+      <select id="unitState">
+        <option value="idle">idle</option>
+        <option value="walk">walk</option>
+        <option value="attack" selected>attack</option>
+        <option value="death">death</option>
+      </select>
+    </label>
+    <label>Siege State:
+      <select id="siegeState">
+        <option value="approach">approach / roll</option>
+        <option value="docked">docked (top-deck bridge)</option>
+        <option value="attack" selected>attack (ram slam)</option>
+        <option value="destroyed">destroyed</option>
+      </select>
+    </label>
+    <label>Siege Direction:
+      <select id="siegeDir">
+        <option value="up">up (Northbound)</option>
+        <option value="down">down (Southbound)</option>
+        <option value="right">right (Eastbound)</option>
+        <option value="left" selected>left (Westbound)</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="chkBuff" checked /> Commander Aura Buff</label>
+    <label><input type="checkbox" id="chkFlip" /> Flip Units Left</label>
+    <label>Siege HP%: <input type="range" id="hpSlider" min="0" max="100" value="100" /></label>
+  </div>
+  <div class="subbar" id="sceneHint">
+    Live procedural preview: zero PNGs, zero external dependencies. Toggle <b>Geometry Debug [G]</b> to verify exact alignment of ramparts, towers, staircases, and breach points, or click <b>Simulate Breach</b> to test live wall/gate destruction.
+  </div>
+</main>
+
+<script type="module">
+import { WORLD_W, WORLD_H, getCastle } from './js/castles.js';
+import { bakeCastleBase, drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry } from './js/terrain.js';
+import { UNIT_TYPES, drawUnit } from './js/unitArt.js';
+import { drawSiege, drawProjectile } from './js/siegeArt.js';
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+let mode = 'battle';
+let castleId = 'stonekeep';
+let castle = getCastle(castleId);
+let baked = bakeCastleBase(castle, 2);
+let showDebug = false;
+let simulateBreach = false;
+let paused = false;
+let time = 0;
+
+const tabBattle = document.getElementById('tabBattle');
+const tabGallery = document.getElementById('tabGallery');
+const galleryBar = document.getElementById('galleryControls');
+const sceneHint = document.getElementById('sceneHint');
+const castleSelect = document.getElementById('castleSelect');
+const btnDebug = document.getElementById('btnDebug');
+const btnBreach = document.getElementById('btnBreach');
+const btnPause = document.getElementById('btnPause');
+
+tabBattle.onclick = () => {
+  mode = 'battle';
+  tabBattle.classList.add('active'); tabGallery.classList.remove('active');
+  galleryBar.style.display = 'none'; sceneHint.style.display = 'flex';
+};
+tabGallery.onclick = () => {
+  mode = 'gallery';
+  tabGallery.classList.add('active'); tabBattle.classList.remove('active');
+  galleryBar.style.display = 'flex'; sceneHint.style.display = 'none';
+};
+castleSelect.onchange = () => {
+  castleId = castleSelect.value;
+  castle = getCastle(castleId);
+  baked = bakeCastleBase(castle, 2);
+};
+btnDebug.onclick = () => { showDebug = !showDebug; btnDebug.classList.toggle('active', showDebug); };
+btnBreach.onclick = () => { simulateBreach = !simulateBreach; btnBreach.classList.toggle('active', simulateBreach); };
+btnPause.onclick = () => { paused = !paused; btnPause.classList.toggle('active', paused); };
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyG') btnDebug.click();
+});
+
+function renderBattleScene() {
+  ctx.drawImage(baked, 0, 0, WORLD_W, WORLD_H);
+
+  // Demo segment HP states
+  const segmentHp = {};
+  castle.segments.forEach((seg, i) => {
+    if (simulateBreach && i === 0) segmentHp[seg.id] = 0;
+    else if (i === 0) segmentHp[seg.id] = seg.maxHp * 0.45;
+    else if (i === 1) segmentHp[seg.id] = seg.maxHp * 0.72;
+    else segmentHp[seg.id] = seg.maxHp;
+  });
+
+  drawCastleDynamic(ctx, castle, { time, segmentHp, keepHpPct: simulateBreach ? 0.55 : 0.92 });
+  if (showDebug) drawDebugGeometry(ctx, castle);
+
+  const atkPhase = (time * 1.1) % 1;
+  const walkPhase = (time * 1.5) % 1;
+  const ramPhase = (time * 0.55) % 1;
+
+  // Demo Siege Engines aligned to actual castle dock slots / gates
+  const mainGate = castle.segments[0];
+  drawSiege(ctx, 'ram', mainGate.dockPoint.x, mainGate.dockPoint.y, {
+    dir: mainGate.approachDir, state: 'attack', phase: ramPhase, hpPct: 0.85, time
+  });
+
+  const towerSlot = castle.dockSlots.find(d => d.types.includes('tower') && d.side === 'E') || castle.dockSlots[0];
+  const bridgePhase = Math.min(1, (Math.sin(time * 0.8) * 0.5 + 0.5) * 1.4);
+  drawSiege(ctx, 'tower', towerSlot.groundPt.x + (towerSlot.side === 'E' ? 12 : 0), towerSlot.groundPt.y, {
+    dir: towerSlot.approachDir, state: 'docked', phase: bridgePhase, hpPct: 0.9, time
+  });
+
+  const ladderSlot = castle.dockSlots.find(d => d.side === 'N') || castle.dockSlots[1];
+  drawSiege(ctx, 'ladder', ladderSlot.groundPt.x, ladderSlot.groundPt.y + 10, {
+    dir: ladderSlot.approachDir, state: 'docked', hpPct: 0.75, time
+  });
+
+  // Commander + Golden Aura on East wall or Rampart
+  const cmdX = castleId === 'stonekeep' ? 848 : 640;
+  const cmdY = castleId === 'stonekeep' ? 355 : 210;
+  drawCommanderAura(ctx, cmdX, cmdY, 102, time, false);
+  drawUnit(ctx, 'defender_commander', cmdX, cmdY, { state: 'idle', phase: (time * 0.8) % 1, facing: 1, time });
+
+  // Stationed defenders around walls & towers
+  const t0 = castle.towers[0], t1 = castle.towers[1], t2 = castle.towers[3];
+  drawUnit(ctx, 'defender_longbowman', t0.x, t0.y + 6, { state: 'attack', phase: atkPhase, facing: -1, time });
+  drawUnit(ctx, 'defender_longbowman', t1.x, t1.y + 6, { state: 'attack', phase: (atkPhase + 0.3) % 1, facing: 1, time });
+  drawUnit(ctx, 'defender_crossbowman', t2.x, t2.y + 6, { state: 'attack', phase: (atkPhase + 0.5) % 1, facing: 1, time });
+  drawUnit(ctx, 'defender_shieldbearer', cmdX, cmdY - 34, { state: 'attack', phase: atkPhase, facing: 1, time, buffed: true });
+  drawUnit(ctx, 'defender_halberdier', cmdX, cmdY + 34, { state: 'attack', phase: (atkPhase + 0.25) % 1, facing: 1, time, buffed: true });
+  drawUnit(ctx, 'defender_mason', mainGate.rampartPoint.x + 28, mainGate.rampartPoint.y + 4, { state: 'attack', phase: atkPhase, facing: -1, time });
+
+  // Stationing beacon + marching defender from Keep Door
+  drawStationBeacon(ctx, castle.keepDoor.x - 56, castle.keepDoor.y + 18, time);
+  drawUnit(ctx, 'defender_shieldbearer', castle.keepDoor.x - 24, castle.keepDoor.y + 8, { state: 'walk', phase: walkPhase, facing: -1, time });
+
+  // Invader squads
+  drawUnit(ctx, 'invader_raider', mainGate.dockPoint.x - 36, mainGate.dockPoint.y + 12, { state: 'walk', phase: walkPhase, facing: 1, time });
+  drawUnit(ctx, 'invader_knight', mainGate.dockPoint.x + 36, mainGate.dockPoint.y + 10, { state: 'attack', phase: atkPhase, facing: -1, time });
+  drawUnit(ctx, 'invader_archer', towerSlot.groundPt.x + 68, towerSlot.groundPt.y - 26, { state: 'attack', phase: atkPhase, facing: -1, time });
+  drawUnit(ctx, 'invader_archer', towerSlot.groundPt.x + 68, towerSlot.groundPt.y + 26, { state: 'attack', phase: (atkPhase + 0.4) % 1, facing: -1, time });
+  drawUnit(ctx, 'invader_raider', ladderSlot.rampartPt.x, ladderSlot.rampartPt.y + 6, { state: 'attack', phase: atkPhase, facing: 1, time });
+
+  // Demo flying arrow & bolt
+  const pT = (time * 1.3) % 1;
+  drawProjectile(ctx, 'arrow', t1.x + pT * 140, t1.y + pT * 50, 140, 50, Math.sin(pT * Math.PI) * 28, { faction: 'defender' });
+  drawProjectile(ctx, 'bolt', t2.x + pT * 110, t2.y - pT * 30, 110, -30, Math.sin(pT * Math.PI) * 14, { faction: 'defender' });
+}
+
+function renderGallery() {
+  ctx.fillStyle = '#d9cba0';
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  const uState = document.getElementById('unitState').value;
+  const sState = document.getElementById('siegeState').value;
+  const sDir   = document.getElementById('siegeDir').value;
+  const buffed = document.getElementById('chkBuff').checked;
+  const facing = document.getElementById('chkFlip').checked ? -1 : 1;
+  const hpPct  = Number(document.getElementById('hpSlider').value) / 100;
+
+  const phase = uState === 'death' ? Math.min(1, (time * 0.65) % 1.35) : (time * 1.15) % 1;
+  const sPhase = sState === 'attack' ? (time * 0.6) % 1 : sState === 'docked' ? 1 : 0;
+
+  const unitKeys = Object.keys(UNIT_TYPES);
+  ctx.font = 'bold 14px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+
+  // Top 2 rows: 9 characters at 2.1x scale
+  unitKeys.forEach((key, idx) => {
+    const col = idx % 5;
+    const row = Math.floor(idx / 5);
+    const cx = 145 + col * 245;
+    const cy = 155 + row * 195;
+
+    ctx.fillStyle = 'rgba(40, 32, 22, 0.08)';
+    ctx.strokeStyle = 'rgba(70, 56, 36, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(cx - 95, cy - 110, 190, 150);
+    ctx.strokeRect(cx - 95, cy - 110, 190, 150);
+
+    drawUnit(ctx, key, cx, cy, { state: uState, phase, facing, time, buffed: buffed && key.startsWith('defender'), scale: 2.15 });
+    ctx.fillStyle = '#2d2418';
+    ctx.fillText(UNIT_TYPES[key].name, cx, cy + 28);
+  });
+
+  // Bottom row: 3 Siege Engines at 1.45x scale
+  const sieges = [
+    { key: 'ladder', label: 'Assault Ladder (Orthographic)' },
+    { key: 'tower',  label: 'Siege Tower (Top-Deck Drawbridge)' },
+    { key: 'ram',    label: 'Battering Ram (Pendulum Strike)' },
+  ];
+  sieges.forEach((sg, idx) => {
+    const cx = 240 + idx * 400;
+    const cy = 580;
+    ctx.fillStyle = 'rgba(40, 32, 22, 0.08)';
+    ctx.strokeStyle = 'rgba(70, 56, 36, 0.25)';
+    ctx.fillRect(cx - 165, cy - 95, 330, 165);
+    ctx.strokeRect(cx - 165, cy - 95, 330, 165);
+
+    drawSiege(ctx, sg.key, cx, cy - 15, { dir: sDir, state: sState, phase: sPhase, hpPct, time, scale: 1.45 });
+    ctx.fillStyle = '#2d2418';
+    ctx.fillText(sg.label, cx, cy + 56);
+  });
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!paused) time += dt;
+
+  ctx.clearRect(0, 0, WORLD_W, WORLD_H);
+  if (mode === 'battle') renderBattleScene();
+  else renderGallery();
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

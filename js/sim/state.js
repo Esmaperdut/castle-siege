@@ -1,0 +1,397 @@
+// js/sim/state.js
+// Game state creation, O(1) entity/geometry registries, event helpers,
+// and frozen read-only debug snapshots.
+
+import { WORLD_W, WORLD_H, getCastle, getZoneAt } from '../castles.js';
+import { bakeCastleBase } from '../terrain.js';
+import {
+  MATCH_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS,
+  BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
+  getDifficulty, getDirector, DIRECTORS, INVADERS,
+} from '../config.js';
+import { makeFx } from '../particles.js';
+import { createSiegeDirector } from '../siegeDirector.js';
+import { createRng } from './rng.js';
+import { createEventBus } from './events.js';
+import { createSpatialGrid } from './spatial.js';
+import { createNav } from './nav.js';
+
+const ROAD_SIDE_HINTS = {
+  road_n: 'N',
+  road_s: 'S',
+  road_w: 'W',
+  road_e: 'E',
+  road_nw: 'N',
+  road_ne: 'N',
+  road_sw: 'S',
+  road_se: 'S',
+  road_w_top: 'W',
+  road_w_bot: 'W',
+  road_e_top: 'E',
+  road_e_bot: 'E',
+};
+
+export function nid(g) {
+  return g.nextId++;
+}
+
+export function sfx(g, name, ...args) {
+  if (g.events) g.events.emit('sfx', { name, args });
+}
+
+export function getSegment(g, id) {
+  if (!id) return null;
+  return g.segmentById.get(id) || null;
+}
+
+export function getSlot(g, id) {
+  if (!id) return null;
+  return g.slotById.get(id) || null;
+}
+
+export function getRoad(g, id) {
+  if (!id) return null;
+  return g.roadById.get(id) || null;
+}
+
+/**
+ * Resolves a road id for the active castle. If an exact id (e.g. 'road_n') does
+ * not exist on this map (e.g. Ironcrag uses 'road_nw'/'road_ne'), falls back to
+ * picking a matching compass-side road via the director instead of dumping
+ * every wave onto approachRoads[0].
+ */
+export function resolveRoad(g, roadId, fallbackSide = null) {
+  if (roadId) {
+    const exact = g.roadById.get(roadId);
+    if (exact) return exact;
+  }
+  const side = fallbackSide || (roadId && ROAD_SIDE_HINTS[roadId]) || null;
+  if (g.director) return g.director.pickRoad(side);
+  if (side) {
+    const matching = g.castle.approachRoads.filter((r) => r.side === side);
+    if (matching.length) return matching[0];
+  }
+  return g.castle.approachRoads[0] || null;
+}
+
+export function getSiege(g, id) {
+  if (!id) return null;
+  return g.siegeById.get(id) || null;
+}
+
+export function getInvader(g, id) {
+  if (!id) return null;
+  return g.invaderById.get(id) || null;
+}
+
+export function getDefender(g, id) {
+  if (!id) return null;
+  return g.defenderById.get(id) || null;
+}
+
+export function registerInvader(g, inv) {
+  g.invaders.push(inv);
+  g.invaderById.set(inv.id, inv);
+}
+
+export function registerDefender(g, d) {
+  g.defenders.push(d);
+  g.defenderById.set(d.id, d);
+}
+
+export function registerSiege(g, s) {
+  g.sieges.push(s);
+  g.siegeById.set(s.id, s);
+}
+
+export function reapEntities(g) {
+  g.defenders = g.defenders.filter((d) => {
+    if (d.remove) { g.defenderById.delete(d.id); return false; }
+    return true;
+  });
+  g.invaders = g.invaders.filter((inv) => {
+    if (inv.remove) { g.invaderById.delete(inv.id); return false; }
+    return true;
+  });
+  g.sieges = g.sieges.filter((s) => {
+    if (s.remove) { g.siegeById.delete(s.id); return false; }
+    return true;
+  });
+  g.posts = g.posts.filter((p) => g.defenderById.has(p.ownerId));
+}
+
+export function toast(g, text, sub, color = '#f0ca72') {
+  g.toast = { text, sub: sub || '', color, t: 2.0, max: 2.0 };
+}
+
+/**
+ * Warlord speech bubble ("bark"). Rate-limited so the warlord comments on the
+ * battle without drowning the HUD; `force` bypasses the limiter for set pieces.
+ */
+export function bark(g, text, opts = {}) {
+  if (!g || !text) return false;
+  const now = g.time || 0;
+  if (!opts.force && g._barkNext && now < g._barkNext) return false;
+  const dur = opts.dur || 4.2;
+  g.bark = { text, t: dur, max: dur, mood: opts.mood || 'normal' };
+  g._barkNext = now + (opts.gap !== undefined ? opts.gap : 6.5);
+  if (g.events) g.events.emit('bark', g.bark);
+  return true;
+}
+
+export function addGold(g, amt) {
+  g.gold += amt;
+  g.stats.goldEarned += amt;
+}
+
+export function setFacing(g, u, f) {
+  if (u.facing === f) return;
+  u.facing = f;
+  g.stats.flips++;
+  if (u === g.commander) u.flips = (u.flips || 0) + 1;
+  g.flipLog.push(g.time);
+}
+
+export function endMatch(g, result) {
+  if (g.phase !== 'playing') return;
+  g.phase = result;
+  sfx(g, result === 'victory' ? 'victory' : 'defeat');
+  g.events.emit('matchEnd', { result });
+  if (g.onEnd) g.onEnd(result);
+}
+
+/**
+ * Creates a fresh simulation state. `spawnInvaderFn` and `spawnSiegeFn` are
+ * injected by the top-level factory to avoid circular module initialization.
+ */
+export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter }, { spawnInvaderFn, spawnSiegeFn }) {
+  const castle = getCastle(castleId);
+  const diff = getDifficulty(difficultyId);
+  const matchSeed = seed !== undefined ? seed : ((castle.seed ^ 0x9e3779b9) >>> 0);
+  const rng = createRng(matchSeed);
+  const realDirectors = DIRECTORS.filter((d) => d.id !== 'random').map((d) => d.id);
+  // a random pick can be narrowed to one faction ('human' / 'ork')
+  const randomPool = factionFilter
+    ? DIRECTORS.filter((d) => d.id !== 'random' && (d.faction || 'human') === factionFilter).map((d) => d.id)
+    : realDirectors;
+  const resolvedDirectorId = realDirectors.includes(directorId)
+    ? directorId
+    : randomPool[Math.floor(rng.next() * randomPool.length) % randomPool.length];
+  const directorMeta = getDirector(resolvedDirectorId);
+  const faction = directorMeta.faction || 'human';
+
+  const segmentHp = {};
+  const rebuildProgress = {};
+  const segDmg = {};
+  const segmentById = new Map();
+  for (const seg of castle.segments) {
+    segmentHp[seg.id] = seg.maxHp;
+    rebuildProgress[seg.id] = 0;
+    segDmg[seg.id] = 0;
+    segmentById.set(seg.id, seg);
+  }
+
+  const slotById = new Map();
+  for (const slot of castle.dockSlots) slotById.set(slot.id, slot);
+
+  const roadById = new Map();
+  for (const road of castle.approachRoads) roadById.set(road.id, road);
+
+  const g = {
+    nextId: 1,
+    seed: matchSeed,
+    rng,
+    events: createEventBus(),
+
+    castleId: castle.id,
+    castleName: castle.name,
+    difficultyId: diff.id,
+    diff,
+    directorChoice: directorId,
+    directorId: resolvedDirectorId,
+    directorMeta,
+    faction,
+    bark: null,
+    castle,
+    phase: 'playing',           // playing | victory | defeat
+    time: 0,
+    timeLeft: MATCH_SECONDS,
+
+    gold: START_GOLD,
+    segmentHp,
+    rebuildProgress,
+    segDmg,
+    breached: new Set(),
+    keepHp: castle.keep.maxHp,
+    keepMaxHp: castle.keep.maxHp,
+
+    segmentById,
+    slotById,
+    roadById,
+    invaderById: new Map(),
+    defenderById: new Map(),
+    siegeById: new Map(),
+
+    invaderGrid: createSpatialGrid(WORLD_W, WORLD_H, 64),
+    defenderGrid: createSpatialGrid(WORLD_W, WORLD_H, 64),
+
+    commander: null,
+    defenders: [],
+    invaders: [],
+    sieges: [],
+    projectiles: [],
+    puddles: [],
+    posts: [],
+    fx: makeFx(),
+
+    auraRadius: AURA_RADIUS,
+
+    hitstop: 0,
+    redFlash: 0,
+    ejectCount: 0,
+    toast: null,
+    surgeWarn: null,
+    surgeBadge: null,
+    lastStationPreview: null,
+    zoneEnterFlash: null,
+    debug: false,
+
+    stats: {
+      slain: 0, engines: 0, stationed: 0, defendersLost: 0, damageDealt: 0,
+      goldEarned: 0, repairs: 0, breaches: 0, flips: 0, leaks: 0,
+      slainByType: Object.fromEntries(Object.keys(INVADERS).map((k) => [k, 0])),
+    },
+    flipLog: [],
+
+    input: { up: false, down: false, left: false, right: false },
+    base: bakeCastleBase(castle, 2),
+    director: null,
+    onEnd: null,
+  };
+
+  g.commander = {
+    id: nid(g), type: 'defender_commander',
+    x: castle.commanderStart.x, y: castle.commanderStart.y, layer: castle.commanderStart.layer,
+    zoneId: (getZoneAt(castle, castle.commanderStart.x, castle.commanderStart.y, castle.commanderStart.layer) || {}).id || 'courtyard',
+    facing: 1, state: 'idle', phase: 0, animT: 0,
+    atkT: 0, atkDur: COMMANDER.atkDur, hitFired: false, attacking: false,
+    hp: COMMANDER.hp, maxHp: COMMANDER.hp, flips: 0,
+    flash: 0, buffed: false, buffRate: 1,
+    dead: false, respawnT: 0, invulnT: 1.5,
+    deathT: 0, remove: false,
+  };
+
+  g.onSurgeTelegraph = (surge) => {
+    g.surgeWarn = { name: surge.name, sides: surge.sides, t: SURGE_TELEGRAPH };
+    sfx(g, 'horn', false);
+    g.events.emit('surgeTelegraph', surge);
+  };
+  g.onSurgeLaunch = (surge) => {
+    g.surgeBadge = { name: surge.name, t: SURGE_BADGE_TIME };
+    sfx(g, 'horn', true);
+    g.events.emit('surgeLaunch', surge);
+  };
+
+  g.spawnInvader = (type, roadId, role, opts) => spawnInvaderFn(g, type, roadId, role, opts);
+  g.spawnSiege = (kind, roadId, opts) => spawnSiegeFn(g, kind, roadId, opts);
+
+  g.director = createSiegeDirector(g);
+  g.nav = createNav(g);
+  g.nav.ensureBuilt(g);
+  toast(g, directorMeta.name.toUpperCase(), `${directorMeta.tag} · ${directorMeta.desc}`, '#f0ca72');
+  return g;
+}
+
+function deepFreeze(o) {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const k of Object.keys(o)) deepFreeze(o[k]);
+  }
+  return o;
+}
+
+export function buildSnapshot(g) {
+  const c = g.commander;
+  const flipsPerSec = g.flipLog.length / 1.2;
+
+  const defenderStates = {};
+  for (const d of g.defenders) {
+    const k = d.state === 'walk' ? (d.route && d.route.length ? 'marching' : 'stationed') : d.state;
+    defenderStates[k] = (defenderStates[k] || 0) + 1;
+  }
+
+  const snap = {
+    castleId: g.castleId,
+    castleName: g.castleName,
+    difficulty: g.difficultyId,
+    directorId: g.directorId,
+    directorName: g.directorMeta ? g.directorMeta.name : g.directorId,
+    phase: g.phase,
+    time: +g.time.toFixed(2),
+    timeLeft: +g.timeLeft.toFixed(2),
+    gold: Math.floor(g.gold),
+    commander: {
+      x: +c.x.toFixed(1),
+      y: +c.y.toFixed(1),
+      layer: c.layer,
+      zoneId: c.zoneId || null,
+      facing: c.facing,
+      facingFlips: c.flips || 0,
+      flipsPerSec: +flipsPerSec.toFixed(2),
+      hp: Math.round(c.hp),
+      dead: c.dead,
+      state: c.dead ? 'down' : c.state,
+    },
+    defenders: {
+      count: g.defenders.length,
+      states: defenderStates,
+      list: g.defenders.map((d) => ({
+        type: d.type, x: +d.x.toFixed(1), y: +d.y.toFixed(1), layer: d.layer,
+        zoneId: d.zoneId || null,
+        state: d.state, hp: Math.round(d.hp), buffed: d.buffed,
+        marching: !!(d.route && d.route.length), onTower: d.onTower,
+      })),
+    },
+    invaders: {
+      count: g.invaders.filter((i) => i.state !== 'death').length,
+      list: g.invaders.filter((i) => i.state !== 'death').map((i) => ({
+        type: i.type, role: i.role, x: +i.x.toFixed(1), y: +i.y.toFixed(1),
+        layer: i.layer, hp: Math.round(i.hp), climbing: i.climbing, inCourt: i.inCourt,
+      })),
+    },
+    sieges: {
+      count: g.sieges.filter((s) => s.state !== 'destroyed').length,
+      list: g.sieges.map((s) => ({
+        kind: s.kind, state: s.state, hpPct: +(s.hp / s.maxHp).toFixed(2),
+        slotId: s.slotId, segId: s.segId, climbers: s.climberIds.length,
+      })),
+    },
+    segmentHp: Object.fromEntries(Object.entries(g.segmentHp).map(([k, v]) => [k, Math.round(v)])),
+    rebuildProgress: Object.fromEntries(Object.entries(g.rebuildProgress || {}).map(([k, v]) => [k, Math.round(v)])),
+    keepHp: Math.round(g.keepHp),
+    keepMaxHp: g.keepMaxHp,
+    wallIntegrityPct: +(
+      (Object.values(g.segmentHp).reduce((a, v) => a + v, 0) /
+        g.castle.segments.reduce((a, s) => a + s.maxHp, 0)) * 100
+    ).toFixed(1),
+    breaches: [...g.breached],
+    aura: {
+      radius: +g.auraRadius.toFixed(0),
+      buffed: g.defenders.filter((d) => d.buffed && d.state !== 'death').length,
+      atkSpeedBonus: BUFF_ATK_SPEED,
+      dmgReduction: BUFF_DMG_REDUCTION,
+    },
+    surges: {
+      launched: g.director.launchedCount,
+      warn: g.surgeWarn ? g.surgeWarn.name : null,
+      badge: g.surgeBadge ? g.surgeBadge.name : null,
+    },
+    stats: {
+      ...g.stats,
+      damageDealt: Math.round(g.stats.damageDealt),
+      slainByType: { ...g.stats.slainByType },
+    },
+  };
+
+  return deepFreeze(snap);
+}

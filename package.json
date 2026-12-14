@@ -1,0 +1,13 @@
+{
+  "name": "keep-and-rampart",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KEEP & RAMPART — zero-dependency procedural medieval castle-defense RTS",
+  "type": "module",
+  "scripts": {
+    "audit": "node tests/geometry-audit.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}

@@ -1,0 +1,218 @@
+# KEEP & RAMPART
+
+A zero-dependency, 100% procedural real-time medieval castle-defense game.
+Hold a fortress for **4:00** until the Relief Army arrives — or watch the Keep fall.
+
+Everything you see and hear is generated at runtime: Canvas 2D vector art, a seeded-PRNG
+baked terrain canvas, and Web Audio synthesis. **No PNGs, no fonts, no CDNs, no build step.**
+
+## Run it
+
+ES modules require HTTP (opening `index.html` from `file://` will fail):
+
+```bash
+node server.cjs          # serves this folder on http://localhost:8765
+```
+
+Then open <http://localhost:8765> in a desktop browser (1280×720 or larger recommended).
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| `W A S D` | Move the Commander — courtyard (layer 0), interior staircases, ramparts & watchtowers (layer 1) |
+| `1`–`5` | Station a defender — the beacon auto-snaps to the nearest free, walkable spot around the Commander (no more "post too crowded" failures) |
+| `M` / `P` / `R` / `G` | Mute · Pause · Restart · Debug overlay + geometry |
+| `Enter` / `Esc` | Start / rematch · menu |
+
+Stationed defenders are not statues: their patrol zone is the same radius as the
+Commander's aura, they roam and fight inside it, and walk home when the coast is
+clear. Attackers are not either: melee invaders hunt defenders and the Commander
+wherever they can reach them, and chew walls down until they breach.
+
+### The garrison
+
+| Key | Unit | Cost | Role |
+| --- | --- | --- | --- |
+| 1 | Shieldbearer | 35g | Front-line blocker; stops ladder climbers, plugs breaches |
+| 2 | Longbowman | 45g | Arcing arrows; ×1.35–1.45 range on watchtowers / bastion |
+| 3 | Crossbowman | 60g | Bolts, **2.2×** vs Heavy Knights, siege towers & rams |
+| 4 | Halberdier | 70g | Cleave + boiling-oil AoE; **2×** vs ladders & rams |
+| 5 | Castle Mason | 50g | Repairs walls within 130px; rebuilds a *clear* breach to 25% |
+
+Defenders inside the Commander's golden aura gain a **permanent passive: +25% attack speed,
+−25% damage taken** — no key press, the presence alone is the buff. Standing near the
+Commander is therefore part of every garrison plan.
+
+## The siege
+
+Invaders trickle in along `castle.approachRoads` with rising intensity, plus **4 telegraphed
+Assault Surges** (Raider Rush 0:36 · Ladder Storm 1:28 · Ram Column 2:20 · Knight Onslaught
+3:10), each warned 4 seconds early by pulsing crimson edge arrows and a war horn.
+The horde is the weapon: individual invaders are **glass cannons** (raiders 58 HP, archers
+48 HP) that arrive in numbers — up to 192 on the field at once.
+
+- **Assault ladders** are carried to dock slots, hook the wall, and let raiders climb to the
+  battlements — rampart defenders can hack the ladder down mid-climb. Melee attackers
+  within reach of a docked ladder walk to it and climb instead of hacking stone —
+  if both slots are taken they queue at its foot and are promoted the instant one
+  frees; archers with nothing to shoot (or a target walled off from below) climb too.
+  Nobody stays frozen on top: a climber who crests the wall is released from the
+  ladder and fights on the rampart; raiders with nothing to fight up there walk the
+  battlements and descend the **interior stone staircases** into the courtyard.
+- **Siege towers** roll to a dock, lower their upper-deck drawbridge and disembark knights
+  straight onto the rampart.
+- **Battering rams** follow their approach road waypoint-by-waypoint, then wrap
+  *around* the castle footprint when their dock is on another face — engines treat
+  the whole footprint (walls, courtyard, Keep) as solid, so a ram can never roll
+  through masonry or the Keep. They pick a same-side wall or gate to dock against
+  and slam it on their `hitPhase`; if that segment breaches mid-roll they reroute
+  to the next free wall (and withdraw only when no wall is left). At 0 HP a segment
+  becomes a walkable **breach** and ground troops pour into the courtyard toward
+  the Keep.
+
+Win by surviving the timer; lose if the Keep reaches 0 HP.
+
+### The attackers' objective
+
+The central Keep is the target — but the horde does not simply beeline for it:
+
+- A Keep rush is only attempted once **at least 12 invaders are already inside**
+  the castle (`KEEP_ASSAULT.minInside`).
+- Even then only a **share of the force** (40%, rolled per invader) assaults the
+  Keep; the rest **hunt the garrison** — nearest reachable defender or the
+  Commander — across the courtyard.
+- Targets behind the solid Keep are never chased (that once froze units against
+  its wall); unreachable chases drop on a cooldown and re-target.
+- With the courtyard garrison cleared, everyone converges on the Keep.
+
+There is no screen shake anywhere in the game — impact is communicated through
+particles, popups, audio and the HUD, never by moving the camera.
+
+### The Ork Horde
+
+Two of the five warlords command a greenskin host instead of the human army
+(pick them on the title screen, or meet them via *Unknown Warlord*). Each ork
+unit has its own art, gait, attack and battlefield reaction — see the in-game
+codex tab **Ork Horde**:
+
+| Unit | Role & behaviour |
+|---|---|
+| Night Goblin | cheap spear mob; hits harder in packs, panics and flees when hurt unless a Black Ork is near; crews ladders and rams |
+| Forest Goblin | feathered bowman; poison arrows (damage over time), cowardly like its cousins |
+| Savage Ork | bare-chested berserker; double axe chops, attacks faster the more it is wounded, charges from far |
+| Black Ork | armoured elite (shrugs arrows, resists melee); its presence stops goblins from fleeing |
+| Troll | regenerates unless scalded by oil; cleaves several defenders; sometimes forgets what it was doing; pushes rams faster |
+| Giant | one per assault at most; stomps groups, swats rampart defenders, smashes walls — and topples like a tree when slain, crushing what it lands on |
+| Ork Shaman | green bolts with splash; chants a frenzy over nearby orks |
+
+Ork engines: **Gobbo ladders** (3 climbers, carried by goblins), the **Jaw Tower**
+(teeth drawbridge, unloads Savage/Black Orks) and the **Boar-Head Ram**
+(goblin crew, sometimes troll-pushed).
+
+- **Warboss Gorgrak** (Brute Krump) hits the *strongest* wall and holds grudges.
+  His **RAGE** meter fills as orks die and engines burn; at full rage he bellows,
+  sending every ork into a frenzy and a fresh mob into the fight. Impatience
+  sends troll-pushed rams at the gate if no breach comes.
+- **Skabnatch Moonsneer** (Dirty Tricks) attacks where the Commander *isn't*,
+  floods ladders and **feints** — the surge warning shows the wrong sides, then
+  the real attack lands elsewhere. Kill goblins fast and his **NERVE** breaks:
+  he sulks, then sends a spiteful wave.
+
+Both warlords bark in a speech bubble under the threat bar. Ork logic lives in
+`js/orkDirectors.js` (personas) and `js/sim/orks.js` (unit traits); ork art in
+`js/orkArt.js` (the PRE-BUILT art modules are untouched).
+
+## Castles & difficulties
+
+- **Stonekeep Bastion** — four-front plains square fortress, 4 corner watchtowers.
+- **Ironcrag Citadel** — highland pass, 5 towers incl. the North Great Bastion (×1.45),
+  off-center Eastern Keep.
+- **Skirmish / Siege / Last Stand** — spawn rate, invader toughness and treasury multipliers.
+
+## Architecture
+
+```
+index.html            DOM shell: canvas + title / pause / end overlays
+css/style.css         dark-bronze chrome (system serif, em-scaled to the frame)
+server.cjs            no-cache static dev server (verification only)
+js/main.js            boot, screens, keyboard, fixed-timestep loop, __GAME_DEBUG__ hook
+js/game.js            simulation: commander, aura, defenders, invaders, sieges, damage
+js/siegeDirector.js   continuous spawns + 4 named surges (pure scheduling, no cheats)
+js/orkDirectors.js    Gorgrak & Skabnatch personas (meters, barks, feints, surges)
+js/sim/orks.js        ork unit traits (frenzy, panic, regen, stomp, topple, chant)
+js/orkArt.js          ork units, portraits, engines and green bolts
+js/render.js          world draw order: terrain → decals → ground → towers → ramparts → FX
+js/hud.js             canvas HUD: threat/timer/keep bar, recruit cards, aura panel, legend
+js/audio.js           procedural Web Audio SFX (horns, clangs, oil, rams, fanfares)
+js/particles.js       particles, rings, floating popups
+js/config.js          all balance constants in one place
+js/utils.js           math / geometry helpers
+js/castles.js         PRE-BUILT: castle geometry, layers, stairs, towers, dock slots
+js/terrain.js         PRE-BUILT: baked biome/castle baker, cracks, breaches, aura, beacons
+js/unitArt.js         PRE-BUILT: 9 animated characters + HUD portraits
+js/siegeArt.js        PRE-BUILT: ladder / tower / ram animations + projectiles
+```
+
+The four `PRE-BUILT` modules are used exactly as delivered (`ASSETS_API.md`); the game layer
+only calls their public API.
+
+### Debug hook
+
+`window.__GAME_DEBUG__` is a read-only snapshot (callable, or property access):
+
+```js
+__GAME_DEBUG__()            // full frozen snapshot
+__GAME_DEBUG__.commander    // { x, y, layer, facing, facingFlips, flipsPerSec, hp, ... }
+__GAME_DEBUG__.segmentHp    // live wall/gate HP by id
+__GAME_DEBUG__.breaches     // currently breached segment ids
+__GAME_DEBUG__.aura         // { radius, buffed, atkSpeedBonus, dmgReduction }
+```
+
+`window.__KR_TEST__` exposes development helpers (gold, segment damage, time skip) used by
+the automated Playwright verification pass; they are not reachable from gameplay UI.
+
+## Automated invariant tests
+
+`tests/geometry-audit.mjs` fast-forwards headless simulations through
+`window.__KR_AUDIT_API__` and fails on any broken invariant: units inside solid
+masonry, engines inside the castle footprint, climbers without ladders (or
+stranded on the ramparts still tied to one), frozen soldiers (idle-stuck), walls
+that attackers chew but never damage, sleeping garrisons, wrong elevation
+layers, ladders on breaches, rams that fail to reroute, archers that never use
+a ladder, keep rushes below the 12-inside gate, and — in a dedicated siege
+intelligence pass — raiders that fail to *use* a ladder or siege tower they reach
+(no walk-to-it, no queueing at a full foot, no cresting onto the rampart, no
+stair descent, or tower knights that never disembark).
+It also self-tests by injecting violations and asserting the audit catches them.
+
+```bash
+npm i -D playwright && npx playwright install chromium   # once
+node tests/geometry-audit.mjs
+```
+
+The audit module (`js/audit.js`) is read-only inspection; the shipped game never
+calls it. Guards against regressions of the wall-clipping, no-chip-damage and
+limit-cycle bugs found during the first polish pass.
+
+### Hard rules the sim enforces (and the audit checks)
+
+1. **Never inside impassable objects** — ground units collide with the wall ring
+   and the Keep (axis-sliding, breached segments are the only holes); an
+   end-of-step post-pass ejects anybody masonry still holds. Siege engines treat
+   the *whole* footprint as solid and wrap around it (`engine-in-footprint`).
+2. **Attackers are never idle** — every live invader moves, attacks (wall/Keep/
+   unit), climbs or follows its engine; unreachable chases are dropped on a
+   cooldown instead of freezing against solid geometry.
+3. **Rampart raiders never loiter** — with nothing to fight on the battlements
+   they patrol the wall and descend the **interior stone staircases** (a timed
+   top→bottom lerp with the layer flip mid-way — never a teleport over the
+   parapet, `teleport-jump`) to rejoin the ground fight; nobody stays tied to a
+   ladder after cresting it (`stranded-climber`).
+4. **Ladders never lean on a breach** — breaching a segment topples its ladders,
+   and the slot/ram pickers exclude breached segments entirely.
+5. **Defenders hold their zone** — same radius as the Commander's aura; they
+   fight threats inside it and march home when the zone empties; parking
+   outside with an empty zone is a violation.
+6. **Nobody leaves the 1280×720 field**, and elevation layers always match the
+   walkable surfaces (courtyard / ramparts / towers).

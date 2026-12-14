@@ -1,0 +1,387 @@
+// js/config.js
+// Central tuning constants for KEEP & RAMPART. Everything balance-related lives here
+// so the simulation modules stay readable and the numbers are auditable in one place.
+
+// ---------------------------------------------------------------- loop / match
+export const FIXED_DT = 1 / 60;
+export const MAX_FRAME_DT = 0.05;
+export const MATCH_SECONDS = 240;          // 4:00 siege timer -> Relief Army arrives
+export const START_GOLD = 150;
+export const GOLD_PER_SEC = 10;            // passive treasury income
+
+// ---------------------------------------------------------------- commander
+export const COMMANDER = {
+  hp: 520,
+  dmg: 24,
+  range: 40,
+  atkDur: 0.95,
+  speed: 172,
+  regen: 7,
+  respawn: 5,
+};
+
+// ---------------------------------------------------------------- golden aura
+// The Commander's presence is a PERMANENT passive aura — no key required.
+export const AURA_RADIUS = 115;
+export const BUFF_ATK_SPEED = 1.25;        // +25% attack speed inside the aura
+export const BUFF_DMG_REDUCTION = 0.25;    // -25% damage taken inside the aura
+
+// ---------------------------------------------------------------- keep assault doctrine
+// The attackers' true objective is the central Keep — but they only rush it
+// once a sufficient force is already inside the castle, and even then only a
+// share of them goes for the Keep. The rest hunt the garrison across the
+// courtyard, so the defenders are never simply ignored.
+export const KEEP_ASSAULT = {
+  minInside: 12,    // invaders in the courtyard before a keep rush is attempted
+  keepPct: 0.4,     // share of the inside force that assaults the Keep
+};
+
+// ---------------------------------------------------------------- stationing
+export const POST_MIN_SPACING = 14;
+export const POST_RADIUS = 9;
+// Stationed defenders leave their post to fight nearby attackers, then walk home.
+// Their patrol/defense zone is the same radius as the Commander's aura: they can
+// roam anywhere within it around their locked post.
+export const POST_LEASH = { range: 115, maxDrift: 115, stopMelee: 4, stopRangedFrac: 0.62 };
+
+// ---------------------------------------------------------------- defenders
+// key: hotkey digit. range is in world px. atkDur is one full swing cycle in seconds.
+export const DEFENDER_ORDER = [
+  'defender_shieldbearer',
+  'defender_longbowman',
+  'defender_crossbowman',
+  'defender_halberdier',
+  'defender_mason',
+];
+
+export const DEFENDERS = {
+  defender_shieldbearer: {
+    id: 'defender_shieldbearer', hotkey: '1', name: 'Shieldbearer', cost: 40,
+    hp: 260, dmg: 16, range: 30, atkDur: 1.00, ranged: false, cleave: 1,
+    arrowResist: 0.35,
+    blurb: 'Zone tank (-35% arrow dmg). Defends entire assigned wall or courtyard, splits across threats & chops ladders.',
+  },
+  defender_longbowman: {
+    id: 'defender_longbowman', hotkey: '2', name: 'Longbowman', cost: 50,
+    hp: 130, dmg: 13, range: 210, atkDur: 1.10, ranged: true, proj: 'arrow',
+    arrowArc: 0.30,
+    blurb: 'Rapid arcing arrows (210px). Best vs raiders, archers, carriers & ram crews. Tower posts multiply range.',
+  },
+  defender_crossbowman: {
+    id: 'defender_crossbowman', hotkey: '3', name: 'Crossbowman', cost: 80,
+    hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
+    arrowArc: 0.16,
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.2, ork_giant: 2.5 },
+    blurb: 'Weak vs light troops, devastating armor-piercer: 3.6x vs Heavy Knights, 3x vs Black Orks, Towers & Rams.',
+  },
+  defender_halberdier: {
+    id: 'defender_halberdier', hotkey: '4', name: 'Halberdier', cost: 85,
+    hp: 225, dmg: 26, range: 36, atkDur: 1.40, ranged: false, cleave: 3,
+    antiSiege: 2.2,
+    oil: { cd: 6.0, dmg: 32, radius: 54, triggerCount: 2, triggerRange: 92, beneathRange: 74 },
+    blurb: 'Zone anti-siege (2.2x) + cleave & boiling oil. Patrols assigned wall/courtyard to smash ladders, towers & rams.',
+  },
+  defender_mason: {
+    id: 'defender_mason', hotkey: '5', name: 'Castle Mason', cost: 150,
+    hp: 210, dmg: 7, range: 26, atkDur: 1.20, ranged: false, cleave: 1,
+    marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 25, rebuildStep: 65, keepRepairAmount: 15,
+    blurb: 'Master builder. Prioritizes assigned sector while mending all walls, rebuilding breaches to 100%, & repairing the Keep.',
+  },
+};
+
+// ---------------------------------------------------------------- invaders
+// Invaders are glass cannons: fragile individually, overwhelming in numbers.
+export const INVADERS = {
+  invader_raider: {
+    id: 'invader_raider', name: 'Raider', hp: 58, dmg: 9, range: 27, atkDur: 1.00,
+    speed: 50, bounty: 6, chip: 5,
+  },
+  invader_knight: {
+    id: 'invader_knight', name: 'Heavy Knight', hp: 132, dmg: 17, range: 31, atkDur: 1.35,
+    speed: 37, bounty: 22, chip: 9,
+  },
+  invader_archer: {
+    id: 'invader_archer', name: 'Archer', hp: 48, dmg: 7, range: 168, atkDur: 1.55,
+    speed: 45, bounty: 10, chip: 0, arrowArc: 0.26, proj: 'arrow',
+  },
+
+  // ------------------------------------------------------------ THE ORK HORDE
+  // Night Goblins: the cheap, cowardly mass. Brave in a mob, they bolt when alone.
+  ork_night_goblin: {
+    id: 'ork_night_goblin', name: 'Night Goblin', faction: 'ork', hp: 34, dmg: 6, range: 24, atkDur: 0.85,
+    speed: 56, bounty: 3, chip: 3,
+    mob: { radius: 48, count: 4, dmgMul: 1.3 },
+    coward: { hpFrac: 0.65, allyRadius: 52, threatRadius: 78, fleeT: 1.8, cooldown: 6 },
+    blurb: 'Hooded swarmers. In a mob of 4+ they hit 1.3x harder; isolated and hurt, they shriek and RUN. Black Orks stop the panic.',
+  },
+  // Forest Goblins: hopping skirmishers with poisoned arrows.
+  ork_forest_goblin: {
+    id: 'ork_forest_goblin', name: 'Forest Goblin', faction: 'ork', hp: 30, dmg: 4, range: 150, atkDur: 1.15,
+    speed: 60, bounty: 4, chip: 0, arrowArc: 0.34, proj: 'arrow',
+    poison: { dps: 3.5, dur: 3.5 },
+    coward: { hpFrac: 0.65, allyRadius: 52, threatRadius: 70, fleeT: 1.6, cooldown: 6 },
+    blurb: 'Feathered skirmishers. Weak arrows, but each one poisons (3.5 dmg/s for 3.5s). Also flee when alone.',
+  },
+  // Savage Orks: warpainted berserkers who hunt the garrison.
+  ork_savage: {
+    id: 'ork_savage', name: 'Savage Ork', faction: 'ork', hp: 88, dmg: 11, range: 28, atkDur: 0.95,
+    speed: 55, bounty: 12, chip: 6,
+    berserk: { maxRate: 1.8 }, aggroR: 230,
+    blurb: 'Bare-chested berserkers. Swing faster the more wounded they are (up to 1.8x) and charge any defender within 230px.',
+  },
+  // Black Orks: iron-clad elite, the backbone that keeps the rabble in line.
+  ork_black: {
+    id: 'ork_black', name: 'Black Ork', faction: 'ork', hp: 210, dmg: 22, range: 32, atkDur: 1.5,
+    speed: 33, bounty: 26, chip: 12,
+    armor: { arrow: 0.45, melee: 0.2 }, discipline: 130,
+    blurb: 'Plate-armoured elite (-45% arrows, -20% melee). Goblins within 130px never panic. Crossbows pierce (3x).',
+  },
+  // Trolls: regenerating, dim-witted wall-wreckers.
+  ork_troll: {
+    id: 'ork_troll', name: 'Troll', faction: 'ork', hp: 460, dmg: 30, range: 36, atkDur: 1.9,
+    speed: 31, bounty: 40, chip: 26,
+    regen: 9, burnStops: 5, cleave: 2, noClimb: true,
+    stupid: { every: [5, 11], chance: 0.4, dur: 1.4 },
+    blurb: 'Regenerates 9 HP/s unless scalded by OIL (stops regen 5s). Club cleaves 2. Too heavy to climb; sometimes forgets what it was doing.',
+  },
+  // Giants: walking battering rams that swat defenders off the battlements.
+  ork_giant: {
+    id: 'ork_giant', name: 'Giant', faction: 'ork', hp: 1150, dmg: 48, range: 46, atkDur: 2.7,
+    speed: 23, bounty: 120, chip: 85,
+    stomp: 50, reachUp: 72, noClimb: true, topple: { len: 110, width: 30, unitDmg: 70, wallDmg: 120 },
+    blurb: 'Smashes walls like a ram (85 per blow), STOMPS everything nearby, and plucks defenders off the ramparts. Falls FORWARD when slain, crushing all in its path.',
+  },
+  // Shamans: green-bolt casters who whip nearby orks into a frenzy.
+  ork_shaman: {
+    id: 'ork_shaman', name: 'Ork Shaman', faction: 'ork', hp: 72, dmg: 14, range: 175, atkDur: 2.2,
+    speed: 40, bounty: 20, chip: 0, arrowArc: 0.42, proj: 'greenbolt', splash: 30,
+    chant: { cd: 8, radius: 105, dur: 5, rate: 1.3, speedMul: 1.25 },
+    blurb: 'Lobs splashing green bolts and chants every 8s: orks within 105px FRENZY (+30% attack speed, +25% speed) for 5s.',
+  },
+};
+
+/** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant']);
+
+export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
+
+// Ork engines are built from the same rules as the human ones, with these overrides.
+export const ORK_SIEGE = {
+  ladder: { hp: 175, bounty: 6, carrySpeed: 70, climbDur: 1.9, capacity: 3, carriers: 3, carrierType: 'ork_night_goblin' },
+  tower: {
+    hp: 740, bounty: 42, rollSpeed: 44, arrowResist: 0.3,
+    escortType: 'ork_savage', escortHeavyType: 'ork_black',
+  },
+  ram: {
+    hp: 390, bounty: 26, rollSpeed: 46, segDmg: 40, cycle: 1.85,
+    crewCount: 3, crewType: 'ork_night_goblin',
+    trollPush: { speedMul: 1.35, cycleMul: 0.78 },
+  },
+};
+
+export const ARCHER_IDLE_ASCENT = 15.0; // seconds of outside inactivity before archers seek a ladder/bridge
+
+// ---------------------------------------------------------------- siege engines
+export const SIEGE = {
+  ladder: {
+    id: 'ladder', hp: 230, bounty: 8, carrySpeed: 62, climbDur: 2.5, radius: 18,
+  },
+  tower: {
+    id: 'tower', hp: 830, bounty: 45, rollSpeed: 46, bridgeDur: 0.5,
+    squad: 4, unloadBatch: 2, unloadInterval: 2.0, bridgeTransit: 3.2, capacity: 3,
+    arrowResist: 0.50, oneEscortSpeedMul: 0.82, noEscortSpeedMul: 0.65, radius: 34,
+    squadWeights: {
+      skirmish:  { vesper: [90, 10,  0,  0,  0], ironmaw: [65, 25, 10,  0,  0] },
+      assault:   { vesper: [70, 20,  8,  2,  0], ironmaw: [42, 30, 19,  7,  2] },
+      siege:     { vesper: [50, 30, 14,  5,  1], ironmaw: [22, 33, 27, 13,  5] },
+      onslaught: { vesper: [35, 30, 21, 10,  4], ironmaw: [15, 26, 28, 20, 11] },
+      laststand: { vesper: [22, 30, 26, 15,  7], ironmaw: [10, 20, 28, 26, 16] },
+    },
+    escortKnightChance: {
+      skirmish:  { vesper: 0.00, ironmaw: 0.00 },
+      assault:   { vesper: 0.05, ironmaw: 0.15 },
+      siege:     { vesper: 0.10, ironmaw: 0.30 },
+      onslaught: { vesper: 0.18, ironmaw: 0.40 },
+      laststand: { vesper: 0.25, ironmaw: 0.50 },
+    },
+  },
+  ram: {
+    id: 'ram', hp: 350, bounty: 24, rollSpeed: 48, cycle: 1.70, segDmg: 34,
+    crewCount: 2, noCrewSpeedMul: 0.55, oneCrewSpeedMul: 0.78,
+    noCrewCycleMul: 1.45, oneCrewCycleMul: 1.20, radius: 28,
+  },
+};
+
+// ---------------------------------------------------------------- enemy warlords (directors)
+export const DIRECTORS = [
+  {
+    id: 'random', name: 'Unknown Warlord', tag: 'Random',
+    desc: 'Scout reports are muddled — face a randomly chosen siege commander.',
+  },
+  {
+    id: 'ironmaw', name: 'Lord Ironmaw', tag: 'Wallbreaker',
+    desc: 'Methodical siegecraft: focuses rams, siege towers, and Heavy Knights onto one breach.',
+  },
+  {
+    id: 'vesper', name: 'Lady Vesper', tag: 'Swarm',
+    desc: 'Multi-front encirclement: probes weak flanks with ladders, raiders, and covering archers.',
+  },
+  {
+    id: 'gorgrak', name: 'Warboss Gorgrak', short: 'GORGRAK', tag: 'Ork · Brute Krump', faction: 'ork',
+    desc: 'Wants da BIGGEST fight: hurls Black Orks, Savage Orks, Trolls and a Giant at your strongest wall. Every dead ork feeds his RAGE.',
+    lore: [
+      'Picks the wall you defend HARDEST ("Where da fightin\' is!") and holds a grudge against it.',
+      'RAGE meter fills as his orks die and engines burn. At 100% he BELLOWS: every ork on the field frenzies and fresh Savage Orks charge in.',
+      'Impatient: no breach by 1:40 and he throws everything at the gate.',
+      'Brings a Giant to the third surge. Kill it AWAY from your walls — it falls forward.',
+    ],
+  },
+  {
+    id: 'skabnatch', name: 'Skabnatch Moonsneer', short: 'SKABNATCH', tag: 'Goblin · Dirty Tricks', faction: 'ork',
+    desc: 'Paranoid night-goblin schemer. His war-horns LIE, he sneaks around your Commander, and floods quiet walls with goblin ladders.',
+    lore: [
+      'FEINTS: the warning arrows of his 1st and 3rd surges (and maybe the 4th) point at the WRONG walls. The real attack lands elsewhere.',
+      'Always attacks the walls farthest from your Commander — move the Commander to bait him.',
+      'Any breach makes him slip a Troll off its leash, straight for the hole.',
+      'Kill goblins fast and he loses his nerve: a pause to "regroup"… followed by a spiteful counter-wave.',
+    ],
+  },
+];
+
+export function getDirector(id) {
+  return DIRECTORS.find((d) => d.id === id) || DIRECTORS[1];
+}
+
+// ---------------------------------------------------------------- difficulties
+export const DIFFICULTIES = [
+  {
+    id: 'skirmish', name: 'Skirmish', tag: 'Easy',
+    desc: 'Thin raiding parties. Time to learn the ramparts.',
+    spawnMul: 1.10, hpMul: 0.85, dmgMul: 0.80, goldMul: 1.15, siegeMul: 0.9,
+  },
+  {
+    id: 'assault', name: 'Assault', tag: 'Fair',
+    desc: 'Bolder warbands and the first siege engines. Learn to answer them.',
+    spawnMul: 1.40, hpMul: 0.92, dmgMul: 0.90, goldMul: 1.08, siegeMul: 1.05,
+  },
+  {
+    id: 'siege', name: 'Siege', tag: 'Normal',
+    desc: 'A proper siege: ladders, towers and rams in concert.',
+    spawnMul: 1.70, hpMul: 1.00, dmgMul: 1.00, goldMul: 1.00, siegeMul: 1.2,
+  },
+  {
+    id: 'onslaught', name: 'Onslaught', tag: 'Hard',
+    desc: 'Wave after wave, heavier engines, little time to breathe.',
+    spawnMul: 2.15, hpMul: 1.08, dmgMul: 1.08, goldMul: 0.95, siegeMul: 1.4,
+  },
+  {
+    id: 'laststand', name: 'Last Stand', tag: 'Brutal',
+    desc: 'Relief is late and the horizon is black with steel.',
+    spawnMul: 2.60, hpMul: 1.15, dmgMul: 1.15, goldMul: 0.90, siegeMul: 1.6,
+  },
+];
+
+DIFFICULTIES.forEach((d, i) => { d.rank = i; }); // 0 = easiest … 4 = hardest
+
+export function getDifficulty(id) {
+  return DIFFICULTIES.find((d) => d.id === id) || DIFFICULTIES.find((d) => d.id === 'siege');
+}
+
+// Every attacker walks at this fraction of its listed speed (gives the player
+// time to react). Rolling engines (towers, rams) are not affected.
+export const INVADER_SPEED_MUL = 0.9;
+
+// Physical footprint of each unit (px radius at the feet), used for crowd spacing.
+export const BODY_RADIUS = {
+  ork_night_goblin: 6, ork_forest_goblin: 6, ork_shaman: 8, ork_savage: 9, ork_black: 10,
+  ork_troll: 13, ork_giant: 18,
+  invader_raider: 7.5, invader_archer: 7.5, invader_knight: 10,
+  defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
+  defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,
+};
+export function bodyRadius(u) { return BODY_RADIUS[u.type] || 8; }
+
+// Crowd spacing: every unit keeps a size-aware personal space so melees stay readable.
+//  open  = spacing on open ground; tight = next to masonry / on ramparts / stairs
+//  (blended per unit by how much free ground surrounds it);
+//  breach = extra squeeze inside a breach gap so passages never block.
+//  space × summed body radii + pad = min distance between two attackers;
+//  defSpace × summed radii = how close an attacker stands to a defender (capped by weapon reach).
+const SP = (space, pad, defSpace) => ({ space, pad, defSpace });
+const CROWD = { open: SP(2.1, 5, 1.35), tight: SP(1.6, 3, 1.25), breach: 0.6, step: 5.5 };
+export function crowdTraits() { return CROWD; }
+// Optional readability add-on: faction-tinted footprint under every unit.
+export const FOOT_MARKERS = false;
+
+// ---------------------------------------------------------------- the 4 assault surges
+// Times are seconds of elapsed siege time. Each is telegraphed 4s early.
+// Waves are deliberately large: the horde is the threat, individual invaders are not.
+export const SURGES = [
+  {
+    id: 'surge_raiders', name: 'Raider Rush', at: 36,
+    desc: 'Warbands pour from every front.',
+    sides: ['N', 'S', 'W', 'E'],
+    waves: [
+      { road: 'road_n', type: 'invader_raider', role: 'assault', count: 6, gap: 0.4 },
+      { road: 'road_s', type: 'invader_raider', role: 'assault', count: 6, gap: 0.4 },
+      { road: 'road_w', type: 'invader_raider', role: 'assault', count: 3, gap: 0.5 },
+      { road: 'road_e', type: 'invader_raider', role: 'assault', count: 3, gap: 0.5 },
+      { road: 'road_n', type: 'invader_archer', role: 'archer', count: 2, gap: 0.8 },
+    ],
+  },
+  {
+    id: 'surge_ladders', name: 'Ladder Storm', at: 88,
+    desc: 'Climbers hook every battlement at once.',
+    sides: ['N', 'W', 'E'],
+    waves: [
+      { road: 'road_n', type: 'ladder', count: 1, gap: 0 },
+      { road: 'road_w', type: 'ladder', count: 1, gap: 1.5 },
+      { road: 'road_e', type: 'ladder', count: 1, gap: 3 },
+      { road: 'road_w', type: 'invader_raider', role: 'assault', count: 4, gap: 0.45 },
+      { road: 'road_e', type: 'invader_raider', role: 'assault', count: 4, gap: 0.45 },
+      { road: 'road_n', type: 'invader_archer', role: 'archer', count: 3, gap: 0.7 },
+    ],
+  },
+  {
+    id: 'surge_rams', name: 'Ram Column', at: 140,
+    desc: 'Covered rams and a siege tower roll to the walls.',
+    sides: ['S', 'E', 'N'],
+    waves: [
+      { road: 'road_s', type: 'ram', count: 1, gap: 0 },
+      { road: 'road_e', type: 'ram', count: 1, gap: 2 },
+      { road: 'road_n', type: 'tower', count: 1, gap: 5 },
+      { road: 'road_s', type: 'invader_knight', role: 'assault', count: 4, gap: 0.7 },
+      { road: 'road_s', type: 'invader_raider', role: 'assault', count: 4, gap: 0.5 },
+      { road: 'road_e', type: 'invader_archer', role: 'archer', count: 3, gap: 0.8 },
+    ],
+  },
+  {
+    id: 'surge_knights', name: 'Knight Onslaught', at: 190,
+    desc: 'The final hammer blows from every road.',
+    sides: ['N', 'S', 'E', 'W'],
+    waves: [
+      { road: 'road_n', type: 'invader_knight', role: 'assault', count: 4, gap: 0.6 },
+      { road: 'road_s', type: 'invader_knight', role: 'assault', count: 4, gap: 0.6 },
+      { road: 'road_e', type: 'invader_knight', role: 'assault', count: 3, gap: 0.7 },
+      { road: 'road_w', type: 'invader_knight', role: 'assault', count: 3, gap: 0.7 },
+      { road: 'road_n', type: 'invader_raider', role: 'assault', count: 5, gap: 0.4 },
+      { road: 'road_s', type: 'invader_raider', role: 'assault', count: 5, gap: 0.4 },
+      { road: 'road_e', type: 'invader_archer', role: 'archer', count: 3, gap: 0.8 },
+      { road: 'road_w', type: 'invader_archer', role: 'archer', count: 3, gap: 0.8 },
+    ],
+  },
+];
+
+export const SURGE_TELEGRAPH = 4.0;   // seconds of warning before a surge lands
+export const SURGE_BADGE_TIME = 9.0;  // seconds the "ACTIVE SURGE" badge stays lit
+
+// ---------------------------------------------------------------- trickle spawn pacing
+export const TRICKLE = {
+  firstAt: 6.5,
+  baseInterval: 6.0,
+  minInterval: 1.9,
+  rampSeconds: 150,     // interval shrinks linearly to minInterval over this long
+  groupMin: 2,
+  groupMax: 5,
+  maxInvaders: 192,
+};

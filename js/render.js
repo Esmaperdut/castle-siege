@@ -1,0 +1,804 @@
+// js/render.js
+// World rendering only (HUD lives in js/hud.js). Draw order is strictly:
+//   1 baked terrain + dynamic castle (cracks / breaches / banner)
+//   2 ground decals: oil puddles, station beacons, commander aura
+//   3 layer-0 entities + ladders + rams (Y-sorted)
+//   4 siege towers (upper-deck drawbridge overlaps the wall edge cleanly)
+//   5 layer-1 rampart / watchtower entities (Y-sorted)
+//   6 projectiles, particles, popups, surge arrows
+
+import { WORLD_W, WORLD_H, getTowerBonusAt, getZoneAt, getZoneById } from './castles.js';
+import {
+  drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
+} from './terrain.js';
+import { findPostSpot } from './game.js';
+import { drawUnit } from './unitArt.js';
+import { drawSiege, drawProjectile } from './siegeArt.js';
+import {
+  ORK_UNIT_TYPES, drawOrkUnit, drawOrkSiege, drawOrkProjectile,
+} from './orkArt.js';
+import { drawParticles, drawPopups } from './particles.js';
+import { POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
+import { clamp } from './utils.js';
+
+function hpColor(pct) {
+  if (pct > 0.6) return '#6fbf5e';
+  if (pct > 0.3) return '#e8a838';
+  return '#d9483b';
+}
+
+function drawBar(ctx, x, y, w, h, pct, color, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(12, 9, 6, 0.82)';
+  ctx.beginPath();
+  ctx.roundRect(x - w * 0.5 - 1, y - 1, w + 2, h + 2, 2);
+  ctx.fill();
+  const fillW = Math.max(0, w * clamp(pct, 0, 1));
+  if (fillW > 0.4) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x - w * 0.5, y, fillW, h, 1.2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Readability add-on: a faction-tinted footprint under every unit, drawn
+// beneath all bodies so each unit's position reads even inside a dense melee.
+function drawFootMarkers(ctx, g, list) {
+  if (!(g.footMarkers ?? FOOT_MARKERS)) return;
+  ctx.save();
+  for (const u of list) {
+    if (!u.type || u.state === 'death' || u.insideTower || u.climbing) continue;
+    const defender = u.type.indexOf('defender_') === 0;
+    const r = bodyRadius(u);
+    ctx.fillStyle = defender ? 'rgba(70, 140, 230, 0.30)' : 'rgba(190, 50, 35, 0.26)';
+    ctx.strokeStyle = defender ? 'rgba(120, 190, 255, 0.85)' : 'rgba(225, 80, 55, 0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(u.x, u.y + 1, r, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawUnitEntity(ctx, g, u, t) {
+  if (u.insideTower) return;
+  if (u.state !== 'death' && u.cfg && u.cfg.ranged && u.onTower) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(130, 215, 255, 0.72)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(u.x, u.y + 1, 10, 5.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const orkMeta = ORK_UNIT_TYPES[u.type];
+  if (orkMeta) {
+    drawOrkUnit(ctx, u.type, u.x, u.y, {
+      state: u.state,
+      phase: u.phase,
+      facing: u.facing,
+      time: t,
+      buffed: !!u.buffed,
+      flash: u.flash,
+      scale: 1,
+      seed: u.id,
+    });
+  } else {
+    drawUnit(ctx, u.type, u.x, u.y, {
+      state: u.state,
+      phase: u.phase,
+      facing: u.facing,
+      time: t,
+      buffed: !!u.buffed,
+      flash: u.flash,
+      scale: 1,
+    });
+  }
+
+  if (u.state === 'death') return;
+
+  if (u.poisonT > 0) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(150, 225, 90, ${(0.45 + 0.25 * Math.sin(t * 8)).toFixed(2)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(u.x, u.y + 1, 9, 4.6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (orkMeta && u.fleeT > 0) {
+    ctx.save();
+    ctx.fillStyle = '#f2f2d0';
+    ctx.font = 'bold 10px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('!!', u.x, u.y + orkMeta.barY - 4);
+    ctx.restore();
+  }
+
+  const isCmd = u.type === 'defender_commander';
+  const pct = u.hp / u.maxHp;
+  if (pct >= 0.999) return;
+  const isDefender = u.type && u.type.indexOf('defender_') === 0;
+  const isKnight = u.type === 'invader_knight';
+  const w = orkMeta ? orkMeta.barW : isCmd ? 30 : (isDefender || isKnight ? 20 : 16);
+  const h = isCmd ? 4 : (orkMeta && orkMeta.barW >= 28) ? 4.5 : (isDefender || isKnight || (orkMeta && orkMeta.barW >= 18) ? 3.5 : 3);
+  const alpha = (!isDefender && pct > 0.85) ? 0.72 : 0.96;
+  const barY = orkMeta ? orkMeta.barY : (isCmd ? -40 : -34);
+  drawBar(ctx, u.x, u.y + barY, w, h, pct, hpColor(pct), alpha);
+  if (orkMeta && u.burnT > 0 && u.cfg && u.cfg.regen) {
+    ctx.save();
+    ctx.fillStyle = '#ffb43c';
+    ctx.font = 'bold 8px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('NO REGEN', u.x, u.y + barY - 3);
+    ctx.restore();
+  }
+}
+
+function drawSiegeEntity(ctx, g, s, t) {
+  (s.faction === 'ork' ? drawOrkSiege : drawSiege)(ctx, s.kind, s.x, s.y, {
+    dir: s.dir,
+    state: s.state === 'approach' ? 'approach' : s.state === 'destroyed' ? 'destroyed' : s.state,
+    phase: s.kind === 'tower' ? s.phase : s.state === 'attack' ? s.phase : 0,
+    hpPct: clamp(s.hp / s.maxHp, 0, 1),
+    time: t,
+    flash: s.flash,
+    scale: 1,
+  });
+
+  if (s.state === 'destroyed') return;
+  const pct = s.hp / s.maxHp;
+  if (pct < 0.999) drawBar(ctx, s.x, s.y - 34, 30, 4, pct, hpColor(pct), 0.95);
+
+  if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
+    const queue = (s.squadQueue && s.squadQueue.length === s.squadLeft)
+      ? s.squadQueue
+      : Array(s.squadLeft || 0).fill(s.faction === 'ork' ? 'ork_savage' : 'invader_raider');
+    const climbers = s.climberIds ? s.climberIds.length : 0;
+    const total = queue.length + climbers;
+    const spacing = 7;
+    const x0 = s.x - ((total - 1) * spacing) * 0.5;
+    const py = s.y - 26;
+    ctx.save();
+    for (let i = 0; i < total; i++) {
+      const isQueued = i < queue.length;
+      const isKnight = isQueued && (queue[i] === 'invader_knight' || queue[i] === 'ork_black');
+      const isGob = isQueued && queue[i] === 'ork_night_goblin';
+      ctx.fillStyle = isQueued ? (isKnight ? '#f0ca72' : isGob ? '#9bc24a' : '#e05848') : '#fb923c';
+      ctx.strokeStyle = '#18130d';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x0 + i * spacing, py, isKnight ? 2.9 : 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawPuddles(ctx, g, t) {
+  for (const p of g.puddles) {
+    const a = clamp(p.life / p.max, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = a * 0.75;
+    ctx.fillStyle = '#3a2410';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.r, p.r * 0.58, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = a * (0.35 + 0.2 * Math.sin(t * 6 + p.x));
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.r * 0.62, p.r * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+let _zoneScratch = null;
+function getZoneScratch() {
+  if (!_zoneScratch) {
+    _zoneScratch = document.createElement('canvas');
+    _zoneScratch.width = WORLD_W;
+    _zoneScratch.height = WORLD_H;
+  }
+  return _zoneScratch;
+}
+
+function zoneThemeForType(type) {
+  if (type === 'defender_halberdier') {
+    return { stroke: 'rgba(245, 180, 75, 0.92)', fill: '#f5a638', fillAlpha: 0.17 };
+  }
+  if (type === 'defender_mason') {
+    return { stroke: 'rgba(121, 205, 118, 0.90)', fill: '#6bc96a', fillAlpha: 0.15 };
+  }
+  return { stroke: 'rgba(125, 211, 252, 0.92)', fill: '#60b8ff', fillAlpha: 0.17 };
+}
+
+function drawZoneOverlay(ctx, g, zone, style) {
+  if (!zone) return;
+  const {
+    stroke = 'rgba(125, 211, 252, 0.90)',
+    fill = '#60b8ff',
+    fillAlpha = 0.16,
+    alpha = 1,
+    t = g.time,
+  } = style || {};
+
+  const zRects = zone.rects || [zone.rect];
+  const scratch = getZoneScratch();
+  const sctx = scratch.getContext('2d');
+  sctx.clearRect(0, 0, WORLD_W, WORLD_H);
+  sctx.save();
+  sctx.fillStyle = fill;
+  for (const r of zRects) {
+    sctx.fillRect(r.x, r.y, r.w, r.h);
+  }
+  for (const tw of (zone.towers || [])) {
+    sctx.beginPath();
+    sctx.arc(tw.x, tw.y, tw.r - 3, 0, Math.PI * 2);
+    sctx.fill();
+  }
+  if (zone.layer === 0) {
+    sctx.globalCompositeOperation = 'destination-out';
+    const k = g.castle.keep;
+    sctx.fillRect(k.x - 2, k.y - 2, k.w + 4, k.h + 4);
+    for (const tw of g.castle.towers) {
+      sctx.beginPath();
+      sctx.arc(tw.x, tw.y, tw.r + 1, 0, Math.PI * 2);
+      sctx.fill();
+    }
+  }
+  sctx.restore();
+
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0, 1) * fillAlpha;
+  ctx.drawImage(scratch, 0, 0);
+
+  // Render seamless dashed perimeter onto scratch, erasing internal seams between adjacent zone rects
+  sctx.clearRect(0, 0, WORLD_W, WORLD_H);
+  sctx.save();
+  sctx.strokeStyle = stroke;
+  sctx.lineWidth = 2.0;
+  sctx.setLineDash([7, 5]);
+  sctx.lineDashOffset = -t * 18;
+  for (const r of zRects) {
+    sctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+  }
+  if (zRects.length > 1) {
+    sctx.setLineDash([]);
+    sctx.globalCompositeOperation = 'destination-out';
+    for (const r of zRects) {
+      sctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    }
+  }
+  sctx.restore();
+
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.drawImage(scratch, 0, 0);
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2.0;
+  ctx.setLineDash([7, 5]);
+  ctx.lineDashOffset = -t * 18;
+  for (const tw of (zone.towers || [])) {
+    ctx.beginPath();
+    ctx.arc(tw.x, tw.y, tw.r - 3, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (zone.layer === 0) {
+    const k = g.castle.keep;
+    ctx.strokeRect(k.x - 2, k.y - 2, k.w + 4, k.h + 4);
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawZoneBanner(ctx, zone, text, stroke, alpha = 1) {
+  if (!zone || !zone.labelPt || !text) return;
+  const { x, y } = zone.labelPt;
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.font = 'bold 9.5px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 16;
+  const h = 17;
+  const rx = clamp(x, w * 0.5 + 8, WORLD_W - w * 0.5 - 8);
+  const ry = clamp(y, 58, WORLD_H - 68);
+  ctx.fillStyle = 'rgba(16, 13, 9, 0.90)';
+  ctx.strokeStyle = stroke || 'rgba(125, 211, 252, 0.90)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(rx - w * 0.5, ry - h * 0.5, w, h, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#efe4ca';
+  ctx.fillText(text, rx, ry + 0.5);
+  ctx.restore();
+}
+
+function collectActiveZoneHighlights(g, uiState) {
+  const list = [];
+  if (g.phase !== 'playing') return list;
+  const c = g.commander;
+
+  if (uiState && uiState.hoverUnitType && !c.dead) {
+    const cfg = DEFENDERS[uiState.hoverUnitType];
+    if (cfg && !cfg.ranged) {
+      const zone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
+      const theme = zoneThemeForType(uiState.hoverUnitType);
+      list.push({
+        zone,
+        label: `${zone.shortName} · ${cfg.name.toUpperCase()} ZONE`,
+        ...theme,
+        alpha: 0.95,
+      });
+      return list;
+    }
+  }
+
+  if (g.lastStationPreview && g.lastStationPreview.isZone && g.lastStationPreview.t > 0) {
+    const p = g.lastStationPreview;
+    const cfg = DEFENDERS[p.type];
+    const zone = getZoneById(g.castle, p.zoneId);
+    if (cfg && zone) {
+      const theme = zoneThemeForType(p.type);
+      list.push({
+        zone,
+        label: `${zone.shortName} · ${cfg.name.toUpperCase()} ASSIGNED`,
+        ...theme,
+        alpha: clamp(p.t / 0.55, 0, 1) * 0.9,
+      });
+      return list;
+    }
+  }
+
+  if (uiState && uiState.showRanges) {
+    const counts = new Map();
+    for (const d of g.defenders) {
+      if (d.state === 'death' || d.remove || !d.cfg || d.cfg.ranged || !d.zoneId) continue;
+      counts.set(d.zoneId, (counts.get(d.zoneId) || 0) + 1);
+    }
+    const cmdZone = !c.dead ? getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId) : null;
+    if (cmdZone && !counts.has(cmdZone.id)) counts.set(cmdZone.id, 0);
+    for (const [zid, cnt] of counts.entries()) {
+      const zone = getZoneById(g.castle, zid);
+      if (!zone) continue;
+      const lbl = cnt > 0
+        ? `${zone.shortName} · ${cnt} GUARD${cnt > 1 ? 'S' : ''}`
+        : `${zone.shortName} · UNGUARDED`;
+      list.push({
+        zone,
+        label: lbl,
+        stroke: cnt > 0 ? 'rgba(125, 211, 252, 0.80)' : 'rgba(240, 202, 114, 0.72)',
+        fill: cnt > 0 ? '#60b8ff' : '#f0ca72',
+        fillAlpha: cnt > 0 ? 0.13 : 0.08,
+        alpha: 0.85,
+      });
+    }
+    return list;
+  }
+
+  if (g.zoneEnterFlash && g.zoneEnterFlash.t > 0) {
+    const zone = getZoneById(g.castle, g.zoneEnterFlash.zoneId);
+    if (zone) {
+      list.push({
+        zone,
+        label: zone.shortName,
+        stroke: 'rgba(240, 202, 114, 0.65)',
+        fill: '#f0ca72',
+        fillAlpha: 0.09,
+        alpha: clamp(g.zoneEnterFlash.t / 0.45, 0, 1) * 0.75,
+      });
+    }
+  }
+  return list;
+}
+
+function drawPostPreview(ctx, g, uiState) {
+  const c = g.commander;
+  if (c.dead || g.phase !== 'playing') return;
+  if (uiState && uiState.hoverUnitType && DEFENDERS[uiState.hoverUnitType] && !DEFENDERS[uiState.hoverUnitType].ranged) {
+    return;
+  }
+  const spot = findPostSpot(g, c.x, c.y, c.layer);
+  const px = spot ? spot.x : c.x;
+  const py = spot ? spot.y : c.y;
+  const onTower = spot && c.layer === 1 && getTowerBonusAt(g.castle, spot.x, spot.y).onTower;
+  ctx.save();
+  ctx.globalAlpha = onTower ? 0.82 : 0.6;
+  ctx.strokeStyle = !spot ? '#e8735c' : onTower ? '#38bdf8' : '#8fd0ff';
+  ctx.lineWidth = onTower ? 2.0 : 1.6;
+  ctx.setLineDash([5, 4]);
+  ctx.lineDashOffset = -g.time * 14;
+  ctx.beginPath();
+  ctx.ellipse(px, py + 1, POST_RADIUS, POST_RADIUS * 0.62, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawSingleRangeRing(ctx, x, y, radius, stroke, fill, label, dash = [7, 5], alpha = 1, t = 0) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (fill) {
+    const grad = ctx.createRadialGradient(x, y, radius * 0.25, x, y, radius);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, fill);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash(dash);
+  ctx.lineDashOffset = -t * 18;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (label) {
+    ctx.font = 'bold 9.5px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = ctx.measureText(label).width + 14;
+    const ly = Math.max(60, y - radius - 10);
+    ctx.fillStyle = 'rgba(16, 13, 9, 0.88)';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(x - w * 0.5, ly - 8, w, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ede2c8';
+    ctx.fillText(label, x, ly + 0.5);
+  }
+  ctx.restore();
+}
+
+function drawRangePreview(ctx, g, uiState) {
+  if (g.phase !== 'playing') return;
+  const t = g.time;
+  const c = g.commander;
+
+  let active = null;
+  if (uiState && uiState.hoverUnitType && !c.dead) {
+    const cfg = DEFENDERS[uiState.hoverUnitType];
+    if (!cfg || !cfg.ranged) return;
+    const spot = findPostSpot(g, c.x, c.y, c.layer) || { x: c.x, y: c.y };
+    active = { x: spot.x, y: spot.y, layer: c.layer, type: uiState.hoverUnitType, alpha: 0.92 };
+  } else if (g.lastStationPreview && g.lastStationPreview.t > 0) {
+    const p = g.lastStationPreview;
+    if (p.isZone) return;
+    active = {
+      x: p.x, y: p.y, layer: p.layer, type: p.type,
+      alpha: clamp(p.t / 0.45, 0, 1) * 0.85,
+    };
+  }
+
+  if (active) {
+    const cfg = DEFENDERS[active.type];
+    if (cfg) {
+      const tb = active.layer === 1 ? getTowerBonusAt(g.castle, active.x, active.y) : { onTower: false, rangeMult: 1 };
+      if (cfg.ranged) {
+        const r = Math.round(cfg.range * (tb.onTower ? tb.rangeMult : 1));
+        const bonusNote = tb.onTower ? ` (×${tb.rangeMult.toFixed(2)})` : '';
+        drawSingleRangeRing(
+          ctx, active.x, active.y, r,
+          'rgba(125, 211, 252, 0.85)', 'rgba(125, 211, 252, 0.10)',
+          `${cfg.name.toUpperCase()} · ${r}px${bonusNote}`, [7, 5], active.alpha, t,
+        );
+      } else if (cfg.repair) {
+        drawSingleRangeRing(
+          ctx, active.x, active.y, cfg.repairRange,
+          'rgba(121, 201, 106, 0.85)', 'rgba(121, 201, 106, 0.10)',
+          `MASON REPAIR · ${cfg.repairRange}px`, [6, 5], active.alpha, t,
+        );
+      } else if (cfg.oil) {
+        drawSingleRangeRing(
+          ctx, active.x, active.y, cfg.oil.triggerRange,
+          'rgba(245, 158, 11, 0.82)', 'rgba(245, 158, 11, 0.08)',
+          `BOILING OIL · ${cfg.oil.triggerRange}px`, [5, 5], active.alpha, t,
+        );
+        drawSingleRangeRing(
+          ctx, active.x, active.y, cfg.range,
+          'rgba(240, 202, 114, 0.78)', null, null, [3, 3], active.alpha, t,
+        );
+      } else {
+        drawSingleRangeRing(
+          ctx, active.x, active.y, cfg.range,
+          'rgba(240, 202, 114, 0.85)', 'rgba(240, 202, 114, 0.12)',
+          `${cfg.name.toUpperCase()} · MELEE`, [4, 4], active.alpha, t,
+        );
+      }
+    }
+    return;
+  }
+
+  if (uiState && uiState.showRanges) {
+    for (const d of g.defenders) {
+      if (d.state === 'death' || d.remove) continue;
+      const cfg = d.cfg;
+      if (cfg.ranged) {
+        const tb = d.layer === 1 ? getTowerBonusAt(g.castle, d.x, d.y) : { onTower: false, rangeMult: 1 };
+        const r = cfg.range * (tb.onTower ? tb.rangeMult : 1);
+        drawSingleRangeRing(ctx, d.x, d.y, r, 'rgba(125, 211, 252, 0.45)', null, null, [6, 6], 0.85, t);
+      } else if (cfg.repair) {
+        drawSingleRangeRing(ctx, d.x, d.y, cfg.repairRange, 'rgba(121, 201, 106, 0.42)', null, null, [5, 6], 0.85, t);
+      } else if (cfg.oil) {
+        drawSingleRangeRing(ctx, d.x, d.y, cfg.oil.triggerRange, 'rgba(245, 158, 11, 0.42)', null, null, [5, 6], 0.85, t);
+      }
+    }
+    if (!c.dead && c.layer === 1) {
+      const tb = getTowerBonusAt(g.castle, c.x, c.y);
+      if (tb.onTower) {
+        const r = Math.round(DEFENDERS.defender_longbowman.range * tb.rangeMult);
+        drawSingleRangeRing(
+          ctx, c.x, c.y, r,
+          'rgba(125, 211, 252, 0.72)', 'rgba(125, 211, 252, 0.08)',
+          `WATCHTOWER REACH · ${r}px (×${tb.rangeMult.toFixed(2)})`, [7, 5], 0.9, t,
+        );
+      }
+    }
+  }
+}
+
+function drawBreachMarkers(ctx, g, t) {
+  if (!g.breached.size) return;
+  const pulse = 0.72 + 0.28 * Math.sin(t * 5);
+  ctx.save();
+  ctx.font = 'bold 8.5px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const seg of g.castle.segments) {
+    if (!g.breached.has(seg.id)) continue;
+    const cx = seg.x + seg.w * 0.5;
+    const cy = seg.y + seg.h * 0.5;
+    const prog = g.rebuildProgress ? (g.rebuildProgress[seg.id] || 0) : 0;
+    const rPct = Math.round((prog / seg.maxHp) * 100);
+    const label = rPct > 0 ? `REBUILD ${rPct}%` : 'BREACH';
+    const w = Math.max(48, ctx.measureText(label).width + 12);
+    const h = 14;
+    ctx.globalAlpha = Math.min(1, pulse + 0.15);
+    ctx.fillStyle = rPct > 0 ? 'rgba(12, 38, 64, 0.92)' : 'rgba(110, 20, 14, 0.92)';
+    ctx.strokeStyle = rPct > 0 ? '#7dd3fc' : '#ff9a82';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(cx - w * 0.5, cy - h * 0.5, w, h, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = rPct > 0 ? '#e0f2fe' : '#ffe6df';
+    ctx.fillText(label, cx, cy + 0.5);
+  }
+  ctx.restore();
+}
+
+function drawSurgeArrows(ctx, g, t) {
+  const warn = g.surgeWarn;
+  if (!warn) return;
+  const pulse = 0.45 + 0.55 * Math.abs(Math.sin(t * 7));
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = '#e0392b';
+  ctx.strokeStyle = 'rgba(255, 210, 190, 0.85)';
+  ctx.lineWidth = 1.4;
+
+  const chevron = (x, y, ang, size) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.beginPath();
+    ctx.moveTo(-size, -size * 0.72);
+    ctx.lineTo(size * 0.55, 0);
+    ctx.lineTo(-size, size * 0.72);
+    ctx.lineTo(-size * 0.45, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const S = 15;
+  for (const side of warn.sides) {
+    if (side === 'N') for (const x of [360, 640, 920]) chevron(x, 66, Math.PI / 2, S);
+    if (side === 'S') for (const x of [360, 640, 920]) chevron(x, 636, -Math.PI / 2, S);
+    if (side === 'W') for (const y of [250, 360, 470]) chevron(56, y, 0, S);
+    if (side === 'E') for (const y of [250, 360, 470]) chevron(1224, y, Math.PI, S);
+  }
+  ctx.restore();
+}
+
+function drawDebugPaths(ctx, g) {
+  ctx.save();
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([5, 4]);
+  // Marching defenders (cyan)
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+  for (const d of g.defenders) {
+    if (d.state === 'death' || d.remove || !d.route || !d.route.length) continue;
+    ctx.beginPath();
+    ctx.moveTo(d.x, d.y);
+    for (const wp of d.route) ctx.lineTo(wp.x, wp.y);
+    ctx.stroke();
+  }
+  // Approaching siege engines (orange)
+  ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+  for (const s of g.sieges) {
+    if (s.state === 'destroyed' || s.remove || !s.path || !s.path.length) continue;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    for (const wp of s.path) ctx.lineTo(wp.x, wp.y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawTowerBadges(ctx, g) {
+  const c = g.commander;
+  const cmdTowerId = !c.dead && c.layer === 1 ? getTowerBonusAt(g.castle, c.x, c.y).towerId : null;
+
+  ctx.save();
+  ctx.font = 'bold 9px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  for (const t of g.castle.towers) {
+    let active = cmdTowerId === t.id;
+    if (!active) {
+      for (const d of g.defenders) {
+        if (d.state === 'death' || d.remove || !d.cfg || !d.cfg.ranged) continue;
+        if (d.layer === 1 && getTowerBonusAt(g.castle, d.x, d.y).towerId === t.id) {
+          active = true;
+          break;
+        }
+      }
+    }
+    if (!active) continue;
+
+    const label = `RANGE ×${t.rangeBonus.toFixed(2)}`;
+    const w = ctx.measureText(label).width + 12;
+    const h = 14;
+    const bx = t.x;
+    const by = t.y - t.r - 9;
+
+    ctx.fillStyle = 'rgba(16, 14, 10, 0.82)';
+    ctx.strokeStyle = 'rgba(135, 210, 255, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx - w * 0.5, by - h * 0.5, w, h, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#9fe0ff';
+    ctx.fillText(label, bx, by + 0.5);
+  }
+  ctx.restore();
+}
+
+export function renderWorld(ctx, g, uiState = null) {
+  const t = g.time;
+
+  ctx.save();
+
+  // ---- 1. baked terrain + dynamic castle -------------------------------
+  ctx.drawImage(g.base, 0, 0, WORLD_W, WORLD_H);
+  drawCastleDynamic(ctx, g.castle, {
+    time: t,
+    segmentHp: g.segmentHp,
+    breached: g.breached,
+    rebuildProgress: g.rebuildProgress,
+    keepHpPct: g.keepHp / g.keepMaxHp,
+  });
+  if (g.debug) {
+    drawDebugGeometry(ctx, g.castle);
+    drawDebugPaths(ctx, g);
+  }
+
+  // ---- 2. ground decals -------------------------------------------------
+  const zoneHighlights = collectActiveZoneHighlights(g, uiState);
+  for (const zh of zoneHighlights) {
+    if (zh.zone.layer === 0) drawZoneOverlay(ctx, g, zh.zone, { ...zh, t });
+  }
+  drawPuddles(ctx, g, t);
+  for (const p of g.posts) {
+    const occupied = g.defenders.some((d) => d.id === p.ownerId && d.state !== 'death');
+    ctx.save();
+    ctx.globalAlpha = occupied ? 0.34 : 1;
+    drawStationBeacon(ctx, p.x, p.y, t);
+    ctx.restore();
+  }
+  const c = g.commander;
+  if (!c.dead) {
+    drawCommanderAura(ctx, c.x, c.y, g.auraRadius, t, false);
+  }
+  drawPostPreview(ctx, g, uiState);
+  drawRangePreview(ctx, g, uiState);
+
+  // ---- collect renderables ---------------------------------------------
+  const ground = [];
+  const towers = [];
+  const upper = [];
+
+  const pushUnit = (u) => {
+    if (u.layer === 1) upper.push(u);
+    else ground.push(u);
+  };
+
+  for (const d of g.defenders) pushUnit(d);
+  for (const inv of g.invaders) pushUnit(inv);
+  if (!c.dead) {
+    if (c.layer === 1) upper.push(c);
+    else ground.push(c);
+  }
+
+  for (const s of g.sieges) {
+    if (s.kind === 'tower') towers.push(s);
+    else ground.push(s);
+  }
+
+  ground.sort((a, b) => a.y - b.y);
+  upper.sort((a, b) => a.y - b.y);
+
+  // ---- 3. courtyard / outer ground entities ----------------------------
+  drawFootMarkers(ctx, g, ground);
+  for (const e of ground) {
+    if (e.kind === 'ladder' || e.kind === 'ram') drawSiegeEntity(ctx, g, e, t);
+    else drawUnitEntity(ctx, g, e, t);
+  }
+
+  // ---- 4. siege towers (drawbridge overlaps the wall edge) -------------
+  for (const e of towers) drawSiegeEntity(ctx, g, e, t);
+
+  // ---- 5. rampart & watchtower entities --------------------------------
+  for (const zh of zoneHighlights) {
+    if (zh.zone.layer === 1) drawZoneOverlay(ctx, g, zh.zone, { ...zh, t });
+  }
+  drawFootMarkers(ctx, g, upper);
+  for (const e of upper) {
+    if (e.kind === 'ladder' || e.kind === 'ram') drawSiegeEntity(ctx, g, e, t);
+    else drawUnitEntity(ctx, g, e, t);
+  }
+  drawTowerBadges(ctx, g);
+  for (const zh of zoneHighlights) {
+    drawZoneBanner(ctx, zh.zone, zh.label, zh.stroke, zh.alpha);
+  }
+  drawBreachMarkers(ctx, g, t);
+
+  // ---- 6. projectiles, particles, popups, surge arrows -----------------
+  for (const p of g.projectiles) {
+    if (p.kind === 'greenbolt') drawOrkProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { time: t });
+    else drawProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { faction: p.faction });
+  }
+  drawParticles(ctx, g.fx);
+  drawPopups(ctx, g.fx);
+  drawSurgeArrows(ctx, g, t);
+
+  ctx.restore();
+
+  // damage vignette
+  if (g.redFlash > 0.01) {
+    ctx.save();
+    const grad = ctx.createRadialGradient(WORLD_W * 0.5, WORLD_H * 0.5, WORLD_W * 0.28, WORLD_W * 0.5, WORLD_H * 0.5, WORLD_W * 0.62);
+    grad.addColorStop(0, 'rgba(180, 30, 20, 0)');
+    grad.addColorStop(1, `rgba(180, 30, 20, ${(g.redFlash * 0.55).toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    ctx.restore();
+  }
+}
+
+/** Dimmed castle backdrop used behind the title screen. */
+export function renderTitleBackdrop(ctx, base) {
+  ctx.drawImage(base, 0, 0, WORLD_W, WORLD_H);
+  ctx.save();
+  ctx.fillStyle = 'rgba(18, 14, 9, 0.72)';
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  ctx.restore();
+}

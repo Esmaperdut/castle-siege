@@ -1,0 +1,554 @@
+// js/sim/combat.js
+// Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
+
+import { isOnRampartSurface, getZoneAt, getOuterRects } from '../castles.js';
+import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, SIEGE, INVADERS } from '../config.js';
+import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
+import { emitBurst, emitRing, emitPopup } from '../particles.js';
+import {
+  nid, sfx, getSegment, getSlot, getInvader,
+  addGold, toast, endMatch,
+} from './state.js';
+
+const PROJ_SPEED = { arrow: 430, bolt: 540, oil: 250, greenbolt: 300 };
+const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, greenbolt: 0.42 };
+
+// =====================================================================
+//  attack-cycle helpers (exact hitPhase sync)
+// =====================================================================
+export function atkDurOf(u) {
+  const mult = u.buffed ? (u.buffRate || BUFF_ATK_SPEED) : 1;
+  return Math.max(0.1, u.atkDur / mult);
+}
+
+export function beginAttack(u) {
+  if (u.attacking) return;
+  u.attacking = true;
+  u.state = 'attack';
+  u.atkT = 0;
+  u.hitFired = false;
+}
+
+export function endAttack(u) {
+  u.attacking = false;
+  u.atkT = 0;
+  u.hitFired = false;
+  u.state = 'idle';
+}
+
+/** Advances the swing; returns true on the exact frame phase crosses hitPhase. */
+export function tickAttack(u, dt, hitPhase) {
+  const dur = atkDurOf(u);
+  u.atkT += dt;
+  const phase = clamp(u.atkT / dur, 0, 1);
+  u.phase = phase;
+  let fired = false;
+  if (!u.hitFired && phase >= hitPhase) {
+    u.hitFired = true;
+    fired = true;
+  }
+  if (u.atkT >= dur) {
+    u.atkT = 0;
+    u.hitFired = false;
+  }
+  return fired;
+}
+
+export function tickLocomotion(u, dt, moving, speed) {
+  u.state = moving ? 'walk' : 'idle';
+  u.animT += dt * (moving ? clamp(speed / 46, 0.7, 2.1) : 0.72);
+  u.phase = u.animT % 1;
+}
+
+/** World point + elevation layer a defender must strike to damage this engine. */
+export function siegeStrikePoint(s) {
+  if ((s.kind === 'ladder' || s.kind === 'tower') && (s.state === 'docked' || s.state === 'attack')) {
+    return { x: s.rampartX, y: s.rampartY, layer: 1 };
+  }
+  return { x: s.x, y: s.y, layer: 0 };
+}
+
+// =====================================================================
+//  projectiles
+// =====================================================================
+export function fireProjectile(g, from, aim, kind, dmg, opts = {}) {
+  const sx = from.x;
+  const sy = from.y - 16;
+  const ex = aim.x;
+  const ey = aim.y - 10;
+  const d = Math.max(12, dist(sx, sy, ex, ey));
+  const speed = PROJ_SPEED[kind] || 420;
+  g.projectiles.push({
+    id: nid(g),
+    kind,
+    faction: opts.faction || 'defender',
+    sx, sy, ex, ey, x: sx, y: sy, z: 0,
+    t: 0,
+    dur: d / speed,
+    arc: d * (opts.arc !== undefined ? opts.arc : (ARROW_ARC[kind] || 0.3)),
+    dmg,
+    splash: opts.splash || 0,
+    poison: opts.poison || null,
+    pierce: opts.pierce || null,
+    targetRef: aim.entity || null,
+    targetKind: opts.targetKind || (aim.kind === 'siege' ? 'siege' : 'unit'),
+    ownerType: opts.ownerType || null,
+    remove: false,
+  });
+}
+
+export function isAliveTarget(t) {
+  if (!t || t.remove) return false;
+  if (t.state === 'death' || t.state === 'destroyed') return false;
+  if (t.hp !== undefined && t.hp <= 0) return false;
+  return true;
+}
+
+export function updateProjectiles(g, dt) {
+  for (const p of g.projectiles) {
+    if (p.remove) continue;
+    p.t += dt;
+    const k = clamp(p.t / p.dur, 0, 1);
+
+    if (p.targetRef) {
+      if (isAliveTarget(p.targetRef)) {
+        p.ex = p.targetRef.x;
+        p.ey = p.targetRef.y - 10;
+      } else {
+        p.targetRef = null;
+      }
+    }
+
+    p.x = lerp(p.sx, p.ex, k);
+    p.y = lerp(p.sy, p.ey, k);
+    p.z = p.arc * Math.sin(Math.PI * k);
+
+    if (k >= 1) {
+      p.remove = true;
+      projectileImpact(g, p);
+    }
+  }
+  g.projectiles = g.projectiles.filter((p) => !p.remove);
+}
+
+export function projectileImpact(g, p) {
+  if (p.kind === 'oil') {
+    const r = p.splash || 50;
+    emitRing(g.fx, p.ex, p.ey, { r0: 6, r1: r, life: 0.45, color: 'rgba(255,170,60,0.95)', width: 4 });
+    emitBurst(g.fx, p.ex, p.ey, { count: 16, kind: 'ember', color: '#ffb43c', speed: 120, life: 0.5, size: 2.6, gravity: 90 });
+    emitBurst(g.fx, p.ex, p.ey, { count: 8, kind: 'smoke', color: '#6b5a45', speed: 40, life: 0.9, size: 5, gravity: -10 });
+    g.puddles.push({ x: p.ex, y: p.ey, r: r * 0.72, life: 3.2, max: 3.2 });
+    sfx(g, 'oilSplash');
+
+    g.invaderGrid.forEachInRadius(p.ex, p.ey, r, (inv) => {
+      if (inv.insideTower) return;
+      applyDamage(g, { ref: inv, kind: 'unit' }, p.dmg, 'oil');
+    });
+    for (const s of g.sieges) {
+      if (s.state === 'destroyed' || s.remove) continue;
+      const sp = siegeStrikePoint(s);
+      if (dist(p.ex, p.ey, sp.x, sp.y) <= r || dist(p.ex, p.ey, s.x, s.y) <= r) {
+        const mult = (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower') ? 2.0 : 1.0;
+        applyDamage(g, { ref: s, kind: 'siege' }, p.dmg * mult, 'oil');
+      }
+    }
+    return;
+  }
+
+  const t = p.targetRef;
+  if (p.kind === 'greenbolt') {
+    // Shaman bolt: bursts in a green splash that hurts every defender caught in it.
+    const r = p.splash || 28;
+    emitRing(g.fx, p.ex, p.ey, { r0: 4, r1: r, life: 0.4, color: 'rgba(130, 240, 80, 0.9)', width: 3 });
+    emitBurst(g.fx, p.ex, p.ey - 4, { count: 12, kind: 'ember', color: '#8cff5a', speed: 100, life: 0.45, size: 2.2, gravity: 40 });
+    sfx(g, 'greenBurst');
+    const hit = new Set();
+    if (isAliveTarget(t)) {
+      applyDamage(g, { ref: t, kind: 'unit' }, p.dmg, p.ownerType);
+      hit.add(t);
+    }
+    g.defenderGrid.forEachInRadius(p.ex, p.ey, r, (d) => {
+      if (hit.has(d) || d.state === 'death' || d.remove) return;
+      applyDamage(g, { ref: d, kind: 'unit' }, p.dmg * 0.6, p.ownerType);
+    });
+    const c = g.commander;
+    if (!hit.has(c) && !c.dead && dist(p.ex, p.ey, c.x, c.y) <= r) {
+      applyDamage(g, { ref: c, kind: 'unit' }, p.dmg * 0.6, p.ownerType);
+    }
+    return;
+  }
+  if (isAliveTarget(t)) {
+    if (p.poison && p.faction === 'invader') {
+      t.poisonT = Math.max(t.poisonT || 0, p.poison.dur);
+      t.poisonDps = p.poison.dps;
+    }
+    let mult = 1;
+    if (p.pierce) {
+      const key = t.type || t.kind;
+      if (p.pierce[key]) mult = p.pierce[key];
+    }
+    applyDamage(g, { ref: t, kind: p.targetKind }, p.dmg * mult, p.ownerType);
+    emitBurst(g.fx, p.ex, p.ey - 8, { count: 5, kind: 'spark', color: mult > 1 ? '#fff3b0' : '#e8dcc0', speed: 90, life: 0.25, size: 1.8 });
+    if (mult > 1) emitPopup(g.fx, p.ex, p.ey - 26, 'PIERCE!', '#ffe27a', 10, { tag: 'pierce', cooldown: 1.4, radius: 64 });
+  } else {
+    emitBurst(g.fx, p.ex, p.ey, { count: 4, kind: 'dust', color: '#c9bb99', speed: 50, life: 0.3, size: 2, gravity: 80 });
+  }
+}
+
+// =====================================================================
+//  damage
+// =====================================================================
+export function applyDamage(g, target, amount, sourceType) {
+  if (!target || !target.ref) return;
+  const ref = target.ref;
+  if (target.kind === 'siege') {
+    damageSiege(g, ref, amount, sourceType);
+    return;
+  }
+  if (ref === g.commander || ref.type === 'defender_commander') {
+    damageCommander(g, amount);
+    return;
+  }
+  if (ref.type && ref.type.indexOf('defender_') === 0) damageDefender(g, ref, amount, sourceType);
+  else damageInvader(g, ref, amount, sourceType);
+}
+
+/** Black Ork plate: arrows glance off, blades bite less; bolts and oil ignore it. */
+function armorMul(cfg, sourceType) {
+  const a = cfg.armor;
+  if (!a || !sourceType) return 1;
+  if (sourceType === 'oil' || sourceType === 'defender_crossbowman') return 1;
+  if (sourceType === 'defender_longbowman') return 1 - a.arrow;
+  if (sourceType.indexOf('defender_') === 0) return 1 - a.melee;
+  return 1;
+}
+
+export function damageInvader(g, inv, amount, sourceType = null) {
+  if (inv.state === 'death' || inv.remove) return;
+  if (inv.cfg) {
+    amount *= armorMul(inv.cfg, sourceType);
+    if (sourceType === 'oil' && inv.cfg.burnStops) {
+      if (!(inv.burnT > 0)) emitPopup(g.fx, inv.x, inv.y - 54, 'SCALDED! NO REGEN', '#ffb43c', 10, { tag: 'scald', cooldown: 2, radius: 80 });
+      inv.burnT = inv.cfg.burnStops;
+    }
+  }
+  g.stats.damageDealt += Math.min(Math.max(0, inv.hp), Math.max(0, amount));
+  inv.hp -= amount;
+  inv.flash = 1;
+  if (inv.hp <= 0) {
+    inv.state = 'death';
+    inv.deathT = 0;
+    inv.attacking = false;
+    inv.climbing = false;
+    const bounty = Math.round(inv.cfg.bounty * g.diff.goldMul);
+    addGold(g, bounty);
+    g.stats.slain++;
+    if (g.stats.slainByType && g.stats.slainByType[inv.type] !== undefined) {
+      g.stats.slainByType[inv.type]++;
+    }
+    emitPopup(g.fx, inv.x, inv.y - 30, `+${bounty}g`, '#ffd479', 11.5, { coalesce: 'gold', amount: bounty });
+    const ork = inv.cfg && inv.cfg.faction === 'ork';
+    emitBurst(g.fx, inv.x, inv.y - 12, { count: 9, kind: 'blood', color: ork ? '#4f6a1e' : '#a8322a', speed: 80, life: 0.45, size: 2.2, gravity: 150 });
+    sfx(g, 'unitDeath');
+    sfx(g, 'coin');
+    g.events.emit('invaderDeath', { inv });
+    if (inv.cfg && inv.cfg.topple) giantTopple(g, inv);
+  }
+}
+
+/** A slain Giant falls FORWARD like a felled oak, crushing friend and foe alike. */
+function giantTopple(g, inv) {
+  const tp = inv.cfg.topple;
+  const dir = inv.facing || 1;
+  const x0 = inv.x;
+  const x1 = inv.x + dir * tp.len;
+  const y = inv.y;
+  const inLine = (ux, uy) => (dir > 0 ? ux >= x0 - 4 && ux <= x1 : ux <= x0 + 4 && ux >= x1) && Math.abs(uy - y) <= tp.width;
+  emitPopup(g.fx, inv.x + dir * tp.len * 0.5, y - 60, 'TIMBERRR!', '#ffcf8a', 14, { priority: true });
+  sfx(g, 'giantFall');
+  g.hitstop = Math.max(g.hitstop, 0.06);
+  const midX = (x0 + x1) * 0.5;
+  for (let i = 0; i <= 4; i++) {
+    const px = x0 + (x1 - x0) * (i / 4);
+    emitBurst(g.fx, px, y, { count: 6, kind: 'dust', color: '#bfae88', speed: 90, life: 0.9, size: 5, gravity: 20 });
+  }
+  emitRing(g.fx, midX, y, { r0: 10, r1: tp.len * 0.6, life: 0.7, color: 'rgba(205, 180, 130, 0.85)', width: 5 });
+  for (const d of g.defenders) {
+    if (d.state === 'death' || d.remove || d.layer !== 0) continue;
+    if (inLine(d.x, d.y)) damageDefender(g, d, tp.unitDmg, 'ork_giant');
+  }
+  const c = g.commander;
+  if (!c.dead && c.layer === 0 && inLine(c.x, c.y)) damageCommander(g, tp.unitDmg);
+  for (const o of g.invaders) {
+    if (o === inv || o.state === 'death' || o.remove || o.layer !== 0) continue;
+    if (inLine(o.x, o.y)) damageInvader(g, o, tp.unitDmg * 0.6, 'ork_giant');
+  }
+  for (const seg of g.castle.segments) {
+    if (g.breached.has(seg.id)) continue;
+    const sx = clamp(midX, seg.x, seg.x + seg.w);
+    const sy = clamp(y, seg.y, seg.y + seg.h);
+    if (inLine(sx, sy) || dist(sx, sy, x1, y) < 18) {
+      damageSegment(g, seg.id, tp.wallDmg);
+      emitPopup(g.fx, sx, sy - 24, 'GIANT FELL ON THE WALL!', '#ff9a7a', 11);
+      break;
+    }
+  }
+}
+
+export function damageDefender(g, d, amount, sourceType = null) {
+  if (d.state === 'death' || d.remove) return;
+  let dmg = d.buffed ? amount * (1 - BUFF_DMG_REDUCTION) : amount;
+  if (d.cfg && d.cfg.arrowResist && sourceType && INVADERS[sourceType] && INVADERS[sourceType].proj === 'arrow') {
+    dmg *= (1 - d.cfg.arrowResist);
+  }
+  d.hp -= dmg;
+  d.flash = 1;
+  if (d.hp <= 0) {
+    d.state = 'death';
+    d.deathT = 0;
+    d.attacking = false;
+    d.buffed = false;
+    g.stats.defendersLost++;
+    g.posts = g.posts.filter((p) => p.ownerId !== d.id);
+    emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });
+    emitPopup(g.fx, d.x, d.y - 30, `${d.cfg.name} fallen`, '#e8735c', 11);
+    sfx(g, 'unitDeath');
+  }
+}
+
+export function damageCommander(g, amount) {
+  const c = g.commander;
+  if (c.dead || c.invulnT > 0) return;
+  c.hp -= amount;
+  c.flash = 1;
+  g.redFlash = Math.min(0.5, g.redFlash + 0.18);
+  if (c.hp <= 0) {
+    c.hp = 0;
+    c.dead = true;
+    c.respawnT = COMMANDER.respawn;
+    c.attacking = false;
+    emitBurst(g.fx, c.x, c.y - 14, { count: 18, kind: 'blood', color: '#a8322a', speed: 110, life: 0.6, size: 2.6, gravity: 140 });
+    emitPopup(g.fx, c.x, c.y - 40, 'COMMANDER DOWN!', '#ff8a72', 14, { priority: true });
+    toast(g, 'THE COMMANDER HAS FALLEN', 'He regroups at the Keep door', '#e8735c');
+    sfx(g, 'unitDeath');
+  }
+}
+
+export function damageSiege(g, s, amount, sourceType = null) {
+  if (s.state === 'destroyed' || s.remove) return;
+  const towerResist = s.arrowResist !== undefined ? s.arrowResist : SIEGE.tower.arrowResist;
+  if (s.kind === 'tower' && towerResist && (sourceType === 'defender_longbowman' || sourceType === 'invader_archer')) {
+    amount *= (1 - towerResist);
+  }
+  g.stats.damageDealt += Math.min(Math.max(0, s.hp), Math.max(0, amount));
+  s.hp -= amount;
+  s.flash = 1;
+  if (s.hp <= 0) destroySiege(g, s, 'destroyed');
+  else if (g.rng.next() < 0.5) {
+    emitBurst(g.fx, s.x, s.y - 8, { count: 3, kind: 'debris', color: '#8c6137', speed: 60, life: 0.4, size: 2, gravity: 180 });
+  }
+}
+
+export function destroySiege(g, s, how) {
+  s.state = 'destroyed';
+  s.hp = 0;
+  s.wreckT = 0;
+  const bounty = Math.round((s.bounty || SIEGE[s.kind].bounty) * g.diff.goldMul);
+  addGold(g, bounty);
+  g.stats.engines++;
+  g.events.emit('engineDestroyed', { s, how });
+  emitPopup(g.fx, s.x, s.y - 26, `+${bounty}g`, '#ffd479', 12);
+  emitBurst(g.fx, s.x, s.y - 6, { count: 16, kind: 'debris', color: '#7a5330', speed: 110, life: 0.7, size: 3, gravity: 200 });
+  emitBurst(g.fx, s.x, s.y - 6, { count: 8, kind: 'smoke', color: '#5d5145', speed: 40, life: 1.1, size: 6, gravity: -12 });
+  sfx(g, 'woodCrack');
+
+  if (s.kind === 'tower') {
+    let trappedDeaths = 0;
+    for (const id of s.climberIds) {
+      const inv = getInvader(g, id);
+      if (!inv || inv.state === 'death' || inv.remove) continue;
+      inv.climbing = false;
+      inv.insideTower = false;
+      inv.ladderId = null;
+      damageInvader(g, inv, inv.hp + 999);
+      trappedDeaths++;
+    }
+    if ((s.squadQueue && s.squadQueue.length) || s.squadLeft > 0) {
+      const rem = (s.squadQueue && s.squadQueue.length)
+        ? s.squadQueue.splice(0)
+        : Array(s.squadLeft).fill('invader_raider');
+      s.squadLeft = 0;
+      for (const uType of rem) {
+        const bounty = Math.round((INVADERS[uType]?.bounty || 6) * g.diff.goldMul);
+        addGold(g, bounty);
+        g.stats.slain++;
+        if (g.stats.slainByType && g.stats.slainByType[uType] !== undefined) {
+          g.stats.slainByType[uType]++;
+        }
+        trappedDeaths++;
+      }
+    }
+    if (trappedDeaths > 0) {
+      emitBurst(g.fx, s.x, s.y - 12, { count: 14, kind: 'ember', color: '#ff8a5c', speed: 105, life: 0.55, size: 2.5, gravity: 150 });
+      emitPopup(g.fx, s.x, s.y - 42, `CRUSHED INSIDE! (×${trappedDeaths})`, '#ff9a7a', 12.5, { priority: true });
+    }
+  } else {
+    for (const id of s.climberIds) {
+      const inv = getInvader(g, id);
+      if (!inv || inv.state === 'death') continue;
+      if (inv.climbing) {
+        inv.climbing = false;
+        inv.ladderId = null;
+        const slot = getSlot(g, s.slotId);
+        const rp = slot ? slot.rampartPt : { x: s.rampartX ?? inv.x, y: s.rampartY ?? inv.y };
+        const gp = slot ? slot.groundPt : { x: inv.x, y: inv.y };
+        if ((inv.climbT || 0) >= 0.85 && isOnRampartSurface(g.castle, rp.x, rp.y, g.breached, 5)) {
+          inv.x = rp.x;
+          inv.y = rp.y;
+          inv.layer = 1;
+          inv.onRampart = true;
+        } else {
+          inv.layer = 0;
+          const o = getOuterRects(g.castle).find((r) =>
+            rp.x >= r.x && rp.x <= r.x + r.w && rp.y >= r.y && rp.y <= r.y + r.h,
+          ) || g.castle.outerRect;
+          const dv = dirVec(s.dir || (slot ? slot.approachDir : 'down'));
+          const jitter = (g.rng.next() - 0.5) * 10;
+          if (dv.y > 0.5) { inv.x = gp.x + jitter; inv.y = Math.min(inv.y, o.y - 6); }
+          else if (dv.y < -0.5) { inv.x = gp.x + jitter; inv.y = Math.max(inv.y, o.y + o.h + 6); }
+          else if (dv.x > 0.5) { inv.x = Math.min(inv.x, o.x - 6); inv.y = gp.y + jitter; }
+          else { inv.x = Math.max(inv.x, o.x + o.w + 6); inv.y = gp.y + jitter; }
+          inv.hp -= 26;
+          inv.flash = 1;
+          if (inv.hp <= 0) damageInvader(g, inv, 1);
+          else emitPopup(g.fx, inv.x, inv.y - 28, 'FELL!', '#e8a838', 11);
+        }
+      }
+    }
+  }
+  for (const id of s.carrierIds) {
+    const inv = getInvader(g, id);
+    if (inv && inv.state !== 'death') {
+      inv.ladderId = null;
+      inv.towerId = null;
+      inv.ramId = null;
+    }
+  }
+  s.climberIds.length = 0;
+  if (how === 'fell') sfx(g, 'stoneCrumble');
+}
+
+function safeBreachEvacPt(g, seg, x, y) {
+  const horiz = seg.side === 'N' || seg.side === 'S';
+  const rx = seg.rampartPoint ? seg.rampartPoint.x : seg.x + seg.w * 0.5;
+  const ry = seg.rampartPoint ? seg.rampartPoint.y : seg.y + seg.h * 0.5;
+  const candidates = horiz
+    ? [{ x: seg.x - 14, y: ry }, { x: seg.x + seg.w + 14, y: ry }]
+    : [{ x: rx, y: seg.y - 14 }, { x: rx, y: seg.y + seg.h + 14 }];
+
+  let best = null;
+  let bestD = Infinity;
+  for (const pt of candidates) {
+    if (!isOnRampartSurface(g.castle, pt.x, pt.y, g.breached, 8)) continue;
+    const dd = dist(x, y, pt.x, pt.y);
+    if (dd < bestD) { bestD = dd; best = { x: pt.x, y: pt.y, layer: 1 }; }
+  }
+  if (best) return best;
+  const ep = seg.entryPoint || { x: rx, y: ry };
+  return { x: ep.x, y: ep.y, layer: 0 };
+}
+
+function evacuateBreachedRampart(g, seg) {
+  const c = g.commander;
+  if (!c.dead && c.layer === 1 && pointInRectPad(c.x, c.y, seg, 4)) {
+    const pt = safeBreachEvacPt(g, seg, c.x, c.y);
+    c.x = pt.x;
+    c.y = pt.y;
+    c.layer = pt.layer;
+  }
+
+  for (const d of g.defenders) {
+    if (d.state === 'death' || d.remove) continue;
+    if (d.layer === 1 && pointInRectPad(d.x, d.y, seg, 4)) {
+      const pt = safeBreachEvacPt(g, seg, d.x, d.y);
+      d.x = pt.x;
+      d.y = pt.y;
+      d.layer = pt.layer;
+      d.attacking = false;
+    }
+    if (d.postLayer === 1 && pointInRectPad(d.postX, d.postY, seg, 4)) {
+      const pt = safeBreachEvacPt(g, seg, d.postX, d.postY);
+      d.postX = pt.x;
+      d.postY = pt.y;
+      d.postLayer = pt.layer;
+      if (d.cfg && !d.cfg.ranged) {
+        const nz = getZoneAt(g.castle, pt.x, pt.y, pt.layer, d.zoneId);
+        if (nz) d.zoneId = nz.id;
+      }
+      const post = g.posts.find((p) => p.id === d.postId || p.ownerId === d.id);
+      if (post) {
+        post.x = pt.x;
+        post.y = pt.y;
+        post.layer = pt.layer;
+      }
+      if (d.route && d.route.length && !d.repairRoute) {
+        d.route = [{ x: pt.x, y: pt.y, layer: pt.layer }];
+        d.routeNavVer = g.nav ? g.nav.version : 0;
+      }
+    }
+  }
+
+  for (const inv of g.invaders) {
+    if (inv.state === 'death' || inv.remove || inv.climbing || inv.descending) continue;
+    if (inv.layer === 1 && pointInRectPad(inv.x, inv.y, seg, -2)) {
+      const pt = safeBreachEvacPt(g, seg, inv.x, inv.y);
+      inv.x = pt.x;
+      inv.y = pt.y;
+      inv.layer = pt.layer;
+    }
+  }
+}
+
+export function damageSegment(g, segId, amount) {
+  const seg = getSegment(g, segId);
+  if (!seg) return;
+  const cur = g.segmentHp[segId];
+  if (cur <= 0) return;
+  const next = Math.max(0, cur - amount);
+  g.segmentHp[segId] = next;
+  g.segDmg[segId] += cur - next;
+  if (next <= 0) {
+    g.breached.add(segId);
+    if (g.rebuildProgress) g.rebuildProgress[segId] = 0;
+    if (g.nav) g.nav.markDirty();
+    evacuateBreachedRampart(g, seg);
+    g.stats.breaches++;
+    const cx = seg.x + seg.w * 0.5;
+    const cy = seg.y + seg.h * 0.5;
+    emitRing(g.fx, cx, cy, { r0: 8, r1: 74, life: 0.6, color: 'rgba(226,120,60,0.9)', width: 4 });
+    emitBurst(g.fx, cx, cy, { count: 26, kind: 'debris', color: '#8b8678', speed: 150, life: 0.9, size: 3.4, gravity: 220 });
+    emitBurst(g.fx, cx, cy, { count: 12, kind: 'smoke', color: '#6d6355', speed: 55, life: 1.4, size: 8, gravity: -14 });
+    emitPopup(g.fx, cx, cy - 26, `${seg.name.toUpperCase()} BREACHED`, '#ff9a7a', 14, { priority: true });
+    toast(g, `${seg.name} BREACHED!`, 'Invaders are pouring into the courtyard', '#ff8a72');
+    sfx(g, 'breach');
+    g.hitstop = Math.max(g.hitstop, 0.05);
+    g.events.emit('breach', { seg });
+    for (const s of g.sieges) {
+      if ((s.kind === 'ladder' || s.kind === 'tower') && !s.remove && s.state !== 'destroyed' && s.segId === segId) {
+        destroySiege(g, s, 'fell');
+      }
+    }
+  }
+}
+
+export function damageKeep(g, amount) {
+  if (g.phase !== 'playing') return;
+  g.keepHp = Math.max(0, g.keepHp - amount);
+  g.redFlash = Math.min(0.6, g.redFlash + 0.2);
+  sfx(g, 'keepHit');
+  const k = g.castle.keep;
+  emitBurst(g.fx, k.x + k.w * 0.5 + (g.rng.next() - 0.5) * k.w, k.y + k.h - 6, {
+    count: 6, kind: 'debris', color: '#9a9484', speed: 80, life: 0.5, size: 2.4, gravity: 200,
+  });
+  if (g.keepHp <= 0) endMatch(g, 'defeat');
+}

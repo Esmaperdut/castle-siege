@@ -1,0 +1,1146 @@
+// js/sim/defenders.js
+// Garrison stationing, dual-layer A* marching, target acquisition, combat,
+// boiling oil, and Castle Mason repairs.
+
+import {
+  resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
+  isOnCourtyardFloor, isOnRampartSurface, pointInRect,
+  getZoneAt, getZoneById, isPointInZone,
+} from '../castles.js';
+import { UNIT_TYPES } from '../unitArt.js';
+import { DEFENDERS, POST_LEASH, POST_MIN_SPACING, HEAVY_INVADERS } from '../config.js';
+import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
+import { emitBurst, emitRing, emitPopup } from '../particles.js';
+import { nid, sfx, getSegment, registerDefender, toast, setFacing } from './state.js';
+import { computeSeparation, wallStandPoint, isReachableGroundInvader, isOnBattlefield } from './movement.js';
+import { findDefenderPath, hasGridLOS, findGridPath } from './nav.js';
+import {
+  beginAttack, endAttack, tickAttack, tickLocomotion,
+  siegeStrikePoint, fireProjectile, applyDamage,
+} from './combat.js';
+
+const POST_RINGS = [0, 14, 18, 24, 30, 38, 46, 56, 68, 82, 98, 114];
+const POST_ANGLES = 24;
+
+export function findPostSpot(g, x, y, layer) {
+  const margin = layer === 1 ? 5 : 8;
+  const isSpotFree = (px, py) => {
+    if (!isWalkableForDefender(g.castle, px, py, layer, g.breached, margin, false)) return false;
+    for (const d of g.defenders) {
+      if (d.state === 'death' || d.remove) continue;
+      if (dist(d.postX, d.postY, px, py) < POST_MIN_SPACING) return false;
+    }
+    return true;
+  };
+
+  // Priority 1: inside a watchtower multiplier zone, keep all placements inside
+  // that tower deck before ever spilling onto closer non-tower rampart tiles.
+  if (layer === 1) {
+    const tb = getTowerBonusAt(g.castle, x, y);
+    if (tb.onTower) {
+      if (isSpotFree(x, y)) return { x, y };
+      const tower = g.castle.towers.find((t) => t.id === tb.towerId);
+      if (tower) {
+        const maxR = Math.max(4, tower.r - 7);
+        let best = null;
+        let bestD = Infinity;
+        for (let dy = -maxR; dy <= maxR; dy += 4) {
+          for (let dx = -maxR; dx <= maxR; dx += 4) {
+            const px = tower.x + dx;
+            const py = tower.y + dy;
+            if (getTowerBonusAt(g.castle, px, py).towerId !== tb.towerId) continue;
+            if (!isSpotFree(px, py)) continue;
+            const dd = dist(x, y, px, py);
+            if (dd < bestD) { bestD = dd; best = { x: px, y: py }; }
+          }
+        }
+        if (best) return best;
+      }
+    }
+
+    // Priority 2: on ramparts, try 2-deep front-to-back lane slot at same wall station
+    if (isSpotFree(x, y)) return { x, y };
+    for (const r of g.castle.ramparts) {
+      if (!pointInRect(x, y, r, 0)) continue;
+      const horiz = r.w > r.h;
+      let best = null;
+      let bestD = Infinity;
+      for (const off of [14, -14, 16, -16, 28, -28, 30, -30, 38, -38]) {
+        const px = horiz ? x : clamp(x + off, r.x + margin, r.x + r.w - margin);
+        const py = horiz ? clamp(y + off, r.y + margin, r.y + r.h - margin) : y;
+        if (!isSpotFree(px, py)) continue;
+        const dd = dist(x, y, px, py);
+        if (dd < bestD) { bestD = dd; best = { x: px, y: py }; }
+      }
+      if (best) return best;
+    }
+  }
+
+  // Priority 3: dense symmetric circular search
+  for (const r of POST_RINGS) {
+    const steps = r === 0 ? 1 : POST_ANGLES;
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (isSpotFree(px, py)) return { x: px, y: py };
+    }
+  }
+  return null;
+}
+
+export function isZoneUnit(cfg) {
+  return !!(cfg && !cfg.ranged);
+}
+
+export function isZoneCombatUnit(cfg) {
+  return !!(cfg && !cfg.ranged && !cfg.repair);
+}
+
+// A melee defender still marching to its guard spot counts as "on duty" the
+// moment it stands inside its assigned zone (never mid-staircase): from then on
+// it fights whatever is in the zone instead of running past it.
+function marchingInOwnZone(g, d) {
+  if (!d.route || !d.route.length || d.repairRoute) return false;
+  if (!isZoneCombatUnit(d.cfg)) return false;
+  if (d.route[0].stair) return false;
+  const zone = syncDefenderZone(g, d);
+  if (!zone || zone.layer !== d.layer) return false;
+  return isPointInZone(g.castle, zone, d.x, d.y, 4, g.breached);
+}
+
+function pathDist(sx, sy, pts) {
+  let total = 0;
+  let px = sx;
+  let py = sy;
+  for (let i = 0; i < pts.length; i++) {
+    total += dist(px, py, pts[i].x, pts[i].y);
+    px = pts[i].x;
+    py = pts[i].y;
+  }
+  return total;
+}
+
+export function syncDefenderZone(g, d) {
+  if (!isZoneUnit(d.cfg)) return null;
+  let zone = getZoneById(g.castle, d.zoneId);
+  if (!zone || zone.layer !== d.postLayer || !isPointInZone(g.castle, zone, d.postX, d.postY, 16, g.breached)) {
+    zone = getZoneAt(g.castle, d.postX, d.postY, d.postLayer, d.zoneId);
+    d.zoneId = zone ? zone.id : null;
+  }
+  return zone;
+}
+
+function findInZonePath(g, zone, sx, sy, tx, ty) {
+  if (!zone) return null;
+  g.nav.ensureBuilt(g);
+  if (zone.layer === 0) {
+    if (hasGridLOS(g.nav.defL0, sx, sy, tx, ty)) return [{ x: tx, y: ty }];
+    return findGridPath(g.nav.defL0, sx, sy, tx, ty);
+  }
+  if (hasGridLOS(g.nav.defL1, sx, sy, tx, ty)
+      && isPointInZone(g.castle, zone, (sx + tx) * 0.5, (sy + ty) * 0.5, 14)) {
+    return [{ x: tx, y: ty }];
+  }
+  const p = findGridPath(g.nav.defL1, sx, sy, tx, ty);
+  if (!p || !p.length) return null;
+  if (!p.every((pt) => isPointInZone(g.castle, zone, pt.x, pt.y, 16))) return null;
+  return p;
+}
+
+function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null) {
+  const margin = zone.layer === 1 ? 5 : 8;
+  const isSpotFree = (px, py) => {
+    if (!isWalkableForDefender(g.castle, px, py, zone.layer, g.breached, margin, false)) return false;
+    if (!isPointInZone(g.castle, zone, px, py, 2)) return false;
+    for (const d of g.defenders) {
+      if (d.id === excludeDefId || d.state === 'death' || d.remove) continue;
+      if (dist(d.postX, d.postY, px, py) < POST_MIN_SPACING) return false;
+    }
+    return true;
+  };
+
+  const candidates = [];
+  const seen = new Set();
+  const pushCand = (px, py) => {
+    const rx = Math.round(px);
+    const ry = Math.round(py);
+    const key = `${rx},${ry}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (isSpotFree(rx, ry)) candidates.push({ x: rx, y: ry });
+  };
+
+  for (const pt of (zone.guardPts || [])) {
+    pushCand(pt.x, pt.y);
+    if (zone.layer === 1) {
+      for (const [ox, oy] of [[13, 0], [-13, 0], [0, 13], [0, -13]]) {
+        pushCand(pt.x + ox, pt.y + oy);
+      }
+    } else {
+      for (const [ox, oy] of [[18, 0], [-18, 0], [0, 18], [0, -18]]) {
+        pushCand(pt.x + ox, pt.y + oy);
+      }
+    }
+  }
+  for (const r of POST_RINGS) {
+    const steps = r === 0 ? 1 : 12;
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
+      pushCand(nearX + Math.cos(a) * r, nearY + Math.sin(a) * r);
+    }
+  }
+
+  const allies = g.defenders.filter(
+    (d) => d.id !== excludeDefId && d.state !== 'death' && !d.remove && isZoneUnit(d.cfg) && d.zoneId === zone.id,
+  );
+
+  if (candidates.length) {
+    let best = null;
+    let bestScore = -Infinity;
+    for (const pt of candidates) {
+      let minAllyD = 220;
+      for (const ally of allies) {
+        const ad = dist(pt.x, pt.y, ally.postX, ally.postY);
+        if (ad < minAllyD) minAllyD = ad;
+      }
+      const towerPenalty = (zone.layer === 1 && getTowerBonusAt(g.castle, pt.x, pt.y).onTower) ? 45 : 0;
+      const score = Math.min(minAllyD, 160) * 1.6 - dist(pt.x, pt.y, nearX, nearY) * 0.25 - towerPenalty;
+      if (score > bestScore) { bestScore = score; best = pt; }
+    }
+    if (best) return best;
+  }
+
+  return findPostSpot(g, nearX, nearY, zone.layer);
+}
+
+export function assignZoneThreats(g) {
+  const zoneDefs = new Map();
+  for (const d of g.defenders) {
+    if (d.state === 'death' || d.remove) continue;
+    if (!isZoneCombatUnit(d.cfg)) continue;
+    const zone = syncDefenderZone(g, d);
+    if (!zone) { d.zoneTarget = null; d.zoneTargetKey = null; continue; }
+    if (d.route && d.route.length && !d.repairRoute && !marchingInOwnZone(g, d)) {
+      d.zoneTarget = null;
+      continue;
+    }
+    let arr = zoneDefs.get(zone.id);
+    if (!arr) { arr = []; zoneDefs.set(zone.id, arr); }
+    arr.push(d);
+  }
+
+  const keep = g.castle.keep;
+  const stairs = g.castle.stairs || [];
+
+  for (const [zoneId, defs] of zoneDefs.entries()) {
+    const Z = getZoneById(g.castle, zoneId);
+    if (!Z) continue;
+
+    // 1. Collect all active threats inside this zone
+    const threats = [];
+    for (const inv of g.invaders) {
+      if (inv.state === 'death' || inv.remove || inv.insideTower) continue;
+      if (inv.layer !== Z.layer) continue;
+      if (Z.layer === 0) {
+        if (!isReachableGroundInvader(g, inv.x, inv.y)) continue;
+      } else if (!isPointInZone(g.castle, Z, inv.x, inv.y, 12)) {
+        continue;
+      }
+
+      let urgency = 0;
+      if (HEAVY_INVADERS.has(inv.type)) urgency += inv.type === 'ork_giant' ? 80 : 45;
+      if (inv.climbing) urgency += 40;
+      if (Z.layer === 0) {
+        const kx = clamp(inv.x, keep.x, keep.x + keep.w);
+        const ky = clamp(inv.y, keep.y, keep.y + keep.h);
+        if (dist(inv.x, inv.y, kx, ky) <= 90) urgency += 35;
+      } else {
+        for (const st of stairs) {
+          if (dist(inv.x, inv.y, st.topPt.x, st.topPt.y) <= 70) { urgency += 35; break; }
+        }
+      }
+
+      threats.push({
+        key: `u:${inv.id}`,
+        ref: inv,
+        kind: 'unit',
+        x: inv.x,
+        y: inv.y,
+        isSiege: false,
+        antiSiegeOnly: false,
+        capacity: inv.type === 'ork_giant' || inv.type === 'ork_troll' ? 3 : HEAVY_INVADERS.has(inv.type) ? 2 : 1,
+        urgency,
+        assigned: 0,
+      });
+    }
+
+    if (Z.layer === 1) {
+      for (const s of g.sieges) {
+        if (s.state === 'destroyed' || s.remove) continue;
+        if ((s.kind === 'ladder' || s.kind === 'tower') && s.state === 'docked') {
+          if (!Z.dockSlotIds.includes(s.slotId) && !Z.segmentIds.includes(s.segId)) continue;
+          threats.push({
+            key: `s:${s.id}`,
+            ref: s,
+            kind: 'siege',
+            x: s.rampartX,
+            y: s.rampartY,
+            isSiege: true,
+            antiSiegeOnly: false,
+            capacity: s.kind === 'tower' ? 2 : 1,
+            urgency: s.kind === 'tower' ? 55 : (s.climberIds && s.climberIds.length ? 48 : 30),
+            assigned: 0,
+          });
+        } else if (s.kind === 'ram' && s.state === 'attack' && Z.segmentIds.includes(s.segId)) {
+          const seg = getSegment(g, s.segId);
+          if (!seg || !seg.rampartPoint) continue;
+          threats.push({
+            key: `s:${s.id}`,
+            ref: s,
+            kind: 'siege',
+            x: seg.rampartPoint.x,
+            y: seg.rampartPoint.y,
+            isSiege: true,
+            antiSiegeOnly: true,
+            capacity: 1,
+            urgency: 52,
+            assigned: 0,
+          });
+        }
+      }
+    }
+
+    if (!threats.length) {
+      for (const d of defs) { d.zoneTarget = null; d.zoneTargetKey = null; }
+      continue;
+    }
+
+    const threatByKey = new Map(threats.map((t) => [t.key, t]));
+    const assigned = new Set();
+
+    // Pass 1: Keep defenders already locked in close melee (capped at threat capacity)
+    const lockCandidates = [];
+    for (const d of defs) {
+      const strikeReach = d.cfg.range + 10;
+      let lockedT = null;
+      const prevT = d.zoneTargetKey ? threatByKey.get(d.zoneTargetKey) : null;
+      if (prevT && (!prevT.antiSiegeOnly || d.cfg.antiSiege)) {
+        const reach = prevT.isSiege ? siegeMeleeReach(d.cfg, prevT.ref) : (strikeReach + 2);
+        if (dist(d.x, d.y, prevT.x, prevT.y) <= reach) lockedT = prevT;
+      }
+      if (!lockedT && d.attacking) {
+        let bestD = Infinity;
+        for (const t of threats) {
+          if (t.antiSiegeOnly && !d.cfg.antiSiege) continue;
+          const reach = t.isSiege ? siegeMeleeReach(d.cfg, t.ref) : (strikeReach + 2);
+          const dd = dist(d.x, d.y, t.x, t.y);
+          if (dd <= reach && dd < bestD) { bestD = dd; lockedT = t; }
+        }
+      }
+      if (lockedT) lockCandidates.push({ d, t: lockedT, dd: dist(d.x, d.y, lockedT.x, lockedT.y) });
+    }
+    lockCandidates.sort((a, b) => a.dd - b.dd);
+    for (const lc of lockCandidates) {
+      if (lc.t.assigned >= lc.t.capacity) continue;
+      assigned.add(lc.d.id);
+      lc.t.assigned++;
+      lc.d.zoneTargetKey = lc.t.key;
+      lc.d.zoneTarget = {
+        key: lc.t.key, ref: lc.t.ref, kind: lc.t.kind, x: lc.t.x, y: lc.t.y,
+        isSiege: lc.t.isSiege, uncovered: false,
+      };
+    }
+
+    // Pass 2: Global minimum-cost assignment so nearby units split across uncovered threats
+    const remaining = defs.filter((d) => !assigned.has(d.id));
+    const pathCache = new Map();
+    const getZonePath = (d, t) => {
+      const ck = `${d.id}:${t.key}`;
+      if (pathCache.has(ck)) return pathCache.get(ck);
+      const p = findInZonePath(g, Z, d.x, d.y, t.x, t.y);
+      pathCache.set(ck, p);
+      return p;
+    };
+
+    while (remaining.length) {
+      let bestPair = null;
+      let bestCost = Infinity;
+
+      for (let di = 0; di < remaining.length; di++) {
+        const d = remaining[di];
+        for (let ti = 0; ti < threats.length; ti++) {
+          const t = threats[ti];
+          if (t.antiSiegeOnly && !d.cfg.antiSiege) continue;
+          const p = getZonePath(d, t);
+          if (!p) continue;
+          const dd = p.length === 1 ? dist(d.x, d.y, t.x, t.y) : pathDist(d.x, d.y, p);
+          const satPenalty = t.assigned === 0
+            ? -220
+            : (t.assigned < t.capacity ? 55 : 280 + (t.assigned - t.capacity) * 160);
+          const stickyBonus = d.zoneTargetKey === t.key ? -32 : 0;
+          let roleBonus = 0;
+          if (d.type === 'defender_halberdier') {
+            if (t.isSiege) roleBonus -= 40;
+            else if (HEAVY_INVADERS.has(t.ref.type)) roleBonus -= 20;
+          } else if (d.type === 'defender_shieldbearer') {
+            if (t.isSiege && t.ref.kind === 'ladder') roleBonus -= 14;
+            else if (!t.isSiege && HEAVY_INVADERS.has(t.ref.type)) roleBonus -= 22;
+          }
+          const cost = dd + satPenalty - t.urgency + stickyBonus + roleBonus;
+          if (cost < bestCost) {
+            bestCost = cost;
+            bestPair = { di, d, t };
+          }
+        }
+      }
+
+      if (!bestPair) {
+        for (const d of remaining) {
+          d.zoneTarget = null;
+          d.zoneTargetKey = null;
+        }
+        break;
+      }
+
+      const { di, d, t } = bestPair;
+      const wasUncovered = t.assigned === 0;
+      t.assigned++;
+      d.zoneTargetKey = t.key;
+      d.zoneTarget = {
+        key: t.key, ref: t.ref, kind: t.kind, x: t.x, y: t.y,
+        isSiege: t.isSiege, uncovered: wasUncovered,
+      };
+      remaining.splice(di, 1);
+    }
+  }
+}
+
+export function tryStation(g, typeKey) {
+  if (g.phase !== 'playing') return false;
+  const cfg = DEFENDERS[typeKey];
+  if (!cfg) return false;
+
+  const c = g.commander;
+  if (c.dead) {
+    toast(g, 'THE COMMANDER HAS FALLEN', `Regrouping in ${Math.ceil(c.respawnT)}s`, '#e8735c');
+    sfx(g, 'error');
+    return false;
+  }
+  if (g.gold < cfg.cost) {
+    toast(g, 'NOT ENOUGH GOLD', `${cfg.name} costs ${cfg.cost}g — treasury holds ${Math.floor(g.gold)}g`, '#e8a838');
+    sfx(g, 'error');
+    return false;
+  }
+
+  const zoneMode = !cfg.ranged;
+  const zone = zoneMode ? getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId) : null;
+  const spot = zoneMode ? findZoneGuardSpot(g, zone, c.x, c.y) : findPostSpot(g, c.x, c.y, c.layer);
+  if (!spot) {
+    toast(g, 'NO ROOM TO STAND', 'Keep and ramparts block every nearby post', '#e8735c');
+    sfx(g, 'error');
+    return false;
+  }
+  const x = spot.x;
+  const y = spot.y;
+  const layer = zone ? zone.layer : c.layer;
+
+  g.gold -= cfg.cost;
+  let postId = null;
+  if (!zoneMode) {
+    const post = { id: nid(g), x, y, layer, ownerId: 0 };
+    g.posts.push(post);
+    postId = post.id;
+  }
+
+  const door = g.castle.keepDoor;
+  const d = {
+    id: nid(g), type: typeKey, cfg,
+    x: door.x, y: door.y, layer: 0,
+    postX: x, postY: y, postLayer: layer,
+    zoneId: zone ? zone.id : null,
+    zoneTarget: null, zoneTargetKey: null,
+    facing: 1, state: 'walk', phase: 0, animT: g.rng.next(),
+    atkT: 0, atkDur: cfg.atkDur, hitFired: false, attacking: false,
+    hp: cfg.hp, maxHp: cfg.hp,
+    flash: 0, buffed: false, buffRate: 1,
+    deathT: 0, remove: false,
+    route: findDefenderPath(g, door.x, door.y, 0, x, y, layer),
+    routeNavVer: g.nav ? g.nav.version : 0,
+    oilCd: cfg.oil ? cfg.oil.cd * 0.6 : 0,
+    targetId: null, onTower: false, rangeMult: 1, postId,
+    postOnTower: getTowerBonusAt(g.castle, x, y).onTower,
+  };
+  if (!zoneMode) {
+    const post = g.posts[g.posts.length - 1];
+    if (post) post.ownerId = d.id;
+  }
+  registerDefender(g, d);
+  g.stats.stationed++;
+  g.lastStationPreview = zoneMode
+    ? { isZone: true, zoneId: zone.id, x, y, layer, type: typeKey, t: 1.8, max: 1.8 }
+    : { isZone: false, x, y, layer, type: typeKey, t: 1.4, max: 1.4 };
+
+  sfx(g, 'recruit');
+  sfx(g, 'beacon');
+  if (zoneMode) {
+    emitPopup(g.fx, c.x, c.y - 26, `${cfg.name} → ${zone.name}`, '#8fd0ff', 11);
+  } else {
+    emitPopup(g.fx, x, y - 26, `${cfg.name} marching`, '#8fd0ff', 11);
+    emitRing(g.fx, x, y, { r0: 4, r1: 26, life: 0.4, color: 'rgba(90,180,255,0.9)', width: 2 });
+  }
+  return true;
+}
+
+function finishMarch(g, d) {
+  if (d.repairRoute) {
+    d.repairRoute = false;
+    d.routeT = 0;
+    d.state = 'idle';
+    d.attacking = false;
+    return;
+  }
+  d.x = d.postX;
+  d.y = d.postY;
+  d.layer = d.postLayer;
+  d.state = 'idle';
+  d.attacking = false;
+  d.routeT = 0;
+  const o = g.castle.outerRect;
+  const cx = o.x + o.w * 0.5;
+  d.facing = d.postX < cx ? -1 : 1;
+  const lockMsg = isZoneUnit(d.cfg) ? 'ON GUARD' : 'POST LOCKED';
+  emitPopup(g.fx, d.x, d.y - 30, lockMsg, '#8fd0ff', 9.5, { tag: 'post_locked', cooldown: 1.5, radius: 64 });
+}
+
+function marchDefender(g, d, dt) {
+  const route = d.route;
+  if (!route.length) {
+    finishMarch(g, d);
+    return;
+  }
+
+  const wp = route[0];
+  const speed = (d.cfg && d.cfg.marchSpeed) || 78;
+
+  if (!d.repairRoute && d.routeNavVer !== undefined && g.nav && d.routeNavVer !== g.nav.version && !wp.stair) {
+    d.route = findDefenderPath(g, d.x, d.y, d.layer, d.postX, d.postY, d.postLayer);
+    d.routeNavVer = g.nav.version;
+    d.stuckT = 0;
+    return;
+  }
+
+  // Explicit staircase traversal: move along stair at constant defender marching speed.
+  if (wp.stair) {
+    if (wp._totalDist === undefined) {
+      wp._startX = d.x;
+      wp._startY = d.y;
+      wp._totalDist = Math.max(1, dist(d.x, d.y, wp.stair.to.x, wp.stair.to.y));
+      wp._traveled = 0;
+    }
+    wp._traveled = Math.min(wp._totalDist, wp._traveled + speed * dt);
+    const t = wp._traveled / wp._totalDist;
+    const prevX = d.x;
+    d.x = lerp(wp._startX, wp.stair.to.x, t);
+    d.y = lerp(wp._startY, wp.stair.to.y, t);
+    d.layer = t >= 0.5 ? wp.layer : (wp.layer === 1 ? 0 : 1);
+    const vx = (d.x - prevX) / Math.max(0.001, dt);
+    if (vx < -10) setFacing(g, d, -1);
+    else if (vx > 10) setFacing(g, d, 1);
+    tickLocomotion(d, dt, true, speed);
+    if (t >= 1) {
+      d.x = wp.stair.to.x;
+      d.y = wp.stair.to.y;
+      d.layer = wp.layer;
+      route.shift();
+      if (!route.length) finishMarch(g, d);
+    }
+    return;
+  }
+
+  const dd = dist(d.x, d.y, wp.x, wp.y);
+  if (dd <= 3.5) {
+    d.x = wp.x;
+    d.y = wp.y;
+    if (wp.layer !== undefined) d.layer = wp.layer;
+    route.shift();
+    if (!route.length) finishMarch(g, d);
+    return;
+  }
+
+  const stepLen = Math.min(dd, speed * dt);
+  const nx = d.x + ((wp.x - d.x) / dd) * stepLen;
+  const ny = d.y + ((wp.y - d.y) / dd) * stepLen;
+  const res = resolveDefenderMovement(g.castle, d.x, d.y, d.layer, nx, ny, g.breached);
+  const dx = res.x - d.x;
+  const dy = res.y - d.y;
+  const moved = Math.hypot(dx, dy);
+
+  if (moved > 0.01) {
+    d.x = res.x;
+    d.y = res.y;
+    // Only allow explicit stair nodes (or same-layer snapping) to govern layer
+    // during an A* march so rampart walkers never drop into the courtyard mid-wall.
+    if (wp.layer === undefined || res.layer === wp.layer) {
+      d.layer = res.layer;
+    }
+    const vx = dx / dt;
+    if (vx < -10) setFacing(g, d, -1);
+    else if (vx > 10) setFacing(g, d, 1);
+  } else if (route.length === 1 && dd < 6 && d.layer === (wp.layer ?? d.layer)) {
+    d.x = wp.x;
+    d.y = wp.y;
+    route.shift();
+    if (!route.length) finishMarch(g, d);
+    return;
+  }
+
+  tickLocomotion(d, dt, moved > 0.02, speed);
+  d.routeT = (d.routeT || 0) + dt;
+  d.stuckT = moved < 0.02 ? (d.stuckT || 0) + dt : 0;
+
+  // If wedged against a corner or newly breached gap, replan promptly via dual-layer A*.
+  if (d.stuckT > 0.6 || d.routeT > 20) {
+    d.routeT = 0;
+    d.stuckT = 0;
+    const end = route[route.length - 1];
+    d.route = findDefenderPath(g, d.x, d.y, d.layer, end.x, end.y, end.layer ?? d.postLayer);
+    d.routeNavVer = g.nav ? g.nav.version : 0;
+  } else if (dist(d.x, d.y, wp.x, wp.y) < 4.5) {
+    d.x = wp.x;
+    d.y = wp.y;
+    if (wp.layer !== undefined) d.layer = wp.layer;
+    route.shift();
+    if (!route.length) finishMarch(g, d);
+  }
+}
+
+function effectiveRange(g, d) {
+  const cfg = d.cfg;
+  if (!cfg.ranged) return cfg.range;
+  const tb = getTowerBonusAt(g.castle, d.x, d.y);
+  d.onTower = tb.onTower;
+  d.rangeMult = tb.onTower ? tb.rangeMult : 1;
+  return tb.onTower ? cfg.range * tb.rangeMult : cfg.range;
+}
+
+function siegeMeleeReach(cfg, siege) {
+  if (siege && (siege.kind === 'ladder' || siege.kind === 'tower')) {
+    return cfg.antiSiege ? Math.min(cfg.range, 26) : Math.min(cfg.range, 21);
+  }
+  if (cfg.antiSiege && siege && siege.kind === 'ram' && siege.state === 'attack') {
+    return cfg.range + 6 + 34;
+  }
+  return cfg.range + 6;
+}
+
+function acquireTarget(g, d, range) {
+  const cfg = d.cfg;
+  let best = null;
+  let bestScore = Infinity;
+
+  const consider = (obj, kind, x, y, bonus, customMaxDist = null) => {
+    const dd = dist(d.x, d.y, x, y);
+    const limit = customMaxDist !== null ? customMaxDist : (range + 6);
+    if (dd > limit) return;
+    const score = dd - bonus;
+    if (score < bestScore) {
+      bestScore = score;
+      best = { ref: obj, kind, x, y };
+    }
+  };
+
+  g.invaderGrid.forEachInRadius(d.x, d.y, range + 6, (inv) => {
+    if (inv.insideTower) return;
+    if (!isOnBattlefield(inv.x, inv.y, 4)) return;
+    if (!cfg.ranged) {
+      if (inv.layer !== d.layer) return;
+      if (d.layer === 0 && !isReachableGroundInvader(g, inv.x, inv.y)) return;
+    }
+    let bonus = 0;
+    if (d.type === 'defender_crossbowman') {
+      if (HEAVY_INVADERS.has(inv.type)) bonus += 160;
+    } else if (d.type === 'defender_longbowman') {
+      if (inv.role === 'archer') bonus += inv.type === 'ork_shaman' ? 120 : 95;
+      if (inv.role === 'carrier') bonus += 85;
+      if (inv.role === 'ram_crew') bonus += 75;
+      if (inv.climbing) bonus += 70;
+    } else if (d.type === 'defender_halberdier') {
+      if (inv.climbing) bonus += 60;
+    } else if (d.type === 'defender_shieldbearer') {
+      if (inv.climbing) bonus += 60;
+    }
+    if (cfg.pierce && cfg.pierce[inv.type]) bonus += 30;
+    if (inv.climbing) bonus += 14;
+    consider(inv, 'unit', inv.x, inv.y, bonus);
+  });
+
+  for (const s of g.sieges) {
+    if (s.state === 'destroyed' || s.remove) continue;
+    if (!isOnBattlefield(s.x, s.y, 4)) continue;
+    const p = siegeStrikePoint(s);
+    let customMaxDist = null;
+    if (!cfg.ranged) {
+      const overParapetRam = cfg.antiSiege && s.kind === 'ram' && s.state === 'attack' && d.layer === 1;
+      if (!overParapetRam) {
+        if (p.layer !== d.layer) continue;
+        if ((s.kind === 'ladder' || s.kind === 'tower') && s.state !== 'docked') continue;
+        if (s.kind === 'ram' && !cfg.antiSiege) continue;
+      }
+      customMaxDist = siegeMeleeReach(cfg, s);
+    }
+    let bonus = 0;
+    if (d.type === 'defender_crossbowman') {
+      if (s.kind === 'tower') bonus += 220;
+      else if (s.kind === 'ram') bonus += 210;
+    } else if (d.type === 'defender_halberdier') {
+      if (s.kind === 'ram') bonus += 130;
+      else if (s.kind === 'ladder') bonus += 120;
+      else if (s.kind === 'tower') bonus += 110;
+    } else if (d.type === 'defender_shieldbearer') {
+      if (s.kind === 'ladder' && s.state === 'docked') bonus += 75;
+      else if (s.kind === 'tower' && s.state === 'docked') bonus += 55;
+    } else if (d.type === 'defender_longbowman') {
+      if (s.kind === 'ladder') bonus += 40;
+    }
+    if (cfg.pierce && cfg.pierce[s.kind]) bonus += 70;
+    if (cfg.antiSiege && (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower')) bonus += 52;
+    if (s.kind === 'ladder' && s.state === 'docked' && s.climberIds.length) bonus += 24;
+    consider(s, 'siege', p.x, p.y, bonus, customMaxDist);
+  }
+  return best;
+}
+
+function defenderStrike(g, d, target, range) {
+  const cfg = d.cfg;
+  if (cfg.ranged) {
+    fireProjectile(g, d, { x: target.x, y: target.y, entity: target.ref, kind: target.kind }, cfg.proj, cfg.dmg, {
+      faction: 'defender',
+      pierce: cfg.pierce || null,
+      ownerType: d.type,
+    });
+    sfx(g, cfg.proj === 'bolt' ? 'crossbowSnap' : 'bowTwang');
+    return;
+  }
+
+  const primary = target;
+  const victims = [primary];
+  if (cfg.cleave > 1) {
+    g.invaderGrid.forEachInRadius(d.x, d.y, range + 4, (inv) => {
+      if (victims.length >= cfg.cleave) return;
+      if (inv.layer !== d.layer || inv === primary.ref) return;
+      victims.push({ ref: inv, kind: 'unit' });
+    });
+  }
+  let any = false;
+  for (const v of victims) {
+    let dmg = cfg.dmg;
+    if (cfg.antiSiege && v.kind === 'siege' && (v.ref.kind === 'ladder' || v.ref.kind === 'ram' || v.ref.kind === 'tower')) dmg *= cfg.antiSiege;
+    applyDamage(g, v, dmg, d.type);
+    any = true;
+  }
+  const hx = primary.x !== undefined ? primary.x : d.x;
+  const hy = primary.y !== undefined ? primary.y : d.y;
+  emitBurst(g.fx, hx, hy - 12, { count: 6, kind: 'spark', color: '#ffe6a8', speed: 100, life: 0.28, size: 2 });
+  sfx(g, 'clang', cfg.cleave > 1);
+  if (!any) sfx(g, 'axeHit');
+}
+
+function findRepairTarget(g, d) {
+  const localRange = d.cfg.repairRange || 130;
+  let best = null;
+  let bestScore = Infinity;
+
+  const zone = d.zoneId ? getZoneById(g.castle, d.zoneId) : null;
+  for (const seg of g.castle.segments) {
+    const hp = g.segmentHp[seg.id];
+    const isBreached = g.breached.has(seg.id) || hp <= 0;
+    if (!isBreached && hp >= seg.maxHp) continue;
+    const pct = hp / seg.maxHp;
+    const rProg = isBreached && g.rebuildProgress ? (g.rebuildProgress[seg.id] || 0) / seg.maxHp : 0;
+    const urgency = isBreached ? (-350 - rProg * 45) : pct < 0.4 ? -220 : pct < 0.8 ? -60 : 60;
+    const zoneBonus = (zone && zone.layer === 1 && zone.segmentIds.includes(seg.id)) ? -90 : 0;
+    const dd = Math.max(0, Math.hypot(
+      d.x - clamp(d.x, seg.x, seg.x + seg.w),
+      d.y - clamp(d.y, seg.y, seg.y + seg.h),
+    ));
+    const localBonus = dd <= localRange ? -45 : 0;
+    const score = dd + urgency + zoneBonus + localBonus;
+    if (score < bestScore) {
+      bestScore = score;
+      best = seg;
+    }
+  }
+  return best;
+}
+
+function innerFacePoint(seg) {
+  const cx = seg.x + seg.w * 0.5;
+  const cy = seg.y + seg.h * 0.5;
+  switch (seg.approachDir) {
+    case 'up': return { x: cx, y: seg.y - 10 };
+    case 'down': return { x: cx, y: seg.y + seg.h + 10 };
+    case 'right': return { x: seg.x + seg.w + 10, y: cy };
+    case 'left': return { x: seg.x - 10, y: cy };
+    default: return { x: cx, y: cy };
+  }
+}
+
+function doRepair(g, d, seg) {
+  const cfg = d.cfg;
+  const cur = g.segmentHp[seg.id];
+  const np = nearestPointOnRect(d.x, d.y, seg);
+  if (g.breached.has(seg.id) || cur <= 0) {
+    if (!g.rebuildProgress) g.rebuildProgress = {};
+    const step = cfg.rebuildStep || 55;
+    const nextProg = Math.min(seg.maxHp, (g.rebuildProgress[seg.id] || 0) + step);
+    g.rebuildProgress[seg.id] = nextProg;
+    g.stats.repairs++;
+
+    if (nextProg < seg.maxHp) {
+      const pctDone = Math.round((nextProg / seg.maxHp) * 100);
+      emitPopup(g.fx, np.x, np.y - 16, `REBUILD ${pctDone}%`, '#7dd3fc', 10.5, { tag: 'rebuild_tick', cooldown: 1.2, radius: 60 });
+      emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });
+      sfx(g, 'hammerTap');
+      return;
+    }
+
+    // 100% reconstructed: seal the breach cleanly and push any occupiers outside.
+    g.rebuildProgress[seg.id] = 0;
+    g.segmentHp[seg.id] = seg.maxHp;
+    g.breached.delete(seg.id);
+    if (g.nav) g.nav.markDirty();
+    for (const inv of g.invaders) {
+      if (inv.state === 'death' || inv.remove || inv.descending) continue;
+      if (!pointInRectPad(inv.x, inv.y, seg, 6)) continue;
+      const p = wallStandPoint(g, seg, inv);
+      inv.x = p.x;
+      inv.y = p.y;
+      inv.inCourt = false;
+      emitPopup(g.fx, inv.x, inv.y - 20, 'PUSHED OUT', '#e8a838', 10);
+    }
+    const label = seg.kind === 'gate' ? 'GATE REBUILT!' : 'WALL REBUILT!';
+    emitPopup(g.fx, np.x, np.y - 16, label, '#7dd3fc', 12.5, { priority: true });
+    emitBurst(g.fx, np.x, np.y, { count: 16, kind: 'dust', color: '#d8cdb2', speed: 75, life: 0.75, size: 3.4, gravity: 40 });
+    sfx(g, 'stoneCrumble');
+  } else {
+    const before = cur;
+    g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + cfg.repairAmount);
+    const gained = Math.round(g.segmentHp[seg.id] - before);
+    if (gained <= 0) return;
+    g.stats.repairs++;
+    emitPopup(g.fx, np.x, np.y - 14, `+${gained}`, '#9fe6a0', 10.5, { coalesce: 'repair', amount: gained });
+    emitBurst(g.fx, np.x, np.y, { count: 5, kind: 'dust', color: '#cfc4a8', speed: 46, life: 0.45, size: 2.4, gravity: 60 });
+    sfx(g, 'hammerTap');
+  }
+}
+
+function findOilCluster(g, d, oilCfg) {
+  let n = 0;
+  let sx = 0;
+  let sy = 0;
+  let nearest = null;
+  let nearestD = oilCfg.beneathRange;
+
+  g.invaderGrid.forEachInRadius(d.x, d.y, oilCfg.triggerRange, (inv) => {
+    if (n >= 6) return;
+    if (d.layer === 0 && inv.layer !== 0) return;
+    const dd = dist(d.x, d.y, inv.x, inv.y);
+    n++;
+    sx += inv.x;
+    sy += inv.y;
+    if (dd < nearestD) { nearestD = dd; nearest = inv; }
+  });
+  if (n >= oilCfg.triggerCount) return { x: sx / n, y: sy / n, count: n };
+
+  // Also lob boiling oil directly onto docked/attacking siege engines within range.
+  let bestEngine = null;
+  let bestEngD = oilCfg.triggerRange;
+  for (const s of g.sieges) {
+    if (s.state === 'destroyed' || s.remove) continue;
+    if (s.state !== 'docked' && s.state !== 'attack') continue;
+    const sp = siegeStrikePoint(s);
+    const dd = Math.min(dist(d.x, d.y, s.x, s.y), dist(d.x, d.y, sp.x, sp.y));
+    if (dd <= bestEngD && (d.layer === 1 || s.kind === 'ram' || s.kind === 'tower')) {
+      bestEngD = dd;
+      bestEngine = { x: s.x, y: s.y, count: 1 };
+    }
+  }
+  if (bestEngine) return bestEngine;
+
+  if (d.layer === 1 && nearest) return { x: nearest.x, y: nearest.y, count: 1 };
+  return null;
+}
+
+export function updateDefender(g, d, dt) {
+  d.flash = Math.max(0, d.flash - dt * 4);
+
+  if (d.state === 'death') {
+    d.deathT += dt;
+    d.phase = clamp(d.deathT / 0.9, 0, 1);
+    if (d.deathT > 1.6) d.remove = true;
+    return;
+  }
+
+  if (d.route && d.route.length) {
+    if (d.repairRoute) {
+      const seg = getSegment(g, d.repairSegId);
+      if (!seg || g.segmentHp[seg.id] >= seg.maxHp) {
+        d.route.length = 0;
+        d.repairRoute = false;
+        d.repairWalk = false;
+        d.repairSegId = null;
+      } else {
+        if (d.repairNavVer !== g.nav.version) {
+          const ap = innerFacePoint(seg);
+          d.route = findDefenderPath(g, d.x, d.y, d.layer, ap.x, ap.y, 0);
+          d.repairNavVer = g.nav.version;
+        }
+        marchDefender(g, d, dt);
+        return;
+      }
+    } else {
+      // Inside its own zone with an enemy to fight: drop the march and engage
+      // (it walks back to its guard spot once the zone is clear).
+      let engage = false;
+      if (marchingInOwnZone(g, d)) {
+        const zt0 = d.zoneTarget;
+        engage = !!(zt0 && zt0.ref && !zt0.ref.remove && zt0.ref.state !== 'death' && zt0.ref.state !== 'destroyed')
+          || !!acquireTarget(g, d, effectiveRange(g, d));
+      }
+      if (!engage) {
+        marchDefender(g, d, dt);
+        return;
+      }
+      d.route = [];
+      d.routeT = 0;
+      d.stuckT = 0;
+    }
+  }
+
+  const cfg = d.cfg;
+  const range = effectiveRange(g, d);
+
+  if (cfg.oil) {
+    d.oilCd -= dt * (d.buffed ? d.buffRate : 1);
+    if (d.oilCd <= 0) {
+      const cluster = findOilCluster(g, d, cfg.oil);
+      if (cluster) {
+        fireProjectile(g, d, { x: cluster.x, y: cluster.y, entity: null, kind: 'ground' }, 'oil', cfg.oil.dmg, {
+          faction: 'defender', splash: cfg.oil.radius, ownerType: d.type,
+        });
+        d.oilCd = cfg.oil.cd;
+        sfx(g, 'oilHiss');
+      } else {
+        d.oilCd = 0.35;
+      }
+    }
+  }
+
+  if (cfg.repair) {
+    const seg = findRepairTarget(g, d);
+    if (seg) {
+      const ap = innerFacePoint(seg);
+      if (d.layer !== 0 || (dist(d.x, d.y, ap.x, ap.y) > 22 && rectDist(d.x, d.y, seg) > 24)) {
+        d.repairWalk = true;
+        d.repairRoute = true;
+        d.repairSegId = seg.id;
+        d.repairNavVer = g.nav.version;
+        d.route = findDefenderPath(g, d.x, d.y, d.layer, ap.x, ap.y, 0);
+        d.routeNavVer = g.nav ? g.nav.version : 0;
+        endAttack(d);
+        marchDefender(g, d, dt);
+        return;
+      }
+      d.repairWalk = false;
+      d.repairRoute = false;
+      d.repairSegId = null;
+      const np = nearestPointOnRect(d.x, d.y, seg);
+      if (np.x < d.x - 2) setFacing(g, d, -1);
+      else if (np.x > d.x + 2) setFacing(g, d, 1);
+      beginAttack(d);
+      if (tickAttack(d, dt, UNIT_TYPES.defender_mason.hitPhase)) doRepair(g, d, seg);
+      return;
+    }
+    if (g.keepHp < g.keepMaxHp && cfg.keepRepairAmount) {
+      const kd = g.castle.keepDoor;
+      if (d.layer !== 0 || dist(d.x, d.y, kd.x, kd.y) > 26) {
+        d.repairWalk = true;
+        d.repairRoute = true;
+        d.repairSegId = null;
+        d.repairNavVer = g.nav.version;
+        d.route = findDefenderPath(g, d.x, d.y, d.layer, kd.x, kd.y, 0);
+        d.routeNavVer = g.nav ? g.nav.version : 0;
+        endAttack(d);
+        marchDefender(g, d, dt);
+        return;
+      }
+      d.repairWalk = false;
+      d.repairRoute = false;
+      d.repairSegId = null;
+      setFacing(g, d, kd.x >= d.x ? 1 : -1);
+      beginAttack(d);
+      if (tickAttack(d, dt, UNIT_TYPES.defender_mason.hitPhase)) {
+        const before = g.keepHp;
+        g.keepHp = Math.min(g.keepMaxHp, g.keepHp + cfg.keepRepairAmount);
+        const gained = Math.round(g.keepHp - before);
+        if (gained > 0) {
+          g.stats.repairs++;
+          emitPopup(g.fx, kd.x, kd.y - 26, `+${gained} KEEP`, '#9fe6a0', 10.5, { coalesce: 'repair', amount: gained });
+          emitBurst(g.fx, kd.x, kd.y - 12, { count: 5, kind: 'dust', color: '#cfc4a8', speed: 46, life: 0.45, size: 2.4, gravity: 60 });
+          sfx(g, 'hammerTap');
+        }
+      }
+      return;
+    }
+    d.repairWalk = false;
+    d.repairRoute = false;
+    d.repairSegId = null;
+  }
+
+  if (cfg.ranged || cfg.repair) {
+    const target = acquireTarget(g, d, range);
+    d.targetId = target ? target.ref.id : null;
+
+    if (target) {
+      if (target.x < d.x - 2) setFacing(g, d, -1);
+      else if (target.x > d.x + 2) setFacing(g, d, 1);
+      beginAttack(d);
+      if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) defenderStrike(g, d, target, range);
+      return;
+    }
+
+    if (dist(d.x, d.y, d.postX, d.postY) > 6 || d.layer !== d.postLayer) {
+      d.repairRoute = false;
+      d.repairWalk = false;
+      d.route = findDefenderPath(g, d.x, d.y, d.layer, d.postX, d.postY, d.postLayer);
+      d.routeNavVer = g.nav ? g.nav.version : 0;
+      marchDefender(g, d, dt);
+      return;
+    }
+
+    endAttack(d);
+    tickLocomotion(d, dt, false, 0);
+    return;
+  }
+
+  // Zone-based combat defenders (Shieldbearers, Halberdiers) defend their entire assigned
+  // wall or courtyard, spreading across threats without clumping onto the same enemy.
+  const zone = syncDefenderZone(g, d);
+  const zt = d.zoneTarget;
+  const ztAlive = !!(zt && zt.ref && !zt.ref.remove && zt.ref.state !== 'death' && zt.ref.state !== 'destroyed');
+
+  if (ztAlive) {
+    const pt = zt.isSiege ? siegeStrikePoint(zt.ref) : { x: zt.ref.x, y: zt.ref.y, layer: zt.ref.layer };
+    const strikeLimit = zt.isSiege ? siegeMeleeReach(cfg, zt.ref) : (range + 6);
+    const dd = dist(d.x, d.y, pt.x, pt.y);
+
+    if (dd <= strikeLimit) {
+      const strikeTarget = { ref: zt.ref, kind: zt.kind, x: pt.x, y: pt.y };
+      d.targetId = zt.ref.id;
+      if (pt.x < d.x - 2) setFacing(g, d, -1);
+      else if (pt.x > d.x + 2) setFacing(g, d, 1);
+      beginAttack(d);
+      if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) defenderStrike(g, d, strikeTarget, range);
+      return;
+    }
+
+    const oppRange = zt.uncovered ? Math.min(range, 22) : range;
+    const opp = acquireTarget(g, d, oppRange);
+    if (opp && (opp.kind !== 'siege' || dist(d.x, d.y, opp.x, opp.y) <= siegeMeleeReach(cfg, opp.ref))) {
+      d.targetId = opp.ref.id;
+      if (opp.x < d.x - 2) setFacing(g, d, -1);
+      else if (opp.x > d.x + 2) setFacing(g, d, 1);
+      beginAttack(d);
+      if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) defenderStrike(g, d, opp, range);
+      return;
+    }
+
+    const stopDist = zt.isSiege
+      ? ((zt.ref.kind === 'ladder' || zt.ref.kind === 'tower') ? (cfg.antiSiege ? 15 : 11) : Math.max(10, d.cfg.range - 6))
+      : Math.max(8, d.cfg.range - POST_LEASH.stopMelee);
+
+    if (dd > stopDist && zone) {
+      const zp = findInZonePath(g, zone, d.x, d.y, pt.x, pt.y);
+      const aimX = zp && zp.length ? zp[0].x : pt.x;
+      const aimY = zp && zp.length ? zp[0].y : pt.y;
+      const ad = dist(d.x, d.y, aimX, aimY);
+
+      if (ad > 0.5) {
+        const hx0 = (aimX - d.x) / ad;
+        const hy0 = (aimY - d.y) / ad;
+        let hx = hx0;
+        let hy = hy0;
+        if (g.defenderGrid) {
+          const sep = computeSeparation(g, d, g.defenderGrid, 15, 0.25);
+          const vx = hx0 + sep.x;
+          const vy = hy0 + sep.y;
+          const mag = Math.hypot(vx, vy);
+          if (mag > 0.01) { hx = vx / mag; hy = vy / mag; }
+        }
+        const speed = 76;
+        const stepLen = Math.min(Math.max(ad, dd - stopDist), speed * dt);
+
+        const tryStep = (ux, uy) => {
+          const nx = d.x + ux * stepLen;
+          const ny = d.y + uy * stepLen;
+          const res = resolveDefenderMovement(g.castle, d.x, d.y, d.layer, nx, ny, g.breached);
+          const validSurface = res.layer === d.layer && (
+            d.layer === 0
+              ? isOnCourtyardFloor(g.castle, res.x, res.y, 8)
+              : isOnRampartSurface(g.castle, res.x, res.y, g.breached, 5)
+          );
+          if (!validSurface) return null;
+          if (!isPointInZone(g.castle, zone, res.x, res.y, 12)) return null;
+          const movedDist = Math.hypot(res.x - d.x, res.y - d.y);
+          return movedDist > 0.05 ? res : null;
+        };
+
+        let movedRes = tryStep(hx, hy);
+        if (!movedRes && (hx !== hx0 || hy !== hy0)) {
+          movedRes = tryStep(hx0, hy0);
+        }
+
+        if (movedRes) {
+          const dxm = movedRes.x - d.x;
+          if (Math.abs(dxm) / dt > 10) setFacing(g, d, dxm < 0 ? -1 : 1);
+          d.x = movedRes.x;
+          d.y = movedRes.y;
+          d.targetId = null;
+          endAttack(d);
+          tickLocomotion(d, dt, true, speed);
+          return;
+        }
+      }
+    }
+  } else {
+    const opp = acquireTarget(g, d, range);
+    if (opp) {
+      d.targetId = opp.ref.id;
+      if (opp.x < d.x - 2) setFacing(g, d, -1);
+      else if (opp.x > d.x + 2) setFacing(g, d, 1);
+      beginAttack(d);
+      if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) defenderStrike(g, d, opp, range);
+      return;
+    }
+  }
+
+  d.targetId = null;
+  if (!ztAlive && (dist(d.x, d.y, d.postX, d.postY) > 10 || d.layer !== d.postLayer)) {
+    if (d.layer === 1 && d.postLayer === 1 && zone && !findInZonePath(g, zone, d.x, d.y, d.postX, d.postY)) {
+      // Wall is split by a breach between current spot and old guard spot: adopt a local intact post
+      d.postX = d.x;
+      d.postY = d.y;
+    } else {
+      d.repairRoute = false;
+      d.repairWalk = false;
+      d.route = findDefenderPath(g, d.x, d.y, d.layer, d.postX, d.postY, d.postLayer);
+      d.routeNavVer = g.nav ? g.nav.version : 0;
+      marchDefender(g, d, dt);
+      return;
+    }
+  }
+
+  endAttack(d);
+  tickLocomotion(d, dt, false, 0);
+}
