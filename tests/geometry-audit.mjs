@@ -806,7 +806,7 @@ try {
       invMeanSpd = invFrames > 0 ? invDist / (invFrames * DT) : 0;
       constantStairSpeed = defFrames > 10 && invFrames > 10
         && defMeanSpd >= 70 && defMeanSpd <= 86
-        && invMeanSpd >= 45 && invMeanSpd <= 55;
+        && invMeanSpd >= 44.5 && invMeanSpd <= 55; // invaders climb at exactly 45: the mean lands on the bound
     }
 
     // 4. Breach under unit: Commander + Shieldbearer on west_wall evacuate safely when it collapses

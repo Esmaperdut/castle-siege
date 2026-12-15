@@ -12,6 +12,7 @@ import {
 import { updateCommander, updateBuffs } from './commander.js';
 import { updateDefender, assignZoneThreats } from './defenders.js';
 import { updateInvader } from './invaders.js';
+import { applyCrowdPressure } from './pressure.js';
 import { updateSiege } from './sieges.js';
 import { tickUndead } from './undead.js';
 import {
@@ -114,6 +115,7 @@ export function stepGame(g, dt) {
   g.insideCount = insideN;
 
   for (const inv of g.invaders) updateInvader(g, inv, simDt);
+  applyCrowdPressure(g, simDt);
   for (const s of g.sieges) updateSiege(g, s, simDt);
   g.invaderGrid.rebuild(g.invaders);
   relaxInvaderCrowds(g, simDt);

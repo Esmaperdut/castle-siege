@@ -6,6 +6,7 @@ import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, BUFF_GOLD_BONUS, TOWER_R
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
+import { findPostSpot } from './defenders.js';
 import {
   nid, sfx, getSegment, getSlot, getInvader,
   addGold, toast, endMatch,
@@ -530,7 +531,11 @@ function evacuateBreachedRampart(g, seg) {
       d.attacking = false;
     }
     if (d.postLayer === 1 && pointInRectPad(d.postX, d.postY, seg, 4)) {
-      const pt = safeBreachEvacPt(g, seg, d.postX, d.postY);
+      let pt = safeBreachEvacPt(g, seg, d.postX, d.postY);
+      // every post of the breached run lands on the same point beside the gap: give each
+      // its own free spot there, or neighbours share a post and shove each other forever
+      const free = findPostSpot(g, pt.x, pt.y, pt.layer);
+      if (free) pt = { x: free.x, y: free.y, layer: pt.layer };
       d.postX = pt.x;
       d.postY = pt.y;
       d.postLayer = pt.layer;
@@ -567,7 +572,8 @@ export function damageSegment(g, segId, amount) {
   if (!seg) return;
   const cur = g.segmentHp[segId];
   if (cur <= 0) return;
-  const next = Math.max(0, cur - amount);
+  // timber gates take more from every blow than stone and iron (seg.dmgTakenMul)
+  const next = Math.max(0, cur - amount * (seg.dmgTakenMul || 1));
   g.segmentHp[segId] = next;
   g.segDmg[segId] += cur - next;
   if (next <= 0) {

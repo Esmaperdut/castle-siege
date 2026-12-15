@@ -740,7 +740,8 @@ export const CASTLES = {
       {
         // inner gate: struck from the Deep, opens the citadel yard
         // wooden: archers in the Deep can shoot it (arrows bite into timber, not stone)
-        id: 'inner_gate', name: 'Inner Gate', kind: 'gate', inner: true, wooden: true, side: 'E', zoneGroup: 'W',
+        // timber: every blow does 1.5x damage (and no ram can reach it)
+        id: 'inner_gate', name: 'Inner Gate', kind: 'gate', inner: true, wooden: true, dmgTakenMul: 1.5, side: 'E', zoneGroup: 'W',
         // at the foot of the east wall, between its turret and the mountain
         x: 414, y: 522, w: 56, h: 88, maxHp: 900,
         approachDir: 'left',

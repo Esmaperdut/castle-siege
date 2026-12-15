@@ -210,7 +210,9 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
   const keepRush = invaderIsKeepRush(g, inv);
   let best = null;
   let bestScore = Infinity;
-  const invInside = inCourtyard(g, inv.x, inv.y);
+  // which yard it is in (outside / outer yard / behind a standing inner gate): only
+  // enemies in the same one can be reached
+  const invInside = courtSide(g, inv.x, inv.y);
   const invInBreach = inv.layer === 0 && isInBreachGap(g, inv.x, inv.y, 4);
   const maxL1Walk = rampartSweep ? 900 : (rampartRaid ? 420 : 240);
   const resolveL1Dist = (tx, ty, dd) => {
@@ -218,6 +220,14 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
     if (dd <= inv.cfg.range + 6 || (g.breached.size === 0 && dd <= 180)) return dd;
     return l1PathDist(g, inv.x, inv.y, tx, ty, maxL1Walk);
   };
+
+  // Engaged first: an enemy within my weapon's reach, or one that just hit me in melee,
+  // is fought before anything else; the priorities below only rank enemies not yet
+  // engaged (so a raider sent for the tower archers still turns on the halberdier
+  // cutting at it on the way).
+  const ENGAGED = 10000;
+  const engaged = (ref, dd) => dd <= inv.cfg.range + 4
+    || (inv._hitBy === ref.id && g.time - (inv._hitT || -9) < 1.5);
 
   // Attack slots: a defender only has room for so many attackers around it;
   // once those slots are taken, the rest look for another defender.
@@ -230,7 +240,7 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
 
   g.defenderGrid.forEachInRadius(inv.x, inv.y, searchR, (d) => {
     if (d.layer !== inv.layer) return;
-    if (inv.layer === 0 && !invInBreach && inCourtyard(g, d.x, d.y) !== invInside) return;
+    if (inv.layer === 0 && !invInBreach && courtSide(g, d.x, d.y) !== invInside) return;
     const dd = dist(inv.x, inv.y, d.x, d.y);
     const effD = resolveL1Dist(d.x, d.y, dd);
     if (!Number.isFinite(effD)) return;
@@ -240,19 +250,20 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
       ? ((getTowerBonusAt(g.castle, d.x, d.y).onTower ? 70 : 0) + (d.cfg && d.cfg.ranged ? 55 : 0))
       : 0;
     const sticky = d.id === inv._meleeTargetId ? 26 : 0;
-    const score = effD - aggroBonus - l1Priority - sticky + slotPenalty(d);
+    const score = engaged(d, dd) ? dd - ENGAGED
+      : effD - aggroBonus - l1Priority - sticky + slotPenalty(d);
     if (score < bestScore) { bestScore = score; best = { ref: d, kind: 'unit', x: d.x, y: d.y }; }
   });
 
   const c = g.commander;
-  if (!c.dead && c.layer === inv.layer && (inv.layer === 1 || invInBreach || inCourtyard(g, c.x, c.y) === invInside)) {
+  if (!c.dead && c.layer === inv.layer && (inv.layer === 1 || invInBreach || courtSide(g, c.x, c.y) === invInside)) {
     const dd = dist(inv.x, inv.y, c.x, c.y);
     if (dd <= searchR) {
       const effD = resolveL1Dist(c.x, c.y, dd);
       if (Number.isFinite(effD)) {
         const l1Priority = rampartSweep && getTowerBonusAt(g.castle, c.x, c.y).onTower ? 70 : 0;
         const sticky = c.id === inv._meleeTargetId ? 26 : 0;
-        const score = effD - l1Priority - sticky + slotPenalty(c);
+        const score = engaged(c, dd) ? dd - ENGAGED : effD - l1Priority - sticky + slotPenalty(c);
         if (score < bestScore) {
           bestScore = score;
           best = { ref: c, kind: 'unit', x: c.x, y: c.y };
@@ -260,14 +271,14 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
       }
     }
   }
-  if (best && inv._meleeTargetId != null && best.ref.id !== inv._meleeTargetId && g.time < (inv._meleeLockUntil || 0)) {
+  if (best && bestScore > -ENGAGED / 2 && inv._meleeTargetId != null && best.ref.id !== inv._meleeTargetId && g.time < (inv._meleeLockUntil || 0)) {
     const lockedRef = (!c.dead && c.id === inv._meleeTargetId)
       ? c
       : g.defenders.find((d) => d.id === inv._meleeTargetId && d.state !== 'death' && !d.remove);
     const lockedD = lockedRef ? dist(inv.x, inv.y, lockedRef.x, lockedRef.y) : Infinity;
     const bestInMelee = dist(inv.x, inv.y, best.x, best.y) <= inv.cfg.range;
     if (lockedRef && lockedRef.layer === inv.layer
-        && (inv.layer === 1 || invInBreach || inCourtyard(g, lockedRef.x, lockedRef.y) === invInside)
+        && (inv.layer === 1 || invInBreach || courtSide(g, lockedRef.x, lockedRef.y) === invInside)
         && lockedD <= searchR + 24
         && Number.isFinite(resolveL1Dist(lockedRef.x, lockedRef.y, lockedD))
         && !(lockedD > inv.cfg.range && bestInMelee)) {
@@ -353,7 +364,7 @@ function activeMeleeFocusCounts(g) {
   return m;
 }
 
-function invaderIsKeepRush(g, inv) {
+export function invaderIsKeepRush(g, inv) {
   if (inv.layer !== 0 || !inCourtyard(g, inv.x, inv.y)) return false;
   if (inv.breachOrder === 'ramparts') return false;
   if (inv.breachOrder === 'keep') return true;
@@ -445,9 +456,19 @@ function invKeep(g, inv) {
 }
 function invKeepFlow(g, inv) {
   const kf = g.keeps.length <= 1 ? getKeepFlow(g) : getKeepFlow(g, invKeep(g, inv));
-  // behind an intact inner gate the hold is out of reach: head for that gate instead
   const ig = intactInnerGate(g);
-  if (!ig || courtSide(g, inv.x, inv.y) === 2) return kf;
+  if (!ig) return kf;
+  // Commit to your breach: the yard a unit fights in is the one its own breach opens
+  // into. Units in the outer yard (or on their way in through a breach that leads there)
+  // break the inner gate; they never walk back out to try another way round.
+  let side = courtSide(g, inv.x, inv.y);
+  if (side === 0 && inv.segId && g.breached.has(inv.segId)) {
+    const seg = getSegment(g, inv.segId);
+    if (seg && seg.entryPoint) side = courtSide(g, seg.entryPoint.x, seg.entryPoint.y);
+  }
+  if (side === 2) return kf;
+  if (side === 1) return getSegmentFlow(g, ig.id) || kf;
+  // still outside with its own wall standing: any way to the hold, else the inner gate
   if (sampleFlow(g.nav.invGround, kf, inv.x, inv.y).ok) return kf;
   return getSegmentFlow(g, ig.id) || kf;
 }
@@ -480,19 +501,26 @@ function keepGoal(g, inv) {
 }
 
 function findHuntTarget(g, inv) {
-  const side = courtSide(g, inv.x, inv.y);
-  const inBreach = inv.layer === 0 && isInBreachGap(g, inv.x, inv.y, 4);
+  // standing in a breach gap counts as being on the side the gap opens into: hunting
+  // across the castle from there means walking back out against the incoming crowd
+  let side = courtSide(g, inv.x, inv.y);
+  if (side === 0 && inv.layer === 0) {
+    for (const id of g.breached) {
+      const seg = getSegment(g, id);
+      if (seg && seg.entryPoint && pointInRectPad(inv.x, inv.y, seg, 4)) { side = courtSide(g, seg.entryPoint.x, seg.entryPoint.y); break; }
+    }
+  }
   let best = null;
   let bestScore = Infinity;
   for (const d of g.defenders) {
     if (d.state === 'death' || d.remove) continue;
     if (d.layer !== inv.layer) continue;
-    if (!inBreach && courtSide(g, d.x, d.y) !== side) continue;
+    if (courtSide(g, d.x, d.y) !== side) continue;
     const dd = dist(inv.x, inv.y, d.x, d.y);
     if (dd < bestScore) { bestScore = dd; best = d; }
   }
   const c = g.commander;
-  if (!c.dead && c.layer === inv.layer && (inBreach || courtSide(g, c.x, c.y) === side)) {
+  if (!c.dead && c.layer === inv.layer && courtSide(g, c.x, c.y) === side) {
     const dd = dist(inv.x, inv.y, c.x, c.y) - 50;
     if (dd < bestScore) { bestScore = dd; best = c; }
   }
@@ -919,9 +947,7 @@ function updateArcher(g, inv, dt) {
     if (dd < gd) { gd = dd; goal = { x: c.x, y: c.y, layer: c.layer }; }
   }
 
-  if (goal && gd > inv.cfg.range * 0.85) {
-    const px = inv.x;
-    const py = inv.y;
+  if (goal && gd > inv.cfg.range * 0.85 && g.time >= (inv._chaseCd || 0)) {
     const gx = goal.x - inv.x;
     const gy = goal.y - inv.y;
     const gLen = Math.hypot(gx, gy) || 1;
@@ -931,31 +957,45 @@ function updateArcher(g, inv, dt) {
     const tx = (!invaderSolidAt(g, fx, fy) && isOnBattlefield(fx, fy, 12)) ? fx : goal.x;
     const ty = (!invaderSolidAt(g, fx, fy) && isOnBattlefield(fx, fy, 12)) ? fy : goal.y;
     invaderNavigateTo(g, inv, tx, ty, inv.speed, dt, 0.85);
-    const moved = Math.hypot(inv.x - px, inv.y - py);
-    inv.stuckT = moved < 0.3 ? (inv.stuckT || 0) + dt : 0;
-    if ((inv.stuckT || 0) < 1.2) {
+    // chase while it gets closer; no progress for 1.2 s (a wall between, or jostling in a
+    // crowd) means it can't get there from here: drop the chase for a few seconds
+    if (g.time - (inv._chaseTick ?? -9) > 0.5) { inv._chaseBest = Infinity; inv._chaseT = g.time; }
+    inv._chaseTick = g.time;
+    if (gd < inv._chaseBest - 3) { inv._chaseBest = gd; inv._chaseT = g.time; }
+    if (g.time - inv._chaseT < 1.2) {
       inv.idleShootT = 0;
       tickLocomotion(inv, dt, true, inv.speed);
       return;
     }
-    inv.stuckT = 0;
+    inv._chaseCd = g.time + 5;
   }
 
   // Already inside with nothing in sight: never wander back out to the skirmish line or a
   // wall face; take a firing post near the keep, where its defenders will show themselves.
   if (inv.inCourt) {
     inv.idleShootT = ARCHER_IDLE_ASCENT;
-    const kg = keepGoal(g, inv);
+    // the firing post is where it settled (crowd spacing places neighbours), as long as
+    // that stays near its spot at the keep — not the exact spot, or crowds pace forever
+    let kg = keepGoal(g, inv);
+    if (inv._keepPost && dist(inv._keepPost.x, inv._keepPost.y, kg.x, kg.y) < 60) kg = inv._keepPost;
     const kd = dist(inv.x, inv.y, kg.x, kg.y);
     inv._holdWalk = inv._holdWalk ? kd > 14 : kd > 30;
+    // close to the spot but blocked by archers already standing there: stand here instead
+    if (inv._holdWalk && kd < 80 && (inv._postBlockT || 0) > 1) inv._holdWalk = false;
     if (inv._holdWalk) {
       inv.dbg = 'archer-keep-post';
+      // "blocked" = no real progress towards the spot for a while (jostling isn't progress)
+      if (kd < (inv._postBest ?? Infinity) - 3) { inv._postBest = kd; inv._postBlockT = 0; }
+      else inv._postBlockT = (inv._postBlockT || 0) + dt;
       const kf = sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y);
       if (kd > 120 && kf.ok && (kf.vx !== 0 || kf.vy !== 0)) invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt, 0.5);
       else invaderNavigateTo(g, inv, kg.x, kg.y, inv.speed, dt, 0.6);
       tickLocomotion(inv, dt, true, inv.speed);
     } else {
       inv.dbg = 'archer-keep-hold';
+      inv._postBlockT = 0;
+      inv._postBest = Infinity;
+      inv._keepPost = { x: inv.x, y: inv.y };
       tickLocomotion(inv, dt, false, 0);
     }
     return;
@@ -965,12 +1005,16 @@ function updateArcher(g, inv, dt) {
   inv.idleShootT = (inv.idleShootT || 0) + dt;
   if (inv.idleShootT < ARCHER_IDLE_ASCENT) {
     const hd = dist(inv.x, inv.y, inv.holdX, inv.holdY);
+    // once on the skirmish line, the spot it stands on is its hold: archers sent to the
+    // same stretch of line spread out by crowd spacing instead of walking back to one point
     const shouldWalk = inv._holdWalk ? hd > 14 : hd > 26;
     inv._holdWalk = shouldWalk;
     if (shouldWalk) {
       invaderNavigateTo(g, inv, inv.holdX, inv.holdY, inv.speed, dt, 0.6);
       tickLocomotion(inv, dt, true, inv.speed);
     } else {
+      inv.holdX = inv.x;
+      inv.holdY = inv.y;
       tickLocomotion(inv, dt, false, 0);
     }
     return;
@@ -1207,7 +1251,10 @@ export function updateInvader(g, inv, dt) {
   if (inv.chaseCd > 0) inv.chaseCd = Math.max(0, inv.chaseCd - dt);
   const baseMeleeR = invaderIsKeepRush(g, inv) ? 36 : (isHorde(inv) ? orkMeleeRange(inv) : 140);
   const meleeR = (inv.layer === 0 && inv.breachOrder === 'ramparts' && inv.stairAssaultId) ? Math.min(baseMeleeR, 46) : baseMeleeR;
-  let melee = (inv.chaseCd || 0) > 0 ? null : findInvaderMeleeTarget(g, inv, meleeR);
+  let melee = findInvaderMeleeTarget(g, inv, meleeR);
+  // after a failed chase it stops chasing for a while, but still fights whoever is in reach
+  if (melee && (inv.chaseCd || 0) > 0 && dist(inv.x, inv.y, melee.x, melee.y) > inv.cfg.range + 4
+      && !(inv._hitBy === melee.ref.id && g.time - (inv._hitT || -9) < 1.5)) melee = null;
   // Long berserker charges need a clear run: never chase around the Keep or a wall corner.
   if (melee && meleeR > 140 && inv.layer === 0 && dist(inv.x, inv.y, melee.x, melee.y) > 140) {
     g.nav.ensureBuilt(g);

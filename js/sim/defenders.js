@@ -22,6 +22,9 @@ import {
 const POST_RINGS = [0, 14, 18, 24, 30, 38, 46, 56, 68, 82, 98, 114];
 const POST_ANGLES = 24;
 
+/** An idle melee defender within this distance of its post counts as home. */
+const HOME_RADIUS = 24;
+
 export function findPostSpot(g, x, y, layer) {
   const margin = layer === 1 ? 5 : 8;
   const isSpotFree = (px, py) => {
@@ -1010,6 +1013,7 @@ function defenderStrike(g, d, target, range) {
     let dmg = cfg.dmg;
     if (cfg.antiSiege && v.kind === 'siege' && (v.ref.kind === 'ladder' || v.ref.kind === 'ram' || v.ref.kind === 'tower')) dmg *= cfg.antiSiege;
     applyDamage(g, v, dmg, d.type, !!d.buffed);
+    if (v.kind === 'unit') { v.ref._hitBy = d.id; v.ref._hitT = g.time; }
     any = true;
   }
   const hx = primary.x !== undefined ? primary.x : d.x;
@@ -1555,6 +1559,9 @@ export function updateDefender(g, d, dt) {
       } else {
         zp = findInZonePath(g, zone, d.x, d.y, standPt.x, standPt.y);
       }
+      // a first waypoint right beside it is only the centre of a nearby open cell: aiming
+      // at it while a neighbour's spacing pushes back made units rock on a cell edge
+      if (zp && zp.length > 1 && dist(d.x, d.y, zp[0].x, zp[0].y) < 12) zp = zp.slice(1);
       const aimX = zp && zp.length ? zp[0].x : standPt.x;
       const aimY = zp && zp.length ? zp[0].y : standPt.y;
       const ad = dist(d.x, d.y, aimX, aimY);
@@ -1626,7 +1633,9 @@ export function updateDefender(g, d, dt) {
 
   d.targetId = null;
   d._combatTargetPt = null;
-  if (!ztAlive && (dist(d.x, d.y, d.postX, d.postY) > 10 || d.layer !== d.postLayer)) {
+  // "home" is a small area, not a point: the crowd-spacing pass may nudge an idle
+  // soldier a few steps off its post without it marching straight back
+  if (!ztAlive && (dist(d.x, d.y, d.postX, d.postY) > HOME_RADIUS || d.layer !== d.postLayer)) {
     if (d.layer === 1 && d.postLayer === 1 && zone && !findInZonePath(g, zone, d.x, d.y, d.postX, d.postY)) {
       // Wall is split by a breach between current spot and old guard spot: adopt a local intact post
       d.postX = d.x;

@@ -125,7 +125,40 @@ function insideOuterPadded(castle, x, y, pad) {
   return isInOuterFootprint(castle, x, y, pad);
 }
 
-function findNearestWalkableCell(grid, cx0, cy0, maxR = 4) {
+/**
+ * True when a unit standing at (x, y) — possibly in a blocked cell, e.g. hugging a thin
+ * wall — can walk straight to (tx, ty): every cell the line crosses after its own is open.
+ * Keeps "nearest open cell" lookups from picking one on the far side of a wall.
+ */
+function walkableFrom(grid, x, y, tx, ty) {
+  const c0x = Math.max(0, Math.min(COLS - 1, (x / CELL) | 0));
+  const c0y = Math.max(0, Math.min(ROWS - 1, (y / CELL) | 0));
+  const dx = tx - x;
+  const dy = ty - y;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 4));
+  let pcx = c0x;
+  let pcy = c0y;
+  for (let i = 1; i <= steps; i++) {
+    const px = x + dx * i / steps;
+    const py = y + dy * i / steps;
+    if (grid.solidAt && grid.solidAt(px, py)) return false;
+    const cx = Math.max(0, Math.min(COLS - 1, (px / CELL) | 0));
+    const cy = Math.max(0, Math.min(ROWS - 1, (py / CELL) | 0));
+    if (cx === c0x && cy === c0y) continue;
+    if (grid[cy * COLS + cx] !== 1) return false;
+    // no corner cutting, out of its own cell too: a diagonal past a wall's tip clips it
+    if (cx !== pcx && cy !== pcy
+        && (grid[cy * COLS + pcx] !== 1 || grid[pcy * COLS + cx] !== 1)) return false;
+    pcx = cx;
+    pcy = cy;
+  }
+  return true;
+}
+
+// fromX/fromY: the unit's own position (the cell must be walkable to from there);
+// toX/toY: where it is heading — among equally near cells, take the one on the way
+// rather than one behind it (otherwise a unit on a cell edge steps back and forth).
+function findNearestWalkableCell(grid, cx0, cy0, maxR = 4, fromX = null, fromY = null, toX = null, toY = null) {
   const i0 = cellIdx(cx0, cy0);
   if (grid[i0] === 1) return i0;
   let best = -1;
@@ -140,7 +173,12 @@ function findNearestWalkableCell(grid, cx0, cy0, maxR = 4) {
         if (cx !== minX && cx !== maxX && cy !== minY && cy !== maxY) continue;
         const idx = cellIdx(cx, cy);
         if (grid[idx] !== 1) continue;
-        const d2 = (cx - cx0) * (cx - cx0) + (cy - cy0) * (cy - cy0);
+        const wx = cx * CELL + CELL * 0.5;
+        const wy = cy * CELL + CELL * 0.5;
+        if (fromX !== null && !walkableFrom(grid, fromX, fromY, wx, wy)) continue;
+        const d2 = toX !== null
+          ? Math.hypot(wx - fromX, wy - fromY) + Math.hypot(toX - wx, toY - wy)
+          : (cx - cx0) * (cx - cx0) + (cy - cy0) * (cy - cy0);
         if (d2 < bestD2) { bestD2 = d2; best = idx; }
       }
     }
@@ -262,8 +300,33 @@ export function sampleFlow(grid, field, x, y) {
   if (!field) return { vx: 0, vy: 0, dist: INF, ok: false };
   const { cx, cy } = worldToCell(x, y);
   const idx = cellIdx(cx, cy);
-  if (field.dist[idx] < INF) {
-    return { vx: field.dirX[idx], vy: field.dirY[idx], dist: field.dist[idx], ok: true };
+  // a thin wall (causeway parapet) can run through a cell: if the cell's centre is on the
+  // other side of it, its arrow is wrong for this unit; read a neighbour it can reach instead
+  const ownOk = field.dist[idx] < INF
+    && walkableFrom(grid, x, y, cx * CELL + CELL * 0.5, cy * CELL + CELL * 0.5);
+  if (ownOk) {
+    const vx = field.dirX[idx];
+    const vy = field.dirY[idx];
+    // aim at the centre of the cell the flow points to, not just along its direction: a
+    // unit at the edge of its cell otherwise scrapes along (or into) a corner beside it
+    if (vx !== 0 || vy !== 0) {
+      const tx = (cx + Math.round(vx)) * CELL + CELL * 0.5;
+      const ty = (cy + Math.round(vy)) * CELL + CELL * 0.5;
+      const dx = tx - x;
+      const dy = ty - y;
+      const len = Math.hypot(dx, dy);
+      if (len > 2 && (dx * vx + dy * vy) > 0 && walkableFrom(grid, x, y, tx, ty)) {
+        return { vx: dx / len, vy: dy / len, dist: field.dist[idx], ok: true };
+      }
+      // that line is blocked by a corner: step back to the middle of its own cell first
+      const ox = cx * CELL + CELL * 0.5 - x;
+      const oy = cy * CELL + CELL * 0.5 - y;
+      const ol = Math.hypot(ox, oy);
+      if (ol > 2 && !(grid.solidAt && grid.solidAt(x + ox * 0.5, y + oy * 0.5))) {
+        return { vx: ox / ol, vy: oy / ol, dist: field.dist[idx], ok: true };
+      }
+    }
+    return { vx, vy, dist: field.dist[idx], ok: true };
   }
   let bestIdx = -1;
   let bestScore = INF;
@@ -276,6 +339,7 @@ export function sampleFlow(grid, field, x, y) {
       for (let nx = minX; nx <= maxX; nx++) {
         const nIdx = cellIdx(nx, ny);
         if (grid[nIdx] !== 1 || field.dist[nIdx] >= INF) continue;
+        if (!walkableFrom(grid, x, y, nx * CELL + CELL * 0.5, ny * CELL + CELL * 0.5)) continue;
         const score = field.dist[nIdx] + Math.hypot(nx - cx, ny - cy) * 0.5;
         if (score < bestScore) { bestScore = score; bestIdx = nIdx; }
       }
@@ -299,7 +363,7 @@ export function findGridPath(grid, sx, sy, tx, ty) {
   const scy = Math.max(0, Math.min(ROWS - 1, (sy / CELL) | 0));
   const tcx = Math.max(0, Math.min(COLS - 1, (tx / CELL) | 0));
   const tcy = Math.max(0, Math.min(ROWS - 1, (ty / CELL) | 0));
-  const startIdx = findNearestWalkableCell(grid, scx, scy, 4);
+  const startIdx = findNearestWalkableCell(grid, scx, scy, 4, sx, sy, tx, ty);
   const goalIdx = findNearestWalkableCell(grid, tcx, tcy, 4);
   if (startIdx === -1 || goalIdx === -1) return null;
   if (startIdx === goalIdx) return [{ x: tx, y: ty }];
@@ -421,7 +485,9 @@ export function findGridPath(grid, sx, sy, tx, ty) {
   }
 
   const out = pts.slice(1);
-  if (!startWalkable && out.length && !hasGridLOS(grid, sx, sy, out[0].x, out[0].y)) {
+  // standing in a blocked cell (a wall or tower edge): only detour to the open cell's
+  // centre when the way to the next waypoint isn't clear from where it actually stands
+  if (!startWalkable && out.length && !walkableFrom(grid, sx, sy, out[0].x, out[0].y)) {
     if (dist(sx, sy, raw[0].x, raw[0].y) > 4) out.unshift(raw[0]);
   }
   const goalCenter = cellToWorld(gx, gy);
@@ -482,6 +548,8 @@ export function createNav(g) {
       if (nav.builtVersion === nav.version) return;
       nav.builtVersion = nav.version;
       const castle = game.castle;
+      // fine-grained masonry test for lookups that start inside a blocked cell
+      nav.invGround.solidAt = (x, y) => invaderSolidAt(game, x, y);
 
       for (let cy = 0; cy < ROWS; cy++) {
         for (let cx = 0; cx < COLS; cx++) {
@@ -498,6 +566,9 @@ export function createNav(g) {
             && !invaderSolidAt(game, x + 4, y)
             && !invaderSolidAt(game, x, y - 4)
             && !invaderSolidAt(game, x, y + 4)
+            // the causeway parapet is thinner than a cell: mark every cell it touches
+            // (as the engine grid does), or diagonal steps slip through it
+            && !(castle.causeway && inCausewayWall(castle, x, y, 8))
           ) ? 1 : 0;
 
           // 2. Siege engines (outside castle footprint + towers + cliffs)

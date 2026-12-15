@@ -290,7 +290,11 @@ export function invaderSteer(g, u, dirX, dirY, speed, dt, sepWeight = 1.0) {
       const tLen = Math.hypot(tx, ty) || 1;
       const nx = tx / tLen;
       const ny = ty / tLen;
-      const clearAhead = !invaderSolidAt(g, u.x + nx * 10, u.y + ny * 10) && (!u.entered || isOnBattlefield(u.x + nx * 10, u.y + ny * 10, 4));
+      // the whole way, not just the end point: past a thin wall (a causeway parapet)
+      // the point 10px ahead is open ground on the far side
+      const clearAhead = !invaderSolidAt(g, u.x + nx * 4, u.y + ny * 4)
+        && !invaderSolidAt(g, u.x + nx * 7, u.y + ny * 7)
+        && !invaderSolidAt(g, u.x + nx * 10, u.y + ny * 10) && (!u.entered || isOnBattlefield(u.x + nx * 10, u.y + ny * 10, 4));
       return { tx, ty, clearAhead };
     });
     probes.sort((a, b) => (b.clearAhead ? 1 : 0) - (a.clearAhead ? 1 : 0));
@@ -1525,7 +1529,9 @@ export function relaxDefenderCrowds(g, dt) {
 
   for (const d of g.defenders) {
     if (d.state === 'death' || d.remove || !d.cfg || d.cfg.ranged || d.cfg.repair) continue;
-    if (d.route && d.route.length) continue;
+    // walkers steer around their mates themselves; shoving them as well pushed a soldier
+    // walking past a standing archer on a narrow wall-walk back every tick
+    if ((d.route && d.route.length) || d.state === 'walk') continue;
 
     let px = 0;
     let py = 0;

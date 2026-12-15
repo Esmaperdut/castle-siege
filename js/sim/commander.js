@@ -62,6 +62,7 @@ export function commanderStrike(g, c, target) {
   emitBurst(g.fx, target.x, target.y - 12, { count: 7, kind: 'spark', color: '#fff0c0', speed: 110, life: 0.32, size: 2.2 });
   sfx(g, 'clang', false);
   applyDamage(g, target, COMMANDER.dmg, 'defender_commander');
+  if (target.ref) { target.ref._hitBy = c.id; target.ref._hitT = g.time; }
 }
 
 export function updateCommander(g, dt) {

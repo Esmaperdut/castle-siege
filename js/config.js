@@ -8,7 +8,10 @@ export const MAX_FRAME_DT = 0.05;
 export const FINAL_WAVE_SECONDS = 210;     // 3:30 final enemy reinforcement wave
 export const MATCH_SECONDS = 240;          // legacy reference duration (match ends on wave clear)
 export const START_GOLD = 150;
-export const GOLD_PER_SEC = 10;            // passive treasury income
+export const GOLD_PER_SEC = 10;
+// share of its blow an attacker adds to an objective it has reached but can't strike
+// (a gate it waits its turn at, a hold it is massed around) — see sim/pressure.js
+export const CROWD_PRESSURE = 0.1;            // passive treasury income
 
 // ---------------------------------------------------------------- commander
 export const COMMANDER = {
