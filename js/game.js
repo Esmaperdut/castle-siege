@@ -6,7 +6,7 @@ import { DEFENDER_ORDER, AURA_RADIUS } from './config.js';
 import { createGameState, buildSnapshot } from './sim/state.js';
 import { spawnInvader } from './sim/invaders.js';
 import { spawnSiege } from './sim/sieges.js';
-import { tryStation, findPostSpot } from './sim/defenders.js';
+import { tryStation, findPostSpot, placeGarrison } from './sim/defenders.js';
 import { stepGame, devDamageSegment, devDestroySiege } from './sim/step.js';
 import { damageInvader } from './sim/combat.js';
 import {
@@ -15,10 +15,13 @@ import {
 import { attachAudio } from './sim/events.js';
 
 export function createGame(opts) {
-  return createGameState(opts, {
+  const g = createGameState(opts, {
     spawnInvaderFn: spawnInvader,
     spawnSiegeFn: spawnSiege,
   });
+  // "battle-ready" start: the castle's opening garrison is already on the walls
+  if (opts && opts.garrison === 'ready' && g.castle.garrison) placeGarrison(g);
+  return g;
 }
 
 export {

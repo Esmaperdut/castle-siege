@@ -5,6 +5,7 @@
 import { drawWoodcutUnit, drawWoodcutPortrait } from './woodcutArt.js';
 import './woodcutNewUnits.js'; // registers Cave Goblin, Wolf Rider and Orc Boyz
 import { bakeWoodcutBase } from './woodcutTerrain.js';
+import { bakeGorgeBase } from './gorgeTerrain.js';
 
 /** Same opts as drawWoodcutUnit: { state, phase, facing, time, buffed, flash, scale, seed }. */
 export function drawAnyUnit(ctx, type, x, y, opts = {}) {
@@ -18,5 +19,6 @@ export function drawAnyPortrait(ctx, type, cx, cy, size = 34) {
 
 /** Baked static map + castle. */
 export function bakeAnyCastleBase(castle, scale = 2) {
+  if (castle.biome === 'gorge') return bakeGorgeBase(castle, scale);
   return bakeWoodcutBase(castle, scale);
 }

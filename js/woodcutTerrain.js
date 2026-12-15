@@ -1141,3 +1141,11 @@ export function bakeWoodcutBase(castle, scale = 2) {
   ctx.restore();
   return off;
 }
+
+// Shared drawing kit for map-specific renderers (js/gorgeTerrain.js), so they keep the same
+// ink weights, hatching and masonry as the five standard maps.
+export const TERRAIN_KIT = {
+  TAU, INK, OR, AZURE, GULES,
+  trace, inkPoly, rectPts, blob, clipX, hatch, polyline, distToSeg, circlePts,
+  stoneCourses, drawStairs, door, heater, towerTop, drawCliff,
+};

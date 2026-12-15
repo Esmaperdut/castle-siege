@@ -268,7 +268,7 @@ try {
     if (!sawClimb) out.K_FAIL = 'archer with a walled-off goal never used the ladder';
   }
 
-  // L — the keep-assault gate opens at 12 invaders inside, not before
+  // L — the keep-assault gate opens at 11 invaders inside (Mid Inside: 11-20), not at 10 (Low Inside: 1-10)
   {
     const putInside = (gg, n) => {
       for (let i = 0; i < n; i++) {
@@ -288,18 +288,18 @@ try {
       putInside(gg, n);
       return gg;
     };
-    const g11 = mk(11);
-    const keepA = g11.keepHp;
-    for (let t = 0; t < 15; t += DT) { A.stepGame(g11, DT); if (g11.phase !== 'playing') break; }
+    const g10 = mk(10);
+    const keepA = g10.keepHp;
+    for (let t = 0; t < 15; t += DT) { A.stepGame(g10, DT); if (g10.phase !== 'playing') break; }
     const g16 = mk(16);
     const keepB = g16.keepHp;
     for (let t = 0; t < 15; t += DT) { A.stepGame(g16, DT); if (g16.phase !== 'playing') break; }
-    out.L_gate12 = {
-      inside11_keepTouched: g11.keepHp < keepA,
+    out.L_gate11 = {
+      inside10_keepTouched: g10.keepHp < keepA,
       inside16_keepTouched: g16.keepHp < keepB,
     };
-    if (out.L_gate12.inside11_keepTouched) out.L_FAIL = 'keep rushed below the 12-inside gate';
-    if (!out.L_gate12.inside16_keepTouched) out.L_FAIL = 'keep not rushed at 16 inside (gate never opened)';
+    if (out.L_gate11.inside10_keepTouched) out.L_FAIL = 'keep rushed below the 11-inside gate';
+    if (!out.L_gate11.inside16_keepTouched) out.L_FAIL = 'keep not rushed at 16 inside (gate never opened)';
   }
 
   // T — siege towers: dock cleanly, unload knights onto layer 1, and topple
@@ -476,7 +476,7 @@ try {
     const tow = A.spawnSiege(gl, 'tower', 'road_e');
     const maxHpOk = !!(ram && ram.hp === ram.maxHp && lad && lad.hp === lad.maxHp && tow && tow.hp === tow.maxHp);
 
-    // 3. Halberdier on rampart can melee-strike a docked ram below and a docked tower
+    // 3. Halberdier on rampart can NOT melee-strike a ram ramming the wall below (out of reach)
     const gh = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 42 });
     gh.director.nextTrickle = 1e9; gh.director.pending.length = 0;
     gh.gold = 300;
@@ -490,7 +490,7 @@ try {
     hRam.x = 640; hRam.y = 598; hRam.state = 'attack'; hRam.wpIdx = hRam.waypoints.length;
     const ramHp0 = hRam.hp;
     for (let t = 0; t < 4; t += DT) A.stepGame(gh, DT);
-    const halbHitRam = hRam.hp < ramHp0;
+    const halbNoRamFromWall = hRam.hp >= ramHp0;
 
     // 4. Mason stationed on Layer 1 descends interior stairs to repair a damaged wall
     const gm = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 42 });
@@ -518,10 +518,10 @@ try {
       && gd1.keepHp === gd2.keepHp
       && JSON.stringify(gd1.segmentHp) === JSON.stringify(gd2.segmentHp);
 
-    out.P1 = { nOk, sOk, maxHpOk, halbHitRam, masonRepaired, cliffSolid, detOk };
+    out.P1 = { nOk, sOk, maxHpOk, halbNoRamFromWall, masonRepaired, cliffSolid, detOk };
     if (!nOk || !sOk) out.P1_FAIL = 'Ironcrag road_n/road_s failed to resolve to N/S roads';
     else if (!maxHpOk) out.P1_FAIL = 'Siege maxHp did not scale with difficulty';
-    else if (!halbHitRam) out.P1_FAIL = 'Halberdier on rampart failed to melee-strike docked ram';
+    else if (!halbNoRamFromWall) out.P1_FAIL = 'Halberdier on rampart melee-struck a ram below the wall';
     else if (!masonRepaired) out.P1_FAIL = 'Layer-1 Mason failed to descend stairs and repair wall';
     else if (!cliffSolid) out.P1_FAIL = 'Ironcrag cliff solidity check failed';
     else if (!detOk) out.P1_FAIL = 'Seeded simulation was non-deterministic';
@@ -2961,7 +2961,132 @@ try {
       defenderBreachDiag = { minNN: +minNN.toFixed(1), stackedPairs, defStackedViols, geomViols };
     }
 
-    const p12Ok = stairsAllOk && cmdOmniStairsOk && fmStairsCount === 8 && towerOk && stabOk && masonCapOk && masonFullCastleAndPriorityOk && worldPaceOk && waveClearOk && stairEdgeToWallOk && masonSpreadSlotsOk && cmdKillBonusAndPopupsOk && wolfOverflowRerouteOk && courtyardStairAssaultOk && breachNoWallClipOrStrobeOk && rangedDecayAndTowerCoverOk && perfOptParityOk && layer1NoStuckOrTeleportOk && wideGateAssaultOk && enginePathingNoStuckOrFlickerOk && defenderBreachSpacingOk;
+    // 21. Warlord-driven locked breach orders (1-10 / 11-20 / 20+ inside tiers, agile/heavy weights, sweep-until-clean)
+    let breachOrderDoctrineOk = false, breachOrderDiag = null;
+    {
+      const setupStonekeepBreach = (opts, optsCfg = {}) => {
+        const gg = window.__KR_AUDIT_API__.createGame(opts);
+        gg.director.nextTrickle = 1e9; gg.director.pending.length = 0;
+        gg.gold = 2000;
+        A.damageSegment(gg, 'south_gate', 9999);
+        gg.hitstop = 0;
+        const l1Count = optsCfg.l1Count ?? 2;
+        const courtCount = optsCfg.courtCount ?? 2;
+        if (l1Count > 0) {
+          const ts = [
+            gg.castle.towers.find((t) => t.id === 'tower_se'),
+            gg.castle.towers.find((t) => t.id === 'tower_sw'),
+            gg.castle.towers.find((t) => t.id === 'tower_ne'),
+            gg.castle.towers.find((t) => t.id === 'tower_nw'),
+          ].filter(Boolean);
+          for (let li = 0; li < l1Count; li++) {
+            const tw = ts[li % ts.length];
+            gg.commander.x = tw.x; gg.commander.y = tw.y; gg.commander.layer = 1;
+            A.station(gg, 'defender_longbowman');
+          }
+        }
+        if (courtCount > 0) {
+          gg.commander.x = 580; gg.commander.y = 430; gg.commander.layer = 0;
+          for (let ci = 0; ci < courtCount; ci++) A.station(gg, 'defender_shieldbearer');
+        }
+        for (const d of gg.defenders) {
+          d.route = []; d.layer = d.postLayer; d.x = d.postX; d.y = d.postY;
+          d.hp = 9999; d.maxHp = 9999;
+        }
+        gg.commander.dead = true; gg.commander.respawnT = 9999;
+        return gg;
+      };
+
+      const spawnCourtMob = (gg, type, count, uniformRoll = false) => {
+        const list = [];
+        for (let i = 0; i < count; i++) {
+          const u = A.spawnInvader(gg, type, 'road_s', 'assault');
+          u.entered = true; u.inCourt = true; u.viaBreach = true;
+          u.x = 560 + (i % 6) * 26; u.y = 418 + Math.floor(i / 6) * 20;
+          if (uniformRoll) u.rampartRoll = (i + 0.5) / count;
+          list.push(u);
+        }
+        A.stepGame(gg, DT);
+        return list;
+      };
+
+      // (a) Warlord contrast: Vesper > Ironmaw, Skabnatch > Grubnak
+      const gVesp = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'human', directorId: 'vesper', seed: 1401 }, { l1Count: 4 });
+      const uVesp = spawnCourtMob(gVesp, 'invader_raider', 16, true);
+      const vespRamp = uVesp.filter((u) => u.breachOrder === 'ramparts').length;
+
+      const gIron = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'human', directorId: 'ironmaw', seed: 1402 }, { l1Count: 4 });
+      const uIron = spawnCourtMob(gIron, 'invader_raider', 16, true);
+      const ironRamp = uIron.filter((u) => u.breachOrder === 'ramparts').length;
+
+      const gSkab = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'ork', directorId: 'skabnatch', seed: 1403 }, { l1Count: 4 });
+      const uSkab = spawnCourtMob(gSkab, 'ork_night_goblin', 16, true);
+      const skabRamp = uSkab.filter((u) => u.breachOrder === 'ramparts').length;
+
+      const gGrub = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'ork', directorId: 'grubnak', seed: 1404 }, { l1Count: 4 });
+      const uGrub = spawnCourtMob(gGrub, 'ork_night_goblin', 16, true);
+      const grubRamp = uGrub.filter((u) => u.breachOrder === 'ramparts').length;
+
+      // (b) Inside tiers: 1-10 (0 keep), 11-20 (mid keep), 20+ (flood keep escalation)
+      const gLow = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'human', directorId: 'ironmaw', seed: 1405 }, { l1Count: 0, courtCount: 2 });
+      const lowKeep = spawnCourtMob(gLow, 'invader_raider', 10, true).filter((u) => u.breachOrder === 'keep').length;
+
+      const gMid = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'human', directorId: 'ironmaw', seed: 1406 }, { l1Count: 0, courtCount: 2 });
+      const midKeep = spawnCourtMob(gMid, 'invader_raider', 16, true).filter((u) => u.breachOrder === 'keep').length;
+
+      const gFlood = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'human', directorId: 'ironmaw', seed: 1407 }, { l1Count: 0, courtCount: 2 });
+      const floodKeep = spawnCourtMob(gFlood, 'invader_raider', 24, true).filter((u) => u.breachOrder === 'keep').length;
+
+      // (c) Decision lock & sweep-until-clean past 18s (climbs L1, stays hunting high-HP bowman >18s, descends once L1 cleared)
+      const gLock = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'human', directorId: 'vesper', seed: 1408 }, { l1Count: 1, courtCount: 0 });
+      gLock.keepHp = 99999; gLock.keepMaxHp = 99999;
+      if (gLock.keeps) for (const k of gLock.keeps) { k.hp = 99999; k.maxHp = 99999; }
+      const towerBow = gLock.defenders[0];
+      towerBow.dmg = 0; // keep testers alive
+      const lockSquad = spawnCourtMob(gLock, 'invader_raider', 5, true);
+      const floodAfter = spawnCourtMob(gLock, 'invader_raider', 22, true);
+      const rampRaider = lockSquad.find((u) => u.breachOrder === 'ramparts');
+      let stayedOnL1Past18s = false;
+      let descendedAfterClear = false;
+      let orderStayedLockedOnSurge = !!(rampRaider && floodAfter.length === 22);
+      if (rampRaider) {
+        rampRaider.hp = 9999; rampRaider.maxHp = 9999;
+        for (let t = 0; t < 20; t += DT) {
+          A.stepGame(gLock, DT);
+          if (rampRaider.breachOrder !== 'ramparts') orderStayedLockedOnSurge = false;
+        }
+        stayedOnL1Past18s = !rampRaider.remove && rampRaider.state !== 'death' && rampRaider.layer === 1 && rampRaider.breachOrder === 'ramparts';
+        towerBow.hp = 0; towerBow.state = 'death'; towerBow.remove = true;
+        for (let t = 0; t < 12; t += DT) {
+          A.stepGame(gLock, DT);
+          if (rampRaider.breachOrder === 'court' && rampRaider.layer === 0) {
+            descendedAfterClear = true;
+            break;
+          }
+        }
+      }
+
+      // (d) Agile vs Heavy vs noClimb weighting
+      const gAg = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'human', directorId: 'vesper', seed: 1409 }, { l1Count: 6, courtCount: 2 });
+      const agRamp = spawnCourtMob(gAg, 'invader_raider', 10, true).filter((u) => u.breachOrder === 'ramparts').length;
+      const gHv = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'human', directorId: 'vesper', seed: 1410 }, { l1Count: 6, courtCount: 2 });
+      const hvRamp = spawnCourtMob(gHv, 'invader_knight', 10, true).filter((u) => u.breachOrder === 'ramparts').length;
+      const gTr = setupStonekeepBreach({ castleId: 'stonekeep', difficultyId: 'siege', faction: 'ork', directorId: 'vesper', seed: 1411 }, { l1Count: 4, courtCount: 2 });
+      const trRamp = spawnCourtMob(gTr, 'ork_troll', 5, true).filter((u) => u.breachOrder === 'ramparts').length;
+
+      breachOrderDoctrineOk = vespRamp > ironRamp && skabRamp > grubRamp
+        && lowKeep === 0 && midKeep > 0 && (floodKeep / 24) > (midKeep / 16) && floodKeep >= 8
+        && orderStayedLockedOnSurge && stayedOnL1Past18s && descendedAfterClear
+        && agRamp > hvRamp && trRamp === 0;
+      breachOrderDiag = {
+        warlordContrast: { vespRamp, ironRamp, skabRamp, grubRamp },
+        tiersKeep: { lowKeep, midKeep, floodKeep },
+        lockSweep: { orderStayedLockedOnSurge, stayedOnL1Past18s, descendedAfterClear },
+        unitWeights: { agRamp, hvRamp, trRamp },
+      };
+    }
+
+    const p12Ok = stairsAllOk && cmdOmniStairsOk && fmStairsCount === 8 && towerOk && stabOk && masonCapOk && masonFullCastleAndPriorityOk && worldPaceOk && waveClearOk && stairEdgeToWallOk && masonSpreadSlotsOk && cmdKillBonusAndPopupsOk && wolfOverflowRerouteOk && courtyardStairAssaultOk && breachNoWallClipOrStrobeOk && rangedDecayAndTowerCoverOk && perfOptParityOk && layer1NoStuckOrTeleportOk && wideGateAssaultOk && enginePathingNoStuckOrFlickerOk && defenderBreachSpacingOk && breachOrderDoctrineOk;
 
     out.P12 = {
       stairsAllOk,
@@ -3004,6 +3129,8 @@ try {
       enginePathDiag,
       defenderBreachSpacingOk,
       defenderBreachDiag,
+      breachOrderDoctrineOk,
+      breachOrderDiag,
     };
     if (!p12Ok) out.P12_FAIL = `Phase 12 regression failed: ${JSON.stringify(out.P12)}`;
   }

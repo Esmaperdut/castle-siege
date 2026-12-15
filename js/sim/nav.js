@@ -4,7 +4,7 @@
 
 import {
   WORLD_W, WORLD_H, isOnCourtyardFloor, isOnRampartSurface,
-  isInOuterFootprintAsym, isInTowerFootprint,
+  isInOuterFootprintAsym, isInTowerFootprint, getKeeps, keepStairsOf, inCausewayWall, inClosedGate,
 } from '../castles.js';
 import { clamp, dist } from '../utils.js';
 import {
@@ -466,12 +466,14 @@ export function createNav(g) {
     roomGridL0: new Float32Array(GRID_N),
     roomGridL1: new Float32Array(GRID_N),
     keepField: null,
+    keepFields: new Map(),
     stairField: null,
     segFields: new Map(),
 
     markDirty() {
       nav.version++;
       nav.keepField = null;
+      nav.keepFields.clear();
       nav.stairField = null;
       nav.segFields.clear();
     },
@@ -505,10 +507,11 @@ export function createNav(g) {
             && !isInOuterFootprintAsym(castle, x, y, 14, 22, 14, 14)
             && !isInTowerFootprint(castle, x, y, 14, 20)
             && !pointInCliffs(castle, x, y, 8)
+            && !(castle.causeway && inCausewayWall(castle, x, y, 8))
           ) ? 1 : 0;
 
           // 3. Layer 0 & Layer 1 defenders (strict surface separation; stairs act as explicit portals)
-          nav.defL0[i] = isOnCourtyardFloor(castle, x, y, 8) ? 1 : 0;
+          nav.defL0[i] = isOnCourtyardFloor(castle, x, y, 8) && !inClosedGate(castle, x, y, 2) ? 1 : 0;
           nav.defL1[i] = isOnRampartSurface(castle, x, y, game.breached, 5) ? 1 : 0;
 
           // 4. Layer 1 invaders (ramparts, towers, stairs, excluding breached gaps)
@@ -538,40 +541,69 @@ export function createNav(g) {
         const botC = worldToCell(s.botPt.x, s.botPt.y);
         nav.defL0[cellIdx(botC.cx, botC.cy)] = 1;
       }
-      const kd = worldToCell(castle.keepDoor.x, castle.keepDoor.y);
-      nav.defL0[cellIdx(kd.cx, kd.cy)] = 1;
+      for (const k of getKeeps(castle)) {
+        const kd = worldToCell(k.door.x, k.door.y);
+        nav.defL0[cellIdx(kd.cx, kd.cy)] = 1;
+      }
     },
   };
 
   return nav;
 }
 
-export function getKeepFlow(g) {
+/**
+ * Ground flow field toward the holds. With `keepDef` it leads to that hold only; without it,
+ * to whichever living hold is closest by path (fallen holds are no longer a goal).
+ */
+export function getKeepFlow(g, keepDef = null) {
   g.nav.ensureBuilt(g);
-  if (g.nav.keepField) return g.nav.keepField;
+  if (!keepDef && g.nav.keepField) return g.nav.keepField;
+  if (keepDef && g.nav.keepFields.has(keepDef.id)) return g.nav.keepFields.get(keepDef.id);
 
   const seeds = [];
-  const k = g.castle.keep;
+  // a hold on a walled platform is reached by the foot of the platform's stair
+  const kss = keepStairsOf(g.castle);
+  if (kss.length) {
+    for (const ks of kss) {
+      const c0 = worldToCell(ks.botPt.x - 20, ks.botPt.y - 20);
+      const c1 = worldToCell(ks.botPt.x + 20, ks.botPt.y + 20);
+      for (let cy = c0.cy; cy <= c1.cy; cy++) {
+        for (let cx = c0.cx; cx <= c1.cx; cx++) {
+          const idx = cellIdx(cx, cy);
+          if (g.nav.invGround[idx] === 1) seeds.push(idx);
+        }
+      }
+    }
+    const field = buildFlowField(g.nav.invGround, seeds);
+    if (keepDef) g.nav.keepFields.set(keepDef.id, field);
+    else g.nav.keepField = field;
+    return field;
+  }
+  const targets = keepDef ? [keepDef] : (g.keeps ? g.keeps.filter((s) => !s.fallen).map((s) => s.def) : [g.castle.keep]);
+  if (!targets.length) targets.push(g.castle.keep);
   const cyRect = g.castle.courtyard;
-  const minX = Math.max(cyRect.x, k.x - 24);
-  const maxX = Math.min(cyRect.x + cyRect.w, k.x + k.w + 24);
-  const minY = Math.max(cyRect.y, k.y - 24);
-  const maxY = Math.min(cyRect.y + cyRect.h, k.y + k.h + 24);
-
-  const c0 = worldToCell(minX, minY);
-  const c1 = worldToCell(maxX, maxY);
-  for (let cy = c0.cy; cy <= c1.cy; cy++) {
-    for (let cx = c0.cx; cx <= c1.cx; cx++) {
-      const idx = cellIdx(cx, cy);
-      if (g.nav.invGround[idx] !== 1) continue;
-      const wp = cellToWorld(cx, cy);
-      const dx = Math.max(k.x - wp.x, 0, wp.x - (k.x + k.w));
-      const dy = Math.max(k.y - wp.y, 0, wp.y - (k.y + k.h));
-      if (Math.hypot(dx, dy) <= 24) seeds.push(idx);
+  for (const k of targets) {
+    const minX = Math.max(cyRect.x, k.x - 24);
+    const maxX = Math.min(cyRect.x + cyRect.w, k.x + k.w + 24);
+    const minY = Math.max(cyRect.y, k.y - 24);
+    const maxY = Math.min(cyRect.y + cyRect.h, k.y + k.h + 24);
+    const c0 = worldToCell(minX, minY);
+    const c1 = worldToCell(maxX, maxY);
+    for (let cy = c0.cy; cy <= c1.cy; cy++) {
+      for (let cx = c0.cx; cx <= c1.cx; cx++) {
+        const idx = cellIdx(cx, cy);
+        if (g.nav.invGround[idx] !== 1) continue;
+        const wp = cellToWorld(cx, cy);
+        const dx = Math.max(k.x - wp.x, 0, wp.x - (k.x + k.w));
+        const dy = Math.max(k.y - wp.y, 0, wp.y - (k.y + k.h));
+        if (Math.hypot(dx, dy) <= 24) seeds.push(idx);
+      }
     }
   }
-  g.nav.keepField = buildFlowField(g.nav.invGround, seeds);
-  return g.nav.keepField;
+  const field = buildFlowField(g.nav.invGround, seeds);
+  if (keepDef) g.nav.keepFields.set(keepDef.id, field);
+  else g.nav.keepField = field;
+  return field;
 }
 
 export function getStairFlow(g) {

@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Undead faction — design proposal</title>
+<style>
+  body { margin: 0; background: #14130f; color: #e8dcc0; font: 14px Georgia, serif; }
+  header { position: sticky; top: 0; z-index: 5; background: #14130fee; padding: 14px 22px 10px; display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; border-bottom: 1px solid #2c2a20; }
+  h1 { margin: 0; font-size: 19px; letter-spacing: 0.08em; color: #9fe8bd; }
+  header p { margin: 0; color: #b8a986; }
+  nav a { color: #c9b88e; margin-right: 12px; font-size: 13px; }
+  .ctl { display: flex; gap: 6px; }
+  .ctl button, .verdict button, #copy { background: #2a241a; color: #e8dcc0; border: 1px solid #5a4a30; border-radius: 4px; padding: 5px 10px; font: 12px Georgia, serif; cursor: pointer; }
+  .ctl button.on { background: #c9a227; color: #17110a; border-color: #c9a227; }
+  h3.sec { margin: 26px 22px 4px; font-size: 15px; letter-spacing: 0.14em; color: #8fd8ac; }
+  .intro { margin: 0 22px 8px; color: #b8a986; max-width: 1100px; }
+  .card { margin: 10px 22px 18px; padding: 12px 14px; background: #1d1b15; border: 1px solid #343024; border-radius: 8px; max-width: 1130px; }
+  .card h2 { margin: 0 0 2px; font-size: 17px; color: #e5c687; letter-spacing: 0.05em; }
+  .card .from { margin: 0 0 6px; font-size: 12px; color: #8f8164; }
+  .card .pitch { margin: 0 0 6px; color: #d6c9a6; }
+  .card ul { margin: 0 0 10px; padding-left: 18px; color: #b8a986; }
+  .card li { margin: 2px 0; }
+  canvas { background: #dfd2a8; border-radius: 6px; display: block; width: 100% !important; max-width: 1100px; height: auto !important; }
+  .tag { font-size: 11px; color: #8f8164; letter-spacing: 0.1em; margin: 8px 0 4px; }
+  .verdict { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; flex-wrap: wrap; }
+  .verdict button.ok.on { background: #3f7a4f; border-color: #5fb57a; color: #fff; }
+  .verdict button.no.on { background: #8a3a28; border-color: #c46a4a; color: #fff; }
+  .verdict textarea { flex: 1; min-width: 300px; height: 34px; background: #14130f; color: #e8dcc0; border: 1px solid #3a3426; border-radius: 4px; font: 12px Georgia, serif; padding: 5px 7px; }
+  #summary { width: 100%; max-width: 1100px; height: 170px; background: #14130f; color: #cfe8d6; border: 1px solid #3a3426; border-radius: 4px; font: 12px Consolas, monospace; padding: 8px; box-sizing: border-box; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; color: #b8a986; font-size: 12px; margin: 6px 0 0; }
+  .sw { display: inline-block; width: 12px; height: 12px; border: 1px solid #17110a; vertical-align: -2px; margin-right: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>THE UNDEAD — FACTION DESIGN PROPOSAL</h1>
+  <p>Woodcut (A) style · live loops · not in the game yet</p>
+  <div class="ctl" id="fxCtl">
+    <button data-fx="0">WOODCUT (A)</button>
+    <button data-fx="1" class="on">WOODCUT (A) + ANIMATIONS</button>
+  </div>
+  <div class="ctl" id="spdCtl">
+    <button data-s="1" class="on">1×</button>
+    <button data-s="0.4">0.4×</button>
+  </div>
+  <nav><a href="#units">Units</a><a href="#scale">Scale</a><a href="#engines">Siege engines</a><a href="#feedback">Your verdicts</a></nav>
+</header>
+
+<h3 class="sec">PALETTE</h3>
+<p class="intro">Weathered bone, rust, sable iron and rotten shroud-cloth, the same ink and north-west light as the rest of the woodcut roster, plus one accent no other faction uses: a cold grave-green for eyes, arrowheads, the reaper's blade edge, lanterns and fire. That accent should make an undead unit readable at a glance next to the gules/azure humans and the green-skinned orks (whose green is warm and olive, never glowing).</p>
+<div class="legend intro">
+  <span><i class="sw" style="background:#e6dcc0"></i>bone</span><span><i class="sw" style="background:#a59776"></i>shaded bone</span>
+  <span><i class="sw" style="background:#7b4a2a"></i>rust</span><span><i class="sw" style="background:#26262c"></i>sable iron</span>
+  <span><i class="sw" style="background:#2f3a35"></i>shroud</span><span><i class="sw" style="background:#8d9a72"></i>rot</span>
+  <span><i class="sw" style="background:#ab968a"></i>stitched flesh</span><span><i class="sw" style="background:#7dffb4"></i>grave-green (glow)</span>
+</div>
+
+<h3 class="sec" id="units">UNITS</h3>
+<p class="intro">Each row loops walk · attack · idle · hit · death. Names are original to this game (the reference sheet's "Sylvania", "Black Knights" and "Cairn Wraiths" are tied to another franchise), but each unit keeps the look of its reference picture.</p>
+<div id="cards"></div>
+
+<h3 class="sec" id="scale">SCALE &amp; READABILITY</h3>
+<div class="card">
+  <h2>In-game scale, next to the current rosters</h2>
+  <p class="pitch">Human Knight · Halberdier · Orc Boyz · Troll, then the six undead, walking at the size they would have on the battlefield (×2 zoom).</p>
+  <canvas id="lineup"></canvas>
+  <div class="tag">AN UNDEAD WAVE ON THE MARCH (in-game size, wide spacing)</div>
+  <canvas id="horde"></canvas>
+</div>
+
+<h3 class="sec" id="engines">SIEGE ENGINES</h3>
+<p class="intro">Each sheet shows the human, orc and undead versions in the same poses, so you can compare them directly. The undead engines take the same inputs and footprints, follow the same height rules, and strike the wall exactly like the current ones.</p>
+<div id="engineCards"></div>
+
+<h3 class="sec" id="feedback">YOUR VERDICTS</h3>
+<div class="card">
+  <p class="pitch">Your choices are saved in this browser as you click. Copy this summary and paste it back to me in chat.</p>
+  <textarea id="summary" readonly></textarea>
+  <div class="verdict"><button id="copy">Copy summary</button><span id="copied" style="color:#8fd8ac"></span></div>
+</div>
+
+<script type="module">
+import { drawWoodcutUnit } from '../js/woodcutArt.js';
+import { drawWoodcutLadder, drawWoodcutRam } from '../js/siegeLadderRamArt.js';
+import { drawWoodcutSiegeTower } from '../js/siegeTowerArt.js';
+import { UNDEAD_UNITS, UNDEAD_UNIT_TYPES } from '../js/undeadArt.js';
+import { drawUndeadLadder, drawUndeadRam, drawUndeadTower, UNDEAD_SIEGE_NOTES } from '../js/undeadSiegeArt.js';
+import '../js/woodcutNewUnits.js';
+
+let fx = true, speed = 1;
+const bind = (id, attr, fn) => document.getElementById(id).addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  for (const o of e.currentTarget.children) o.classList.toggle('on', o === b);
+  fn(b.dataset[attr]);
+});
+bind('fxCtl', 'fx', (v) => { fx = v === '1'; });
+bind('spdCtl', 's', (v) => { speed = Number(v); });
+
+// ------------------------------------------------------------ verdicts
+const STORE = 'undead-design-verdicts';
+const verdicts = JSON.parse(localStorage.getItem(STORE) || '{}');
+const ITEMS = [];
+function verdictBox(id, label) {
+  ITEMS.push({ id, label });
+  const d = document.createElement('div');
+  d.className = 'verdict';
+  const v = verdicts[id] || {};
+  d.innerHTML = `<button class="ok${v.ok === true ? ' on' : ''}">✓ Approve</button><button class="no${v.ok === false ? ' on' : ''}">✎ Needs changes</button>
+    <textarea placeholder="Notes for ${label} (optional)">${v.note || ''}</textarea>`;
+  const [ok, no] = d.querySelectorAll('button');
+  const ta = d.querySelector('textarea');
+  const save = () => { verdicts[id] = { ok: ok.classList.contains('on') ? true : no.classList.contains('on') ? false : null, note: ta.value }; localStorage.setItem(STORE, JSON.stringify(verdicts)); summarize(); };
+  ok.onclick = () => { ok.classList.toggle('on'); no.classList.remove('on'); save(); };
+  no.onclick = () => { no.classList.toggle('on'); ok.classList.remove('on'); save(); };
+  ta.oninput = save;
+  return d;
+}
+function summarize() {
+  const lines = ['Undead design verdicts:'];
+  for (const it of ITEMS) {
+    const v = verdicts[it.id] || {};
+    const mark = v.ok === true ? 'APPROVED' : v.ok === false ? 'NEEDS CHANGES' : '(no verdict)';
+    lines.push(`- ${it.label}: ${mark}${v.note ? ' — ' + v.note.trim() : ''}`);
+  }
+  document.getElementById('summary').value = lines.join('\n');
+}
+document.getElementById('copy').onclick = async () => {
+  const t = document.getElementById('summary');
+  try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); }
+  document.getElementById('copied').textContent = 'Copied.';
+  setTimeout(() => { document.getElementById('copied').textContent = ''; }, 1500);
+};
+
+function makeCanvas(w, h) {
+  const cv = document.createElement('canvas');
+  cv.width = w * 2; cv.height = h * 2; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  return cv;
+}
+
+// ------------------------------------------------------------ unit cards
+const STATES = ['walk', 'attack', 'idle', 'hit', 'death'];
+const W = 1100, H = 180;
+const views = [];
+const cards = document.getElementById('cards');
+for (const u of UNDEAD_UNITS) {
+  const meta = UNDEAD_UNIT_TYPES[u.type];
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<h2>${meta.name}</h2><p class="from">Reference: ${u.from}</p><p class="pitch">${u.pitch}</p><ul>${u.anim.map((a) => `<li>${a}</li>`).join('')}</ul>`;
+  const cv = makeCanvas(W, H);
+  card.append(cv);
+  views.push({ kind: 'states', type: u.type, meta, ctx: cv.getContext('2d') });
+  if (u.variants.length) {
+    const tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.textContent = `${u.variants.length} LOOKS (picked per unit) — walk · attack · idle`;
+    const cv2 = makeCanvas(W, H);
+    card.append(tag, cv2);
+    views.push({ kind: 'variants', type: u.type, meta, ctx: cv2.getContext('2d'), names: u.variants });
+  }
+  card.append(verdictBox(u.type, meta.name));
+  cards.append(card);
+}
+
+function label(ctx, txt, x, y) {
+  ctx.fillStyle = 'rgba(40,30,20,0.65)'; ctx.font = '11px Georgia'; ctx.textAlign = 'center'; ctx.fillText(txt, x, y);
+}
+
+// ------------------------------------------------------------ scale lineup + horde
+const LW = 1100, LH = 190;
+const lcv = document.getElementById('lineup');
+lcv.width = LW * 2; lcv.height = LH * 2; lcv.style.width = LW + 'px'; lcv.style.height = LH + 'px';
+const lctx = lcv.getContext('2d');
+const LINEUP = [['invader_knight', 0], ['defender_halberdier', 0], ['ork_boyz', 0], ['ork_troll', 0],
+  ['undead_skeleton', 2], ['undead_zombie', 0], ['undead_archer', 0], ['undead_rider', 0], ['undead_wraith', 0], ['undead_hulk', 0]];
+const HW = 1100, HH = 210;
+const hcv = document.getElementById('horde');
+hcv.width = HW * 2; hcv.height = HH * 2; hcv.style.width = HW + 'px'; hcv.style.height = HH + 'px';
+const hctx = hcv.getContext('2d');
+// a loose undead wave: ranks of spearmen and zombies, bowmen behind, riders on the flank, the hulk in the middle
+const HORDE = [];
+{
+  const R = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const add = (type, n, y0, y1, xs) => { for (let i = 0; i < n; i++) HORDE.push({ type, x: xs[0] + R() * (xs[1] - xs[0]), y: y0 + R() * (y1 - y0), seed: (R() * 6) | 0, off: R() }); };
+  add('undead_zombie', 9, 140, 196, [0, 560]);
+  add('undead_skeleton', 8, 100, 150, [0, 560]);
+  add('undead_archer', 5, 66, 100, [0, 560]);
+  add('undead_rider', 2, 160, 200, [0, 560]);
+  add('undead_wraith', 3, 80, 180, [0, 560]);
+  add('undead_hulk', 1, 130, 131, [200, 201]);
+}
+
+// ------------------------------------------------------------ engine sheets
+const DV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+function wallStub(ctx, cx, cy, dir, dist, s, gate) {
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
+  const T = 26, Wd = 64;
+  let x0, y0, w, h;
+  if (dir === 'up') { x0 = -Wd / 2; y0 = -dist - T; w = Wd; h = T; }
+  else if (dir === 'down') { x0 = -Wd / 2; y0 = dist; w = Wd; h = T; }
+  else if (dir === 'left') { x0 = -dist - T; y0 = -Wd / 2; w = T; h = Wd; }
+  else { x0 = dist; y0 = -Wd / 2; w = T; h = Wd; }
+  ctx.fillStyle = '#d8c8a0'; ctx.fillRect(x0, y0, w, h);
+  ctx.strokeStyle = 'rgba(23,17,10,0.3)'; ctx.lineWidth = 0.6;
+  for (let yy = y0 + 6; yy < y0 + h; yy += 6) { ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x0 + w, yy); ctx.stroke(); }
+  ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.4; ctx.strokeRect(x0, y0, w, h);
+  if (dir === 'up') {
+    ctx.fillStyle = '#a99470'; ctx.fillRect(x0, y0 + h, w, 16);
+    ctx.strokeStyle = 'rgba(23,17,10,0.35)'; ctx.lineWidth = 0.6;
+    for (let yy = y0 + h + 5.5; yy < y0 + h + 16; yy += 5.5) { ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x0 + w, yy); ctx.stroke(); }
+    if (gate) { ctx.fillStyle = '#5a3a1e'; ctx.fillRect(-11, y0 + h + 1, 22, 15); ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.2; ctx.strokeRect(-11, y0 + h + 1, 22, 15); }
+    ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.4; ctx.strokeRect(x0, y0 + h, w, 16);
+  }
+  ctx.restore();
+}
+function scaled(ctx, x, y, s, fn) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(); ctx.restore(); }
+const LADDER = { human: (c, o) => drawWoodcutLadder(c, 0, 0, { ...o, faction: 'human' }), ork: (c, o) => drawWoodcutLadder(c, 0, 0, { ...o, faction: 'ork' }), undead: (c, o) => drawUndeadLadder(c, 0, 0, o) };
+const RAM = { human: (c, o) => drawWoodcutRam(c, 0, 0, { ...o, faction: 'human' }), ork: (c, o) => drawWoodcutRam(c, 0, 0, { ...o, faction: 'ork' }), undead: (c, o) => drawUndeadRam(c, 0, 0, o) };
+const TOWER = { human: (c, o) => drawWoodcutSiegeTower(c, 0, 0, { ...o, faction: 'human' }), ork: (c, o) => drawWoodcutSiegeTower(c, 0, 0, { ...o, faction: 'ork' }), undead: (c, o) => drawUndeadTower(c, 0, 0, o) };
+const ROWS = [['human', 'Human'], ['ork', 'Orc Horde'], ['undead', 'Undead']];
+
+const ENGINES = [
+  { id: 'eng_ladder', name: 'Bone Ladder', notes: UNDEAD_SIEGE_NOTES.ladder, h: 640, cols: 8, colW: 136, rowH: 205, top: 118,
+    captions: ['carried', 'raising', 'docked · 2 climbers', 'docked (west wall)', 'docked (north wall)', '50% HP', '25% HP', 'destroyed'],
+    draw: (ctx, f, i, x, y, time) => {
+      const C = [{ dir: 'left', state: 'approach' }, { dir: 'up', raise: -1 }, { dir: 'up', load: 2, wall: 1 }, { dir: 'left', load: 1, wall: 1 },
+        { dir: 'down', load: 2, wall: 1 }, { dir: 'up', hpPct: 0.5 }, { dir: 'up', hpPct: 0.25 }, { dir: 'up', state: 'destroyed' }][i];
+      const s = 1.7, dist = C.dir === 'up' ? 24 : 20;
+      if (C.wall || C.raise === -1) wallStub(ctx, x, y, C.dir, dist, s);
+      const raise = C.raise === -1 ? Math.min(1, ((time * 0.5) % 1.6) / 0.6) : 1;
+      scaled(ctx, x, y, s, () => LADDER[f](ctx, { dir: C.dir, state: C.state || 'docked', raise, load: C.load || 0, hpPct: C.hpPct ?? 1, time, seed: 2 + i }));
+    } },
+  { id: 'eng_ram', name: 'Ossuary Ram', notes: UNDEAD_SIEGE_NOTES.ram, h: 620, cols: 7, colW: 156, rowH: 195, top: 108,
+    captions: ['rolling', 'attack (south gate)', 'attack (east wall)', 'attack (north wall)', '50% HP', '25% HP', 'destroyed'],
+    draw: (ctx, f, i, x, y, time) => {
+      const C = [{ dir: 'left', state: 'approach', reach: 20 }, { dir: 'up', state: 'attack', reach: 18, wall: 1, gate: 1 },
+        { dir: 'left', state: 'attack', reach: 36, wall: 1 }, { dir: 'down', state: 'attack', reach: 34, wall: 1 },
+        { dir: 'up', state: 'approach', reach: 18, hpPct: 0.5 }, { dir: 'up', state: 'approach', reach: 18, hpPct: 0.25 }, { dir: 'up', state: 'destroyed', reach: 18 }][i];
+      if (C.wall) wallStub(ctx, x, y, C.dir, C.dir === 'up' ? C.reach + 16 : C.reach, 1.5, C.gate);
+      const phase = (time / 1.75 + i * 0.13) % 1;
+      scaled(ctx, x, y, 1.5, () => RAM[f](ctx, { dir: C.dir, state: C.state, phase, reach: C.reach, hpPct: C.hpPct ?? 1, time, seed: 2 + i }));
+    } },
+  { id: 'eng_tower', name: 'Charnel Spire', notes: UNDEAD_SIEGE_NOTES.tower, h: 780, cols: 7, colW: 156, rowH: 250, top: 120,
+    captions: ['rolling north', 'rolling east (side)', 'docked · bridge drops', 'docked (west wall)', '50% HP', '30% HP', 'destroyed'],
+    draw: (ctx, f, i, x, y, time) => {
+      const C = [{ dir: 'up', state: 'approach' }, { dir: 'right', state: 'approach' }, { dir: 'up', state: 'docked', wall: 1 },
+        { dir: 'left', state: 'docked', wall: 1 }, { dir: 'up', state: 'approach', hpPct: 0.5 }, { dir: 'up', state: 'approach', hpPct: 0.3 },
+        { dir: 'up', state: 'destroyed' }][i];
+      const s = 1.15, reach = 14;
+      if (C.wall) wallStub(ctx, x, y, C.dir, 22 + reach, s);
+      const phase = Math.min(1, ((time * 0.35 + i * 0.1) % 1.5));
+      scaled(ctx, x, y, s, () => TOWER[f](ctx, { dir: C.dir, state: C.state, phase, reach, hpPct: C.hpPct ?? 1, time, seed: 2 + i }));
+    } },
+];
+const engineViews = [];
+const ecards = document.getElementById('engineCards');
+for (const e of ENGINES) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<h2>${e.name}</h2><ul>${e.notes.map((n) => `<li>${n}</li>`).join('')}</ul>`;
+  const cv = makeCanvas(1100, e.h);
+  card.append(cv, verdictBox(e.id, e.name));
+  ecards.append(card);
+  engineViews.push({ e, ctx: cv.getContext('2d') });
+}
+{
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = '<h2>Overall</h2><p class="pitch">Palette, the grave-green accent, how the faction reads next to humans and orks.</p>';
+  card.append(verdictBox('overall', 'Overall faction look'));
+  ecards.append(card);
+}
+summarize();
+
+// ------------------------------------------------------------ animation
+function frame(now) {
+  const t = (now / 1000) * speed;
+  for (const v of views) {
+    const { ctx, type, meta } = v;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const sc = Math.min(2.6, (H - 40) / (meta.baseScale * 44));
+    if (v.kind === 'states') {
+      STATES.forEach((st, i) => {
+        const x = 110 + i * 215, y = H - 24;
+        let state = st, phase, flash = 0;
+        if (st === 'walk') phase = (t * 1.3) % 1;
+        else if (st === 'attack') phase = (t * 0.8) % 1;
+        else if (st === 'idle') phase = (t * 0.5) % 1;
+        else if (st === 'hit') { state = 'idle'; phase = 0.2; flash = Math.max(0, 1 - ((t * 0.8) % 1) * 3); }
+        else phase = Math.min(1, (t * 0.4) % 1.35);
+        drawWoodcutUnit(ctx, type, x - 20, y, { state, phase, facing: 1, time: t, scale: sc, seed: i === 0 ? 0 : 3 * i, flash, fx });
+        label(ctx, st, x, H - 6);
+      });
+    } else {
+      const n = v.names.length, span = 1100 / n;
+      for (let s = 0; s < n; s++) {
+        ['walk', 'attack', 'idle'].forEach((st, j) => {
+          const x = span * s + span * (0.2 + j * 0.27), y = H - 24;
+          const phase = st === 'walk' ? (t * 1.3) % 1 : st === 'attack' ? (t * 0.8) % 1 : (t * 0.5) % 1;
+          drawWoodcutUnit(ctx, type, x - 14, y, { state: st, phase, facing: 1, time: t, scale: sc * (n > 2 ? 0.78 : 0.9), seed: s, fx });
+        });
+        label(ctx, v.names[s], span * s + span * 0.47, H - 6);
+      }
+    }
+  }
+  // lineup at in-game scale (×2)
+  lctx.setTransform(2, 0, 0, 2, 0, 0);
+  lctx.clearRect(0, 0, LW, LH);
+  LINEUP.forEach(([type, seed], i) => {
+    const x = 60 + i * 106 + (i >= 4 ? 14 : 0);
+    drawWoodcutUnit(lctx, type, x, LH - 22, { state: 'walk', phase: (t * 1.3 + i * 0.13) % 1, facing: 1, time: t, scale: 2, seed, fx });
+  });
+  lctx.strokeStyle = 'rgba(40,30,20,0.35)'; lctx.beginPath(); lctx.moveTo(470, 12); lctx.lineTo(470, LH - 8); lctx.stroke();
+  // the marching wave: everything walks right and wraps
+  hctx.setTransform(2, 0, 0, 2, 0, 0);
+  hctx.clearRect(0, 0, HW, HH);
+  const items = HORDE.map((u) => {
+    const sp = u.type === 'undead_rider' ? 26 : u.type === 'undead_wraith' ? 20 : u.type === 'undead_hulk' ? 11 : u.type === 'undead_zombie' ? 9 : 14;
+    const x = ((u.x * 2 + t * sp * 2 + u.off * 80) % (HW + 120)) - 60;
+    return { ...u, sx: x };
+  }).sort((a, b) => a.y - b.y);
+  for (const u of items) {
+    drawWoodcutUnit(hctx, u.type, u.sx, u.y, { state: 'walk', phase: (t * (u.type === 'undead_zombie' ? 0.9 : 1.3) + u.off) % 1, facing: 1, time: t + u.off * 5, scale: 1, seed: u.seed, fx });
+  }
+  // engine sheets
+  for (const { e, ctx } of engineViews) {
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.fillStyle = '#d9cba0'; ctx.fillRect(0, 0, 1100, e.h);
+    ROWS.forEach(([f, name], r) => {
+      label(ctx, name.toUpperCase(), 40, e.top - 76 + r * e.rowH);
+      for (let i = 0; i < e.cols; i++) {
+        const x = 70 + i * e.colW, y = e.top + r * e.rowH;
+        e.draw(ctx, f, i, x, y, t);
+        if (r === 2) label(ctx, e.captions[i], x, e.h - 8);
+      }
+    });
+    ctx.strokeStyle = 'rgba(40,30,20,0.25)';
+    for (let r = 1; r < 3; r++) { const yy = e.top - 90 + r * e.rowH; ctx.beginPath(); ctx.moveTo(10, yy); ctx.lineTo(1090, yy); ctx.stroke(); }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

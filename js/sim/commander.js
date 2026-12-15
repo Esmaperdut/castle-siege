@@ -1,7 +1,7 @@
 // js/sim/commander.js
 // Player-controlled Commander movement, melee combat, respawn, and passive golden aura.
 
-import { resolveDefenderMovement, getZoneAt } from '../castles.js';
+import { resolveDefenderMovement, getZoneAt, waterSpeedMul } from '../castles.js';
 import { isReachableGroundInvader } from './movement.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED } from '../config.js';
@@ -45,11 +45,12 @@ export function findCommanderTarget(g) {
     if (s.state === 'destroyed' || s.remove) continue;
     if ((s.kind === 'ladder' || s.kind === 'tower') && s.state !== 'docked') continue;
     const p = siegeStrikePoint(s);
-    const overParapetRam = s.kind === 'ram' && s.state === 'attack' && c.layer === 1;
-    if (!overParapetRam && p.layer !== c.layer) continue;
+    // the commander fights hand to hand: only engines on his own level (a ram below the wall
+    // is out of reach from the wall-walk)
+    if (p.layer !== c.layer) continue;
     const d = dist(c.x, c.y, p.x, p.y);
-    const effR = (s.kind === 'ladder' || s.kind === 'tower') ? 26 : (overParapetRam ? maxR + 24 : maxR);
-    if (d < effR && d < bestD + (overParapetRam ? 24 : 0)) {
+    const effR = (s.kind === 'ladder' || s.kind === 'tower') ? 26 : maxR;
+    if (d < effR && d < bestD) {
       bestD = Math.min(bestD, d);
       best = { ref: s, kind: 'siege', x: p.x, y: p.y };
     }
@@ -81,7 +82,7 @@ export function updateCommander(g, dt) {
   const mag = Math.hypot(mx, my);
   if (mag > 0) { mx /= mag; my /= mag; }
 
-  const speed = COMMANDER.speed;
+  const speed = COMMANDER.speed * (c.layer === 0 ? waterSpeedMul(g.castle, c.x, c.y) : 1);
   let moved = false;
   if (mag > 0) {
     const nx = c.x + mx * speed * dt;

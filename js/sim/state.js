@@ -2,7 +2,7 @@
 // Game state creation, O(1) entity/geometry registries, event helpers,
 // and frozen read-only debug snapshots.
 
-import { WORLD_W, WORLD_H, getCastle, getZoneAt } from '../castles.js';
+import { WORLD_W, WORLD_H, getCastle, getZoneAt, getKeeps, setClosedGates } from '../castles.js';
 import { bakeAnyCastleBase } from '../artStyle.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS,
@@ -144,6 +144,42 @@ export function addGold(g, amt) {
   g.stats.goldEarned += amt;
 }
 
+// ---------------------------------------------------------------- holds (keeps)
+/** Living holds (not fallen). */
+export function liveKeeps(g) {
+  return g.keeps.filter((k) => !k.fallen);
+}
+
+/** Recomputes the combined keep HP shown in the HUD and used for the defeat check. */
+export function syncKeepTotals(g) {
+  let hp = 0;
+  for (const k of g.keeps) hp += k.fallen ? 0 : k.hp;
+  g.keepHp = hp;
+}
+
+/** Hold state for a keep rect/def (or the nearest living hold to a point). */
+export function keepStateOf(g, def) {
+  if (def) {
+    for (const k of g.keeps) if (k.def === def || k.id === def.id) return k;
+  }
+  return g.keeps[0];
+}
+
+/** Nearest living hold (straight-line distance to its rect) — falls back to the first hold. */
+export function nearestLiveKeep(g, x, y) {
+  let best = null;
+  let bestD = Infinity;
+  for (const k of g.keeps) {
+    if (k.fallen) continue;
+    const r = k.def;
+    const dx = Math.max(r.x - x, 0, x - (r.x + r.w));
+    const dy = Math.max(r.y - y, 0, y - (r.y + r.h));
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = k; }
+  }
+  return best || g.keeps[0];
+}
+
 export function setFacing(g, u, f) {
   if (u.facing === f) return;
   if (u !== g.commander && g.time - (u._faceAt ?? -1) < 0.14) return;
@@ -166,8 +202,9 @@ export function endMatch(g, result) {
  * Creates a fresh simulation state. `spawnInvaderFn` and `spawnSiegeFn` are
  * injected by the top-level factory to avoid circular module initialization.
  */
-export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1 }, { spawnInvaderFn, spawnSiegeFn }) {
+export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1, garrison = 'empty' }, { spawnInvaderFn, spawnSiegeFn }) {
   const castle = getCastle(castleId);
+  setClosedGates(castle, null); // inner gates start open
   const diff = getDifficulty(difficultyId);
   const matchSeed = seed !== undefined ? seed : ((castle.seed ^ 0x9e3779b9) >>> 0);
   const rng = createRng(matchSeed);
@@ -231,9 +268,12 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     repairBuckets: {},
     segDmg,
     breached: new Set(),
-    keepHp: castle.keep.maxHp,
-    keepMaxHp: castle.keep.maxHp,
+    // every hold (one Keep on most maps): own HP, door and income; g.keepHp/keepMaxHp are the totals
+    keeps: getKeeps(castle).map((k) => ({ def: k, id: k.id, hp: k.maxHp, maxHp: k.maxHp, fallen: false, hitT: 0 })),
+    keepHp: getKeeps(castle).reduce((a, k) => a + k.maxHp, 0),
+    keepMaxHp: getKeeps(castle).reduce((a, k) => a + k.maxHp, 0),
     keepHit: false,
+    garrisonMode: garrison,
 
     segmentById,
     slotById,
@@ -385,6 +425,7 @@ export function buildSnapshot(g) {
     rebuildProgress: Object.fromEntries(Object.entries(g.rebuildProgress || {}).map(([k, v]) => [k, Math.round(v)])),
     keepHp: Math.round(g.keepHp),
     keepMaxHp: g.keepMaxHp,
+    keeps: g.keeps.map((k) => ({ id: k.id, hp: Math.round(k.hp), maxHp: k.maxHp, fallen: k.fallen })),
     keepHit: !!g.keepHit,
     wallIntegrityPct: +(
       (Object.values(g.segmentHp).reduce((a, v) => a + v, 0) /

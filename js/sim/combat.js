@@ -8,6 +8,7 @@ import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import {
   nid, sfx, getSegment, getSlot, getInvader,
   addGold, toast, endMatch,
+  keepStateOf, liveKeeps, syncKeepTotals,
 } from './state.js';
 
 const PROJ_SPEED = { arrow: 430, bolt: 540, oil: 250, greenbolt: 300 };
@@ -92,6 +93,7 @@ export function fireProjectile(g, from, aim, kind, dmg, opts = {}) {
     pierce: opts.pierce || null,
     targetRef: aim.entity || null,
     targetKind: opts.targetKind || (aim.kind === 'siege' ? 'siege' : 'unit'),
+    segId: opts.segId || null,
     ownerType: opts.ownerType || null,
     auraBonus: !!opts.auraBonus,
     remove: false,
@@ -132,6 +134,9 @@ export function updateProjectiles(g, dt) {
   g.projectiles = g.projectiles.filter((p) => !p.remove);
 }
 
+// share of an arrow's damage a wooden gate takes (timber, not flesh)
+const WOOD_ARROW_MUL = 0.6;
+
 export function projectileImpact(g, p) {
   if (p.kind === 'oil') {
     const r = p.splash || 50;
@@ -152,6 +157,16 @@ export function projectileImpact(g, p) {
         const mult = (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower') ? 2.0 : 1.0;
         applyDamage(g, { ref: s, kind: 'siege' }, p.dmg * mult, 'oil', p.auraBonus);
       }
+    }
+    return;
+  }
+
+  // arrows loosed at a wooden gate thud into its timbers
+  if (p.segId) {
+    if (!g.breached.has(p.segId)) {
+      damageSegment(g, p.segId, p.dmg * WOOD_ARROW_MUL);
+      (g.gateAttackT || (g.gateAttackT = {}))[p.segId] = g.time;
+      emitBurst(g.fx, p.ex, p.ey, { count: 3, kind: 'debris', color: '#8a6a44', speed: 50, life: 0.35, size: 1.8, gravity: 160 });
     }
     return;
   }
@@ -560,15 +575,39 @@ export function damageSegment(g, segId, amount) {
   }
 }
 
-export function damageKeep(g, amount) {
+export function damageKeep(g, amount, keepDef = null) {
   if (g.phase !== 'playing') return;
-  if (amount > 0) g.keepHit = true;
-  g.keepHp = Math.max(0, g.keepHp - amount);
+  const ks = keepStateOf(g, keepDef);
+  if (!ks || ks.fallen) return;
+  if (amount > 0) { g.keepHit = true; ks.hitT = g.time; }
+  ks.hp = Math.max(0, ks.hp - amount);
+  syncKeepTotals(g);
   g.redFlash = Math.min(0.6, g.redFlash + 0.2);
   sfx(g, 'keepHit');
-  const k = g.castle.keep;
+  const k = ks.def;
   emitBurst(g.fx, k.x + k.w * 0.5 + (g.rng.next() - 0.5) * k.w, k.y + k.h - 6, {
     count: 6, kind: 'debris', color: '#9a9484', speed: 80, life: 0.5, size: 2.4, gravity: 200,
   });
-  if (g.keepHp <= 0) endMatch(g, 'defeat');
+  if (ks.hp > 0) return;
+  if (liveKeeps(g).length <= 1) {
+    ks.fallen = true;
+    syncKeepTotals(g);
+    endMatch(g, 'defeat');
+    return;
+  }
+  // one hold of several has fallen: it stops mustering troops and paying gold, the rest fight on
+  ks.fallen = true;
+  syncKeepTotals(g);
+  if (g.nav) { g.nav.keepField = null; if (g.nav.keepFields) g.nav.keepFields.clear(); }
+  const cx = k.x + k.w * 0.5;
+  const cy = k.y + k.h * 0.5;
+  emitRing(g.fx, cx, cy, { r0: 10, r1: 96, life: 0.8, color: 'rgba(226,120,60,0.9)', width: 5 });
+  emitBurst(g.fx, cx, cy, { count: 34, kind: 'debris', color: '#8b8678', speed: 170, life: 1.0, size: 3.6, gravity: 220 });
+  emitBurst(g.fx, cx, cy, { count: 16, kind: 'smoke', color: '#5d554b', speed: 60, life: 1.8, size: 10, gravity: -16 });
+  emitPopup(g.fx, cx, k.y - 18, `${(k.shortName || k.name || 'KEEP').toUpperCase()} HAS FALLEN`, '#ff9a7a', 15, { priority: true });
+  const rest = liveKeeps(g).map((x) => x.def.name).join(' & ');
+  toast(g, `${(k.name || 'A HOLD').toUpperCase()} HAS FALLEN!`, `Its troops and gold are lost — hold ${rest} at all costs`, '#ff8a72');
+  sfx(g, 'breach');
+  g.hitstop = Math.max(g.hitstop, 0.08);
+  g.events.emit('keepFallen', { keep: k });
 }

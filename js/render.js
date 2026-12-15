@@ -7,7 +7,8 @@
 //   5 layer-1 rampart / watchtower entities (Y-sorted)
 //   6 projectiles, particles, popups, surge arrows
 
-import { WORLD_W, WORLD_H, WALL_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects } from './castles.js';
+import { drawInnerGateLeaves } from './gorgeTerrain.js';
+import { WORLD_W, WORLD_H, WALL_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround } from './castles.js';
 import {
   drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
@@ -419,6 +420,21 @@ function drawZoneOverlay(ctx, g, zone, style) {
     sctx.setLineDash([]);
     sctx.globalCompositeOperation = 'destination-out';
     for (const r of zRects) sctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    // erase the dashes where two rects of the zone touch, so only the outer outline remains
+    for (let i = 0; i < zRects.length; i++) {
+      for (let j = 0; j < zRects.length; j++) {
+        if (i === j) continue;
+        const a = zRects[i], b = zRects[j];
+        if (Math.abs(a.x + a.w - b.x) <= 1) {
+          const y0 = Math.max(a.y, b.y) + 2, y1 = Math.min(a.y + a.h, b.y + b.h) - 2;
+          if (y1 > y0) sctx.fillRect(b.x - 3, y0, 6, y1 - y0);
+        }
+        if (Math.abs(a.y + a.h - b.y) <= 1) {
+          const x0 = Math.max(a.x, b.x) + 2, x1 = Math.min(a.x + a.w, b.x + b.w) - 2;
+          if (x1 > x0) sctx.fillRect(x0, b.y - 3, x1 - x0, 6);
+        }
+      }
+    }
     sctx.restore();
     ctx.drawImage(scratch, 0, 0, bbox.w, bbox.h, bbox.x, bbox.y, bbox.w, bbox.h);
   }
@@ -468,6 +484,12 @@ function collectActiveZoneHighlights(g, uiState) {
     const cfg = DEFENDERS[uiState.hoverUnitType];
     if (cfg && !cfg.ranged) {
       const theme = zoneThemeForType(uiState.hoverUnitType);
+      if (cfg.repair && hasSplitGround(g.castle)) {
+        // split ground (Greyhorn Deep): the mason works the courtyard nearest the commander
+        const zone = getZoneAt(g.castle, c.x, c.y, 0);
+        list.push({ zone, label: `${zone.shortName} · ${cfg.name.toUpperCase()} ZONE`, ...theme, alpha: 0.95 });
+        return list;
+      }
       if (cfg.repair) {
         for (const z of g.castle.zones) {
           list.push({
@@ -494,7 +516,7 @@ function collectActiveZoneHighlights(g, uiState) {
     const p = g.lastStationPreview;
     const cfg = DEFENDERS[p.type];
     const alpha = clamp(p.t / 0.55, 0, 1) * 0.9;
-    if (cfg && (cfg.repair || p.fullCastle)) {
+    if (cfg && p.fullCastle) {
       const theme = zoneThemeForType(p.type);
       for (const z of g.castle.zones) {
         list.push({
@@ -849,6 +871,13 @@ export function renderWorld(ctx, g, uiState = null) {
     keepHpPct: g.keepHp / g.keepMaxHp,
     keepHit: !!g.keepHit,
   });
+  // inner gates (Greyhorn Deep): open until attacked, then shut
+  if (g.castle.innerWard) {
+    for (const s of g.castle.segments) {
+      if (!s.inner || g.breached.has(s.id)) continue;
+      drawInnerGateLeaves(ctx, s, !!(g.closedGates && g.closedGates.has(s.id)), g.segmentHp[s.id] / s.maxHp);
+    }
+  }
   if (g.debug) {
     drawDebugGeometry(ctx, g.castle);
     drawDebugPaths(ctx, g);

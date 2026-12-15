@@ -145,11 +145,13 @@ export function initHud(callbacks = {}) {
   const divider = el('div', 'hud-divider');
   const controls = el('div', 'hud-controls');
   const speedGroup = el('div', 'speed-group');
-  const speedBtns = [0.5, 0.75, 1, 1.5, 2].map((spd) => {
+  const speedBtns = [0, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((spd) => {
     const b = el('button', 'spd-btn', `${spd}×`);
     b.type = 'button';
     b.dataset.speed = String(spd);
-    b.title = `Simulation speed ${spd}× (keys [ / ])`;
+    b.title = spd === 0
+      ? 'Freeze the battle (0×): you can still recruit and give orders (keys [ / ])'
+      : `Simulation speed ${spd}× (keys [ / ])`;
     b.addEventListener('click', () => { b.blur(); onSetSpeed(spd); });
     speedGroup.appendChild(b);
     return b;
@@ -482,7 +484,7 @@ export function updateHud(g, uiState = {}) {
   }
 
   // Controls state
-  const curSpd = uiState.speed || 1;
+  const curSpd = uiState.speed ?? 1;
   refs.speedBtns.forEach((b) => {
     const active = Number(b.dataset.speed) === curSpd;
     const k = `spd${b.dataset.speed}`;

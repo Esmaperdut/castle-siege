@@ -1568,6 +1568,8 @@ function spriteSeedVariant(type, seed) {
   if (type === 'ork_boyz') return ((seed % 3) + 3) % 3;
   if (type === 'ork_night_goblin') return ((seed % 6) + 6) % 6;
   if (type === 'ork_cave_goblin' || type === 'ork_wolf_rider') return ((seed % 2) + 2) % 2;
+  const n = EXTRA[type] && EXTRA[type].variants;
+  if (n > 1) return ((seed % n) + n) % n;
   return 0;
 }
 
@@ -1757,7 +1759,9 @@ export const WOODCUT_ORK_PAINTERS = ORK_PAINTERS;
 // Lets new unit designs plug into the same wrapper (shadow, fx layer, hit-stop, death).
 const EXTRA = {};
 /**
- * registerWoodcutUnit(type, { meta, paint, shadow, reach, heavy, ranged, customDeath })
+ * registerWoodcutUnit(type, { meta, paint, shadow, reach, heavy, ranged, customDeath, wide, variants })
+ * wide: use the larger cached-sprite box (long weapons, mounts, big bodies);
+ * variants: how many looks the painter draws (k.seed is 0..variants-1 in the cached path).
  * meta follows ORK_UNIT_TYPES ({ name, hitPhase, baseScale, barY, barW }); paint(ctx, k) uses
  * the painter contract (feet at the origin, facing +X).
  */
@@ -1768,6 +1772,7 @@ export function registerWoodcutUnit(type, def) {
   if (def.reach) REACH[type] = def.reach;
   if (def.heavy) HEAVY.add(type);
   if (def.ranged) RANGED.add(type);
+  if (def.wide) WIDE_SPRITES.add(type);
 }
 /** The woodcut drawing kit, for painters that live outside this file. */
 export const WOODCUT_KIT = {

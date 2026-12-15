@@ -35,7 +35,7 @@ export const TOWER_RANGED_COVER = 0.25;    // -25% incoming ranged/magic dmg for
 // share of them goes for the Keep. The rest hunt the garrison across the
 // courtyard, so the defenders are never simply ignored.
 export const KEEP_ASSAULT = {
-  minInside: 12,    // invaders in the courtyard before a keep rush is attempted
+  minInside: 11,    // invaders in the courtyard before a keep rush is attempted (Mid Inside: 11-20)
   keepPct: 0.4,     // share of the inside force that assaults the Keep
 };
 
@@ -300,6 +300,68 @@ export const DIRECTORS = [
 
 export function getDirector(id) {
   return DIRECTORS.find((d) => d.id === id) || DIRECTORS[1];
+}
+
+// ---------------------------------------------------------------- breach doctrines
+// Controls how courtyard infiltrators split between rampart/tower clearing,
+// courtyard garrison combat, and direct Keep rushes by Warlord & insideCount tier:
+//   low (1–10 inside), mid (11–20), flood (20+). Each pair is [rampartShare, keepShare].
+export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage']);
+export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black']);
+
+export const BREACH_DOCTRINES = {
+  vesper: {
+    cap: 12,
+    heavyClimbs: false,
+    low: [0.45, 0],
+    mid: [0.50, 0.20],
+    flood: [0.35, 0.30],
+    bark: 'Take the towers — silence their bows!',
+  },
+  ironmaw: {
+    cap: 6,
+    heavyClimbs: true,
+    low: [0.10, 0],
+    mid: [0.20, 0.30],
+    flood: [0.15, 0.50],
+    bark: 'Clear the battlements — crush the wall guards!',
+  },
+  skabnatch: {
+    cap: 12,
+    heavyClimbs: false,
+    low: [0.55, 0],
+    mid: [0.45, 0.20],
+    flood: [0.30, 0.35],
+    bark: "Up da steps, sneaky-like! Stab da shooty ones!",
+  },
+  gorgrak: {
+    cap: 9,
+    heavyClimbs: true,
+    low: [0.25, 0],
+    mid: [0.35, 0.20],
+    flood: [0.25, 0.25],
+    bark: 'UP ON DA WALLS! KRUMP DA BOW-BOYZ!',
+  },
+  grubnak: {
+    cap: 6,
+    heavyClimbs: false,
+    low: [0.10, 0],
+    mid: [0.15, 0.30],
+    flood: [0.10, 0.55],
+    bark: "A few boyz up da steps — rest o' ya, swamp da Keep!",
+  },
+  ulka: {
+    cap: 9,
+    heavyClimbs: false,
+    low: [0.20, 0],
+    mid: [0.30, 0.25],
+    flood: [0.20, 0.40],
+    bark: 'Foot boyz up da towers! Leave da yard ta da wolves!',
+  },
+};
+
+export function getBreachDoctrine(directorId) {
+  return BREACH_DOCTRINES[directorId] || BREACH_DOCTRINES.ironmaw;
 }
 
 // ---------------------------------------------------------------- difficulties

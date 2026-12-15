@@ -2,7 +2,7 @@
 // Main fixed-timestep simulation step, safety post-passes, and dev test helpers.
 
 import { FINAL_WAVE_SECONDS, GOLD_PER_SEC, ROUT_THRESHOLD } from '../config.js';
-import { getOuterRects, isInTowerFootprint } from '../castles.js';
+import { getOuterRects, isInTowerFootprint, setClosedGates } from '../castles.js';
 import { updateFx, emitBurst, emitPopup } from '../particles.js';
 import { reapEntities, endMatch, toast, sfx } from './state.js';
 import {
@@ -56,7 +56,11 @@ export function stepGame(g, dt) {
   g.tick = (g.tick || 0) + 1;
   g.time += simDt;
   g.timeLeft = Math.max(0, FINAL_WAVE_SECONDS - g.time);
-  g.gold += GOLD_PER_SEC * simDt;
+  // each living hold pays the standard treasury income
+  let liveHolds = 0;
+  for (let i = 0; i < g.keeps.length; i++) if (!g.keeps[i].fallen) liveHolds++;
+  g.gold += GOLD_PER_SEC * Math.max(1, liveHolds) * simDt;
+  updateInnerGates(g);
 
   if (g.bark) {
     g.bark.t -= simDt;
@@ -231,4 +235,28 @@ export function devDamageSegment(g, segId, amount) {
 export function devDestroySiege(g, siegeId) {
   const s = g.sieges.find((x) => x.id === siegeId && x.state !== 'destroyed');
   if (s) destroySiege(g, s, 'dev');
+}
+
+/**
+ * Inner gates stand open for the defenders and swing shut as soon as enemies attack them,
+ * staying shut until 3s after the last attack (or until they are broken).
+ */
+const GATE_REOPEN_S = 3;
+function updateInnerGates(g) {
+  if (!g.castle.innerWard) return;
+  const closed = [];
+  for (const s of g.castle.segments) {
+    if (!s.inner || g.breached.has(s.id)) continue;
+    const t = g.gateAttackT ? g.gateAttackT[s.id] : undefined;
+    if (t !== undefined && g.time - t < GATE_REOPEN_S) closed.push(s);
+  }
+  const key = closed.map((s) => s.id).join(',');
+  if (key !== (g.closedGateKey || '')) {
+    const shutting = closed.length > (g.closedGateKey ? g.closedGateKey.split(',').length : 0);
+    g.closedGateKey = key;
+    g.closedGates = new Set(closed.map((s) => s.id));
+    if (g.nav) g.nav.markDirty();
+    sfx(g, shutting ? 'ramImpact' : 'axeHit');
+  }
+  setClosedGates(g.castle, closed);
 }

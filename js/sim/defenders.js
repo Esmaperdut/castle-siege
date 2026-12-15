@@ -5,13 +5,13 @@
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
   isOnCourtyardFloor, isOnRampartSurface, pointInRect,
-  getZoneAt, getZoneById, isPointInZone,
+  getZoneAt, getZoneById, isPointInZone, waterSpeedMul, hasSplitGround,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { DEFENDERS, POST_LEASH, POST_MIN_SPACING, HEAVY_INVADERS, BUFF_ATK_SPEED } from '../config.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { nid, sfx, getSegment, registerDefender, toast, setFacing } from './state.js';
+import { nid, sfx, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep } from './state.js';
 import { computeSeparation, wallStandPoint, invaderSolidAt, isReachableGroundInvader, isOnBattlefield, isInBreachGap } from './movement.js';
 import { findDefenderPath, hasGridLOS, findGridPath } from './nav.js';
 import {
@@ -386,7 +386,6 @@ export function assignZoneThreats(g) {
     arr.push(d);
   }
 
-  const keep = g.castle.keep;
   const stairs = g.castle.stairs || [];
 
   for (const [zoneId, defs] of zoneDefs.entries()) {
@@ -400,6 +399,7 @@ export function assignZoneThreats(g) {
       if (inv.layer !== Z.layer) continue;
       if (Z.layer === 0) {
         if (!isReachableGroundInvader(g, inv.x, inv.y)) continue;
+        if (Z.split && !isPointInZone(g.castle, Z, inv.x, inv.y, 24, g.breached)) continue;
       } else if (!isPointInZone(g.castle, Z, inv.x, inv.y, 12)) {
         continue;
       }
@@ -408,6 +408,7 @@ export function assignZoneThreats(g) {
       if (HEAVY_INVADERS.has(inv.type)) urgency += inv.type === 'ork_giant' ? 80 : 45;
       if (inv.climbing) urgency += 40;
       if (Z.layer === 0) {
+        const keep = nearestLiveKeep(g, inv.x, inv.y).def;
         const kx = clamp(inv.x, keep.x, keep.x + keep.w);
         const ky = clamp(inv.y, keep.y, keep.y + keep.h);
         if (dist(inv.x, inv.y, kx, ky) <= 90) urgency += 35;
@@ -448,22 +449,8 @@ export function assignZoneThreats(g) {
             urgency: s.kind === 'tower' ? 55 : (s.climberIds && s.climberIds.length ? 48 : 30),
             assigned: 0,
           });
-        } else if (s.kind === 'ram' && s.state === 'attack' && Z.segmentIds.includes(s.segId)) {
-          const seg = getSegment(g, s.segId);
-          if (!seg || !seg.rampartPoint) continue;
-          threats.push({
-            key: `s:${s.id}`,
-            ref: s,
-            kind: 'siege',
-            x: seg.rampartPoint.x,
-            y: seg.rampartPoint.y,
-            isSiege: true,
-            antiSiegeOnly: true,
-            capacity: 1,
-            urgency: 52,
-            assigned: 0,
-          });
         }
+        // (a ram below the wall is out of melee reach from the wall-walk: no threat up here)
       }
     }
 
@@ -595,6 +582,39 @@ export function assignZoneThreats(g) {
   }
 }
 
+function routeLen(sx, sy, route) {
+  if (!route || !route.length) return 0;
+  let len = 0;
+  let px = sx;
+  let py = sy;
+  for (const wp of route) {
+    const tx = wp.x !== undefined ? wp.x : (wp.stair ? wp.stair.to.x : px);
+    const ty = wp.y !== undefined ? wp.y : (wp.stair ? wp.stair.to.y : py);
+    len += Math.hypot(tx - px, ty - py);
+    px = tx;
+    py = ty;
+  }
+  return len;
+}
+
+/** Door of the living hold nearest (by marching route) to a post, plus that route. */
+export function musterDoor(g, x, y, layer) {
+  const live = g.keeps.filter((k) => !k.fallen);
+  if (live.length <= 1) {
+    const door = (live[0] || g.keeps[0]).def.door;
+    return { door, route: null, keep: live[0] || g.keeps[0] };
+  }
+  let best = null;
+  for (const k of live) {
+    const door = k.def.door;
+    const route = findDefenderPath(g, door.x, door.y, 0, x, y, layer);
+    const ok = route && (route.length > 0 || dist(door.x, door.y, x, y) < 24);
+    const len = ok ? routeLen(door.x, door.y, route) : Infinity;
+    if (!best || len < best.len) best = { door, route: ok ? route : null, keep: k, len };
+  }
+  return best;
+}
+
 export function tryStation(g, typeKey) {
   if (g.phase !== 'playing') return false;
   const cfg = DEFENDERS[typeKey];
@@ -614,13 +634,18 @@ export function tryStation(g, typeKey) {
 
   const isMason = !!cfg.repair;
   const zoneMode = !cfg.ranged;
+  const homeDoor = nearestLiveKeep(g, c.x, c.y).def.door;
+  // a mason works the whole castle, or, where the ground is split into courtyards, the
+  // courtyard nearest the commander (from a wall, the one below it)
+  const splitGround = hasSplitGround(g.castle);
+  const masonNear = splitGround || c.layer === 0;
   const zone = !zoneMode
     ? null
     : isMason
-      ? (getZoneById(g.castle, 'courtyard') || getZoneAt(g.castle, g.castle.keepDoor.x, g.castle.keepDoor.y, 0))
+      ? getZoneAt(g.castle, masonNear ? c.x : homeDoor.x, masonNear ? c.y : homeDoor.y, 0)
       : getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
-  const nearX = isMason ? (c.layer === 0 ? c.x : g.castle.keepDoor.x) : c.x;
-  const nearY = isMason ? (c.layer === 0 ? c.y : g.castle.keepDoor.y) : c.y;
+  const nearX = isMason ? (masonNear ? c.x : homeDoor.x) : c.x;
+  const nearY = isMason ? (masonNear ? c.y : homeDoor.y) : c.y;
   const spot = zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY) : findPostSpot(g, c.x, c.y, c.layer);
   if (!spot) {
     toast(g, 'NO ROOM TO STAND', 'Keep and ramparts block every nearby post', '#e8735c');
@@ -639,7 +664,9 @@ export function tryStation(g, typeKey) {
     postId = post.id;
   }
 
-  const door = g.castle.keepDoor;
+  // muster at the living hold whose door is closest (by marching path) to the new post
+  const muster = musterDoor(g, x, y, layer);
+  const door = muster.door;
   const d = {
     id: nid(g), type: typeKey, cfg,
     x: door.x, y: door.y, layer: 0,
@@ -651,7 +678,7 @@ export function tryStation(g, typeKey) {
     hp: cfg.hp, maxHp: cfg.hp,
     flash: 0, buffed: false, buffRate: 1,
     deathT: 0, remove: false,
-    route: findDefenderPath(g, door.x, door.y, 0, x, y, layer),
+    route: muster.route || findDefenderPath(g, door.x, door.y, 0, x, y, layer),
     routeNavVer: g.nav ? g.nav.version : 0,
     oilCd: cfg.oil ? cfg.oil.cd * 0.6 : 0,
     targetId: null, onTower: false, rangeMult: 1, postId,
@@ -664,7 +691,7 @@ export function tryStation(g, typeKey) {
   registerDefender(g, d);
   g.stats.stationed++;
   g.lastStationPreview = zoneMode
-    ? { isZone: true, zoneId: zone.id, fullCastle: isMason, x, y, layer, type: typeKey, t: 1.8, max: 1.8 }
+    ? { isZone: true, zoneId: zone.id, fullCastle: isMason && !splitGround, x, y, layer, type: typeKey, t: 1.8, max: 1.8 }
     : { isZone: false, x, y, layer, type: typeKey, t: 1.4, max: 1.4 };
 
   sfx(g, 'recruit');
@@ -673,6 +700,59 @@ export function tryStation(g, typeKey) {
     emitRing(g.fx, x, y, { r0: 4, r1: 26, life: 0.4, color: 'rgba(90,180,255,0.9)', width: 2 });
   }
   return true;
+}
+
+/**
+ * Opening garrison (castle.garrison): every soldier already standing at its post when the
+ * battle starts, free of charge. Ranged units get their own post; melee units guard the zone
+ * their point lies in (walls or courtyard), exactly as if they had been recruited there.
+ */
+export function placeGarrison(g, list = g.castle.garrison || []) {
+  let placed = 0;
+  for (const e of list) {
+    const cfg = DEFENDERS[e.type];
+    if (!cfg) continue;
+    const zoneMode = !cfg.ranged;
+    const zone = !zoneMode ? null
+      : cfg.repair ? getZoneAt(g.castle, e.x, e.y, 0)
+        : getZoneAt(g.castle, e.x, e.y, e.layer);
+    const spot = zoneMode ? findZoneGuardSpot(g, zone, e.x, e.y) : findPostSpot(g, e.x, e.y, e.layer);
+    if (!spot) continue;
+    const layer = zone ? zone.layer : e.layer;
+    let postId = null;
+    if (!zoneMode) {
+      const post = { id: nid(g), x: spot.x, y: spot.y, layer, ownerId: 0 };
+      g.posts.push(post);
+      postId = post.id;
+    }
+    const d = {
+      id: nid(g), type: e.type, cfg,
+      x: spot.x, y: spot.y, layer,
+      postX: spot.x, postY: spot.y, postLayer: layer,
+      zoneId: zone ? zone.id : null,
+      zoneTarget: null, zoneTargetKey: null,
+      facing: 1, state: 'idle', phase: 0, animT: g.rng.next(),
+      atkT: 0, atkDur: cfg.atkDur, hitFired: false, attacking: false,
+      hp: cfg.hp, maxHp: cfg.hp,
+      flash: 0, buffed: false, buffRate: 1,
+      deathT: 0, remove: false,
+      route: [],
+      routeNavVer: g.nav ? g.nav.version : 0,
+      oilCd: cfg.oil ? cfg.oil.cd * 0.6 : 0,
+      targetId: null, onTower: false, rangeMult: 1, postId,
+      postOnTower: getTowerBonusAt(g.castle, spot.x, spot.y).onTower,
+      garrison: true,
+    };
+    if (postId) {
+      const post = g.posts[g.posts.length - 1];
+      if (post) post.ownerId = d.id;
+    }
+    registerDefender(g, d);
+    finishMarch(g, d);
+    d.facing = 1;
+    placed++;
+  }
+  return placed;
 }
 
 function finishMarch(g, d) {
@@ -750,7 +830,7 @@ function marchDefender(g, d, dt) {
     return;
   }
 
-  const stepLen = Math.min(dd, speed * dt);
+  const stepLen = Math.min(dd, speed * (d.layer === 0 ? waterSpeedMul(g.castle, d.x, d.y) : 1) * dt);
   const nx = d.x + ((wp.x - d.x) / dd) * stepLen;
   const ny = d.y + ((wp.y - d.y) / dd) * stepLen;
   const res = resolveDefenderMovement(g.castle, d.x, d.y, d.layer, nx, ny, g.breached);
@@ -810,8 +890,9 @@ function siegeMeleeReach(cfg, siege) {
   if (siege && (siege.kind === 'ladder' || siege.kind === 'tower')) {
     return cfg.antiSiege ? Math.min(cfg.range, 26) : Math.min(cfg.range, 21);
   }
+  // a ram is a long engine: allow for its bulk when measuring to its centre (same level only)
   if (cfg.antiSiege && siege && siege.kind === 'ram' && siege.state === 'attack') {
-    return cfg.range + 6 + 34;
+    return cfg.range + 6 + 12;
   }
   return cfg.range + 6;
 }
@@ -863,12 +944,10 @@ function acquireTarget(g, d, range) {
     const p = siegeStrikePoint(s);
     let customMaxDist = null;
     if (!cfg.ranged) {
-      const overParapetRam = cfg.antiSiege && s.kind === 'ram' && s.state === 'attack' && d.layer === 1;
-      if (!overParapetRam) {
-        if (p.layer !== d.layer) continue;
-        if ((s.kind === 'ladder' || s.kind === 'tower') && s.state !== 'docked') continue;
-        if (s.kind === 'ram' && !cfg.antiSiege) continue;
-      }
+      // melee only reaches engines on its own level (no striking a ram from the wall-walk)
+      if (p.layer !== d.layer) continue;
+      if ((s.kind === 'ladder' || s.kind === 'tower') && s.state !== 'docked') continue;
+      if (s.kind === 'ram' && !cfg.antiSiege) continue;
       customMaxDist = siegeMeleeReach(cfg, s);
     }
     let bonus = 0;
@@ -949,12 +1028,20 @@ function countOtherMasonsOn(g, segId, excludeId) {
   return n;
 }
 
+/** The courtyard a mason is assigned to, on maps whose ground is split; null = whole castle. */
+function masonZone(g, d) {
+  if (!d.zoneId || !hasSplitGround(g.castle)) return null;
+  return getZoneById(g.castle, d.zoneId);
+}
+
 function findRepairTarget(g, d, prevRepairId = null) {
   const localRange = d.cfg.repairRange || 130;
   let best = null;
   let bestScore = Infinity;
+  const mz = masonZone(g, d);
 
   for (const seg of g.castle.segments) {
+    if (mz && !mz.segmentIds.includes(seg.id)) continue;
     const hp = g.segmentHp[seg.id];
     const isBreached = g.breached.has(seg.id) || hp <= 0;
     if (!isBreached && hp >= seg.maxHp) continue;
@@ -1030,12 +1117,42 @@ function repairStandPoint(g, seg, d) {
   return innerFacePoint(seg, 0, 10);
 }
 
+/** The damaged living hold a mason works on (sticky while it still needs work). */
+function masonKeep(g, d) {
+  if (d._repairKeepId) {
+    const cur = g.keeps.find((k) => k.id === d._repairKeepId);
+    if (cur && !cur.fallen && cur.hp < cur.maxHp) return cur;
+  }
+  let best = null;
+  let bestD = Infinity;
+  const mz = masonZone(g, d);
+  for (const k of g.keeps) {
+    if (k.fallen || k.hp >= k.maxHp) continue;
+    if (mz && !isPointInZone(g.castle, mz, k.def.door.x, k.def.door.y, 4)) continue;
+    const dd = dist(d.x, d.y, k.def.door.x, k.def.door.y);
+    if (dd < bestD) { bestD = dd; best = k; }
+  }
+  d._repairKeepId = best ? best.id : null;
+  return best;
+}
+function anyKeepDamaged(g, d = null) {
+  const mz = d ? masonZone(g, d) : null;
+  for (const k of g.keeps) {
+    if (k.fallen || k.hp >= k.maxHp) continue;
+    if (mz && !isPointInZone(g.castle, mz, k.def.door.x, k.def.door.y, 4)) continue;
+    return true;
+  }
+  return false;
+}
+
 function keepRepairPoint(g, d) {
-  const kd = g.castle.keepDoor;
-  const k = g.castle.keep;
+  const ks = masonKeep(g, d) || g.keeps.find((k) => !k.fallen) || g.keeps[0];
+  const kd = ks.def.door;
+  const k = ks.def;
   const group = [];
   for (const u of g.defenders) {
     if (u.state === 'death' || u.remove || !u.cfg || !u.cfg.repair) continue;
+    if (u.id !== d.id && (u._repairKeepId || null) !== (d._repairKeepId || null)) continue;
     if (u.id === d.id || u.activeRepairId === '__keep__' || (u.repairRoute && u.repairSegId === '__keep__')) {
       group.push(u.id);
     }
@@ -1197,7 +1314,7 @@ export function updateDefender(g, d, dt) {
     if (d.repairRoute) {
       if (d.repairSegId === '__keep__') {
         const segTarget = ((g.tick + d.id) % 6 === 0) ? findRepairTarget(g, d, '__keep__') : null;
-        if (g.keepHp >= g.keepMaxHp || segTarget) {
+        if (!anyKeepDamaged(g, d) || segTarget) {
           d.route.length = 0;
           d.repairRoute = false;
           d.repairWalk = false;
@@ -1254,7 +1371,7 @@ export function updateDefender(g, d, dt) {
       // (it walks back to its guard spot once the zone is clear).
       let engage = false;
       if (d.cfg.repair && ((g.tick + d.id) % 4 === 0)) {
-        if (findRepairTarget(g, d) || (g.keepHp < g.keepMaxHp && d.cfg.keepRepairAmount)) engage = true;
+        if (findRepairTarget(g, d) || (anyKeepDamaged(g, d) && d.cfg.keepRepairAmount)) engage = true;
       } else if (marchingInOwnZone(g, d)) {
         const zt0 = d.zoneTarget;
         engage = !!(zt0 && zt0.ref && !zt0.ref.remove && zt0.ref.state !== 'death' && zt0.ref.state !== 'destroyed')
@@ -1318,7 +1435,8 @@ export function updateDefender(g, d, dt) {
       if (tickAttack(d, dt, UNIT_TYPES.defender_mason.hitPhase)) doRepair(g, d, seg);
       return;
     }
-    if (g.keepHp < g.keepMaxHp && cfg.keepRepairAmount) {
+    const repKeep = cfg.keepRepairAmount ? masonKeep(g, d) : null;
+    if (repKeep) {
       d.activeRepairId = '__keep__';
       const kd = keepRepairPoint(g, d);
       if (d.layer !== 0 || dist(d.x, d.y, kd.x, kd.y) > 14) {
@@ -1339,11 +1457,13 @@ export function updateDefender(g, d, dt) {
       setFacing(g, d, kd.x >= d.x ? 1 : -1);
       beginAttack(d);
       if (tickAttack(d, dt, UNIT_TYPES.defender_mason.hitPhase)) {
-        const step = consumeRepairStep(g, '__keep__', cfg.keepRepairAmount, d, '__keep__');
+        const bucket = g.keeps.length > 1 ? `__keep__:${repKeep.id}` : '__keep__';
+        const step = consumeRepairStep(g, bucket, cfg.keepRepairAmount, d, '__keep__');
         if (step > 0.05) {
-          const before = g.keepHp;
-          g.keepHp = Math.min(g.keepMaxHp, g.keepHp + step);
-          const gained = Math.round(g.keepHp - before);
+          const before = repKeep.hp;
+          repKeep.hp = Math.min(repKeep.maxHp, repKeep.hp + step);
+          syncKeepTotals(g);
+          const gained = Math.round(repKeep.hp - before);
           if (gained > 0) {
             g.stats.repairs++;
             emitBurst(g.fx, kd.x, kd.y - 12, { count: 5, kind: 'dust', color: '#cfc4a8', speed: 46, life: 0.45, size: 2.4, gravity: 60 });

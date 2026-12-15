@@ -5,7 +5,7 @@
 import {
   WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H,
   isInOuterFootprintAsym, isInTowerFootprint, isInCourtyardArea,
-  isOnCourtyardFloor, isOnRampartSurface, resolveDefenderMovement, isPointInZone, getZoneById,
+  isOnCourtyardFloor, isOnRampartSurface, resolveDefenderMovement, isPointInZone, getZoneById, pointInAnyKeep, waterSpeedMul, inCausewayWall, inWallStep,
 } from '../castles.js';
 import { clamp, lerp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitPopup } from '../particles.js';
@@ -98,11 +98,12 @@ export function stepToward(g, u, tx, ty, speed, dt) {
 export function invaderSolidAt(g, x, y) {
   const c = g.castle;
   if (pointInCliffs(c, x, y, 0)) return true;
+  if (c.causeway && inCausewayWall(c, x, y, 0)) return true;
   const inBreach = isInBreachPass(g, x, y);
   const inCourt = isInCourtyardArea(c, x, y, 0);
   if (inCourt) {
-    const k = c.keep;
-    if (x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h) return true;
+    if (pointInAnyKeep(c, x, y, 0)) return true;
+    if (innerGateSolid(g, x, y, 2)) return true;
     // Prevent courtyard units from clipping upward into interior North wall faces.
     if (!inBreach && !isInCourtyardArea(c, x, y - INNER_NORTH_FACE_H, 0)) return true;
     if (isInTowerFootprint(c, x, y, 2, 9)) return true;
@@ -113,13 +114,46 @@ export function invaderSolidAt(g, x, y) {
   return isInOuterFootprintAsym(c, x, y, 6, 18, 7, 7);
 }
 
+// ---------------------------------------------------------------------
+//  inner gates (Greyhorn Deep): a breachable gate inside the castle that seals an inner ward
+//  (the citadel yard) off from the rest of the courtyard. Defenders pass it freely; invaders
+//  must break it, or come over the walls.
+// ---------------------------------------------------------------------
+/** The first inner gate still standing, or null (also null on castles without an inner ward). */
+export function intactInnerGate(g) {
+  if (!g.castle.innerWard) return null;
+  for (const s of g.castle.segments) if (s.inner && !g.breached.has(s.id)) return s;
+  return null;
+}
+/** True inside a standing inner gate (solid for invaders). */
+export function innerGateSolid(g, x, y, pad = 0) {
+  if (!g.castle.innerWard) return false;
+  for (const s of g.castle.segments) {
+    if (!s.inner || g.breached.has(s.id)) continue;
+    if (x >= s.x - pad && x <= s.x + s.w + pad && y >= s.y - pad && y <= s.y + s.h + pad) return true;
+  }
+  return false;
+}
+/** 0 = outside, 1 = courtyard, 2 = inner ward while its gate still stands (the gate itself counts as ward). */
+export function courtSide(g, x, y) {
+  if (!isInCourtyardArea(g.castle, x, y, 0)) return 0;
+  const w = g.castle.innerWard;
+  if (!w || !intactInnerGate(g)) return 1;
+  if (innerGateSolid(g, x, y, 0)) return 2;
+  return x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h ? 2 : 1;
+}
+/** The standing inner gate between a courtyard point and the inner ward, if any. */
+export function blockingInnerGate(g, x, y) {
+  return courtSide(g, x, y) === 1 ? intactInnerGate(g) : null;
+}
+
 /** Move an invader toward a point, sliding along solid obstacles. Returns moved bool if requested. */
 export function invaderToward(g, u, tx, ty, speed, dt) {
   const dx = tx - u.x;
   const dy = ty - u.y;
   const d = Math.hypot(dx, dy);
   if (d < 0.5) return true;
-  const step = Math.min(d, speed * dt);
+  const step = Math.min(d, speed * waterSpeedMul(g.castle, u.x, u.y) * dt);
   const nx = u.x + (dx / d) * step;
   const ny = u.y + (dy / d) * step;
   const free = (px, py) => !invaderSolidAt(g, px, py) && (!u.entered || isOnBattlefield(px, py, 4));
@@ -409,6 +443,7 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
 export function engineSolidAt(g, x, y) {
   const c = g.castle;
   if (pointInCliffs(c, x, y, 0)) return true;
+  if (c.causeway && inCausewayWall(c, x, y, 6)) return true;
   if (isInTowerFootprint(c, x, y, 6, 16)) return true;
   return isInOuterFootprintAsym(c, x, y, 8, 18, 8, 8);
 }
@@ -801,6 +836,7 @@ function isInRampartBreach(g, x, y) {
 export function layer1Walkable(g, x, y) {
   const c = g.castle;
   if (isInRampartBreach(g, x, y)) return false;
+  if (c.wallSteps && inWallStep(c, x, y, 3)) return false;
   for (const r of c.ramparts) if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
   for (const t of c.towers) if (dist(x, y, t.x, t.y) <= t.r) return true;
   for (const s of c.stairs) if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) return true;
@@ -901,6 +937,7 @@ function wallDepths(seg) {
 function staticExtFree(castle, px, py) {
   if (!isOnBattlefield(px, py, 12)) return false;
   if (pointInCliffs(castle, px, py, 0)) return false;
+  if (castle.causeway && inCausewayWall(castle, px, py, 2)) return false;
   if (isInTowerFootprint(castle, px, py, 5, 15)) return false;
   return !isInOuterFootprintAsym(castle, px, py, 6, 18, 7, 7);
 }
@@ -1426,7 +1463,7 @@ export function relaxInvaderCrowds(g, dt) {
           mx = t.x; my = t.y;
         }
       } else if (anc.kind === 'keep') {
-        const k = g.castle.keep;
+        const k = anc.rect || g.castle.keep;
         if (rectDist(a.x + mx, a.y + my, k) > a.cfg.range + 3) {
           const t = projectTangential(mx, my, a.x - (k.x + k.w * 0.5), a.y - (k.y + k.h * 0.5));
           mx = t.x; my = t.y;
@@ -1456,7 +1493,7 @@ export function relaxInvaderCrowds(g, dt) {
       if (a.attacking && a._meleeAnchor) {
         const anc = a._meleeAnchor;
         if (anc.kind === 'unit' && dist(nx, ny, anc.x, anc.y) > anc.maxR + 0.5) return false;
-        if (anc.kind === 'keep' && rectDist(nx, ny, g.castle.keep) > a.cfg.range + 3.5) return false;
+        if (anc.kind === 'keep' && rectDist(nx, ny, anc.rect || g.castle.keep) > a.cfg.range + 3.5) return false;
         if (anc.kind === 'seg') {
           const seg = getSegment(g, anc.segId);
           const segMaxR = seg && seg.approachDir === 'up' ? 44 : 32;
@@ -1575,6 +1612,7 @@ export function nearestSegmentTo(g, x, y) {
   let best = null;
   let bestD = Infinity;
   for (const seg of g.castle.segments) {
+    if (seg.inner) continue;
     const dd = Math.hypot(x - (seg.x + seg.w * 0.5), y - (seg.y + seg.h * 0.5));
     if (dd < bestD) { bestD = dd; best = seg; }
   }

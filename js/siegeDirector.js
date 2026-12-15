@@ -33,7 +33,7 @@ export function createSiegeDirector(g) {
   const rand = () => (g.rng ? g.rng.next() : Math.random());
 
   const isVesper = g.directorId === 'vesper';
-  const gateSides = [...new Set(castle.segments.filter((s) => s.kind === 'gate').map((s) => s.side))];
+  const gateSides = [...new Set(castle.segments.filter((s) => !s.inner && s.kind === 'gate').map((s) => s.side))];
   const allSides = [...new Set(castle.approachRoads.map((r) => r.side))];
   const initialFocus = gateSides.length
     ? gateSides[Math.floor(rand() * gateSides.length)]
@@ -216,7 +216,7 @@ export function createSiegeDirector(g) {
     },
 
     pickRamTarget(side, nearPt) {
-      const free = castle.segments.filter((s) => !director.segmentBusy(s.id) && !g.breached.has(s.id));
+      const free = castle.segments.filter((s) => !s.inner && !director.segmentBusy(s.id) && !g.breached.has(s.id));
       if (!free.length) return null;
       let best = null;
       let bestScore = Infinity;

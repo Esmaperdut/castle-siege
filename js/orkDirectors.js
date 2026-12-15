@@ -168,7 +168,7 @@ function gorgrakPersona(director, g, rand) {
   };
 
   const gateSide = () => {
-    const gate = g.castle.segments.find((s) => s.kind === 'gate' && !g.breached.has(s.id));
+    const gate = g.castle.segments.find((s) => !s.inner && s.kind === 'gate' && !g.breached.has(s.id));
     return gate ? gate.side : null;
   };
 
@@ -896,7 +896,7 @@ function grubnakPersona(director, g, rand) {
         let best = null;
         let bestD = -1;
         for (const seg of g.castle.segments) {
-          if (g.breached.has(seg.id)) continue;
+          if (seg.inner || g.breached.has(seg.id)) continue;
           const d = (st.digBySeg[seg.id] || 0) * (sapperDigNear(seg) ? 1 : 0.2);
           if (d > bestD) { bestD = d; best = seg; }
         }
@@ -945,7 +945,7 @@ function grubnakPersona(director, g, rand) {
       const ranked = director.rankedSides('weakest', intel).filter((x) => x.side !== s0);
       const s1 = ranked[0]?.side || s0;
       const s2 = ranked[1]?.side || s1;
-      const gate = g.castle.segments.find((s) => s.kind === 'gate' && !g.breached.has(s.id));
+      const gate = g.castle.segments.find((s) => !s.inner && s.kind === 'gate' && !g.breached.has(s.id));
       const waves = [];
       const tunnels = [];
       const firstSeg = (side) => sideSegments(g, side).find((s) => !g.breached.has(s.id)) || sideSegments(g, side)[0];

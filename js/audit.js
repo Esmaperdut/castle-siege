@@ -218,9 +218,6 @@ export function geometryViolations(g) {
             threat = true;
             break;
           }
-        } else if (zone && d.cfg.antiSiege && s.kind === 'ram' && s.state === 'attack' && zone.segmentIds.includes(s.segId)) {
-          threat = true;
-          break;
         }
       }
     }

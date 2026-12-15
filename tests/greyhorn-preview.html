@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Greyhorn Deep — map design proposal</title>
+<style>
+  :root { --bg: #16130f; --panel: #221d17; --line: #4a3f30; --gold: #e5c687; --text: #e8dfcc; --dim: #a89a80; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 Georgia, 'Times New Roman', serif; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+    padding: 10px 18px; background: rgba(22, 19, 15, 0.96); border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 19px; letter-spacing: 0.08em; color: var(--gold); }
+  .sub { color: var(--dim); font-size: 12.5px; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  button.tg { cursor: pointer; font: bold 12px Georgia, serif; letter-spacing: 0.04em; padding: 5px 10px; border-radius: 5px;
+    border: 1px solid var(--line); background: #2b251d; color: var(--dim); }
+  button.tg.on { background: linear-gradient(180deg, #e5c687, #b58d46); color: #16130f; border-color: #f4dcab; }
+  main { max-width: 1320px; margin: 0 auto; padding: 14px 18px 40px; }
+  .stage { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
+  canvas#map { display: block; width: 100%; height: auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+  .card h2 { margin: 0 0 6px; font-size: 15px; color: var(--gold); letter-spacing: 0.05em; }
+  .card ul { margin: 0; padding-left: 18px; }
+  .card li { margin: 3px 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12px; color: var(--dim); }
+  .legend i { display: inline-block; width: 12px; height: 12px; border: 2px solid; margin-right: 5px; vertical-align: -2px; }
+  .verdict { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; }
+  .verdict textarea { flex: 1; min-height: 60px; background: #1b1712; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 13px Georgia, serif; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 9px; background: #3a3124; color: var(--gold); font-size: 11.5px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>GREYHORN DEEP — MAP PROPOSAL</h1>
+    <div class="sub">Built from your prototype · rendered with the real map code · not playable yet</div>
+  </div>
+  <div class="toggles">
+    <button class="tg on" data-k="storm">Night storm</button>
+    <button class="tg on" data-k="garrison">Battle-ready garrison</button>
+    <button class="tg on" data-k="attackers">Attackers marching</button>
+    <button class="tg" data-k="gateShut">Inner gate shut</button>
+    <button class="tg" data-k="geometry">Geometry overlay</button>
+    <button class="tg" data-k="hud">HUD-safe area</button>
+  </div>
+</header>
+<main>
+  <div class="stage"><canvas id="map" width="2560" height="1440"></canvas></div>
+  <div class="legend" id="legend" hidden>
+    <span><i style="border-color:#4fa3ff"></i>wall-walks (layer 1)</span>
+    <span><i style="border-color:#6fd36f"></i>yard &amp; the Deep (layer 0)</span>
+    <span><i style="border-color:#ffd24a"></i>towers / bastions</span>
+    <span><i style="border-color:#ff5a4a"></i>breachable gate &amp; wall runs</span>
+    <span><i style="border-color:#ff9a2a"></i>ladder / siege-tower docks</span>
+    <span><i style="border-color:#e070ff"></i>Horn Tower, its door &amp; the walled citadel yard</span>
+    <span><i style="border-color:#5fd0ff"></i>shallow river (wadeable, 75% speed)</span>
+    <span><i style="border-color:#9a8f80"></i>mountain (impassable)</span>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <h2>Revision 6: what changed</h2>
+      <ul>
+        <li>The citadel's <b>west and south walls are gone</b>, with their two towers. The mountains close the yard on those sides. The north-west tower stays, with a stair beside it up to the north wall.</li>
+        <li>The <b>inner gate</b> has moved down to the foot of the east wall and touches the mountain. A small <b>gate turret</b> ends the east wall just above it.</li>
+        <li>The <b>Horn Tower and its platform</b> sit in the middle of the larger yard, centred on the yard itself (not counting the stairs). The platform has <b>two stairs</b>: one at its bottom and one on its left.</li>
+        <li>The <b>left and right mountains</b> now start level with the walls they close against, not above them.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Kept from earlier revisions</h2>
+      <ul>
+        <li>The citadel is taller than the Long Wall: nobody can walk along the wall-walk from one to the other.</li>
+        <li>The courtyard is two zones, the <b>Citadel Yard</b> and <b>The Deep</b>.</li>
+        <li>The Culvert wall has 25% less health.</li>
+        <li>The walled causeway can only be entered at its foot.</li>
+        <li>The Inner Gate stays open until attacked, and opens again 3s after the last blow.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="verdict">
+    <textarea id="notes" placeholder="Notes / changes you want (optional) — kept in this browser"></textarea>
+  </div>
+</main>
+
+<script type="module">
+import { getCastle, WORLD_W, WORLD_H, getCourtyardRects, waterSpeedMul, inCausewayWall } from '../js/castles.js';
+import { bakeAnyCastleBase, drawAnyUnit } from '../js/artStyle.js';
+import { drawStorm } from '../js/stormAmbient.js';
+import { drawInnerGateLeaves } from '../js/gorgeTerrain.js';
+
+const castle = getCastle('greyhorn');
+const base = bakeAnyCastleBase(castle, 2);
+const cv = document.getElementById('map');
+const ctx = cv.getContext('2d');
+const S = cv.width / WORLD_W;
+
+const opts = { storm: true, garrison: true, attackers: true, geometry: false, hud: false, gateShut: false };
+for (const b of document.querySelectorAll('button.tg')) {
+  b.addEventListener('click', () => {
+    opts[b.dataset.k] = !opts[b.dataset.k];
+    b.classList.toggle('on', opts[b.dataset.k]);
+    document.getElementById('legend').hidden = !opts.geometry;
+  });
+}
+const notes = document.getElementById('notes');
+notes.value = localStorage.getItem('greyhorn-notes') || '';
+notes.addEventListener('input', () => localStorage.setItem('greyhorn-notes', notes.value));
+
+// attackers: columns walking each road from the top edge to the wall, looping
+const ATK = ['ork_boyz', 'ork_savage', 'ork_night_goblin', 'ork_black', 'ork_boyz', 'ork_forest_goblin', 'ork_troll'];
+const marchers = [];
+castle.approachRoads.forEach((road, ri) => {
+  for (let i = 0; i < 6; i++) marchers.push({ road, off: i * 0.16 + ri * 0.05, type: ATK[(i + ri) % ATK.length], lane: ((i % 3) - 1) * 14, seed: ri * 31 + i });
+});
+function along(wps, f) {
+  let total = 0;
+  const seg = [];
+  for (let i = 0; i < wps.length - 1; i++) { const l = Math.hypot(wps[i + 1].x - wps[i].x, wps[i + 1].y - wps[i].y); seg.push(l); total += l; }
+  let d = f * total;
+  for (let i = 0; i < seg.length; i++) {
+    if (d <= seg[i]) { const t = d / seg[i]; const a = wps[i], b = wps[i + 1]; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx: b.x - a.x, dy: b.y - a.y }; }
+    d -= seg[i];
+  }
+  const a = wps[wps.length - 2], b = wps[wps.length - 1];
+  return { x: b.x, y: b.y, dx: b.x - a.x, dy: b.y - a.y };
+}
+
+function drawGeometry() {
+  ctx.save();
+  ctx.lineWidth = 1.6;
+  const R = (r, c, fill) => { ctx.strokeStyle = c; ctx.strokeRect(r.x, r.y, r.w, r.h); if (fill) { ctx.fillStyle = fill; ctx.fillRect(r.x, r.y, r.w, r.h); } };
+  for (const c of castle.cliffs) R(c, '#9a8f80', 'rgba(154,143,128,0.18)');
+  ctx.save(); ctx.fillStyle = 'rgba(255,90,74,0.55)';
+  for (let y = 2; y < WORLD_H; y += 4) for (let x = 2; x < WORLD_W; x += 4) if (inCausewayWall(castle, x, y)) ctx.fillRect(x - 2, y - 2, 4, 4);
+  ctx.restore();
+  R(castle.keepPlatform, '#4fa3ff');
+  for (const r of getCourtyardRects(castle)) R(r, '#6fd36f', 'rgba(111,211,111,0.12)');
+  for (const r of castle.ramparts) R(r, '#4fa3ff', 'rgba(79,163,255,0.16)');
+  for (const s of castle.segments) R(s, '#ff5a4a', 'rgba(255,90,74,0.22)');
+  for (const t of castle.towers) { ctx.strokeStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.stroke(); }
+  for (const s of castle.stairs) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(s.topPt.x, s.topPt.y, 3, 0, 7); ctx.arc(s.botPt.x, s.botPt.y, 3, 0, 7); ctx.fill(); }
+  { const k = castle.keep; R(k, '#e070ff', 'rgba(224,112,255,0.15)'); ctx.fillStyle = '#e070ff'; ctx.beginPath(); ctx.arc(castle.keepDoor.x, castle.keepDoor.y, 5, 0, 7); ctx.fill(); }
+  R(castle.innerWard, '#e070ff');
+  ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#5fd0ff';
+  for (let y = 4; y < WORLD_H; y += 8) for (let x = 4; x < WORLD_W; x += 8) if (waterSpeedMul(castle, x, y) < 1) ctx.fillRect(x - 4, y - 4, 8, 8);
+  ctx.restore();
+  for (const sl of castle.dockSlots) {
+    ctx.strokeStyle = '#ff9a2a'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(sl.groundPt.x, sl.groundPt.y); ctx.lineTo(sl.rampartPt.x, sl.rampartPt.y); ctx.stroke();
+    ctx.fillStyle = '#ff9a2a'; ctx.beginPath(); ctx.arc(sl.groundPt.x, sl.groundPt.y, 4, 0, 7); ctx.fill();
+    ctx.font = 'bold 9px Georgia'; ctx.fillText(sl.types.includes('tower') ? 'L+T' : 'L', sl.groundPt.x + 6, sl.groundPt.y - 4);
+  }
+  ctx.setLineDash([6, 5]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 1.4;
+  for (const r of castle.approachRoads) { ctx.beginPath(); r.waypoints.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke(); }
+  ctx.setLineDash([]);
+  ctx.font = 'bold 11px Georgia';
+  ctx.fillStyle = '#fff';
+  for (const s of castle.segments) ctx.fillText(s.name, s.x, s.y - 4);
+  ctx.restore();
+}
+
+function frame(now) {
+  const t = now / 1000;
+  ctx.setTransform(S, 0, 0, S, 0, 0);
+  ctx.drawImage(base, 0, 0, WORLD_W, WORLD_H);
+  for (const s of castle.segments) if (s.inner) drawInnerGateLeaves(ctx, s, opts.gateShut, 1);
+
+  const units = [];
+  if (opts.garrison) {
+    castle.garrison.forEach((g, i) => units.push({ type: g.type, x: g.x, y: g.y + (g.layer === 1 ? 6 : 0), facing: g.x < 640 ? 1 : -1, state: 'idle', phase: (t * 0.8 + i * 0.13) % 1, seed: i }));
+  }
+  if (opts.attackers) {
+    for (const m of marchers) {
+      const f = ((t * 0.045 + m.off) % 1);
+      const p = along(m.road.waypoints, f * 0.92);
+      const l = Math.hypot(p.dx, p.dy) || 1;
+      units.push({ type: m.type, x: p.x - (p.dy / l) * m.lane, y: p.y + (p.dx / l) * m.lane, facing: p.dx >= 0 ? 1 : -1, state: 'walk', phase: (t * 1.6 + m.seed * 0.1) % 1, seed: m.seed });
+    }
+  }
+  units.sort((a, b) => a.y - b.y);
+  for (const u of units) drawAnyUnit(ctx, u.type, u.x, u.y, { state: u.state, phase: u.phase, facing: u.facing, time: t, scale: 1, seed: u.seed });
+
+  if (opts.storm) drawStorm(ctx, castle, t);
+  if (opts.geometry) drawGeometry();
+
+  // attackers' third
+  ctx.save();
+  ctx.setLineDash([10, 6]);
+  ctx.strokeStyle = 'rgba(255, 230, 170, 0.75)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, 240); ctx.lineTo(WORLD_W, 240); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = 'bold 12px Georgia';
+  ctx.fillStyle = 'rgba(255, 230, 170, 0.9)';
+  ctx.fillText('ATTACKERS’ FIELD — top third (240px)', 560, 234);
+  ctx.restore();
+
+  if (opts.hud) {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, 0, WORLD_W, castle.hudSafeTop);
+    ctx.fillRect(0, WORLD_H - castle.hudSafeBottom, WORLD_W, castle.hudSafeBottom);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

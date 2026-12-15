@@ -621,9 +621,333 @@ export const CASTLES = {
     ],
     cliffs: [],
   },
+  greyhorn: {
+    id: 'greyhorn',
+    name: 'Greyhorn Deep',
+    subtitle: 'Mountain Gorge · Long Wall & Rock Citadel',
+    description: 'A storm-lashed gorge sealed by a long curving wall. The Horn Tower stands on a walled platform in a citadel backed against the mountain, reached by a walled causeway or through the inner gate from the Deep.',
+    biome: 'gorge',
+    ambient: 'storm',
+    seed: 20261402,
+    hudSafeTop: 46,
+    hudSafeBottom: 58,
+    // Seen from behind: the enemy comes from the north across the open coomb (the whole top
+    // third of the map is free ground). The Long Wall bows out across the gorge in five straight
+    // runs; the steps between them hide behind four bastions.
+    outerRect: { x: 80, y: 274, w: 1090, h: 366 },
+    outerRects: [
+      { x: 80,   y: 280, w: 390, h: 360 },   // the citadel: its north and east walls, the mountains close the rest
+      { x: 470,  y: 322, w: 140, h: 288 },   // Long Wall run 1 + the Deep
+      { x: 610,  y: 294, w: 140, h: 316 },   // run 2
+      { x: 750,  y: 274, w: 140, h: 336 },   // run 3 (the Culvert)
+      { x: 890,  y: 294, w: 140, h: 316 },   // run 4
+      { x: 1030, y: 322, w: 140, h: 288 },   // run 5
+    ],
+    wallThickness: 56,
+    courtyard: { x: 80, y: 330, w: 1090, h: 310 },
+    courtyardRects: [
+      // citadel yard (the inner ward), around the walled platform of the Horn Tower
+      { x: 80,   y: 336, w: 334, h: 80,  zone: 'yard' },
+      { x: 80,   y: 560, w: 334, h: 80,  zone: 'yard' },
+      { x: 80,   y: 416, w: 95,  h: 144, zone: 'yard' },
+      { x: 319,  y: 416, w: 95,  h: 144, zone: 'yard' },
+      { x: 414,  y: 522, w: 56,  h: 88,  zone: 'yard' },    // inner gate passage, citadel <-> Deep
+      { x: 470,  y: 378, w: 140, h: 232 },   // the Deep, under each wall run
+      { x: 610,  y: 350, w: 140, h: 260 },
+      { x: 750,  y: 330, w: 140, h: 280 },
+      { x: 890,  y: 350, w: 140, h: 260 },
+      { x: 1030, y: 378, w: 140, h: 232 },
+    ],
+    // the citadel yard can only be entered through its gates (or over its walls)
+    innerWard: { x: 80, y: 336, w: 334, h: 304 },
+    // the hold: the slender Horn Tower, standing on a square walled platform in the middle of
+    // the citadel yard. The platform's wall-walk is reached only by its stairs (keepStairs); the
+    // tower can only be struck from up there.
+    keep: { id: 'horn', name: 'Horn Tower', shortName: 'HORN TOWER', style: 'horn', x: 227, y: 468, w: 40, h: 40, bannerX: 247, bannerY: 476, maxHp: 2500 },
+    keepDoor: { x: 247, y: 606 },
+    keepPlatform: { x: 175, y: 416, w: 144, h: 144 },
+    // the citadel ring stands taller than the Long Wall: no walking between their wall-walks
+    wallSteps: [{ x: 470, y0: 250, y1: 400 }],
+    keepStairs: ['stair_keep', 'stair_keep_w'],
+    // the stone causeway: a walled ramp up to the Citadel Gate, entered only at its foot
+    causeway: {
+      pts: [{ x: 378, y: 104 }, { x: 366, y: 150 }, { x: 330, y: 196 }, { x: 296, y: 228 }, { x: 290, y: 258 }, { x: 290, y: 300 }],
+      halfWidth: 34,
+      wall: 8,
+    },
+    commanderStart: { x: 700, y: 440, layer: 0 },
+    zoneNames: {
+      courtyard: { name: 'The Deep',                shortName: 'THE DEEP' },
+      yard:      { name: 'Citadel Yard',            shortName: 'CITADEL YARD' },
+      wall_n:    { name: 'The Long Wall',           shortName: 'LONG WALL' },
+      wall_w:    { name: 'Greyhorn Citadel',        shortName: 'CITADEL' },
+      wall_e:    { name: 'Horn Tower Walls',        shortName: 'HORN TOWER' },
+    },
+    zoneLabelPts: {
+      courtyard: { x: 700, y: 574 },
+      yard:      { x: 127, y: 600 },
+      wall_n:    { x: 820, y: 252 },
+      wall_w:    { x: 275, y: 258 },
+      wall_e:    { x: 247, y: 406 },
+    },
+    ramparts: [
+      // the citadel: a north wall from the mountain to the Long Wall, and an east wall down to
+      // the inner gate (the mountains close its west and south sides)
+      { id: 'cit_n',  side: 'N', zoneGroup: 'W', x: 80,   y: 280, w: 390, h: 56 },
+      { id: 'cit_e',  side: 'E', zoneGroup: 'W', x: 414,  y: 280, w: 56,  h: 242 },
+      // the Horn Tower's walled platform
+      { id: 'kp_n',   side: 'N', zoneGroup: 'E', x: 175,  y: 416, w: 144, h: 52 },
+      { id: 'kp_s',   side: 'S', zoneGroup: 'E', x: 175,  y: 508, w: 144, h: 52 },
+      { id: 'kp_w',   side: 'W', zoneGroup: 'E', x: 175,  y: 468, w: 52,  h: 40 },
+      { id: 'kp_e',   side: 'E', zoneGroup: 'E', x: 267,  y: 468, w: 52,  h: 40 },
+      { id: 'lw_1',   side: 'N', zoneGroup: 'N', x: 470,  y: 322, w: 140, h: 56 },
+      { id: 'lw_2',   side: 'N', zoneGroup: 'N', x: 610,  y: 294, w: 140, h: 56 },
+      { id: 'lw_3',   side: 'N', zoneGroup: 'N', x: 750,  y: 274, w: 140, h: 56 },
+      { id: 'lw_4',   side: 'N', zoneGroup: 'N', x: 890,  y: 294, w: 140, h: 56 },
+      { id: 'lw_5',   side: 'N', zoneGroup: 'N', x: 1030, y: 322, w: 140, h: 56 },
+    ],
+    towers: [
+      { id: 'tower_cit_nw', name: 'Citadel North-West', x: 112, y: 312, r: 42, rangeBonus: 1.40 },
+      { id: 'tower_gate_w', name: 'Gate Tower West',    x: 218, y: 302, r: 34, rangeBonus: 1.45 },
+      { id: 'tower_gate_e', name: 'Gate Tower East',    x: 362, y: 302, r: 34, rangeBonus: 1.45 },
+      { id: 'tower_cit_ne', name: 'Citadel North-East', x: 438, y: 312, r: 40, rangeBonus: 1.40 },
+      { id: 'tower_gate_turret', name: 'Inner Gate Turret', x: 442, y: 498, r: 24, rangeBonus: 1.25 },
+      { id: 'bastion_1',    name: 'First Bastion',      x: 610, y: 308, r: 28, rangeBonus: 1.35 },
+      { id: 'bastion_2',    name: 'Culvert Bastion W',  x: 750, y: 284, r: 26, rangeBonus: 1.35 },
+      { id: 'bastion_3',    name: 'Culvert Bastion E',  x: 890, y: 284, r: 26, rangeBonus: 1.35 },
+      { id: 'bastion_4',    name: 'Far Bastion',        x: 1030, y: 308, r: 28, rangeBonus: 1.35 },
+    ],
+    stairs: [
+      // the citadel walls: up to the north wall beside the north-west tower, and in the corner
+      { id: 'stair_cit_nw', x: 150, y: 336, w: 68, h: 34, ascendDir: 'up',    topPt: { x: 184, y: 320 }, botPt: { x: 184, y: 380 }, fan: { cx: 184, cy: 336, r: 34, a0: 0, a1: Math.PI } },
+      { id: 'stair_cit_ne', x: 364, y: 336, w: 50, h: 50, ascendDir: 'right', topPt: { x: 424, y: 352 }, botPt: { x: 380, y: 372 }, fan: { cx: 414, cy: 336, r: 50, a0: Math.PI * 0.5, a1: Math.PI } },
+      // the Horn Tower platform: two stairs, at its bottom and on its left
+      { id: 'stair_keep',   x: 217, y: 560, w: 60, h: 30, ascendDir: 'up',    topPt: { x: 247, y: 544 }, botPt: { x: 247, y: 598 }, fan: { cx: 247, cy: 560, r: 30, a0: 0, a1: Math.PI } },
+      { id: 'stair_keep_w', x: 145, y: 458, w: 30, h: 60, ascendDir: 'right', topPt: { x: 191, y: 488 }, botPt: { x: 137, y: 488 }, fan: { cx: 175, cy: 488, r: 30, a0: Math.PI * 0.5, a1: Math.PI * 1.5 } },
+      { id: 'stair_lw_2',  x: 642, y: 350, w: 76, h: 38, ascendDir: 'up', topPt: { x: 680, y: 334 }, botPt: { x: 680, y: 398 }, fan: { cx: 680, cy: 350, r: 38, a0: 0, a1: Math.PI } },
+      { id: 'stair_lw_4',  x: 922, y: 350, w: 76, h: 38, ascendDir: 'up', topPt: { x: 960, y: 334 }, botPt: { x: 960, y: 398 }, fan: { cx: 960, cy: 350, r: 38, a0: 0, a1: Math.PI } },
+    ],
+    segments: [
+      {
+        id: 'citadel_gate', name: 'Citadel Gate', kind: 'gate', side: 'N', zoneGroup: 'W',
+        x: 252, y: 278, w: 76, h: 60, maxHp: 1000,
+        approachDir: 'down',
+        dockPoint: { x: 290, y: 246 },
+        entryPoint: { x: 290, y: 354 },
+        rampartPoint: { x: 290, y: 306 },
+        hasTurrets: false,
+      },
+      {
+        // inner gate: struck from the Deep, opens the citadel yard
+        // wooden: archers in the Deep can shoot it (arrows bite into timber, not stone)
+        id: 'inner_gate', name: 'Inner Gate', kind: 'gate', inner: true, wooden: true, side: 'E', zoneGroup: 'W',
+        // at the foot of the east wall, between its turret and the mountain
+        x: 414, y: 522, w: 56, h: 88, maxHp: 900,
+        approachDir: 'left',
+        dockPoint: { x: 496, y: 566 },
+        entryPoint: { x: 392, y: 566 },
+        rampartPoint: { x: 442, y: 494 },
+        hasTurrets: false,
+      },
+      {
+        id: 'wall_west', name: 'West Wall Run', kind: 'wall', side: 'N', zoneGroup: 'N',
+        x: 500, y: 320, w: 80, h: 60, maxHp: 780,
+        approachDir: 'down',
+        dockPoint: { x: 540, y: 288 },
+        entryPoint: { x: 540, y: 394 },
+        rampartPoint: { x: 540, y: 350 },
+      },
+      {
+        id: 'culvert', name: 'The Culvert', kind: 'wall', side: 'N', zoneGroup: 'N',
+        x: 780, y: 272, w: 80, h: 60, maxHp: 585, // the river undercuts it: 25% weaker than the other runs
+        approachDir: 'down',
+        dockPoint: { x: 820, y: 240 },
+        entryPoint: { x: 820, y: 346 },
+        rampartPoint: { x: 820, y: 302 },
+      },
+      {
+        id: 'wall_east', name: 'East Wall Run', kind: 'wall', side: 'N', zoneGroup: 'N',
+        x: 1060, y: 320, w: 80, h: 60, maxHp: 780,
+        approachDir: 'down',
+        dockPoint: { x: 1100, y: 288 },
+        entryPoint: { x: 1100, y: 394 },
+        rampartPoint: { x: 1100, y: 350 },
+      },
+    ],
+    dockSlots: [
+      { id: 'cit_1', side: 'N', zoneGroup: 'W', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 168,  y: 250 }, rampartPt: { x: 168,  y: 298 }, segmentId: 'citadel_gate' },
+      { id: 'lw_2',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 680,  y: 264 }, rampartPt: { x: 680,  y: 312 }, segmentId: 'culvert' },
+      { id: 'lw_4',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 960,  y: 264 }, rampartPt: { x: 960,  y: 312 }, segmentId: 'culvert' },
+      { id: 'lw_5',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder'],          groundPt: { x: 1150, y: 292 }, rampartPt: { x: 1150, y: 340 }, segmentId: 'wall_east' },
+    ],
+    approachRoads: [
+      // the stone causeway starts where the track bends towards the gate (causewayFrom = waypoint index)
+      { id: 'road_causeway', side: 'N', spawnPt: { x: 380,  y: -44 }, targetSegment: 'citadel_gate', causeway: true, causewayFrom: 1, waypoints: [{ x: 380, y: -44 }, { x: 378, y: 104 }, { x: 366, y: 150 }, { x: 330, y: 196 }, { x: 296, y: 228 }, { x: 290, y: 246 }] },
+      { id: 'road_nw',       side: 'N', spawnPt: { x: -52,  y: 120 }, targetSegment: 'citadel_gate', waypoints: [{ x: -52, y: 120 },  { x: 200, y: 84 },  { x: 378, y: 104 }, { x: 366, y: 150 }, { x: 330, y: 196 }, { x: 296, y: 228 }, { x: 290, y: 246 }] },
+      { id: 'road_n_west',   side: 'N', spawnPt: { x: 560,  y: -44 }, targetSegment: 'wall_west',    waypoints: [{ x: 560, y: -44 },  { x: 556, y: 140 }, { x: 540, y: 288 }] },
+      { id: 'road_n',        side: 'N', spawnPt: { x: 740,  y: -44 }, targetSegment: 'culvert',      waypoints: [{ x: 740, y: -44 },  { x: 764, y: 120 }, { x: 820, y: 240 }] },
+      { id: 'road_n_east',   side: 'N', spawnPt: { x: 1100, y: -44 }, targetSegment: 'wall_east',    waypoints: [{ x: 1100, y: -44 }, { x: 1100, y: 140 }, { x: 1100, y: 288 }] },
+      { id: 'road_ne',       side: 'N', spawnPt: { x: 1332, y: 120 }, targetSegment: 'wall_east',    waypoints: [{ x: 1332, y: 120 }, { x: 1210, y: 160 }, { x: 1100, y: 288 }] },
+    ],
+    scenicTrees: [],
+    // a shallow stream: wadeable everywhere (units slow down in it). It rises in the coomb,
+    // passes under the Culvert, crosses the Deep and leaves through a cleft in the back rocks.
+    stream: [
+      { x: 900, y: -10 }, { x: 884, y: 70 }, { x: 856, y: 140 }, { x: 832, y: 205 }, { x: 820, y: 262 },
+      { x: 820, y: 340 }, { x: 830, y: 420 }, { x: 850, y: 500 }, { x: 864, y: 570 }, { x: 872, y: 640 }, { x: 880, y: 730 },
+    ],
+    streamWidth: 20,
+    streamSpeedMul: 0.75,
+    // mountain walls of the gorge: impassable for everyone
+    cliffs: [
+      // the side mountains start level with the walls they close against
+      { x: 0,    y: 280, w: 80,  h: 440, kind: 'mountain', edge: 'left' },
+      { x: 1170, y: 322, w: 110, h: 398, kind: 'mountain', edge: 'right' },
+      { x: 414,  y: 610, w: 756, h: 110, kind: 'mountain', edge: 'bottom' },
+      { x: 80,   y: 640, w: 334, h: 80,  kind: 'mountain', edge: 'bottom' },
+    ],
+    // "battle-ready" opening garrison: archers lining the Long Wall, crossbows on the citadel
+    // towers, shields and halberds behind the Culvert, the gates and the Horn Tower.
+    garrison: [
+      { type: 'defender_longbowman',  x: 500,  y: 340, layer: 1 },
+      { type: 'defender_longbowman',  x: 660,  y: 312, layer: 1 },
+      { type: 'defender_longbowman',  x: 720,  y: 312, layer: 1 },
+      { type: 'defender_longbowman',  x: 780,  y: 292, layer: 1 },
+      { type: 'defender_longbowman',  x: 860,  y: 292, layer: 1 },
+      { type: 'defender_longbowman',  x: 920,  y: 312, layer: 1 },
+      { type: 'defender_longbowman',  x: 1000, y: 312, layer: 1 },
+      { type: 'defender_longbowman',  x: 1140, y: 340, layer: 1 },
+      { type: 'defender_crossbowman', x: 218,  y: 302, layer: 1 },
+      { type: 'defender_crossbowman', x: 362,  y: 302, layer: 1 },
+      { type: 'defender_crossbowman', x: 112,  y: 312, layer: 1 },
+      { type: 'defender_crossbowman', x: 438,  y: 312, layer: 1 },
+      { type: 'defender_halberdier',  x: 820,  y: 302, layer: 1 },
+      { type: 'defender_shieldbearer', x: 540, y: 350, layer: 1 },
+      { type: 'defender_shieldbearer', x: 1100, y: 350, layer: 1 },
+      { type: 'defender_shieldbearer', x: 168, y: 300, layer: 1 },
+      { type: 'defender_shieldbearer', x: 790, y: 392, layer: 0 },
+      { type: 'defender_shieldbearer', x: 290, y: 360, layer: 0 },
+      { type: 'defender_crossbowman', x: 200,  y: 440, layer: 1 },
+      { type: 'defender_crossbowman', x: 442,  y: 498, layer: 1 },
+      { type: 'defender_halberdier',  x: 392,  y: 580, layer: 0 },
+      { type: 'defender_mason',       x: 247,  y: 616, layer: 0 },
+    ],
+  },
 };
 
-export const CASTLE_LIST = [CASTLES.stonekeep, CASTLES.ironcrag, CASTLES.riverwatch, CASTLES.emberhold, CASTLES.frostmarch];
+/**
+ * Speed multiplier for a ground unit at (x, y): units wading the shallow stream of a map
+ * (castle.stream, a polyline) move at castle.streamSpeedMul; elsewhere 1. Cached on an 8px grid.
+ */
+/**
+ * True at a step between wall-walks of different heights (castle.wallSteps: vertical lines where a
+ * taller wall meets a lower one). Nobody walks across one on layer 1.
+ */
+export function inWallStep(castle, x, y, pad = 0) {
+  for (const w of castle.wallSteps) {
+    if (Math.abs(x - w.x) < 3 + pad && y >= w.y0 && y <= w.y1) return true;
+  }
+  return false;
+}
+
+/** The stairs that lead onto a hold's walled platform (Greyhorn Deep); empty when it has none. */
+export function keepStairsOf(castle) {
+  if (!castle.keepStairs) return [];
+  return castle.keepStairs.map((id) => castle.stairs.find((s) => s.id === id)).filter(Boolean);
+}
+/** True on the walled platform around a hold (its wall-walk surrounds the hold). */
+export function onKeepPlatform(castle, x, y, pad = 0) {
+  const p = castle.keepPlatform;
+  return !!p && x >= p.x - pad && x <= p.x + p.w + pad && y >= p.y - pad && y <= p.y + p.h + pad;
+}
+/**
+ * True inside the parapet walls of a walled causeway (solid for invaders and engines). The
+ * causeway is open only at its foot (before its first point); it ends inside the castle wall.
+ */
+export function inCausewayWall(castle, x, y, pad = 0) {
+  const cw = castle.causeway;
+  if (!cw) return false;
+  const pts = cw.pts;
+  let best = Infinity;
+  let bestI = 0;
+  let bestT = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy || 1;
+    const tr = ((x - a.x) * dx + (y - a.y) * dy) / l2;
+    const t = Math.max(0, Math.min(1, tr));
+    const d = Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+    if (d < best) { best = d; bestI = i; bestT = tr; }
+  }
+  if (bestI === 0 && bestT < 0) return false; // the open foot of the ramp
+  if (bestI === pts.length - 2 && bestT > 1) return false; // its head runs into the gate
+  return best >= cw.halfWidth - pad && best <= cw.halfWidth + cw.wall + pad;
+}
+
+// Inner gates that are currently shut (they stand open until attacked). Kept per castle so the
+// static movement helpers below can see it; the simulation updates it every step.
+const closedGates = new WeakMap();
+export function setClosedGates(castle, segs) {
+  if (segs && segs.length) closedGates.set(castle, segs);
+  else closedGates.delete(castle);
+}
+export function inClosedGate(castle, x, y, pad = 0) {
+  const segs = closedGates.get(castle);
+  if (!segs) return false;
+  for (const s of segs) if (x >= s.x - pad && x <= s.x + s.w + pad && y >= s.y - pad && y <= s.y + s.h + pad) return true;
+  return false;
+}
+
+export function waterSpeedMul(castle, x, y) {
+  if (!castle.stream) return 1;
+  let grid = castle._waterGrid;
+  if (!grid) {
+    const C = 8, cols = Math.ceil(WORLD_W / C), rows = Math.ceil(WORLD_H / C);
+    grid = new Uint8Array(cols * rows);
+    const half = (castle.streamWidth || 20) * 0.5;
+    const pts = castle.stream;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const px = c * C + C * 0.5, py = r * C + C * 0.5;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy || 1)));
+          if (Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t)) <= half) { grid[r * cols + c] = 1; break; }
+        }
+      }
+    }
+    Object.defineProperty(castle, '_waterGrid', { value: grid, enumerable: false });
+  }
+  const cols = Math.ceil(WORLD_W / 8);
+  const c = Math.floor(x / 8), r = Math.floor(y / 8);
+  if (c < 0 || r < 0 || c >= cols || r * cols + c >= grid.length) return 1;
+  return grid[r * cols + c] ? (castle.streamSpeedMul ?? 0.75) : 1;
+}
+
+export const CASTLE_LIST = [CASTLES.stonekeep, CASTLES.ironcrag, CASTLES.riverwatch, CASTLES.emberhold, CASTLES.frostmarch, CASTLES.greyhorn];
+
+/**
+ * Every hold of a castle: the single Keep on most maps, or several (Greyhorn Deep has two).
+ * Each hold is a solid rect with its own door, HP and treasury income; troops muster at the
+ * door of whichever living hold is closest to their post.
+ */
+export function getKeeps(castle) {
+  if (castle._keepList) return castle._keepList;
+  const list = castle.keeps && castle.keeps.length
+    ? castle.keeps
+    : [{ id: 'keep', name: 'The Keep', shortName: 'KEEP', ...castle.keep, door: castle.keepDoor }];
+  Object.defineProperty(castle, '_keepList', { value: list, enumerable: false });
+  return list;
+}
+
+/** True when (x, y) lies inside any hold rect (grown by pad). */
+export function pointInAnyKeep(castle, x, y, pad = 0) {
+  const ks = getKeeps(castle);
+  for (let i = 0; i < ks.length; i++) if (pointInRect(x, y, ks[i], pad)) return ks[i];
+  return null;
+}
 
 const SIDE_META = {
   N: { name: 'North Wall', shortName: 'NORTH WALL' },
@@ -720,24 +1044,35 @@ function buildCastleZones(castle) {
     rawCourtPts.push({ x: seg.entryPoint.x + dx, y: seg.entryPoint.y + dy });
   }
   const courtGuardPts = rawCourtPts.filter((pt) => isOnCourtyardFloor(castle, pt.x, pt.y, 12));
-  const courtMeta = castle.zoneNames?.courtyard || { name: 'Courtyard', shortName: 'COURTYARD' };
-  const courtLabel = castle.zoneLabelPts?.courtyard || { x: k.x + k.w * 0.5, y: c.y + c.h - 24 };
-
-  zones.push({
-    id: 'courtyard',
-    name: courtMeta.name,
-    shortName: courtMeta.shortName,
-    layer: 0,
-    side: null,
-    rect: { x: c.x, y: c.y, w: c.w, h: c.h },
-    rects: courtRects,
-    towers: [],
-    towerIds: [],
-    segmentIds: castle.segments.map((s) => s.id),
-    dockSlotIds: [],
-    labelPt: courtLabel,
-    guardPts: courtGuardPts,
-  });
+  // A castle may split its ground floor into several zones (courtyardRects tagged `zone`);
+  // untagged rects form the main 'courtyard' zone.
+  const groundIds = ['courtyard', ...new Set(courtRects.map((r) => r.zone).filter(Boolean))];
+  const split = groundIds.length > 1;
+  for (const zid of groundIds) {
+    const rects = split ? courtRects.filter((r) => (r.zone || 'courtyard') === zid) : courtRects;
+    const inZone = (x, y, pad) => rects.some((r) => pointInRect(x, y, r, pad));
+    const meta = castle.zoneNames?.[zid] || { name: 'Courtyard', shortName: 'COURTYARD' };
+    const bx0 = Math.min(...rects.map((r) => r.x)), by0 = Math.min(...rects.map((r) => r.y));
+    const bx1 = Math.max(...rects.map((r) => r.x + r.w)), by1 = Math.max(...rects.map((r) => r.y + r.h));
+    const rect = split ? { x: bx0, y: by0, w: bx1 - bx0, h: by1 - by0 } : { x: c.x, y: c.y, w: c.w, h: c.h };
+    const label = castle.zoneLabelPts?.[zid] || { x: k.x + k.w * 0.5, y: c.y + c.h - 24 };
+    zones.push({
+      id: zid,
+      name: meta.name,
+      shortName: meta.shortName,
+      layer: 0,
+      side: null,
+      split,
+      rect,
+      rects,
+      towers: [],
+      towerIds: [],
+      segmentIds: castle.segments.filter((s) => !split || (s.entryPoint && inZone(s.entryPoint.x, s.entryPoint.y, 24))).map((s) => s.id),
+      dockSlotIds: [],
+      labelPt: label,
+      guardPts: split ? courtGuardPts.filter((pt) => inZone(pt.x, pt.y, 0)) : courtGuardPts,
+    });
+  }
 
   // Wall zones (North, South, West, East) supporting single or multi-segment compound ramparts
   for (const group of ['N', 'S', 'W', 'E']) {
@@ -833,6 +1168,11 @@ function buildCastleZones(castle) {
 
 for (const c of CASTLE_LIST) buildCastleZones(c);
 
+/** True when the castle splits its ground floor into several zones (Greyhorn Deep). */
+export function hasSplitGround(castle) {
+  return !!castle && !!castle.zones && castle.zones.filter((z) => z.layer === 0).length > 1;
+}
+
 export function getZoneById(castle, zoneId) {
   if (!castle || !zoneId) return null;
   if (castle.zoneById) return castle.zoneById.get(zoneId) || null;
@@ -842,6 +1182,17 @@ export function getZoneById(castle, zoneId) {
 export function isPointInZone(castle, zone, x, y, pad = 6, breachedSet = null) {
   if (!castle || !zone) return false;
   if (zone.layer === 0) {
+    if (zone.split) {
+      if (!zone.rects.some((r) => pointInRect(x, y, r, pad))) {
+        if (!breachedSet || !breachedSet.size) return false;
+        for (const id of breachedSet) {
+          const seg = castle.segments.find((s) => s.id === id);
+          if (seg && zone.segmentIds.includes(id) && pointInRect(x, y, seg, pad)) return true;
+        }
+        return false;
+      }
+      return true;
+    }
     if (isInCourtyardArea(castle, x, y, pad)) return true;
     if (breachedSet && breachedSet.size > 0) {
       for (const id of breachedSet) {
@@ -863,7 +1214,22 @@ export function isPointInZone(castle, zone, x, y, pad = 6, breachedSet = null) {
 
 export function getZoneAt(castle, x, y, layer, prevZoneId = null) {
   if (!castle || !castle.zones || !castle.zones.length) return null;
-  if (layer === 0) return getZoneById(castle, 'courtyard') || castle.zones[0];
+  if (layer === 0) {
+    const ground = castle.zones.filter((z) => z.layer === 0);
+    if (ground.length > 1) {
+      for (const z of ground) if (z.rects.some((r) => pointInRect(x, y, r, 0))) return z;
+      let best = null;
+      let bestD = Infinity;
+      for (const z of ground) {
+        for (const r of z.rects) {
+          const d = Math.hypot(x - Math.max(r.x, Math.min(r.x + r.w, x)), y - Math.max(r.y, Math.min(r.y + r.h, y)));
+          if (d < bestD) { bestD = d; best = z; }
+        }
+      }
+      if (best) return best;
+    }
+    return getZoneById(castle, 'courtyard') || castle.zones[0];
+  }
 
   const wallZones = castle.zones.filter((z) => z.layer === 1);
   const matches = wallZones.filter((z) => isPointInZone(castle, z, x, y, 4));
@@ -983,7 +1349,7 @@ export function isOnCourtyardFloor(castle, x, y, margin = 8) {
   for (let i = 0; i < probes.length; i++) {
     if (!isInCourtyardArea(castle, x + probes[i][0], y + probes[i][1], 0)) return false;
   }
-  if (pointInRect(x, y, castle.keep, margin)) return false;
+  if (pointInAnyKeep(castle, x, y, margin)) return false;
   for (const t of castle.towers) {
     if (pointInCircle(x, y, t.x, t.y, t.r + 1)) return false;
   }
@@ -995,6 +1361,7 @@ export function isOnCourtyardFloor(castle, x, y, margin = 8) {
  * crenellated rim) and intact rampart bands (excluding breached holes).
  */
 export function isOnRampartSurface(castle, x, y, breachedSet = null, margin = 5) {
+  if (castle.wallSteps && inWallStep(castle, x, y, margin)) return false;
   const towerMargin = Math.max(margin + 1, 7);
   for (const t of castle.towers) {
     if (pointInCircle(x, y, t.x, t.y, t.r - towerMargin)) return true;
@@ -1159,6 +1526,7 @@ export function resolveDefenderMovement(castle, x, y, layer, nx, ny, breachedSet
   let outLayer = layer;
 
   const canStep = (fromX, fromY, tx, ty, curLayer) => {
+    if (curLayer === 0 && inClosedGate(castle, tx, ty, 2) && !inClosedGate(castle, fromX, fromY, 2)) return -1;
     const onStairNow = getStairCorridorAt(castle, fromX, fromY);
     const stairAtTarget = getStairCorridorAt(castle, tx, ty);
 
