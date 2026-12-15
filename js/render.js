@@ -180,6 +180,7 @@ function drawSiegeEntity(ctx, g, s, t) {
     flash: s.flash,
     seed: engineSeed(s),
   };
+  if (s.state === 'destroyed') opts.wreckT = s.wreckT || 0;
   if (s.kind === 'ladder') {
     opts.raise = s.state === 'docked' ? clamp((s.dockT || 0) / 0.45, 0, 1) : 1;
     opts.load = s.state === 'docked' && s.climberIds ? Math.min(3, s.climberIds.length) : 0;

@@ -28,13 +28,15 @@
   .verdict textarea { flex: 1; min-width: 300px; height: 34px; background: #14130f; color: #e8dcc0; border: 1px solid #3a3426; border-radius: 4px; font: 12px Georgia, serif; padding: 5px 7px; }
   #summary { width: 100%; max-width: 1100px; height: 170px; background: #14130f; color: #cfe8d6; border: 1px solid #3a3426; border-radius: 4px; font: 12px Consolas, monospace; padding: 8px; box-sizing: border-box; }
   .legend { display: flex; gap: 18px; flex-wrap: wrap; color: #b8a986; font-size: 12px; margin: 6px 0 0; }
+  .note { margin: 0 0 8px; padding: 6px 9px; background: #2a2418; border-left: 3px solid #c9a227; color: #e5d3a0; font-size: 13px; }
+  .card.prop { border-color: #6b5a2c; }
   .sw { display: inline-block; width: 12px; height: 12px; border: 1px solid #17110a; vertical-align: -2px; margin-right: 4px; }
 </style>
 </head>
 <body>
 <header>
   <h1>THE UNDEAD — FACTION DESIGN PROPOSAL</h1>
-  <p>Woodcut (A) style · live loops · not in the game yet</p>
+  <p>Revision 3 · Woodcut (A) style · live loops · not in the game yet</p>
   <div class="ctl" id="fxCtl">
     <button data-fx="0">WOODCUT (A)</button>
     <button data-fx="1" class="on">WOODCUT (A) + ANIMATIONS</button>
@@ -43,7 +45,7 @@
     <button data-s="1" class="on">1×</button>
     <button data-s="0.4">0.4×</button>
   </div>
-  <nav><a href="#units">Units</a><a href="#scale">Scale</a><a href="#engines">Siege engines</a><a href="#feedback">Your verdicts</a></nav>
+  <nav><a href="#rev2">Revision 3</a><a href="#units">Units</a><a href="#scale">Scale</a><a href="#engines">Siege engines</a><a href="#feedback">Your verdicts</a></nav>
 </header>
 
 <h3 class="sec">PALETTE</h3>
@@ -53,6 +55,18 @@
   <span><i class="sw" style="background:#7b4a2a"></i>rust</span><span><i class="sw" style="background:#26262c"></i>sable iron</span>
   <span><i class="sw" style="background:#2f3a35"></i>shroud</span><span><i class="sw" style="background:#8d9a72"></i>rot</span>
   <span><i class="sw" style="background:#ab968a"></i>stitched flesh</span><span><i class="sw" style="background:#7dffb4"></i>grave-green (glow)</span>
+</div>
+
+<h3 class="sec" id="rev2">REVISION 3 — FOR YOUR APPROVAL</h3>
+<p class="intro">From your verdicts: (1) the <b>Barrow Bowman</b> is rebuilt on the approved bare skeleton model (card below). (2) The destroyed <a href="#engines" style="color:#c9b88e">siege tower</a> (Human Belfry and Undead Charnel Spire) is redesigned: it no longer lies flat like a fallen ladder; it now collapses (see the new "collapse" column on the tower sheet). The bare model, the Spearman, the Swordsman and the ram you approved in revision 2 are kept below for reference.</p>
+<div id="proposal"></div>
+<div class="card">
+  <h2>The bare skeleton model <span style="font-size:12px;color:#8fd8ac">· approved in revision 2</span></h2>
+  <p class="pitch">One shared model for every skeleton foot soldier. Each bone is drawn on its own in a fine ink line: the skull (brow, deep orbit with the grave-light, nasal cavity, cheekbone, single teeth, a hinged jaw), the neck, thoracic and lumbar vertebrae, five pairs of ribs on a sternum, the shoulder blade and collarbone, a side-view pelvis with the sacrum, the thigh bone and kneecap, shin and calf bones, upper arm and both forearm bones, and bony hands and feet. Three bone tints (fresh, grave-yellowed, rain-greyed) and small damage (a cracked skull, a missing tooth, a snapped rib) keep a rank from looking cloned.</p>
+  <canvas id="anatomy"></canvas>
+  <div class="tag">IN-GAME SIZE (×1 and ×2) — walk · attack</div>
+  <canvas id="anatomySmall"></canvas>
+  <div id="bareVerdict"></div>
 </div>
 
 <h3 class="sec" id="units">UNITS</h3>
@@ -83,7 +97,7 @@
 import { drawWoodcutUnit } from '../js/woodcutArt.js';
 import { drawWoodcutLadder, drawWoodcutRam } from '../js/siegeLadderRamArt.js';
 import { drawWoodcutSiegeTower } from '../js/siegeTowerArt.js';
-import { UNDEAD_UNITS, UNDEAD_UNIT_TYPES } from '../js/undeadArt.js';
+import { UNDEAD_UNITS, UNDEAD_UNIT_TYPES, drawBareSkeletonStudy } from '../js/undeadArt.js';
 import { drawUndeadLadder, drawUndeadRam, drawUndeadTower, UNDEAD_SIEGE_NOTES } from '../js/undeadSiegeArt.js';
 import '../js/woodcutNewUnits.js';
 
@@ -142,11 +156,12 @@ const STATES = ['walk', 'attack', 'idle', 'hit', 'death'];
 const W = 1100, H = 180;
 const views = [];
 const cards = document.getElementById('cards');
+document.getElementById('bareVerdict').append(verdictBox('bare_model', 'Bare skeleton model'));
 for (const u of UNDEAD_UNITS) {
   const meta = UNDEAD_UNIT_TYPES[u.type];
   const card = document.createElement('div');
-  card.className = 'card';
-  card.innerHTML = `<h2>${meta.name}</h2><p class="from">Reference: ${u.from}</p><p class="pitch">${u.pitch}</p><ul>${u.anim.map((a) => `<li>${a}</li>`).join('')}</ul>`;
+  card.className = u.group === 'proposal' ? 'card prop' : 'card';
+  card.innerHTML = `<h2>${meta.name}${u.group === 'proposal' ? ' <span style="font-size:12px;color:#c9a227">· proposal</span>' : ''}</h2><p class="from">Reference: ${u.from}</p>${u.note ? `<p class="note">${u.note}</p>` : ''}<p class="pitch">${u.pitch}</p><ul>${u.anim.map((a) => `<li>${a}</li>`).join('')}</ul>`;
   const cv = makeCanvas(W, H);
   card.append(cv);
   views.push({ kind: 'states', type: u.type, meta, ctx: cv.getContext('2d') });
@@ -158,12 +173,57 @@ for (const u of UNDEAD_UNITS) {
     card.append(tag, cv2);
     views.push({ kind: 'variants', type: u.type, meta, ctx: cv2.getContext('2d'), names: u.variants });
   }
-  card.append(verdictBox(u.type, meta.name));
-  cards.append(card);
+  card.append(verdictBox(u.vid || u.type, meta.name + (u.rev ? ` (rev. ${u.rev})` : '')));
+  (u.group === 'proposal' ? document.getElementById('proposal') : cards).append(card);
 }
 
 function label(ctx, txt, x, y) {
   ctx.fillStyle = 'rgba(40,30,20,0.65)'; ctx.font = '11px Georgia'; ctx.textAlign = 'center'; ctx.fillText(txt, x, y);
+}
+
+// ------------------------------------------------------------ anatomy plate (bare model)
+const AW = 1100, AH = 380, AS = 9.2, AX = 250, AY = 350;
+const acv = makeCanvas(AW, AH); acv.id = 'anatomy';
+document.getElementById('anatomy').replaceWith(acv);
+const actx = acv.getContext('2d');
+const asm = makeCanvas(AW, 110);
+document.getElementById('anatomySmall').replaceWith(asm);
+const asctx = asm.getContext('2d');
+// landmarks of the rest pose (model units), label side: -1 left, 1 right
+const PARTS = [
+  ['skull · hinged jaw', -1.2, -31, -1], ['cervical vertebrae', -0.8, -26.2, -1], ['scapula', -2.2, -22.8, -1], ['thoracic spine', -1.9, -20.5, -1],
+  ['lumbar vertebrae', -1.1, -15.6, -1], ['sacrum · coccyx', -2.1, -11.8, -1], ['femur', -0.1, -8.6, -1], ['fibula · tibia', -0.6, -4.2, -1],
+  ['orbit · grave-light', 2.9, -30.2, 1], ['teeth · mandible', 3.9, -27.6, 1], ['clavicle', 1.8, -24.7, 1], ['sternum', 3.75, -22, 1], ['five ribs a side', 2.4, -21.3, 1],
+  ['ilium · pelvis', 2.3, -15.2, 1], ['patella', 3.5, -6.7, 1], ['metatarsals · toes', 5.2, -0.4, 1],
+];
+function drawAnatomy(t) {
+  actx.setTransform(2, 0, 0, 2, 0, 0);
+  actx.fillStyle = '#dfd2a8'; actx.fillRect(0, 0, AW, AH);
+  const k0 = { state: 'idle', phase: 0, time: 0, seed: 0, isWalk: false, isAtk: false };
+  drawBareSkeletonStudy(actx, AX, AY, AS, k0, 0);
+  actx.font = '11px Georgia'; actx.lineWidth = 0.7;
+  for (const [txt, px, py, side] of PARTS) {
+    const x = AX + px * AS, y = AY + py * AS, lx = side < 0 ? AX - 150 : AX + 120;
+    actx.strokeStyle = 'rgba(40,30,20,0.45)'; actx.beginPath(); actx.moveTo(x, y); actx.lineTo(lx + (side < 0 ? 6 : -6), y); actx.stroke();
+    actx.fillStyle = 'rgba(40,30,20,0.85)'; actx.textAlign = side < 0 ? 'right' : 'left'; actx.fillText(txt, lx, y + 4);
+    actx.fillStyle = 'rgba(40,30,20,0.6)'; actx.beginPath(); actx.arc(x, y, 1.6, 0, Math.PI * 2); actx.fill();
+  }
+  // the three tints, walking and idling, mid size
+  ['fresh', 'grave-yellowed', 'rain-greyed'].forEach((name, i) => {
+    const x = 560 + i * 185;
+    drawBareSkeletonStudy(actx, x, AY - 20, 5.6, { state: 'walk', phase: (t * 1.3 + i * 0.3) % 1, time: t, seed: i, isWalk: true, isAtk: false }, i);
+    label(actx, name, x + 6, AH - 10);
+  });
+  // in-game size row
+  asctx.setTransform(2, 0, 0, 2, 0, 0);
+  asctx.fillStyle = '#dfd2a8'; asctx.fillRect(0, 0, AW, 110);
+  const row = [['undead_skeleton', 'walk', 0], ['undead_skeleton', 'attack', 1], ['undead_swordsman', 'walk', 0], ['undead_swordsman', 'attack', 2]];
+  [1, 2].forEach((s, si) => row.forEach(([type, st, seed], j) => {
+    const x = 60 + si * 520 + j * (s === 1 ? 70 : 120), y = 95;
+    const phase = st === 'walk' ? (t * 1.3 + j * 0.2) % 1 : (t * 0.8 + j * 0.3) % 1;
+    drawWoodcutUnit(asctx, type, x, y, { state: st, phase, facing: 1, time: t, scale: s, seed, fx });
+  }));
+  label(asctx, '×1', 30, 100); label(asctx, '×2', 550, 100);
 }
 
 // ------------------------------------------------------------ scale lineup + horde
@@ -172,7 +232,7 @@ const lcv = document.getElementById('lineup');
 lcv.width = LW * 2; lcv.height = LH * 2; lcv.style.width = LW + 'px'; lcv.style.height = LH + 'px';
 const lctx = lcv.getContext('2d');
 const LINEUP = [['invader_knight', 0], ['defender_halberdier', 0], ['ork_boyz', 0], ['ork_troll', 0],
-  ['undead_skeleton', 2], ['undead_zombie', 0], ['undead_archer', 0], ['undead_rider', 0], ['undead_wraith', 0], ['undead_hulk', 0]];
+  ['undead_skeleton', 2], ['undead_swordsman', 0], ['undead_zombie', 0], ['undead_archer', 0], ['undead_rider', 0], ['undead_wraith', 0], ['undead_hulk', 0]];
 const HW = 1100, HH = 210;
 const hcv = document.getElementById('horde');
 hcv.width = HW * 2; hcv.height = HH * 2; hcv.style.width = HW + 'px'; hcv.style.height = HH + 'px';
@@ -183,7 +243,8 @@ const HORDE = [];
   const R = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const add = (type, n, y0, y1, xs) => { for (let i = 0; i < n; i++) HORDE.push({ type, x: xs[0] + R() * (xs[1] - xs[0]), y: y0 + R() * (y1 - y0), seed: (R() * 6) | 0, off: R() }); };
   add('undead_zombie', 9, 140, 196, [0, 560]);
-  add('undead_skeleton', 8, 100, 150, [0, 560]);
+  add('undead_skeleton', 5, 100, 150, [0, 560]);
+  add('undead_swordsman', 4, 100, 150, [0, 560]);
   add('undead_archer', 5, 66, 100, [0, 560]);
   add('undead_rider', 2, 160, 200, [0, 560]);
   add('undead_wraith', 3, 80, 180, [0, 560]);
@@ -230,7 +291,7 @@ const ENGINES = [
       const raise = C.raise === -1 ? Math.min(1, ((time * 0.5) % 1.6) / 0.6) : 1;
       scaled(ctx, x, y, s, () => LADDER[f](ctx, { dir: C.dir, state: C.state || 'docked', raise, load: C.load || 0, hpPct: C.hpPct ?? 1, time, seed: 2 + i }));
     } },
-  { id: 'eng_ram', name: 'Ossuary Ram', notes: UNDEAD_SIEGE_NOTES.ram, h: 620, cols: 7, colW: 156, rowH: 195, top: 108,
+  { id: 'eng_ram_v2', name: 'Ossuary Ram (rev. 2)', notes: UNDEAD_SIEGE_NOTES.ram, h: 620, cols: 7, colW: 156, rowH: 195, top: 108,
     captions: ['rolling', 'attack (south gate)', 'attack (east wall)', 'attack (north wall)', '50% HP', '25% HP', 'destroyed'],
     draw: (ctx, f, i, x, y, time) => {
       const C = [{ dir: 'left', state: 'approach', reach: 20 }, { dir: 'up', state: 'attack', reach: 18, wall: 1, gate: 1 },
@@ -240,16 +301,17 @@ const ENGINES = [
       const phase = (time / 1.75 + i * 0.13) % 1;
       scaled(ctx, x, y, 1.5, () => RAM[f](ctx, { dir: C.dir, state: C.state, phase, reach: C.reach, hpPct: C.hpPct ?? 1, time, seed: 2 + i }));
     } },
-  { id: 'eng_tower', name: 'Charnel Spire', notes: UNDEAD_SIEGE_NOTES.tower, h: 780, cols: 7, colW: 156, rowH: 250, top: 120,
-    captions: ['rolling north', 'rolling east (side)', 'docked · bridge drops', 'docked (west wall)', '50% HP', '30% HP', 'destroyed'],
+  { id: 'eng_tower_v3', name: 'Charnel Spire (rev. 3: destroyed)', notes: UNDEAD_SIEGE_NOTES.tower, h: 800, cols: 7, colW: 156, rowH: 255, top: 120,
+    captions: ['rolling north', 'rolling east (side)', 'docked · bridge drops', 'docked (west wall)', '50% HP', 'collapse (loops)', 'wreck (east wall)'],
     draw: (ctx, f, i, x, y, time) => {
       const C = [{ dir: 'up', state: 'approach' }, { dir: 'right', state: 'approach' }, { dir: 'up', state: 'docked', wall: 1 },
-        { dir: 'left', state: 'docked', wall: 1 }, { dir: 'up', state: 'approach', hpPct: 0.5 }, { dir: 'up', state: 'approach', hpPct: 0.3 },
-        { dir: 'up', state: 'destroyed' }][i];
+        { dir: 'left', state: 'docked', wall: 1 }, { dir: 'up', state: 'approach', hpPct: 0.5 }, { dir: 'up', state: 'destroyed', collapse: 1 },
+        { dir: 'right', state: 'destroyed' }][i];
       const s = 1.15, reach = 14;
       if (C.wall) wallStub(ctx, x, y, C.dir, 22 + reach, s);
       const phase = Math.min(1, ((time * 0.35 + i * 0.1) % 1.5));
-      scaled(ctx, x, y, s, () => TOWER[f](ctx, { dir: C.dir, state: C.state, phase, reach, hpPct: C.hpPct ?? 1, time, seed: 2 + i }));
+      const wreckT = C.collapse ? (time % 4.2) : undefined; // 1.4 s collapse, then the settled wreck burns
+      scaled(ctx, x, y, s, () => TOWER[f](ctx, { dir: C.dir, state: C.state, phase, reach, hpPct: C.hpPct ?? 1, time, seed: 2 + i, wreckT }));
     } },
 ];
 const engineViews = [];
@@ -275,6 +337,7 @@ summarize();
 // ------------------------------------------------------------ animation
 function frame(now) {
   const t = (now / 1000) * speed;
+  drawAnatomy(t);
   for (const v of views) {
     const { ctx, type, meta } = v;
     ctx.setTransform(2, 0, 0, 2, 0, 0);
@@ -308,10 +371,10 @@ function frame(now) {
   lctx.setTransform(2, 0, 0, 2, 0, 0);
   lctx.clearRect(0, 0, LW, LH);
   LINEUP.forEach(([type, seed], i) => {
-    const x = 60 + i * 106 + (i >= 4 ? 14 : 0);
+    const x = 56 + i * 96 + (i >= 4 ? 14 : 0);
     drawWoodcutUnit(lctx, type, x, LH - 22, { state: 'walk', phase: (t * 1.3 + i * 0.13) % 1, facing: 1, time: t, scale: 2, seed, fx });
   });
-  lctx.strokeStyle = 'rgba(40,30,20,0.35)'; lctx.beginPath(); lctx.moveTo(470, 12); lctx.lineTo(470, LH - 8); lctx.stroke();
+  lctx.strokeStyle = 'rgba(40,30,20,0.35)'; lctx.beginPath(); lctx.moveTo(430, 12); lctx.lineTo(430, LH - 8); lctx.stroke();
   // the marching wave: everything walks right and wraps
   hctx.setTransform(2, 0, 0, 2, 0, 0);
   hctx.clearRect(0, 0, HW, HH);

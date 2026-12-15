@@ -4,6 +4,7 @@
 // the engine's map position, level with the rampart tops; the body hangs below it to the ground.
 
 import { WOODCUT_KIT } from './woodcutArt.js';
+import { drawTowerWreckKit } from './siegeTowerArt.js';
 
 const { TAU, A_INK, A_OR, A_GULES, A_AZURE, trace, seg, aFill, aHatch, aXHatch, easeInCubic } = WOODCUT_KIT;
 
@@ -131,10 +132,10 @@ export function bounceDrop(p) {
  *   reach (deck edge → rampart, px), faceClip (visible body px when a wall stands in front), crew, seed
  */
 export function drawOrkJunkTower(ctx, x, y, opts = {}) {
-  const { dir = 'up', state = 'approach', phase = 0, hpPct = 1, time = 0, reach = 30, faceClip = Infinity, crew = 5, seed = 1 } = opts;
+  const { dir = 'up', state = 'approach', phase = 0, hpPct = 1, time = 0, reach = 30, faceClip = Infinity, crew = 5, seed = 1, wreckT = Infinity } = opts;
   ctx.save();
   ctx.translate(x, y);
-  if (state === 'destroyed' || hpPct <= 0) { junkWreck(ctx, dir, time, seed); ctx.restore(); return; }
+  if (state === 'destroyed' || hpPct <= 0) { drawTowerWreckKit(ctx, dir, time, seed, JUNK_SKIN, wreckT); ctx.restore(); return; }
 
   const vertical = dir === 'up' || dir === 'down';
   const fw = vertical ? WIDTH : DEPTH, fh = vertical ? DEPTH : WIDTH;
@@ -463,39 +464,108 @@ function dustPuff(ctx, dir, D, reach, k) {
   }
 }
 
-/** Wreck: the junk tower doesn't topple, it comes apart — a wide sprawl, burning. */
-function junkWreck(ctx, dir, time, seed) {
-  const [dx, dy] = DIRV[dir] || DIRV.up;
-  const R = rng(seed * 31 + 5);
-  const bx = -dx * 12, by = -dy * 12;
-  ctx.beginPath(); ctx.ellipse(bx, by + 4, 44, 26, 0, 0, TAU); ctx.fillStyle = 'rgba(23, 17, 10, 0.22)'; ctx.fill();
-  const pieces = [];
-  for (let i = 0; i < 16; i++) {
-    pieces.push({ x: bx + (R() - 0.5) * 80, y: by + (R() - 0.5) * 44, rot: R() * Math.PI, kind: i < 9 ? 'plank' : i < 13 ? 'log' : 'hide', s: 0.7 + R() * 0.7 });
-  }
-  pieces.sort((a, b) => a.y - b.y);
-  for (const p of pieces) {
-    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-    if (p.kind === 'plank') aFill(ctx, [-9 * p.s, -1.6, 9 * p.s, -1.4, 8 * p.s, 1.6, -9 * p.s, 1.4], R() < 0.5 ? C.wood : C.woodL, 0.9);
-    else if (p.kind === 'log') { beam(ctx, -10 * p.s, 0, 10 * p.s, 0, 3, C.woodD); ctx.beginPath(); ctx.arc(10 * p.s, 0, 1.7, 0, TAU); ctx.fillStyle = '#c49a64'; ctx.fill(); ctx.strokeStyle = A_INK; ctx.lineWidth = 0.6; ctx.stroke(); }
-    else { const h = [-7, -5, 6, -6, 8, 4, -5, 6]; aFill(ctx, h, R() < 0.5 ? C.hideD : C.hide2, 0.9); hatchAll(ctx, h, 1.6, 0.4); }
+/**
+ * The Junk Tower's materials for the shared tower wreck (js/siegeTowerArt.js): it goes over
+ * like the Belfry and the Spire, but it is built from junk. Mismatched patched hides with
+ * stitches, a red war-paint fang, the looted human shield nailed on upside-down, stake posts,
+ * the big spoked wheel and the log-slice wheel, a skull totem for a flag. And goblins: one
+ * pinned under the top chunk kicking its legs, one fleeing with its backside on fire.
+ */
+const JUNK_SKIN = {
+  height: H, wood: C.wood, woodL: C.woodL, woodD: C.woodD, deck: C.deck, interior: C.dark, dust: '160, 138, 100',
+  clad(ctx, Q, s, R, time, torn) {
+    ctx.strokeStyle = 'rgba(23, 17, 10, 0.35)'; ctx.lineWidth = 0.7; ctx.beginPath();
+    for (let u = 0.1; u < 1; u += 0.13) { ctx.moveTo(...Q(u, 0)); ctx.lineTo(...Q(u + 0.03, 1)); } // crooked planks
+    ctx.stroke();
+    const cols = [C.hide, C.hide2, C.hideD, C.hide3];
+    for (let p = 0; p < 4; p++) {
+      if (torn && (p + s) % 3 === 2) continue;
+      const u0 = 0.05 + p * 0.23, u1 = u0 + 0.2 + ((p + s) % 2) * 0.03;
+      const v0 = 0.1 + ((p * 3 + s) % 3) * 0.04, v1 = 0.86 - ((p + s * 2) % 3) * 0.05;
+      const pts = [...Q(u0, v0), ...Q(u1, v0 + 0.03), ...Q(u1, v1), ...Q((u0 + u1) / 2, v1 + 0.05), ...Q(u0, v1)];
+      aFill(ctx, pts, cols[(p + s) % 4], 0.9);
+      hatchAll(ctx, pts, 1.7, 0.35);
+      ctx.strokeStyle = '#d8c79a'; ctx.lineWidth = 0.5; ctx.beginPath(); // stitches
+      for (let v = v0 + 0.1; v < v1 - 0.05; v += 0.14) { const [x, y] = Q((u0 + u1) / 2, v); ctx.moveTo(x - 0.9, y); ctx.lineTo(x + 0.9, y + 0.8); }
+      ctx.stroke();
+    }
+    if (s === 1) {
+      ctx.strokeStyle = A_GULES; ctx.lineWidth = 1.4; ctx.beginPath(); // the war-paint fang zigzag
+      for (let i = 0; i <= 8; i++) { const [x, y] = Q(i / 8, i % 2 ? 0.62 : 0.38); ctx[i ? 'lineTo' : 'moveTo'](x, y); }
+      ctx.stroke();
+    }
+    if (s === 2 || (s === 0 && !torn)) { const [x, y] = Q(0.7, 0.5); lootedShield(ctx, x, y, 0.7, 0.3); }
+    for (const v of [0.04, 0.96]) beam(ctx, ...Q(0, v), ...Q(1, v), 1.4, C.woodD);
+    void R; void time;
+  },
+  deckTop(ctx, Q) {
+    ctx.strokeStyle = 'rgba(23, 17, 10, 0.35)'; ctx.lineWidth = 0.7; ctx.beginPath();
+    for (let v = 0.1; v < 1; v += 0.13) { ctx.moveTo(...Q(0, v)); ctx.lineTo(...Q(1, v + 0.04)); }
+    ctx.stroke();
+  },
+  deckEnd(ctx, Q) {
+    aFill(ctx, [...Q(0, 0), ...Q(1, 0), ...Q(1, 0.18), ...Q(0, 0.18)], C.deck, 0.9);
+    // the ragged stake parapet, splayed out
+    for (let u = 0.06; u < 0.96; u += 0.12) {
+      const [x0, y0] = Q(u, 0.04), [x1, y1] = Q(u + 0.04, -0.2 - ((u * 50 | 0) % 3) * 0.05);
+      beam(ctx, x0, y0, x1, y1, 1.3, (u * 100 | 0) % 24 < 12 ? C.woodL : C.bone);
+    }
+  },
+  post(ctx, x0, y0, x1, y1) {
+    beam(ctx, x0, y0, x1, y1, 2.8, C.woodD);
+    aFill(ctx, [x1 - 1.6, y1 + 0.5, x1 - 0.2, y1 - 3.6, x1 + 1.6, y1 + 0.5], C.woodL, 0.6); // sharpened stake
+    seg(ctx, x0 - 1.5, y0 - 4, x0 + 1.5, y0 - 3, 0.9, C.rope, 'butt'); // rope lashing
+  },
+  wheel(ctx, x, y, r, squash) { bigWheel(ctx, x, y, r + 1.2, 0.4, squash); },
+  wheelFlat(ctx, x, y) { logWheel(ctx, x, y, 4.6, 1.2, 1); },
+  debris(ctx, x, y, ang, i) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    if (i % 3 === 2) { const h = [-5, -3.5, 4, -4, 5.5, 3, -3.5, 4]; aFill(ctx, h, i % 2 ? C.hideD : C.hide2, 0.8); }
+    else if (i % 3 === 1) { beam(ctx, -6, 0, 6, 0, 2.4, C.woodD); ctx.beginPath(); ctx.arc(6, 0, 1.3, 0, TAU); ctx.fillStyle = '#c49a64'; ctx.fill(); }
+    else aFill(ctx, [-6, -1.4, 6, -1.2, 5, 1.4, -6, 1.2], C.woodL, 0.8);
     ctx.restore();
-  }
-  // the deck slab, upended, with its stakes still on
-  ctx.save(); ctx.translate(bx - dy * 10, by + dx * 10); ctx.rotate(0.5 + R() * 0.4);
-  const slab = [-15, -9, 14, -11, 16, 8, -13, 10];
-  aFill(ctx, slab, C.deck, 1.4);
-  hatchAll(ctx, slab, 2.2, 0.3);
-  for (let i = 0; i < 5; i++) aFill(ctx, [-13 + i * 7, -9.5, -11 + i * 7, -16 + (i % 2) * 3, -9 + i * 7, -10], i % 2 ? C.bone : C.woodL, 0.6);
-  ctx.restore();
-  // big wheel flat on its side, the log wheel rolled away, looted shield, skull
-  ctx.save(); ctx.translate(bx + dy * 18 + 8, by - dx * 18 + 4); ctx.scale(1, 0.55); bigWheel(ctx, 0, 0, 7.4, 0.4, 1); ctx.restore();
-  logWheel(ctx, bx + dy * 40 - dx * 20, by - dx * 30 - dy * 6, 4.6, 1.2, 1);
-  lootedShield(ctx, bx - 22, by + 8, 0.8, 0.9);
-  ctx.beginPath(); ctx.arc(bx + 26, by - 10, 3, 0, TAU); ctx.fillStyle = C.bone; ctx.fill(); ctx.strokeStyle = A_INK; ctx.lineWidth = 0.9; ctx.stroke();
-  // still burning
-  flame(ctx, bx - 6, by + 2, 1, time, 5);
-  flame(ctx, bx + 12, by - 6, 0.8, time, 6);
-  flame(ctx, bx - 18, by - 4, 0.6, time, 7);
-  smoke(ctx, bx - 4, by - 8, time, 4, 30, seed * 0.1);
-}
+  },
+  bridge(ctx, x, y, ang) {
+    // the two unequal lashed planks
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    aFill(ctx, [-6, -11, 0, -11, 0, 10, -6, 9], C.woodL, 1.1);
+    aFill(ctx, [0.6, -9, 6, -10, 6.5, 11, 0.6, 11], C.wood, 1.1);
+    seg(ctx, -6, -3, 6.5, -4, 1, C.rope, 'butt'); seg(ctx, -6, 5, 6.5, 4, 1, C.rope, 'butt');
+    ctx.restore();
+  },
+  flag(ctx, x, y, ang) {
+    // the skull totem, snapped off
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    beam(ctx, -12, 0, 3, 0, 1.6, C.woodD);
+    ctx.restore();
+    const tx = x + Math.cos(ang) * 6, ty = y + Math.sin(ang) * 6;
+    ctx.beginPath(); ctx.arc(tx, ty, 3, 0, TAU); ctx.fillStyle = C.bone; ctx.fill(); ctx.strokeStyle = A_INK; ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.fillStyle = A_INK; ctx.fillRect(tx - 1.6, ty - 0.8, 1.1, 1.1); ctx.fillRect(tx + 0.5, ty - 0.8, 1.1, 1.1);
+    seg(ctx, tx - 4, ty + 3, tx - 7, ty + 6, 1, A_GULES, 'butt');
+  },
+  pole(ctx, x0, y0, x1, y1) {
+    beam(ctx, x0, y0, x1, y1, 1.4, C.woodD);
+    ctx.beginPath(); ctx.arc(x1, y1, 2.8, 0, TAU); ctx.fillStyle = C.bone; ctx.fill(); ctx.strokeStyle = A_INK; ctx.lineWidth = 0.9; ctx.stroke();
+  },
+  fire: flame,
+  smoke(ctx, x, y, time, off) { smoke(ctx, x, y, time, 4, 28, off * 0.1); },
+  afterSettled(ctx, P, chunks, time, k, HF) {
+    if (k < 1) return;
+    // a goblin pinned under the top chunk, legs kicking
+    const ch = chunks[1];
+    const [gx, gy] = P(ch.a + ch.L * 0.5, ch.lat + ch.W / 2 + 0.5, 0);
+    for (const [i, off] of [[0, -1.2], [1, 1.2]]) {
+      const kick = Math.sin(time * 14 + i * 2) * 1.6;
+      seg(ctx, gx + off, gy, gx + off * 1.6 + kick, gy + 4.5, 2.2, A_INK);
+      seg(ctx, gx + off, gy, gx + off * 1.6 + kick, gy + 4.5, 1.1, C.skinD);
+    }
+    // another runs off with its backside on fire, looping away and back
+    const run = (time * 0.6) % 1, [sx, sy] = P(HF + 30 + run * 30, -24 - Math.sin(run * TAU) * 6, 0);
+    const bob = Math.abs(Math.sin(time * 18)) * 1.4;
+    seg(ctx, sx - 1, sy, sx - 2 + Math.sin(time * 18) * 1.6, sy + 3.5, 1.3, A_INK);
+    seg(ctx, sx + 1, sy, sx + 2 - Math.sin(time * 18) * 1.6, sy + 3.5, 1.3, A_INK);
+    seg(ctx, sx, sy - bob, sx, sy - 4 - bob, 3, A_INK); seg(ctx, sx, sy - bob, sx, sy - 4 - bob, 2, C.rag);
+    gobHead(ctx, sx + 0.6, sy - 6 - bob, 1.9, false, 0);
+    flame(ctx, sx - 1.2, sy - 1 - bob, 0.35, time, 9);
+  },
+};

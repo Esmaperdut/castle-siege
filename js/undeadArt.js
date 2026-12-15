@@ -18,6 +18,7 @@ const {
 
 export const UNDEAD_UNIT_TYPES = {
   undead_skeleton: { id: 'undead_skeleton', name: 'Skeleton Spearman', faction: 'undead', hitPhase: 0.41, baseScale: 1.0, barY: -38, barW: 16 },
+  undead_swordsman: { id: 'undead_swordsman', name: 'Skeleton Swordsman', faction: 'undead', hitPhase: 0.45, baseScale: 1.0, barY: -38, barW: 16 },
   undead_zombie: { id: 'undead_zombie', name: 'Plague Zombie', faction: 'undead', hitPhase: 0.48, baseScale: 1.0, barY: -34, barW: 16 },
   undead_archer: { id: 'undead_archer', name: 'Barrow Bowman', faction: 'undead', hitPhase: 0.60, baseScale: 1.0, barY: -38, barW: 15 },
   undead_rider: { id: 'undead_rider', name: 'Dread Rider', faction: 'undead', hitPhase: 0.50, baseScale: 1.05, barY: -56, barW: 24 },
@@ -86,21 +87,6 @@ function bone(ctx, x1, y1, x2, y2, w, col = BONE) {
   circle(ctx, x1, y1, r, col, 0.7);
   circle(ctx, x2, y2, r, col, 0.7);
 }
-/** Mail rings inside a polygon. */
-function mailTex(ctx, pts, alpha = 0.45) {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < pts.length; i += 2) {
-    x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]);
-  }
-  ctx.save();
-  trace(ctx, pts); ctx.clip();
-  ctx.strokeStyle = `rgba(23, 17, 10, ${alpha})`; ctx.lineWidth = 0.5; ctx.beginPath();
-  for (let ry = y0 + 0.8, row = 0; ry <= y1; ry += 1.4, row++) {
-    for (let rx = x0 + (row % 2) * 0.8; rx <= x1 + 1; rx += 1.6) { ctx.moveTo(rx + 0.8, ry); ctx.arc(rx, ry, 0.8, 0, Math.PI); }
-  }
-  ctx.stroke();
-  ctx.restore();
-}
 /** Stitched seam: the line plus cross ticks. */
 function stitches(ctx, pts, every = 1.6, col = '#2a1a14') {
   ctx.strokeStyle = col; ctx.lineWidth = 0.7; ctx.beginPath();
@@ -127,139 +113,9 @@ function tatter(ctx, x, y, L, w, sway, col, alpha = 1) {
   ctx.restore();
 }
 
-/** Faceted skull in profile facing +X, cranium centred on (x, y). */
-function skull(ctx, x, y, r, o = {}) {
-  const { jaw = 0.08, eye = 1, rot = 0, helm = null, col = BONE } = o;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(rot);
-  if (helm === 'hood') hoodBack(ctx, r);
-  // the mandible, hinged under the ear
-  ctx.save();
-  ctx.translate(-r * 0.15, r * 0.36);
-  ctx.rotate(jaw);
-  aFill(ctx, [-r * 0.2, -r * 0.05, r * 0.02, r * 0.55, r * 0.95, r * 0.62, r * 1.02, r * 0.36, r * 0.25, r * 0.28], BONE_D, 1.1);
-  ctx.strokeStyle = A_INK; ctx.lineWidth = 0.5; ctx.beginPath();
-  for (let i = 0; i < 4; i++) { const tx = r * (0.38 + i * 0.17); ctx.moveTo(tx, r * 0.3); ctx.lineTo(tx, r * 0.44); }
-  ctx.stroke();
-  ctx.restore();
-  const cran = [-r * 0.95, -r * 0.05, -r * 0.8, -r * 0.75, -r * 0.15, -r * 1.05, r * 0.6, -r * 0.88, r * 1.0, -r * 0.35,
-    r * 1.08, r * 0.2, r * 0.85, r * 0.42, r * 0.9, r * 0.62, r * 0.2, r * 0.66, -r * 0.35, r * 0.5, -r * 0.85, r * 0.35];
-  aFill(ctx, cran, col, 1.4);
-  aHatch(ctx, cran, -r * 0.25, 1.2, 0.5);
-  ctx.strokeStyle = A_INK; ctx.lineWidth = 0.5; ctx.beginPath();
-  for (let i = 0; i < 4; i++) { const tx = r * (0.3 + i * 0.17); ctx.moveTo(tx, r * 0.5); ctx.lineTo(tx, r * 0.66); }
-  ctx.stroke();
-  seg(ctx, r * 0.02, r * 0.14, r * 0.6, r * 0.26, 0.6, A_INK, 'butt');
-  trace(ctx, [r * 0.22, -r * 0.4, r * 0.72, -r * 0.44, r * 0.8, -r * 0.05, r * 0.3, r * 0.06]);
-  ctx.fillStyle = VOID; ctx.fill();
-  trace(ctx, [r * 0.86, r * 0.02, r * 1.03, r * 0.1, r * 0.9, r * 0.36]);
-  ctx.fill();
-  if (eye > 0) glow(ctx, r * 0.52, -r * 0.18, r * 0.15, eye);
-  if (helm && helm !== 'hood') skullHelm(ctx, r, helm);
-  if (helm === 'hood') hoodFront(ctx, r);
-  ctx.restore();
-}
-function hoodBack(ctx, r) {
-  const back = [-r * 1.45, r * 1.5, -r * 1.55, -r * 0.2, -r * 0.95, -r * 1.25, r * 0.1, -r * 1.55, r * 0.6, -r * 1.2, r * 0.2, r * 1.3];
-  aFill(ctx, back, SHROUD, 1.3);
-  aHatch(ctx, back, 9, 1.3, 0.5);
-}
-function hoodFront(ctx, r) {
-  // the cowl's lip shades the brow: the eye glows out of the dark
-  const lip = [-r * 0.75, -r * 0.85, -r * 0.05, -r * 1.5, r * 0.95, -r * 1.15, r * 1.35, -r * 0.35, r * 0.95, -r * 0.5,
-    r * 0.4, -r * 0.8, -r * 0.35, -r * 0.4, -r * 0.55, r * 0.9, -r * 1.05, r * 1.4, -r * 1.2, r * 0.1];
-  aFill(ctx, lip, SHROUD_L, 1.3);
-  aHatch(ctx, lip, r * 0.2, 1.3, 0.55);
-}
-function skullHelm(ctx, r, kind) {
-  if (kind === 'circlet') {
-    aFill(ctx, [-r * 0.98, -r * 0.5, r * 0.9, -r * 0.66, r * 0.94, -r * 0.4, -r * 0.98, -r * 0.24], RUST_L, 0.9);
-    for (const sx of [-0.45, 0.1, 0.62]) aFill(ctx, [r * (sx - 0.14), -r * 0.58, r * sx, -r * 1.05, r * (sx + 0.14), -r * 0.6], RUST_L, 0.7);
-    return;
-  }
-  const col = kind === 'sallet' ? '#6f6b66' : IRON_D;
-  if (kind === 'horned') {
-    // far horn first, darker; then the near horn sweeping up and back, ridged
-    const horn = (ox, oy, c) => {
-      const h = [-r * 0.35 + ox, -r * 1.0 + oy, r * 0.25 + ox, -r * 1.1 + oy, -r * 0.05 + ox, -r * 1.75 + oy, -r * 0.65 + ox, -r * 2.35 + oy,
-        -r * 1.35 + ox, -r * 2.45 + oy, -r * 0.85 + ox, -r * 2.05 + oy, -r * 0.75 + ox, -r * 1.5 + oy];
-      aFill(ctx, h, c, 1);
-      aHatch(ctx, h, -r * 0.3 + ox, 1.2, 0.45);
-    };
-    horn(-r * 0.55, r * 0.12, BONE_S);
-    horn(0, 0, BONE_D);
-  }
-  const cap = [-r * 1.14, r * 0.42, -r * 1.05, -r * 0.7, -r * 0.4, -r * 1.24, r * 0.55, -r * 1.14, r * 1.08, -r * 0.6,
-    r * 1.18, -r * 0.4, r * 0.3, -r * 0.5, -r * 0.5, -r * 0.3, -r * 0.62, r * 0.42];
-  aFill(ctx, cap, col, 1.3);
-  aHatch(ctx, cap, -r * 0.1, 1.2, 0.55);
-  // rust bloom + rivets along the brow
-  ctx.fillStyle = 'rgba(123, 74, 42, 0.75)';
-  for (const [bx, by] of [[-0.6, -0.6], [0.2, -0.9], [0.75, -0.7]]) { ctx.beginPath(); ctx.arc(r * bx, r * by, r * 0.12, 0, TAU); ctx.fill(); }
-  ctx.fillStyle = A_INK;
-  for (const rx of [-0.25, 0.25, 0.75]) ctx.fillRect(r * rx - 0.3, -r * 0.62, 0.6, 0.6);
-  if (kind === 'crest') {
-    // ragged black horsehair crest running back from the brow
-    ctx.strokeStyle = A_INK; ctx.lineWidth = 1.1; ctx.lineCap = 'round'; ctx.beginPath();
-    for (let i = 0; i < 7; i++) {
-      const t = i / 6, bx = r * (0.5 - t * 1.6), by = -r * (1.15 - t * 0.1) + (t > 0.7 ? r * (t - 0.7) : 0);
-      ctx.moveTo(bx, by); ctx.lineTo(bx - r * 0.5, by - r * (0.55 + (i % 2) * 0.3));
-    }
-    ctx.stroke();
-    ctx.strokeStyle = SABLE_H; ctx.lineWidth = 0.5; ctx.stroke();
-    ctx.lineCap = 'butt';
-  }
-}
-
 // =====================================================================================
-// SKELETONS — shared rig for the Spearman and the Bowman
+// SKELETON GEAR — spear, round shield, bow and quiver (the bodies are the bare model below)
 // =====================================================================================
-function skelLegs(ctx, stride, bob) {
-  for (const side of [-1, 1]) {
-    const fx = side * 3.4 - side * stride * 3.6;
-    const fy = -Math.max(0, side * -stride) * 2;
-    const hx = side * 1.3, hy = -11.5 + bob;
-    const kx = (hx + fx) / 2 + 1.6, ky = (hy + fy) / 2 - 0.4;
-    const c = side < 0 ? BONE_S : BONE;
-    bone(ctx, hx, hy, kx, ky, 1.5, c);
-    bone(ctx, kx, ky, fx, fy - 1.2, 1.3, c);
-    aFill(ctx, [fx - 1.4, fy, fx + 3.4, fy, fx + 2.4, fy - 1.4, fx - 0.6, fy - 2], c, 1);
-    if (side > 0) aFill(ctx, [kx - 1.6, ky + 0.6, kx + 1.6, ky + 0.2, kx + 1.2, ky + 4, kx - 1.4, ky + 4.2], RUST, 0.8); // a rusted greave
-  }
-}
-function ragSkirt(ctx, bob, col, mail, flutter = 0) {
-  const y = bob;
-  const pts = [-4.6, -15 + y, 4.4, -15.2 + y, 5.2, -9.6 + y, 4, -10.6 + y + flutter * 0.3, 3, -8.4 + y, 1.4, -9.8 + y,
-    0, -7.6 + y + flutter * 0.4, -1.6, -9.4 + y, -3, -7.9 + y, -4.4, -9.6 + y, -5.4, -8.8 + y];
-  aFill(ctx, pts, col, 1.2);
-  if (mail) mailTex(ctx, pts);
-  aHatch(ctx, pts, -1.2, 1.4, 0.5);
-  aFill(ctx, [-4.8, -15.6 + y, 4.6, -15.8 + y, 4.6, -14 + y, -4.8, -13.8 + y], '#3a2a1c', 0.9);
-  circle(ctx, 2.2, -14.8 + y, 0.8, RUST_L, 0.5);
-}
-function skelTorso(ctx, bob) {
-  const y = bob;
-  bone(ctx, 0, -13 + y, 0.4, -24.6 + y, 1.3, BONE_D);
-  ctx.strokeStyle = A_INK; ctx.lineWidth = 0.5; ctx.beginPath();
-  for (let vy = -15; vy > -24; vy -= 1.5) { ctx.moveTo(-0.9, vy + y); ctx.lineTo(1.2, vy + y); }
-  ctx.stroke();
-  for (let i = 0; i < 4; i++) {
-    const ry = -23.4 + i * 1.75 + y, len = 4.6 - i * 0.45;
-    inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(0.1, ry); ctx.quadraticCurveTo(-len * 0.45, ry - 1, -len * 0.6, ry + 1.1); }, 0.8, BONE_S);
-    inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(0.3, ry); ctx.quadraticCurveTo(len * 0.7, ry - 1.4, len, ry + 1.3); }, 0.9, BONE);
-  }
-  seg(ctx, 4.2, -22.6 + y, 3.4, -17.6 + y, 1.6, A_INK);
-  seg(ctx, 4.2, -22.6 + y, 3.4, -17.6 + y, 0.7, BONE_D);
-  bone(ctx, -1.2, -24 + y, 2.6, -23.6 + y, 1.1, BONE);
-}
-function arm(ctx, sx, sy, hx, hy, bend, w, col) {
-  const mx = (sx + hx) / 2 + bend[0], my = (sy + hy) / 2 + bend[1];
-  bone(ctx, sx, sy, mx, my, w, col);
-  bone(ctx, mx, my, hx, hy, w * 0.9, col);
-  circle(ctx, hx, hy, 1.1, col, 0.7);
-  return [mx, my];
-}
 
 function spear(ctx, hx, hy, ang, back, fwd) {
   ctx.save();
@@ -318,13 +174,15 @@ function blackBow(ctx, x, y, drawAmt, bh, twang = 0) {
   const flex = drawAmt * 2.4, pullX = -3.5 - drawAmt * 6.5 + twang;
   seg(ctx, 2 - flex, -bh / 2, pullX, 0, 0.7, '#cfd8c8');
   seg(ctx, pullX, 0, 2 - flex, bh / 2, 0.7, '#cfd8c8');
-  inkCurve(ctx, () => {
+  icurve(ctx, () => {
     ctx.beginPath();
     ctx.moveTo(2 - flex, -bh / 2);
     ctx.quadraticCurveTo(8.5 - flex * 0.5, 0, 2 - flex, bh / 2);
-  }, 1.6, '#2e2620');
-  circle(ctx, 2 - flex, -bh / 2, 1, BONE, 0.6); // bone nocks
-  circle(ctx, 2 - flex, bh / 2, 1, BONE, 0.6);
+  }, 1.0, '#3a2f27');
+  // a bone grip wrapped round the middle of the stave
+  seg(ctx, 5.25 - flex * 0.75, -1.6, 5.25 - flex * 0.75, 1.6, 1.3, BONE_D, 'butt');
+  circle(ctx, 2 - flex, -bh / 2, 0.8, BONE, 0.5); // bone nocks
+  circle(ctx, 2 - flex, bh / 2, 0.8, BONE, 0.5);
   if (drawAmt > 0.12) {
     seg(ctx, pullX, 0, pullX + 15, 0, 1.2, A_INK, 'butt');
     aFill(ctx, [pullX - 0.6, -1.6, pullX + 2.4, -0.4, pullX + 2.4, 0.4, pullX - 0.6, 1.6], '#9fd9b4', 0.5);
@@ -333,10 +191,11 @@ function blackBow(ctx, x, y, drawAmt, bh, twang = 0) {
   }
   ctx.restore();
 }
-function quiver(ctx, y) {
+function quiver(ctx, x, y, rot = -0.42, sc = 1) {
   ctx.save();
-  ctx.translate(-5, y - 10);
-  ctx.rotate(-0.42);
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.scale(sc, sc);
   for (const fx of [-1.4, 0.2, 1.6]) {
     seg(ctx, fx, -5, fx, -8, 0.6, '#3a2a1c');
     aFill(ctx, [fx - 0.9, -7, fx + 0.9, -7, fx + 0.7, -9.6, fx - 0.7, -9.6], '#9fd9b4', 0.5);
@@ -348,155 +207,559 @@ function quiver(ctx, y) {
   ctx.restore();
 }
 
-// ---------------------------------------------------------------- 1. SKELETON SPEARMAN
-// A phalanx of the restless dead: rusted helm, notched round shield, a mail skirt rotted to
-// rags, a long spear. Marches with a stiff rattling gait; idles chattering its jaw.
-function skeletonSpearman(ctx, k) {
-  const { isWalk, isAtk, phase, time, seed, state } = k;
-  const v = ((seed % 3) + 3) % 3;
-  if (state === 'death') { skelCrumble(ctx, k, 'spear', v); return; }
-  const idle = state === 'idle';
-  const stride = isWalk ? Math.sin(phase * TAU) : 0;
-  // marching: the bob snaps (no muscle to soften it) and the joints shiver
-  const bob = isWalk ? -Math.pow(Math.abs(Math.cos(phase * TAU)), 0.5) * 1.6 : Math.sin(time * 1.6 + seed) * 0.3;
-  const rattle = isWalk ? Math.sin(phase * TAU * 6) * 0.35 : 0;
-  const jab = spearJab(isAtk, phase);
-  const chatter = idle ? Math.pow(Math.max(0, Math.sin(time * 1.3 + seed)), 8) * Math.abs(Math.sin(time * 30)) * 0.45 : 0;
-  const tilt = idle ? Math.sin(time * 0.8 + seed) * 0.14 : rattle * 0.12;
+// =====================================================================================
+// BARE SKELETON — the proposed shared model: no armour, no helm, no rags. Every bone is drawn
+// on its own with a fine ink line: the skull (brow, deep orbit, nasal cavity, zygomatic arch,
+// single teeth, a hinged mandible), cervical, thoracic and lumbar vertebrae, five pairs of ribs
+// on a sternum, scapula and clavicle, a profile pelvis with the sacrum, femur + patella,
+// tibia + fibula, humerus, radius + ulna, and bony hands and feet. The Spearman, the
+// Swordsman and the Bowman are all built on it.
+// =====================================================================================
+const BARE_TINTS = [
+  { c: '#ece3c8', s: '#cbbd98', d: '#9d8f71' }, // fresh from the barrow
+  { c: '#e6d7ab', s: '#c3b080', d: '#93825c' }, // grave-yellowed
+  { c: '#dfdacb', s: '#b8b3a2', d: '#8b8679' }, // rain-greyed
+];
+const BINK = 0.42; // the bones' outline: finer than the kit's so the anatomy stays legible
 
-  skelLegs(ctx, stride, bob);
-  // back arm + spear: sloped while marching, upright at rest, levelled to strike
-  let hx, hy, ang, back;
-  if (isAtk) { hx = 1 + jab; hy = -17 + bob; ang = -0.08; back = 10; }
-  else if (isWalk) { hx = 1.2 + stride * 0.6; hy = -15.5 + bob; ang = -1.15 + rattle * 0.05; back = 9; }
-  else { hx = 2.4; hy = -14 + bob; ang = -1.42; back = 13.8; }
-  arm(ctx, -0.6, -23 + bob, hx, hy, [-1.8, 1], 1.2, BONE_S);
-  spear(ctx, hx, hy, ang, back, 20);
-  if (v === 2) { const [px, py] = along(hx, hy, ang, 14); pennon(ctx, px, py, time, seed); }
-  ragSkirt(ctx, bob, IRON_D, true, rattle * 3);
-  skelTorso(ctx, bob + rattle * 0.3);
-  bone(ctx, 0.4, -24.4 + bob, 1, -26.2 + bob, 1, BONE_D);
-  const jaw = 0.1 + chatter + (isAtk && phase > 0.3 && phase < 0.55 ? 0.35 : 0);
-  skull(ctx, 1.6 + Math.max(0, jab) * 0.12, -28.4 + bob + rattle * 0.4, 3.6,
-    { jaw, rot: tilt, helm: ['sallet', 'crest', 'horned'][v] });
-  // front arm behind the shield; the shield braces forward on the thrust, sags at rest
-  const brace = isAtk ? 0.8 + Math.max(0, jab) * 0.12 : 0;
-  arm(ctx, 1.4, -23 + bob, 5 + brace, -18.4 + bob + (idle ? 1.4 : 0), [-0.4, 1.4], 1.2, BONE);
-  boneShield(ctx, 6.4 + brace, -17.2 + bob + (idle ? 1.4 : 0) + rattle * 0.3, 7, v);
+/** Ink-outlined stroke (round caps) in the bones' fine line. */
+function iseg(ctx, x1, y1, x2, y2, w, col) {
+  seg(ctx, x1, y1, x2, y2, w + BINK * 2, A_INK);
+  seg(ctx, x1, y1, x2, y2, w, col);
 }
-
-// ---------------------------------------------------------------- 3. BARROW BOWMAN
-// Hooded skeleton archer (or bare skull and a rusted circlet), black bow with bone nocks,
-// arrows that burn with grave-light. The loosed arrow leaves a green streak.
-function skeletonArcher(ctx, k) {
-  const { isWalk, isAtk, phase, time, seed, state } = k;
-  const v = ((seed % 2) + 2) % 2;
-  if (state === 'death') { skelCrumble(ctx, k, 'bow', v); return; }
-  const idle = state === 'idle';
-  const stride = isWalk ? Math.sin(phase * TAU) : 0;
-  const bob = isWalk ? -Math.pow(Math.abs(Math.cos(phase * TAU)), 0.5) * 1.5 : Math.sin(time * 1.6 + seed) * 0.3;
-  const rattle = isWalk ? Math.sin(phase * TAU * 6) * 0.3 : 0;
-  const drawAmt = bowDraw(isAtk, phase);
-  const twang = isAtk && phase > 0.62 && phase < 0.88 ? Math.sin((phase - 0.62) * 140) * (1 - (phase - 0.62) / 0.26) * 1.6 : 0;
-  const tilt = idle ? Math.sin(time * 0.8 + seed) * 0.12 : rattle * 0.1;
-  const flut = Math.sin(time * 5 + phase * 6) * (isWalk ? 2 : 1);
-
-  // cloak hanging from the shoulders, behind everything
-  const cloak = [-1.5, -24.5 + bob, -6.6, -21 + bob, -9 + flut * 0.3, -12 + bob, -7.2, -13.4 + bob, -8 + flut * 0.5, -9.6 + bob,
-    -5.6, -11.6 + bob, -4.4, -9.2 + bob, -2.4, -14 + bob];
-  aFill(ctx, cloak, v ? RAG_D : SHROUD, 1.2);
-  aHatch(ctx, cloak, 9, 1.4, 0.5);
-  quiver(ctx, bob - 2);
-  skelLegs(ctx, stride, bob);
-  const bowX = 7.2, bowY = -19.5 + bob;
-  const pullX = bowX - 3.5 - drawAmt * 6.5 + twang;
-  arm(ctx, -0.6, -23 + bob, drawAmt > 0.05 ? pullX : 0.6, drawAmt > 0.05 ? bowY : -15.5 + bob, [-1.6, 0.8], 1.2, BONE_S);
-  ragSkirt(ctx, bob, v ? RAG : RAG_D, false, rattle * 3);
-  skelTorso(ctx, bob + rattle * 0.3);
-  bone(ctx, 0.4, -24.4 + bob, 1, -26.2 + bob, 1, BONE_D);
-  skull(ctx, 1.6, -28.4 + bob + rattle * 0.4, 3.6, { jaw: 0.1, rot: tilt + (drawAmt > 0.4 ? 0.06 : 0), helm: v ? 'circlet' : 'hood' });
-  arm(ctx, 1.4, -23 + bob, bowX - 0.8, bowY + (idle ? 2 : 0), [-0.6, 0.6], 1.2, BONE);
-  ctx.save();
-  if (idle) { ctx.translate(bowX, bowY + 2); ctx.rotate(0.25); ctx.translate(-bowX, -bowY - 2); }
-  blackBow(ctx, bowX, bowY + (idle ? 2 : 0), drawAmt, 19, twang);
-  ctx.restore();
-  // the loosed arrow streaks away
-  if (isAtk && phase >= 0.62 && phase < 0.8) {
-    const t = (phase - 0.62) / 0.18, x0 = bowX + 8 + t * 22;
-    glowStroke(ctx, () => { ctx.beginPath(); ctx.moveTo(x0 - 9, bowY); ctx.lineTo(x0, bowY); }, 0.8, 1 - t);
+function icurve(ctx, build, w, col) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  build(); ctx.strokeStyle = A_INK; ctx.lineWidth = w + BINK * 2; ctx.stroke();
+  build(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
+  ctx.lineCap = 'butt';
+}
+/** A long bone: a slim shaft between two knuckled ends (double condyles), shaded on its low side. */
+function fbone(ctx, x1, y1, x2, y2, w, t, k1 = 1, k2 = 1, far = false) {
+  const col = far ? t.s : t.c;
+  const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+  let nx = -uy, ny = ux;
+  if (ny < 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }
+  const ends = [[x1, y1, w * 0.5 * k1, w * 0.2 * k1], [x2, y2, w * 0.5 * k2, w * 0.2 * k2]];
+  for (const pass of [0, 1]) {
+    const e = pass ? 0 : BINK;
+    ctx.fillStyle = pass ? col : A_INK;
+    for (const [x, y, r, o] of ends) {
+      ctx.beginPath(); ctx.arc(x + nx * o, y + ny * o, r + e, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(x - nx * o, y - ny * o, r * 0.88 + e, 0, TAU); ctx.fill();
+    }
+    seg(ctx, x1, y1, x2, y2, w * 0.58 + e * 2, pass ? col : A_INK, 'butt');
+  }
+  const r1 = ends[0][2], r2 = ends[1][2], o = w * 0.16;
+  seg(ctx, x1 + ux * r1 + nx * o, y1 + uy * r1 + ny * o, x2 - ux * r2 + nx * o, y2 - uy * r2 + ny * o, w * 0.2, far ? t.d : t.s, 'butt');
+}
+/** Two-bone IK: joint and (clamped) end for a limb from (ax, ay) toward (bx, by). sgn picks the bend side. */
+function ik(ax, ay, bx, by, l1, l2, sgn) {
+  const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 0.001;
+  const dd = Math.min(d, l1 + l2 - 0.02), ux = dx / d, uy = dy / d;
+  const a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  return [ax + ux * a - sgn * uy * h, ay + uy * a + sgn * ux * h, ax + ux * dd, ay + uy * dd];
+}
+function teethRow(ctx, x0, x1, y, h, n, col, gap = -1) {
+  const w = (x1 - x0) / n;
+  ctx.lineWidth = 0.3; ctx.strokeStyle = A_INK; ctx.fillStyle = col;
+  for (let i = 0; i < n; i++) {
+    if (i === gap) continue;
+    const x = x0 + i * w + w * 0.08;
+    ctx.beginPath(); ctx.rect(x, Math.min(y, y + h), w * 0.84, Math.abs(h)); ctx.fill(); ctx.stroke();
   }
 }
 
-/** Skeleton death: the binding fails, every bone drops into a heap, the skull rolls, the light goes out. */
-const SKEL_BONES = [
-  [-1.3, -11.5, 0.5, -5.8, 1.5, BONE_S], [0.5, -5.8, -3.4, -1.2, 1.3, BONE_S],
-  [1.3, -11.5, 2.9, -5.8, 1.5, BONE], [2.9, -5.8, 3.4, -1.2, 1.3, BONE],
-  [-2.4, -12.2, 2.4, -12.2, 2, BONE_D],
-  [0, -12.5, 0.4, -24.6, 1.3, BONE_D],
-  [0.3, -23.4, 4.6, -22.2, 0.9, BONE], [0.3, -21.6, 4.1, -20.4, 0.9, BONE], [0.3, -19.9, 3.7, -18.7, 0.9, BONE], [0.3, -18.1, 3.2, -17.1, 0.9, BONE],
-  [-0.6, -23, -2.4, -18.6, 1.2, BONE_S], [-2.4, -18.6, 0.6, -15.6, 1.1, BONE_S],
-  [1.4, -23, 3.2, -19.6, 1.2, BONE], [3.2, -19.6, 5, -18.4, 1.1, BONE],
-  [-1.2, -24, 2.6, -23.6, 1.1, BONE],
-];
-function skelCrumble(ctx, k, kind, v) {
+/** The fine skull in profile facing +X, cranium centred on (x, y). */
+function bareSkull(ctx, x, y, r, o = {}) {
+  const { jaw = 0.08, eye = 1, rot = 0, t = BARE_TINTS[0], crack = false, gap = -1 } = o;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  // the mandible, hinged under the ear: ramus, coronoid notch, body forward to the chin
+  ctx.save();
+  ctx.translate(-r * 0.1, r * 0.34);
+  ctx.rotate(jaw);
+  const md = [-r * 0.12, -r * 0.12, r * 0.08, -r * 0.08, r * 0.18, r * 0.1, r * 0.32, -r * 0.1, r * 0.44, r * 0.2,
+    r * 1.0, r * 0.22, r * 1.1, r * 0.44, r * 0.96, r * 0.64, r * 0.32, r * 0.6, -r * 0.05, r * 0.52];
+  teethRow(ctx, r * 0.48, r * 1.02, r * 0.23, -r * 0.17, 5, t.c);
+  aFill(ctx, md, t.s, 0.7);
+  ctx.fillStyle = 'rgba(23, 17, 10, 0.45)';
+  ctx.beginPath(); ctx.arc(r * 0.72, r * 0.42, r * 0.06, 0, TAU); ctx.fill(); // mental foramen
+  ctx.restore();
+  // cranium + face
+  const cr = [-r * 1.0, r * 0.05, -r * 0.95, -r * 0.5, -r * 0.6, -r * 0.92, -r * 0.05, -r * 1.06, r * 0.5, -r * 0.95,
+    r * 0.86, -r * 0.6, r * 0.99, -r * 0.33, r * 0.9, -r * 0.18, r * 1.12, r * 0.1, r * 1.06, r * 0.34, r * 1.0, r * 0.56,
+    r * 0.42, r * 0.56, r * 0.3, r * 0.4, r * 0.1, r * 0.3, -r * 0.2, r * 0.52, -r * 0.42, r * 0.4, -r * 0.85, r * 0.34];
+  teethRow(ctx, r * 0.44, r * 1.0, r * 0.52, r * 0.2, 5, t.c, gap);
+  aFill(ctx, cr, t.c, 0.85);
+  aHatch(ctx, cr, -r * 0.4, 1.0, 0.38);
+  // temple hollow and cheekbone
+  ctx.fillStyle = 'rgba(90, 74, 50, 0.22)';
+  trace(ctx, [r * 0.12, -r * 0.4, -r * 0.42, -r * 0.42, -r * 0.55, -r * 0.05, -r * 0.12, r * 0.2, r * 0.28, r * 0.12]); ctx.fill();
+  iseg(ctx, r * 0.4, r * 0.24, -r * 0.16, r * 0.22, r * 0.1, t.s);
+  // orbit, nasal cavity, suture
+  trace(ctx, [r * 0.3, -r * 0.36, r * 0.74, -r * 0.42, r * 0.88, -r * 0.14, r * 0.76, r * 0.16, r * 0.38, r * 0.14, r * 0.24, -r * 0.1]);
+  ctx.fillStyle = VOID; ctx.fill();
+  trace(ctx, [r * 0.93, r * 0.02, r * 1.06, r * 0.15, r * 1.0, r * 0.35, r * 0.86, r * 0.3]); ctx.fill();
+  ctx.strokeStyle = 'rgba(23, 17, 10, 0.55)'; ctx.lineWidth = 0.3; ctx.beginPath();
+  ctx.moveTo(r * 0.12, -r * 1.04);
+  for (let i = 1; i <= 5; i++) ctx.lineTo(r * (0.12 + i * 0.04 + (i % 2) * 0.07), -r * (1.04 - i * 0.09));
+  ctx.stroke();
+  if (crack) {
+    ctx.strokeStyle = A_INK; ctx.lineWidth = 0.45; ctx.beginPath();
+    ctx.moveTo(-r * 0.62, -r * 0.82); ctx.lineTo(-r * 0.4, -r * 0.6); ctx.lineTo(-r * 0.46, -r * 0.42); ctx.lineTo(-r * 0.2, -r * 0.2);
+    ctx.moveTo(-r * 0.4, -r * 0.6); ctx.lineTo(-r * 0.18, -r * 0.66);
+    ctx.stroke();
+  }
+  if (eye > 0) glow(ctx, r * 0.56, -r * 0.1, r * 0.14, eye);
+  ctx.restore();
+}
+
+/** Bony hand closed around a grip running along `ang` through (x, y). */
+function boneHand(ctx, x, y, ang, t, far = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  const col = far ? t.s : t.c;
+  circle(ctx, -1.4, 0.2, 0.75, col, BINK);
+  for (const u of [-0.75, 0, 0.75]) iseg(ctx, u - 0.2, -0.95, u + 0.25, 0.95, 0.42, col);
+  iseg(ctx, -1.2, -0.6, 0.3, -1.05, 0.42, col); // thumb over the top
+  ctx.restore();
+}
+
+// rest-pose landmarks of the torso (absolute, before bob and lean)
+const BARE_HIP = [0.4, -11.8];
+const SPINE_AT = (u) => [-1.0 - 0.95 * Math.sin(u * Math.PI) - 0.35 * u, -17.8 - 6.8 * u];
+const RIB_U = [0.93, 0.76, 0.59, 0.42, 0.25];
+const RIB_F = [[3.0, -22.7], [3.6, -21.5], [3.95, -20.3], [3.9, -19.1], [3.35, -18.1]];
+const STERN = [[3.25, -23.9], [3.4, -22.8], [3.5, -21.6], [3.6, -20.4], [3.55, -19.4]];
+
+function vertebra(ctx, x, y, w, h, ang, col, spur = 1.2) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  aFill(ctx, [-w * 0.5 + 0.1, -h * 0.3, -w * 0.5 - spur, h * 0.05, -w * 0.5 - spur * 0.85, h * 0.5, -w * 0.5 + 0.1, h * 0.35], col, BINK); // spinous process: a blunt tab angled down and back
+  aFill(ctx, [-w * 0.5, -h * 0.5, w * 0.5, -h * 0.42, w * 0.5, h * 0.42, -w * 0.5, h * 0.5], col, BINK);
+  ctx.restore();
+}
+function ribPath(ctx, s, f, dx = 0, dy = 0) {
+  ctx.beginPath();
+  ctx.moveTo(s[0] + dx, s[1] + dy);
+  ctx.bezierCurveTo(s[0] - 0.5 + dx, s[1] + 0.9 + dy, f[0] - 2.6 + dx, f[1] + 1.5 + dy, f[0] + dx, f[1] + dy);
+}
+function barePelvis(ctx, t) {
+  // sacrum and a short coccyx behind the hip
+  aFill(ctx, [-1.9, -14.4, -1.0, -14.3, -1.2, -12.4, -1.8, -11.4, -2.25, -11.6, -2.35, -12.8], t.s, BINK);
+  circle(ctx, -2.2, -10.95, 0.32, t.s, 0.3); circle(ctx, -2.05, -10.4, 0.25, t.s, 0.3);
+  // ischium and pubis: a bony ring around the obturator foramen, under the socket
+  icurve(ctx, () => { ctx.beginPath(); ctx.moveTo(-0.2, -11.6); ctx.quadraticCurveTo(-0.9, -9.7, 0.6, -9.8); ctx.quadraticCurveTo(1.9, -9.9, 1.7, -11.3); }, 0.6, t.c);
+  // the ilium: a broad wing above the hip, its crest catching the light, a shaded fossa
+  const il = [-2.1, -14.3, -1.4, -15.5, 0.5, -16.0, 2.3, -15.5, 2.8, -14.7, 2.0, -14.0, 1.4, -12.6, 0.4, -12.2, -0.7, -12.6, -1.5, -13.3];
+  aFill(ctx, il, t.c, BINK + 0.05);
+  ctx.fillStyle = 'rgba(90, 74, 50, 0.24)';
+  trace(ctx, [-1.0, -14.5, 0.6, -15.3, 1.9, -14.9, 1.1, -13.4, -0.2, -13.1]); ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 250, 235, 0.6)'; ctx.lineWidth = 0.25; ctx.beginPath();
+  ctx.moveTo(-1.3, -15.25); ctx.quadraticCurveTo(0.5, -16.0, 2.3, -15.3); ctx.stroke();
+  circle(ctx, BARE_HIP[0], BARE_HIP[1], 0.9, t.s, BINK); // acetabulum
+}
+function bareChest(ctx, t, o) {
+  // lumbar column, exposed between the ribs and the pelvis
+  [[-1.3, -14.1], [-0.95, -15.2], [-0.8, -16.3], [-0.85, -17.3]].forEach(([x, y], i) => vertebra(ctx, x, y, 1.9, 1.0, 0.1 - i * 0.04, t.c, 0.7));
+  // the dark of the chest cavity, so the ribs read as hoops
+  ctx.fillStyle = 'rgba(30, 22, 14, 0.2)';
+  trace(ctx, [-1.6, -24.8, 1.2, -25, 3.6, -24, 4.1, -20.4, 3.4, -18.2, 0.6, -17.6, -1.4, -17.9, -2.3, -21]); ctx.fill();
+  // far ribs, then the thoracic column, then the near ribs over both
+  for (let i = 0; i < 5; i++) icurve(ctx, () => ribPath(ctx, SPINE_AT(RIB_U[i]), RIB_F[i], -0.45, 0.35), 0.5, t.d);
+  for (let j = 0; j <= 7; j++) {
+    const u = j / 7, [x, y] = SPINE_AT(u), [x2, y2] = SPINE_AT(Math.min(1, u + 0.05));
+    vertebra(ctx, x, y, 1.0, 0.85, Math.atan2(y2 - y, x2 - x) + Math.PI / 2, t.s, 0.35);
+  }
+  for (let i = 0; i < 5; i++) {
+    if (o.brokenRib && i === 2) {
+      // a snapped rib: the stub and a loose end
+      const s = SPINE_AT(RIB_U[i]);
+      icurve(ctx, () => { ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.quadraticCurveTo(s[0] + 0.2, s[1] + 1.4, s[0] + 1.6, s[1] + 1.9); }, 0.62, t.c);
+      icurve(ctx, () => { ctx.beginPath(); ctx.moveTo(RIB_F[i][0] - 1.6, RIB_F[i][1] + 1.3); ctx.quadraticCurveTo(RIB_F[i][0] - 0.6, RIB_F[i][1] + 1.0, RIB_F[i][0], RIB_F[i][1]); }, 0.62, t.c);
+      continue;
+    }
+    icurve(ctx, () => ribPath(ctx, SPINE_AT(RIB_U[i]), RIB_F[i]), 0.62, t.c);
+  }
+  // costal cartilage up to the sternum
+  ctx.strokeStyle = 'rgba(23, 17, 10, 0.55)'; ctx.lineWidth = 0.32; ctx.beginPath();
+  for (let i = 0; i < 5; i++) { ctx.moveTo(RIB_F[i][0], RIB_F[i][1]); ctx.lineTo(STERN[i][0], STERN[i][1]); }
+  ctx.stroke();
+  const st = [2.95, -24.6, 3.75, -24.4, 3.7, -23.3, 3.85, -20.2, 3.6, -19.0, 3.35, -20.2, 3.15, -23.3];
+  aFill(ctx, st, t.c, BINK);
+  // scapula on the back, its spine, then the clavicle sweeping to the sternum
+  const sc = [-2.7, -24.4, -0.1, -24.8, -0.5, -23.8, -1.7, -22.6, -2.3, -21.3, -2.8, -22.3];
+  aFill(ctx, sc, t.c, BINK);
+  aHatch(ctx, sc, 9, 0.9, 0.25);
+  iseg(ctx, -2.6, -23.7, -0.2, -24.5, 0.3, t.s);
+  icurve(ctx, () => { ctx.beginPath(); ctx.moveTo(0.1, -24.9); ctx.quadraticCurveTo(1.7, -24.3, 3.1, -24.6); }, 0.5, t.c);
+  // neck
+  for (let j = 0; j < 4; j++) {
+    const u = (j + 0.5) / 4;
+    vertebra(ctx, -1.35 + 1.15 * u + Math.sin(u * Math.PI) * 0.35, -24.9 - 2.9 * u, 1.05, 0.62, 0.35, t.c, 0.3);
+  }
+}
+function bareLeg(ctx, hx, hy, ax, ay, rot, t, far) {
+  const [kx, ky, ex, ey] = ik(hx, hy, ax, ay, 5.9, 5.5, -1);
+  const L = Math.hypot(ex - kx, ey - ky) || 1, ux = (ex - kx) / L, uy = (ey - ky) / L, nx = -uy, ny = ux; // n: toward the calf
+  // fibula behind the tibia, then femur (ball and trochanter at the hip) and tibia
+  fbone(ctx, kx + nx * 0.55 + ux * 0.9, ky + ny * 0.55 + uy * 0.9, ex + nx * 0.4 - ux * 0.3, ey + ny * 0.4 - uy * 0.3, 0.42, t, 1.3, 1.5, true);
+  fbone(ctx, hx, hy, kx, ky, 1.4, t, 1.0, 1.15, far);
+  fbone(ctx, kx, ky, ex, ey, 1.25, t, 1.15, 0.85, far);
+  // patella in front of the knee
+  ctx.fillStyle = far ? t.s : t.c; ctx.strokeStyle = A_INK; ctx.lineWidth = BINK;
+  ctx.beginPath(); ctx.ellipse(kx - nx * 0.95, ky - ny * 0.95 - 0.1, 0.45, 0.62, Math.atan2(uy, ux), 0, TAU); ctx.fill(); ctx.stroke();
+  // the foot: heel, talus, a fan of metatarsals and the toes
+  ctx.save();
+  ctx.translate(ex, ey);
+  ctx.rotate(rot);
+  const col = far ? t.s : t.c;
+  aFill(ctx, [-1.3, 0.4, -0.45, -0.35, 0.55, 0.35, 0.25, 1.55, -1.15, 1.55], col, BINK);
+  for (let i = 0; i < 3; i++) iseg(ctx, 0.35, 0.5 + i * 0.22, 3.0 + i * 0.2, 1.05 + i * 0.15, 0.3, col);
+  for (let i = 0; i < 3; i++) iseg(ctx, 3.25 + i * 0.2, 1.12 + i * 0.15, 4.2 + i * 0.12, 1.55, 0.26, col);
+  circle(ctx, 0, 0, 0.5, col, BINK);
+  ctx.restore();
+}
+function bareArm(ctx, sx, sy, hx, hy, t, far) {
+  const [ex, ey, wx, wy] = ik(sx, sy, hx, hy, 4.9, 4.6, 1);
+  fbone(ctx, sx, sy, ex, ey, 1.15, t, 1.25, 1.1, far); // humerus, its head in the shoulder
+  const L = Math.hypot(wx - ex, wy - ey) || 1, nx = -(wy - ey) / L, ny = (wx - ex) / L;
+  fbone(ctx, ex + nx * 0.32, ey + ny * 0.32, wx + nx * 0.25, wy + ny * 0.25, 0.5, t, 1.5, 1.2, true); // ulna
+  fbone(ctx, ex - nx * 0.2, ey - ny * 0.2, wx - nx * 0.2, wy - ny * 0.2, 0.55, t, 1.3, 1.4, far); // radius
+  return [wx, wy];
+}
+
+/** Shared motion of the bare skeleton: the snapping march, the joint shiver, the idle creak. */
+function bareMotion(k) {
+  const { isWalk, phase, time, seed, state } = k;
+  const idle = state === 'idle';
+  return {
+    idle,
+    stride: isWalk ? Math.sin(phase * TAU) : 0,
+    bob: isWalk ? -Math.pow(Math.abs(Math.cos(phase * TAU)), 0.5) * 1.5 : Math.sin(time * 1.6 + seed) * 0.3,
+    rattle: isWalk ? Math.sin(phase * TAU * 6) * 0.3 : 0,
+    chatter: idle ? Math.pow(Math.max(0, Math.sin(time * 1.3 + seed)), 8) * Math.abs(Math.sin(time * 30)) * 0.45 : 0,
+    tilt: idle ? Math.sin(time * 0.8 + seed) * 0.14 : 0,
+    hit: state === 'hit' ? Math.sin(clamp01(phase) * Math.PI) : 0,
+  };
+}
+
+/**
+ * Draw the bare skeleton. o: { t, lean, headX, jaw, crack, gap, brokenRib, farHand, nearHand,
+ * weapon(ctx, wx, wy) -> grip angle, shield(ctx) } with hand targets in the upper-body frame.
+ * `piece(id, cx, cy)` (death only) applies a per-part transform about its centre.
+ */
+function bareSkeleton(ctx, k, m, o, piece = null) {
+  const t = o.t;
+  const lean = (o.lean || 0) - m.hit * 0.16;
+  const part = (id, cx, cy, fn) => {
+    ctx.save();
+    if (piece) piece(id, cx, cy);
+    fn();
+    ctx.restore();
+  };
+  const upper = (fn) => {
+    ctx.save();
+    ctx.translate(BARE_HIP[0], BARE_HIP[1] + m.bob);
+    ctx.rotate(lean);
+    ctx.translate(-BARE_HIP[0], -BARE_HIP[1]);
+    fn();
+    ctx.restore();
+  };
+  const feet = [-1, 1].map((side) => {
+    const lift = k.isWalk ? Math.max(0, side * -m.stride) * 2.2 : 0;
+    const x = k.isWalk ? side * 2.4 - side * m.stride * 3.8 : side * 2.1 + (side > 0 ? (o.step || 0) : 0);
+    return [x, -1.6 - lift, lift * 0.14];
+  });
+  const hip = [BARE_HIP[0], BARE_HIP[1] + m.bob];
+  part('legF', -1, -6, () => bareLeg(ctx, hip[0], hip[1], ...feet[0], t, true));
+  upper(() => {
+    part('armF', -0.5, -20, () => { const [wx, wy] = bareArm(ctx, -0.6, -24.1, ...o.farHand, t, true); o.farGrip = [wx, wy]; });
+    part('weapon', o.farHand[0], o.farHand[1], () => {
+      const [wx, wy] = o.farGrip || o.farHand;
+      const ang = o.weapon(ctx, wx, wy);
+      boneHand(ctx, wx, wy, ang, t, true);
+    });
+    part('pelvis', 0.3, -12.6, () => barePelvis(ctx, t));
+    part('chest', 0.8, -20.6, () => bareChest(ctx, t, o));
+    if (o.overChest) part('chest', 0.8, -20.6, () => o.overChest(ctx));
+    part('skull', 0.9 + (o.headX || 0), -29.7, () => bareSkull(ctx, 0.9 + (o.headX || 0), -29.7 + m.rattle * 0.4, 3.6,
+      { t, jaw: o.jaw ?? 0.08 + m.chatter + m.hit * 0.3, rot: m.tilt - m.hit * 0.2 + (o.headRot || 0), crack: o.crack, gap: o.gap, eye: o.eye ?? 1 }));
+  });
+  part('legN', 1, -6, () => bareLeg(ctx, hip[0], hip[1], ...feet[1], t, false));
+  upper(() => {
+    part('armN', 1, -20, () => { o.nearGrip = bareArm(ctx, 0.3, -24.2, ...o.nearHand, t, false); });
+    part('shield', o.shieldAt[0], o.shieldAt[1], () => o.shield(ctx));
+  });
+}
+
+/**
+ * Bare skeleton death: the binding fails and it comes apart in pieces, bottom-up: the legs fold
+ * away, the pelvis drops, the ribcage tips over backwards, the arms fall, the weapon and shield
+ * clatter flat, and the skull drops last, bounces, rolls forward and its light gutters out.
+ */
+const BARE_FALL = {
+  legF: { to: [-3.2, -1.5], rot: -1.45, at: 0.1 },
+  legN: { to: [3.0, -1.3], rot: 1.5, at: 0.12 },
+  pelvis: { to: [0.2, -2.0], rot: 0.5, at: 0.15 },
+  chest: { to: [-6.2, -3.1], rot: -1.42, at: 0.18 },
+  armF: { to: [-1.2, -1.4], rot: -1.2, at: 0.16 },
+  armN: { to: [2.6, -1.6], rot: 1.35, at: 0.2 },
+};
+function bareCrumble(ctx, k, m, o) {
   const p = clamp01(k.phase);
   const jolt = keys(p, [[0, 0], [0.08, 1], [0.2, 0]]);
   ctx.save();
   ctx.translate(-jolt * 1.6, 0);
-  // the rags settle first, under everything
-  const fr = easeInCubic(clamp01((p - 0.1) / 0.3));
+  const fall = (at, dur = 0.26) => easeInCubic(clamp01((p - at) / dur));
+  const bounce = (at, dur = 0.26) => { const l = clamp01((p - at - dur) / 0.12); return l > 0 && l < 1 ? Math.sin(l * Math.PI) * 1.1 : 0; };
+  const piece = (id, cx, cy) => {
+    if (id === 'skull') {
+      const f = fall(0.24, 0.26), roll = easeOutCubic(clamp01((p - 0.5) / 0.26));
+      const hop = Math.sin(clamp01((p - 0.5) / 0.1) * Math.PI) * 2.4;
+      const tx = 6.5, ty = -3.4;
+      ctx.translate(cx + (tx - cx) * f + roll * 4.5, cy + (ty - cy) * f - hop);
+      ctx.rotate(f * 0.4 + roll * 1.8);
+      ctx.translate(-cx, -cy);
+      return;
+    }
+    if (id === 'weapon') { const w = o.fallWeapon; const f = fall(w.at); ctx.translate(cx + (w.to[0] - cx) * f, cy + (w.to[1] - cy) * f - bounce(w.at) * 1.2); ctx.rotate(w.rot * f); ctx.translate(-cx, -cy); return; }
+    if (id === 'shield') { const w = o.fallShield; const f = fall(w.at); ctx.translate(cx + (w.to[0] - cx) * f, cy + (w.to[1] - cy) * f); ctx.rotate(w.rot * f); ctx.scale(1, 1 - f * 0.6); ctx.translate(-cx, -cy); return; }
+    const d = BARE_FALL[id];
+    const f = fall(d.at);
+    ctx.translate(cx + (d.to[0] - cx) * f, cy + (d.to[1] - cy) * f - bounce(d.at));
+    ctx.rotate(d.rot * f);
+    ctx.translate(-cx, -cy);
+  };
+  const eye = 1 - clamp01((p - 0.6) / 0.26);
+  bareSkeleton(ctx, { ...k, isWalk: false }, { ...m, bob: 0, rattle: 0, tilt: 0, chatter: 0, hit: 0 }, { ...o, lean: 0, eye, jaw: 0.1 + fall(0.24) * 0.3 }, piece);
+  if (p > 0.6 && p < 0.98) {
+    const tt = (p - 0.6) / 0.38, sx = 11.5, sy = -4;
+    ctx.fillStyle = `rgba(${GLOW}, ${(0.35 * (1 - tt)).toFixed(3)})`;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(sx + Math.sin(tt * 5 + i * 2) * 2, sy - 3 - tt * 14 - i * 3, 1.2 + tt * 2, 0, TAU); ctx.fill(); }
+  }
+  ctx.restore();
+}
+
+/** The bare model with empty hands, for the anatomy close-up on the review page. */
+export function drawBareSkeletonStudy(ctx, x, y, scale, k, tint = 0) {
+  const m = bareMotion(k);
   ctx.save();
-  ctx.translate(0, -1); ctx.scale(1 + fr * 0.5, 1 - fr * 0.75); ctx.translate(0, 1);
-  ragSkirt(ctx, 0, kind === 'spear' ? IRON_D : (v ? RAG : RAG_D), kind === 'spear');
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  const o = {
+    t: BARE_TINTS[tint], crack: tint === 1, brokenRib: tint === 2,
+    farHand: [-0.4 + m.stride * -1.4, -15.8], nearHand: [3.4 + m.stride * 1.2, -17.2],
+    weapon: () => 1.35, shieldAt: [0, 0], shield: (c) => boneHand(c, ...o.nearGrip, 1.35, o.t),
+  };
+  bareSkeleton(ctx, k, m, o);
   ctx.restore();
-  // the weapon falls flat
-  const fw = easeInCubic(clamp01((p - 0.12) / 0.3)), bw = Math.sin(clamp01((p - 0.42) / 0.12) * Math.PI) * 1.4;
-  if (kind === 'spear') {
-    spear(ctx, 1.5 + (-2 - 1.5) * fw, -15 + (-1.4 + 15) * fw - bw, -1.15 + (0.03 + 1.15) * fw, 9, 20);
+}
+
+// ---------------------------------------------------------------- 1. SKELETON SPEARMAN (bare)
+// Rank and file of the dead: nothing but bone, a long rusted spear and a battered round shield.
+// Marches with a stiff rattling gait; levels the spear and jabs from behind the shield.
+function bareSpearman(ctx, k) {
+  const { isWalk, isAtk, phase, time, seed, state } = k;
+  const v = ((seed % 3) + 3) % 3, t = BARE_TINTS[v];
+  const m = bareMotion(k);
+  const jab = spearJab(isAtk, phase);
+  let hx, hy, ang, back;
+  if (isAtk) { hx = 1.4 + jab * 0.85; hy = -18.6; ang = -0.08; back = 10; }
+  else if (isWalk) { hx = 1.8 + m.stride * 0.6; hy = -16.4; ang = -1.15 + m.rattle * 0.05; back = 9; }
+  else { hx = 2.6; hy = -14.8; ang = -1.42; back = 13.4; }
+  if (state === 'death') { hx = 2.6; hy = -14.8; ang = -1.42; back = 13.4; }
+  const sag = m.idle ? 1.2 : 0, brace = isAtk ? 0.6 + Math.max(0, jab) * 0.12 : 0;
+  const o = {
+    t, crack: v === 1, gap: v === 2 ? 1 : -1, brokenRib: v === 2,
+    lean: isAtk ? Math.max(0, jab) * 0.012 : m.rattle * 0.02,
+    headX: isAtk ? Math.max(0, jab) * 0.1 : 0,
+    jaw: isAtk && phase > 0.3 && phase < 0.55 ? 0.4 : undefined,
+    farHand: [hx, hy],
+    weapon: (c, wx, wy) => {
+      spear(c, wx, wy, ang, back, 20);
+      if (v === 2) { const [px, py] = along(wx, wy, ang, 14); pennon(c, px, py, time, seed); }
+      return ang;
+    },
+    nearHand: [5.0 + brace, -18.8 + sag + m.rattle * 0.3],
+    shieldAt: [6.8 + brace, -17.6 + sag + m.rattle * 0.3],
+    shield: (c) => boneShield(c, 6.8 + brace, -17.6 + sag + m.rattle * 0.3, 6.2, v),
+    fallWeapon: { to: [-1.5, -2.8], rot: 1.38, at: 0.12 },
+    fallShield: { to: [6.4, -2.6], rot: 0.25, at: 0.17 },
+  };
+  if (state === 'death') { o.nearHand = [5.0, -17.6]; o.shieldAt = [6.8, -16.4]; o.shield = (c) => boneShield(c, 6.8, -16.4, 6.2, v); bareCrumble(ctx, k, m, o); return; }
+  bareSkeleton(ctx, k, m, o);
+}
+
+// ---------------------------------------------------------------- 1b. SKELETON SWORDSMAN (bare)
+// The same bones with a notched, rusted arming sword and a heater shield still wearing the
+// faded arms of whoever it was buried with. Cuts overhead from behind the shield.
+function rustSword(ctx, hx, hy, ang, broken) {
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(ang);
+  const L = broken ? 8.4 : 11.6;
+  aLimb(ctx, -2.2, 0, 1.0, 0, 0.9, LEATHER); // grip
+  circle(ctx, -2.9, 0, 0.9, IRON_D, 0.7); // pommel
+  aFill(ctx, [0.9, -2.5, 1.7, -2.3, 1.7, 2.3, 0.9, 2.5], IRON_D, 0.7); // crossguard
+  const blade = broken
+    ? [1.7, -0.85, 4.2, -0.82, 4.6, -0.35, 5.0, -0.8, L, -0.7, L - 0.6, -0.1, L + 0.4, 0.2, L - 0.3, 0.72, 1.7, 0.85]
+    : [1.7, -0.85, 4.2, -0.82, 4.6, -0.35, 5.0, -0.8, 7.4, -0.76, 7.7, -0.42, 8.0, -0.74, L - 2.2, -0.68, L, 0, L - 2.2, 0.7, 1.7, 0.85];
+  aFill(ctx, blade, IRON, 0.75);
+  seg(ctx, 2.2, 0, L - (broken ? 1.2 : 3), 0, 0.35, IRON_D, 'butt'); // fuller
+  seg(ctx, 2.2, 0.55, L - (broken ? 1 : 2.6), 0.45, 0.3, IRON_L, 'butt'); // the edge catching light
+  ctx.fillStyle = 'rgba(123, 74, 42, 0.8)';
+  for (const [bx, by, br] of [[3.1, 0.3, 0.5], [6.3, -0.25, 0.42], [8.8, 0.3, 0.38]]) if (bx < L - 1) { ctx.beginPath(); ctx.arc(bx, by, br, 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
+function heaterPath(ctx, w, h) {
+  ctx.beginPath();
+  ctx.moveTo(-w, -h);
+  ctx.quadraticCurveTo(0, -h * 1.12, w, -h);
+  ctx.lineTo(w, -h * 0.1);
+  ctx.quadraticCurveTo(w * 0.9, h * 0.62, 0, h);
+  ctx.quadraticCurveTo(-w * 0.9, h * 0.62, -w, -h * 0.1);
+  ctx.closePath();
+}
+/** Heater shield, seen face-on, with the faded heraldry of its first owner. */
+function heaterShield(ctx, x, y, v) {
+  const w = 3.7, h = 5.4;
+  ctx.save();
+  ctx.translate(x, y);
+  heaterPath(ctx, w, h); ctx.fillStyle = IRON_D; ctx.fill(); ctx.strokeStyle = A_INK; ctx.lineWidth = 1.3; ctx.stroke();
+  ctx.save();
+  ctx.scale(0.84, 0.86);
+  heaterPath(ctx, w, h); ctx.clip();
+  const field = ['#b9a57a', '#2e2b2c', '#45566a'][v];
+  ctx.fillStyle = field; ctx.fillRect(-w - 1, -h - 1, 2 * w + 2, 2 * h + 2);
+  if (v === 0) {
+    // or, a chevron gules: the paint mostly gone
+    aFill(ctx, [-w - 1, h * 0.35, 0, -h * 0.35, w + 1, h * 0.35, w + 1, h * 0.85, 0, h * 0.15, -w - 1, h * 0.85], '#7d3a2c', 0);
+  } else if (v === 1) {
+    // sable, a skull: the dead painted over the old arms
+    circle(ctx, 0, -h * 0.22, w * 0.42, '#d8ccaa', 0);
+    ctx.fillStyle = '#d8ccaa'; ctx.fillRect(-w * 0.22, -h * 0.05, w * 0.44, h * 0.2);
+    ctx.fillStyle = '#2e2b2c'; ctx.fillRect(-w * 0.26, -h * 0.28, w * 0.2, w * 0.2); ctx.fillRect(w * 0.06, -h * 0.28, w * 0.2, w * 0.2);
   } else {
-    ctx.save();
-    ctx.translate(7 + (10 - 7) * fw, -19.5 + (-2 + 19.5) * fw - bw);
-    ctx.rotate(fw * 1.5); ctx.scale(1, 1 - fw * 0.35);
-    blackBow(ctx, 0, 0, 0, 19);
-    ctx.restore();
+    // azure, a bend or between two roundels
+    ctx.fillStyle = '#b09a5c';
+    ctx.beginPath(); ctx.moveTo(-w - 1, -h * 0.9); ctx.lineTo(-w - 1, -h * 0.45); ctx.lineTo(w + 1, h * 0.75); ctx.lineTo(w + 1, h * 0.3); ctx.closePath(); ctx.fill();
+    for (const [rx, ry] of [[w * 0.42, -h * 0.45], [-w * 0.4, h * 0.3]]) { ctx.beginPath(); ctx.arc(rx, ry, w * 0.2, 0, TAU); ctx.fill(); }
   }
-  // bones: the joints let go roughly bottom-up, each falls with gravity and a small bounce
-  SKEL_BONES.forEach((b, i) => {
-    const start = 0.1 + (i % 5) * 0.022 + (b[1] < -18 ? 0.07 : 0);
-    const f = easeInCubic(clamp01((p - start) / 0.26));
-    const land = clamp01((p - start - 0.26) / 0.12);
-    const bounce = land > 0 && land < 1 ? Math.sin(land * Math.PI) * 1.3 : 0;
-    const mx0 = (b[0] + b[2]) / 2, my0 = (b[1] + b[3]) / 2;
-    const len = Math.hypot(b[2] - b[0], b[3] - b[1]), a0 = Math.atan2(b[3] - b[1], b[2] - b[0]);
-    const mx1 = -6 + ((i * 5.3) % 14), my1 = -0.9 - (i % 3) * 0.8;
-    let a1 = (((i * 1.7) % 3) - 1.5) * 0.35;
-    a1 += Math.round((a0 - a1) / Math.PI) * Math.PI;
-    const mx = mx0 + (mx1 - mx0) * f, my = my0 + (my1 - my0) * f - bounce, a = a0 + (a1 - a0) * f;
-    const hx = Math.cos(a) * len / 2, hy = Math.sin(a) * len / 2;
-    bone(ctx, mx - hx, my - hy, mx + hx, my + hy, b[4], b[5]);
-  });
-  if (kind === 'spear') {
-    const fs = easeInCubic(clamp01((p - 0.16) / 0.26));
-    ctx.save();
-    ctx.translate(6.4 + (5 - 6.4) * fs, -17.2 + (-2.4 + 17.2) * fs);
-    ctx.rotate(fs * 0.25); ctx.scale(1, 1 - fs * 0.62);
-    boneShield(ctx, 0, 0, 7, v);
-    ctx.restore();
-  }
-  // the skull drops last, bounces once and rolls forward; its light gutters out
-  const fall = easeInCubic(clamp01((p - 0.2) / 0.28));
-  const roll = easeOutCubic(clamp01((p - 0.48) / 0.26));
-  const hop = Math.sin(clamp01((p - 0.48) / 0.1) * Math.PI) * 2.4;
-  const sx = 1.6 + (8 - 1.6) * fall + roll * 4, sy = -28.4 + (-3.4 + 28.4) * fall - hop;
-  const eye = 1 - clamp01((p - 0.58) / 0.26);
-  skull(ctx, sx, sy, 3.6, { jaw: 0.1 + fall * 0.3, rot: fall * 0.4 + roll * 1.7, eye,
-    helm: kind === 'spear' ? ['sallet', 'crest', 'horned'][v] : (v ? 'circlet' : 'hood') });
-  if (p > 0.58 && p < 0.98) {
-    const t = (p - 0.58) / 0.4;
-    ctx.fillStyle = `rgba(${GLOW}, ${(0.35 * (1 - t)).toFixed(3)})`;
-    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(sx + Math.sin(t * 5 + i * 2) * 2, sy - 3 - t * 14 - i * 3, 1.2 + t * 2, 0, TAU); ctx.fill(); }
+  // flaked paint showing the wood, age hatching, a split down the grain
+  ctx.fillStyle = '#6b543b';
+  for (const [fx, fy, fr] of [[-1.9, -3.4, 0.9], [1.6, 1.2, 0.75], [-0.6, 2.9, 0.6], [2.2, -2.6, 0.5]]) {
+    ctx.beginPath(); ctx.ellipse(fx + v * 0.4, fy, fr, fr * 0.7, 0.6, 0, TAU); ctx.fill();
   }
   ctx.restore();
+  heaterPath(ctx, w * 0.84, h * 0.86);
+  ctx.strokeStyle = A_INK; ctx.lineWidth = 0.6; ctx.stroke();
+  const inner = [];
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; inner.push(Math.cos(a) * w * 0.82, Math.sin(a) * h * 0.85); }
+  aHatch(ctx, inner, -w * 0.3, 1.3, 0.35);
+  ctx.strokeStyle = 'rgba(23, 17, 10, 0.75)'; ctx.lineWidth = 0.6; ctx.beginPath();
+  ctx.moveTo(w * 0.35, -h * 0.9); ctx.lineTo(w * 0.15, -h * 0.4); ctx.lineTo(w * 0.32, 0); ctx.stroke();
+  ctx.fillStyle = IRON_L;
+  for (const [rx, ry] of [[-w * 0.92, -h * 0.92], [w * 0.92, -h * 0.92], [0, h * 0.9]]) ctx.fillRect(rx - 0.35, ry - 0.35, 0.7, 0.7);
+  if (v === 0) {
+    // a broken arrow still stuck in it
+    seg(ctx, -w * 0.2, -h * 0.05, -w * 0.2 - 3.2, -h * 0.05 - 1.6, 0.7, A_INK);
+    seg(ctx, -w * 0.2, -h * 0.05, -w * 0.2 - 3.2, -h * 0.05 - 1.6, 0.35, '#7a6040');
+  }
+  ctx.restore();
+}
+function bareSwordsman(ctx, k) {
+  const { isWalk, isAtk, phase, time, seed, state } = k;
+  const v = ((seed % 3) + 3) % 3, t = BARE_TINTS[(v + 1) % 3];
+  const m = bareMotion(k);
+  const S = [-0.6, -24.1], R = 7.4, HIT = 0.45;
+  let th, off, slash = 0, lean = m.rattle * 0.02;
+  if (isAtk) {
+    const sw = swingCurve(phase, HIT, 1.25, -2.0, 1.1);
+    th = sw.a; slash = sw.slash;
+    const wind = HIT * 0.62;
+    off = phase < wind ? 1.35 + 0.3 * easeOutCubic(phase / wind)
+      : phase < HIT + 0.08 ? 1.65 - 0.8 * easeInCubic((phase - wind) / (HIT + 0.08 - wind))
+        : 0.85 + 0.5 * easeOutCubic((phase - HIT - 0.08) / (1 - HIT - 0.08));
+    lean = keys(phase, [[0, 0], [0.28, -0.07], [0.5, 0.11], [0.75, 0.03], [1, 0]]);
+  } else if (isWalk) { th = 1.22 + m.stride * 0.12; off = 1.35; }
+  else { th = 1.34; off = 0.1 + Math.sin(time * 1.1 + seed) * 0.03; }
+  if (state === 'death') { th = 1.34; off = 0.1; }
+  const hand = [S[0] + Math.cos(th) * R, S[1] + Math.sin(th) * R];
+  const sag = m.idle ? 1.1 : 0;
+  const brace = isAtk ? keys(phase, [[0, 0], [0.28, -0.8], [0.5, 1.0], [1, 0]]) : 0;
+  const o = {
+    t, crack: v === 2, gap: v === 0 ? 3 : -1, brokenRib: v === 1,
+    lean, headX: isAtk ? lean * 4 : 0,
+    jaw: isAtk && phase > 0.3 && phase < 0.58 ? 0.42 : undefined,
+    step: isAtk ? keys(phase, [[0, 0], [0.35, 0], [0.5, 1.4], [0.8, 1.4], [1, 0]]) : 0,
+    farHand: hand,
+    weapon: (c, wx, wy) => {
+      const ang = th - off;
+      if (slash > 0.05) { c.save(); c.translate(S[0], S[1]); aSlash(c, R + 9.5, th - 1.5, th - 0.2, slash); c.restore(); }
+      rustSword(c, wx, wy, ang, v === 1);
+      return ang;
+    },
+    nearHand: [4.8 + brace, -19.2 + sag + m.rattle * 0.3],
+    shieldAt: [6.6 + brace, -18.4 + sag + m.rattle * 0.3],
+    shield: (c) => heaterShield(c, 6.6 + brace, -18.4 + sag + m.rattle * 0.3, v),
+    fallWeapon: { to: [4.5, -1.6], rot: -1.15, at: 0.12 },
+    fallShield: { to: [-4.2, -2.4], rot: -0.3, at: 0.17 },
+  };
+  if (state === 'death') { o.nearHand = [4.8, -18]; o.shieldAt = [6.6, -17.2]; o.shield = (c) => heaterShield(c, 6.6, -17.2, v); bareCrumble(ctx, k, m, o); return; }
+  bareSkeleton(ctx, k, m, o);
+}
+
+// ---------------------------------------------------------------- 3. BARROW BOWMAN (bare)
+// The same bare bones with a black bow tipped in bone and a quiver of grave-lit arrows on a
+// thin strap across the ribs. The arrowhead burns brighter as the string comes back; the
+// loosed arrow leaves a green streak.
+function bareBowman(ctx, k) {
+  const { isWalk, isAtk, phase, time, seed, state } = k;
+  const v = ((seed % 3) + 3) % 3, t = BARE_TINTS[(v + 2) % 3];
+  const m = bareMotion(k);
+  const dead = state === 'death';
+  const drawAmt = dead ? 0 : bowDraw(isAtk, phase);
+  const twang = isAtk && phase > 0.62 && phase < 0.88 ? Math.sin((phase - 0.62) * 140) * (1 - (phase - 0.62) / 0.26) * 1.6 : 0;
+  const aim = isAtk && !dead;
+  const flex = drawAmt * 2.4;
+  // the bow hand: raised and pushed out to shoot, low and tilted otherwise
+  const grip = aim ? [7.4, -20.4] : m.idle || dead ? [4.6, -15.6] : [4.9 + m.stride * 0.5, -16.4];
+  const bowRot = aim ? 0 : m.idle || dead ? 0.42 + Math.sin(time * 0.9 + seed) * 0.04 : 0.22;
+  const bx = -(5.25 - 0.75 * flex); // bow origin relative to the grip
+  const pull = aim ? [grip[0] + bx - 3.5 - drawAmt * 6.5 + twang, grip[1]] : [-0.6 - m.stride * 1.2, -15.8];
+  const o = {
+    t, crack: v === 1, gap: v === 0 ? 2 : -1, brokenRib: v === 2,
+    lean: aim ? -drawAmt * 0.05 : m.rattle * 0.02,
+    headRot: aim ? 0.05 + drawAmt * 0.04 : 0,
+    jaw: aim && drawAmt > 0.7 ? 0.04 : undefined,
+    farHand: pull,
+    // the quiver hangs on the back, behind the body
+    weapon: (c) => { quiver(c, -3.0, -20.2, -0.5, 0.78); return Math.PI / 2; },
+    overChest: (c) => icurve(c, () => { c.beginPath(); c.moveTo(-2.6, -23.2); c.quadraticCurveTo(0.4, -25.4, 1.8, -21.8); c.quadraticCurveTo(2.8, -18.6, 3.6, -16.8); }, 0.5, LEATHER),
+    nearHand: grip,
+    shieldAt: grip,
+    shield: (c) => {
+      c.save();
+      c.translate(grip[0], grip[1]);
+      c.rotate(bowRot);
+      blackBow(c, bx, 0, drawAmt, 19, twang);
+      c.restore();
+      boneHand(c, grip[0], grip[1], Math.PI / 2 + bowRot, t);
+    },
+    fallWeapon: { to: [-5.5, -2.4], rot: -1.1, at: 0.12 },
+    fallShield: { to: [8.5, -2.2], rot: 1.35, at: 0.15 },
+  };
+  if (dead) { bareCrumble(ctx, k, m, o); return; }
+  bareSkeleton(ctx, k, m, o);
+  // the loosed arrow streaks away
+  if (isAtk && phase >= 0.62 && phase < 0.8) {
+    const u = (phase - 0.62) / 0.18, x0 = grip[0] + 9 + u * 22, y = grip[1] + m.bob;
+    glowStroke(ctx, () => { ctx.beginPath(); ctx.moveTo(x0 - 9, y); ctx.lineTo(x0, y); }, 0.8, 1 - u);
+  }
 }
 
 // ---------------------------------------------------------------- 2. PLAGUE ZOMBIE
@@ -1091,22 +1354,35 @@ function charnelHulk(ctx, k) {
 }
 
 // ------------------------------------------------------------------ registration
-registerWoodcutUnit('undead_skeleton', { meta: UNDEAD_UNIT_TYPES.undead_skeleton, paint: skeletonSpearman, shadow: [7.2, 3.4], reach: [24, -18], customDeath: true, variants: 3 });
+registerWoodcutUnit('undead_skeleton', { meta: UNDEAD_UNIT_TYPES.undead_skeleton, paint: bareSpearman, shadow: [7.2, 3.4], reach: [24, -18], customDeath: true, variants: 3 });
+registerWoodcutUnit('undead_swordsman', { meta: UNDEAD_UNIT_TYPES.undead_swordsman, paint: bareSwordsman, shadow: [7.2, 3.4], reach: [15, -14], customDeath: true, variants: 3 });
 registerWoodcutUnit('undead_zombie', { meta: UNDEAD_UNIT_TYPES.undead_zombie, paint: plagueZombie, shadow: [8.4, 3.8], reach: [19, -14], variants: 3 });
-registerWoodcutUnit('undead_archer', { meta: UNDEAD_UNIT_TYPES.undead_archer, paint: skeletonArcher, shadow: [7.2, 3.4], ranged: true, customDeath: true, variants: 2 });
+registerWoodcutUnit('undead_archer', { meta: UNDEAD_UNIT_TYPES.undead_archer, paint: bareBowman, shadow: [7.2, 3.4], ranged: true, customDeath: true, variants: 3 });
 registerWoodcutUnit('undead_rider', { meta: UNDEAD_UNIT_TYPES.undead_rider, paint: dreadRider, shadow: [17, 4.6], reach: [38, -24], customDeath: true, wide: true, variants: 2 });
 registerWoodcutUnit('undead_wraith', { meta: UNDEAD_UNIT_TYPES.undead_wraith, paint: shroudReaper, shadow: [6.4, 2.6], reach: [22, -10], customDeath: true, wide: true });
 registerWoodcutUnit('undead_hulk', { meta: UNDEAD_UNIT_TYPES.undead_hulk, paint: charnelHulk, shadow: [14, 5.2], reach: [27, -8], heavy: true, wide: true });
 
 export const UNDEAD_UNITS = [
   {
-    type: 'undead_skeleton', from: 'The Restless Phalanx (Skeleton Warriors)', variants: ['rusted sallet', 'horsehair crest', 'horned champion · pennon'],
-    pitch: 'The rank-and-file of the dead: a rusted helm, a notched round shield with a faded skull, a mail skirt rotted to rags and a long spear. Bare bone everywhere else, so they read as "skeletons" at a glance even in a crowd.',
+    type: 'undead_skeleton', vid: 'undead_skeleton_v2', rev: 2, from: 'The Restless Phalanx (Skeleton Warriors)',
+    variants: ['fresh bone · skull shield', 'grave-yellowed · cracked skull', 'rain-greyed · snapped rib · warded shield + pennon'],
+    pitch: 'REVISED on the new bare model: no helm, no mail, no rags. Just bone, a long rusted spear and a battered round shield with a faded painted skull. Three looks change the bone (fresh, grave-yellowed, rain-greyed), the damage (a cracked skull, a missing tooth, a snapped rib) and the shield.',
     anim: [
-      'Walk: a stiff march with a snapping bob (no muscle to soften it) and a shiver in every joint; the spear rides sloped.',
-      'Attack: the spear drops level and jabs from behind the shield, which braces forward on the thrust; the jaw gapes.',
+      'Walk: a stiff march with a snapping bob (no muscle to soften it) and a shiver in every joint; the spear rides sloped, the jaw rattles.',
+      'Attack: the spear drops level and jabs from behind the shield; the whole skeleton leans into it, the shield braces forward and the jaw gapes.',
       'Idle: spear grounded upright, shield sagging; the skull creaks to the side and the jaw chatters in short bursts.',
-      'Death: the binding fails: rags settle, every bone drops into a heap bottom-up, the shield falls flat, the skull bounces once, rolls, and its green light gutters out in a wisp.',
+      'Death: the binding fails and it comes apart in pieces, bottom-up: the legs fold away, the pelvis drops, the ribcage tips over backwards, the spear and shield clatter flat, and the skull drops last, bounces, rolls and its green light gutters out.',
+    ],
+  },
+  {
+    type: 'undead_swordsman', vid: 'undead_swordsman', rev: 2, from: 'The Restless Phalanx (Skeleton Warriors), sword-and-board rank',
+    variants: ['chevron gules · arrow in the shield', 'broken blade · sable skull shield', 'azure bend · cracked skull'],
+    pitch: 'NEW unit, the second close-combat skeleton, on the same bare model: a notched, rusted arming sword and a heater shield still wearing the faded arms of whoever it was buried with. Shorter reach than the spearman, a faster overhead cut.',
+    anim: [
+      'Walk: the same rattling march, sword held low and forward behind the shield.',
+      'Attack: the sword goes back over the skull, then cuts down in a wide arc while the skeleton steps in and leans into the blow; the shield pulls back on the wind-up and punches forward on the hit.',
+      'Idle: sword point lowered toward the ground, swaying a little; skull creaking, jaw chattering.',
+      'Death: falls apart like the spearman; the sword drops point-first and the shield lands face up.',
     ],
   },
   {
@@ -1120,13 +1396,14 @@ export const UNDEAD_UNITS = [
     ],
   },
   {
-    type: 'undead_archer', from: 'Barrow Bowmen (Cursed Skeleton Archers)', variants: ['tattered hood', 'bare skull · rusted circlet'],
-    pitch: 'Skeleton archers in tattered hoods or rusted circlets, with a black bow tipped in bone and arrows that burn with grave-light. The glowing arrowhead is the faction\'s signature at range.',
+    type: 'undead_archer', vid: 'undead_archer_v2', group: 'proposal', rev: 3, from: 'Barrow Bowmen (Cursed Skeleton Archers)',
+    variants: ['rain-greyed · snapped rib', 'fresh bone · missing tooth', 'grave-yellowed · cracked skull'],
+    pitch: 'REVISED on the approved bare model, like the Spearman and the Swordsman: no hood, no circlet, no cloak. Just bone, a black bow tipped in bone with a bone grip, and a quiver of grave-lit arrows hung on the back by a thin strap. The glowing arrowhead is still the faction\'s signature at range.',
     anim: [
-      'Walk: the same rattling skeleton march, bow carried low, cloak flapping behind.',
-      'Attack: a slow draw with the arrowhead glowing brighter as it comes back, a twanging string on release, and a green streak flying off.',
-      'Idle: bow lowered and tilted, skull turning.',
-      'Death: collapses into a bone heap like the spearman; the bow drops and the skull rolls.',
+      'Walk: the same rattling skeleton march, bow carried low and tilted in the front hand, the drawing hand swinging.',
+      'Attack: the bow comes up level, the skeleton leans back a little and tips its skull to aim; the arrowhead burns brighter as the string comes back, then a twanging release and a green streak flying off.',
+      'Idle: bow lowered and tilted, skull creaking, jaw chattering now and then.',
+      'Death: falls apart like the other skeletons; the bow drops flat, the quiver falls off the back, the skull rolls.',
     ],
   },
   {

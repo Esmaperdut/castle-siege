@@ -8,6 +8,7 @@
 // south-east). Palette: bone, black timber, rust and shroud cloth, lit by grave-green.
 
 import { WOODCUT_KIT } from './woodcutArt.js';
+import { drawTowerWreckKit } from './siegeTowerArt.js';
 
 const { TAU, A_INK, trace, seg, aFill, aHatch, aXHatch, easeOutCubic, inkCurve } = WOODCUT_KIT;
 
@@ -335,20 +336,31 @@ function ossuaryRam(ctx, o) {
     }
   };
   bed(1.5, ZB);
-  // the log, slung under the spine on chains, ending in the horned skull
-  const drawLog = () => {
-    const [cx0, cy0] = v.p(-14, 0, zrOf(-14) - 1), [cx1, cy1] = v.p(0, 0, zrOf(0) - 1);
-    const [l0x, l0y] = v.p(A0 + 4 + s, 0, zLog), [l1x, l1y] = v.p(tip - 6, 0, zLog);
-    ctx.strokeStyle = U.ironL; ctx.lineWidth = 0.9; ctx.setLineDash([1.2, 1]);
-    ctx.beginPath(); ctx.moveTo(cx0, cy0); ctx.lineTo(...lerp2([l0x, l0y], [l1x, l1y], 0.3)); ctx.moveTo(cx1, cy1); ctx.lineTo(...lerp2([l0x, l0y], [l1x, l1y], 0.65)); ctx.stroke();
-    ctx.setLineDash([]);
-    beam(ctx, l0x, l0y, l1x, l1y, 5, '#3e3128');
+  // the log, slung under the spine on chains, ending in the horned skull. It lives INSIDE the
+  // ribcage: drawn first (so ribs and shroud cover it), then again only where it can be seen:
+  // through the open end facing the viewer (clipped to that arch) and where it sticks out in front.
+  const drawLog = (fromA = null) => {
+    const a0 = fromA === null ? A0 + 4 + s : Math.max(A0 + 4 + s, fromA);
+    const [l0x, l0y] = v.p(a0, 0, zLog), [l1x, l1y] = v.p(tip - 6, 0, zLog);
+    if (fromA === null) {
+      const [cx0, cy0] = v.p(-14, 0, zrOf(-14) - 1), [cx1, cy1] = v.p(0, 0, zrOf(0) - 1);
+      const [f0x, f0y] = v.p(A0 + 4 + s, 0, zLog);
+      ctx.strokeStyle = U.ironL; ctx.lineWidth = 0.9; ctx.setLineDash([1.2, 1]);
+      ctx.beginPath(); ctx.moveTo(cx0, cy0); ctx.lineTo(...lerp2([f0x, f0y], [l1x, l1y], 0.3)); ctx.moveTo(cx1, cy1); ctx.lineTo(...lerp2([f0x, f0y], [l1x, l1y], 0.65)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (a0 < tip - 6) beam(ctx, l0x, l0y, l1x, l1y, 5, '#3e3128');
     ctx.strokeStyle = U.rust; ctx.lineWidth = 1.4; ctx.beginPath();
-    for (const t of [0.2, 0.55, 0.85]) { const [mx, my] = lerp2([l0x, l0y], [l1x, l1y], t); ctx.moveTo(mx - dy * 2.8, my + dx * 2.8 - 0.4); ctx.lineTo(mx + dy * 2.8, my - dx * 2.8 - 0.4); }
+    for (const t of [0.2, 0.55, 0.85]) {
+      const aAt = A0 + 4 + s + (tip - 6 - (A0 + 4 + s)) * t;
+      if (aAt < a0) continue;
+      const [mx, my] = v.p(aAt, 0, zLog);
+      ctx.moveTo(mx - dy * 2.8, my + dx * 2.8 - 0.4); ctx.lineTo(mx + dy * 2.8, my - dx * 2.8 - 0.4);
+    }
     ctx.stroke();
     hornedSkull(ctx, v.p(tip, 0, zLog), dx, dy, time, imp);
   };
-  if (dir === 'up') drawLog();
+  drawLog();
   // ribs and shroud: each rib is an arch over the bed; cloth hangs between neighbouring ribs
   // a beast's ribcage: tallest over the middle, tapering toward the neck (so the ram's head shows
   // past it against north walls), every rib swept back from the spine to the belly
@@ -383,8 +395,10 @@ function ossuaryRam(ctx, o) {
     const pts = [];
     for (let j = 0; j <= 12; j++) pts.push(...v.p(...arch(endA, -Math.PI / 2 + Math.PI * (j / 12))));
     aFill(ctx, pts, '#17120e', 1);
-    // two skeleton pushers inside, heads bobbing with the push
-    for (const b of [-6, 6]) {
+    // the log seen through the opening
+    ctx.save(); trace(ctx, pts); ctx.clip(); drawLog(endA - 8); ctx.restore();
+    // two skeleton pushers inside the open back, heads bobbing with the push
+    if (endA < 0) for (const b of [-6, 6]) {
       const [hx, hy] = v.p(endA + (endA < 0 ? 3 : -3), b, 9 + Math.abs(Math.sin(time * 6 + b)) * 0.8);
       skullFace(ctx, hx, hy, 2.3, 0.6);
     }
@@ -410,7 +424,8 @@ function ossuaryRam(ctx, o) {
     glow(ctx, lx, ly, 0.9, 0.8 + Math.sin(time * 4 + b) * 0.2);
   }
   drawWheels(front);
-  if (dir !== 'up') drawLog();
+  // the part of the log (and the skull) that sticks out past the front rib, toward the wall
+  if (dir !== 'up') drawLog(A1);
   if (imp > 0) {
     const [hx, hy] = v.p(tip + 3, 0, zLog);
     dust(ctx, hx, hy, 1 - imp, 12, '200, 190, 160');
@@ -474,10 +489,10 @@ function rect(x, y, w, h) { return [x, y, x + w, y, x + w, y + h, x, y + h]; }
  * lid for a drawbridge.
  */
 export function drawUndeadTower(ctx, x, y, opts = {}) {
-  const { dir = 'up', state = 'approach', phase = 0, hpPct = 1, time = 0, reach = 30, faceClip = Infinity, crew = 3, seed = 1 } = opts;
+  const { dir = 'up', state = 'approach', phase = 0, hpPct = 1, time = 0, reach = 30, faceClip = Infinity, crew = 3, seed = 1, wreckT = Infinity } = opts;
   ctx.save();
   ctx.translate(x, y);
-  if (state === 'destroyed' || hpPct <= 0) { towerWreck(ctx, dir, time, seed); ctx.restore(); return; }
+  if (state === 'destroyed' || hpPct <= 0) { drawTowerWreckKit(ctx, dir, time, seed, SPIRE_SKIN, wreckT); ctx.restore(); return; }
   const TH = UNDEAD_TOWER_H;
   const [dx, dy] = DIRV[dir] || DIRV.up;
   const vertical = dir === 'up' || dir === 'down';
@@ -657,34 +672,92 @@ function coffinBridge(ctx, dir, sway, x0, y0, x1, y1, open, reach, time) {
   for (const w of [-10.5, 10.5]) { const [ax, ay] = P(0.45, w); knob(ctx, ax, ay, 1.2, U.bone); }
   void time;
 }
-function towerWreck(ctx, dir, time, seed) {
-  const [dx, dy] = DIRV[dir] || DIRV.up;
-  const len = DEPTH + UNDEAD_TOWER_H;
-  const R = rng(seed * 29 + 5);
-  ctx.save();
-  ctx.rotate(Math.atan2(-dy, -dx) + 0.12);
-  ctx.translate(-DEPTH * 0.35, 0);
-  ctx.beginPath(); ctx.ellipse(len * 0.45, 0, len * 0.62, 24, 0, 0, TAU); ctx.fillStyle = 'rgba(23, 17, 10, 0.2)'; ctx.fill();
-  // the frame lies as long as it stood: two bone posts (one snapped), black beams across
-  boneSeg(ctx, 0, -13, len * 0.96, -12, 2.8, U.bone);
-  boneSeg(ctx, 0, 13, len * 0.6, 14, 2.8, U.boneS);
-  for (let i = 0; i < 4; i++) {
-    ctx.save(); ctx.translate(6 + i * len * 0.24, 0); ctx.rotate(Math.PI / 2 + (i % 2 ? 0.12 : -0.08));
-    aFill(ctx, rect(-17, -2, 34, 4), U.wood, 1.1);
+/** The Charnel Spire's materials for the shared tower wreck (js/siegeTowerArt.js). */
+const SPIRE_SKIN = {
+  wood: U.wood, woodL: U.woodL, woodD: U.woodD, deck: U.deck, interior: '#15110d', dust: '150, 152, 138',
+  clad(ctx, Q, s, R, time, torn) {
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)'; ctx.lineWidth = 0.7; ctx.beginPath();
+    for (let u = 0.125; u < 1; u += 0.125) { ctx.moveTo(...Q(u, 0)); ctx.lineTo(...Q(u, 1)); }
+    ctx.stroke();
+    for (const v of [0.06, 0.94]) beam(ctx, ...Q(0.02, v), ...Q(0.98, v), 1.8, U.boneD);
+    const [ax, ay] = Q(0, 0.5), [bx, by] = Q(1, 0.5);
+    const r = Math.max(1.6, Math.min(2.8, Math.hypot(bx - ax, by - ay) / 15));
+    for (let i = 0; i < 6; i++) {
+      const u = 0.1 + (i / 5) * 0.8;
+      if (Math.abs(u - 0.5) < 0.1) continue;
+      if (torn && (i + s) % 3 === 0) continue; // knocked off
+      const [cx, cy] = Q(u, 0.5);
+      if ((i + s) % 2) { beam(ctx, cx - r, cy - r, cx + r, cy + r, 0.9, U.boneD); beam(ctx, cx - r, cy + r, cx + r, cy - r, 0.9, U.bone); }
+      else skullFace(ctx, cx, cy, r, 0, s % 2 ? U.boneD : U.bone);
+    }
+    aFill(ctx, [...Q(0.47, 0.3), ...Q(0.53, 0.3), ...Q(0.53, 0.7), ...Q(0.47, 0.7)], '#0c0a08', 0.6);
+    const [mx, my] = Q(0.5, 0.5);
+    glow(ctx, mx, my, 0.6, 0.35 + Math.sin(time * 2.5 + s) * 0.15);
+    void R;
+  },
+  deckTop(ctx, Q) {
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)'; ctx.lineWidth = 0.7; ctx.beginPath();
+    for (let v = 0.12; v < 1; v += 0.12) { ctx.moveTo(...Q(0, v)); ctx.lineTo(...Q(1, v)); }
+    ctx.stroke();
+  },
+  deckEnd(ctx, Q) {
+    aFill(ctx, [...Q(0, 0), ...Q(1, 0), ...Q(1, 0.18), ...Q(0, 0.18)], U.deck, 0.9);
+    // the rib-spike parapet, splayed
+    for (let u = 0.08; u < 0.95; u += 0.14) {
+      const [x0, y0] = Q(u, 0.02), [x1, y1] = Q(u + 0.05, -0.16);
+      inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo((x0 + x1) / 2 + 1.5, (y0 + y1) / 2 - 1.5, x1, y1); }, 1.2, (u * 100 | 0) % 28 < 14 ? U.bone : U.boneD);
+    }
+  },
+  post(ctx, x0, y0, x1, y1) {
+    beam(ctx, x0, y0, x1, y1, 2.6, U.boneS);
+    knob(ctx, x1, y1, 1.6, U.boneD); // the snapped end of a long bone
+    seg(ctx, x1 - 1, y1 - 0.2, x1 + 0.6, y1 - 2.2, 0.9, U.bone, 'round');
+  },
+  wheel(ctx, x, y, r, squash) { boneWheel(ctx, x, y, r, 0, squash); },
+  wheelFlat(ctx, x, y) {
+    ctx.beginPath(); ctx.ellipse(x, y, 6.5, 3.2, 0.2, 0, TAU);
+    ctx.fillStyle = U.woodD; ctx.fill(); ctx.strokeStyle = A_INK; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.strokeStyle = U.boneD; ctx.lineWidth = 0.8; ctx.beginPath();
+    for (let i = 0; i < 3; i++) { const a = i * 1.05 + 0.3; ctx.moveTo(x - Math.cos(a) * 5.4, y - Math.sin(a) * 2.6); ctx.lineTo(x + Math.cos(a) * 5.4, y + Math.sin(a) * 2.6); }
+    ctx.stroke();
+  },
+  debris(ctx, x, y, ang, i) {
+    if (i % 4 === 0) { skullFace(ctx, x, y, 2.6, 0, U.bone); return; }
+    const L = 4 + (i % 3) * 2;
+    if (i % 2) boneSeg(ctx, x - Math.cos(ang) * L, y - Math.sin(ang) * L, x + Math.cos(ang) * L, y + Math.sin(ang) * L, 1.5, U.bone);
+    else { ctx.save(); ctx.translate(x, y); ctx.rotate(ang); aFill(ctx, rect(-L, -1.3, L * 2, 2.6), U.woodL, 0.8); ctx.restore(); }
+  },
+  bridge(ctx, x, y, ang) {
+    // the coffin-lid drawbridge, thrown clear
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    const lid = [-5, -11, 5, -11, 7, -5, 4.5, 11, -4.5, 11, -7, -5];
+    aFill(ctx, lid, U.wood, 1.3);
+    hatchAll(ctx, lid, 2, 0.3);
+    seg(ctx, 0, -8, 0, 7, 1.8, U.iron, 'butt'); seg(ctx, -3.5, -3.5, 3.5, -3.5, 1.8, U.iron, 'butt');
+    ctx.fillStyle = U.ironL;
+    for (const [sx, sy] of [[-4, -9], [4, -9], [-3.6, 9], [3.6, 9]]) ctx.fillRect(sx - 0.5, sy - 0.5, 1, 1);
     ctx.restore();
-  }
-  // skulls spilled everywhere, the coffin lid thrown clear
-  for (let i = 0; i < 7; i++) {
-    const cx = len * (0.1 + R() * 0.85), cy = (R() - 0.5) * 40, a = R() * Math.PI, l = 3 + R() * 4;
-    boneSeg(ctx, cx - Math.cos(a) * l, cy - Math.sin(a) * l, cx + Math.cos(a) * l, cy + Math.sin(a) * l, 1.6, i % 2 ? U.bone : U.boneS);
-  }
-  for (let i = 0; i < 9; i++) skullFace(ctx, len * (0.15 + R() * 0.8), (R() - 0.5) * 36, 3.2, i % 3 === 0 ? 0.5 : 0, i % 2 ? U.bone : U.boneD);
-  aFill(ctx, [len + 2, -6, len + 8, -10, len + 22, -7, len + 22, 3, len + 8, 6, len + 2, 2], U.wood, 1.2);
-  ctx.restore();
-  greenFlame(ctx, -dx * 14, -dy * 14, 1, time, 2);
-  greenFlame(ctx, -dx * 30 + 6, -dy * 30 + 3, 0.7, time, 4);
-  smoke(ctx, -dx * 22, -dy * 22 - 6, time, 4, 26, seed * 0.1);
-}
+  },
+  flag(ctx, x, y, ang) {
+    // the black skull banner on its broken pole
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    seg(ctx, -12, 0, 4, 0, 2.6, A_INK, 'butt'); seg(ctx, -12, 0, 4, 0, 1.4, U.boneD, 'butt');
+    const b = [4, -1, 14, -2, 12, 2.5, 15, 7, 4, 6];
+    aFill(ctx, b, U.shroudD, 0.9);
+    ctx.restore();
+    skullFace(ctx, x + Math.cos(ang) * 9 - Math.sin(ang) * 2.5, y + Math.sin(ang) * 9 + Math.cos(ang) * 2.5, 1.8, 0, U.boneD);
+  },
+  pole(ctx, x0, y0, x1, y1, time) {
+    beam(ctx, x0, y0, x1, y1, 1.4, U.boneD);
+    // the cage-lantern of green fire swinging off the top
+    const sw = Math.sin(time * 4) * 1.5, lx = x1 + sw, ly = y1 + 4;
+    seg(ctx, x1, y1, lx, ly - 2, 0.7, U.iron);
+    aFill(ctx, [lx - 2, ly - 2.2, lx + 2, ly - 2.2, lx + 1.6, ly + 2.4, lx - 1.6, ly + 2.4], 'rgba(40, 60, 50, 0.9)', 0.9);
+    glow(ctx, lx, ly, 1, 0.9);
+  },
+  fire: greenFlame,
+  smoke(ctx, x, y, time, off) { smoke(ctx, x, y, time, 4, 26, off * 0.1); },
+};
 
 export const UNDEAD_SIEGE_NOTES = {
   ladder: [
@@ -694,6 +767,7 @@ export const UNDEAD_SIEGE_NOTES = {
     'Damage: ribs drop out below 60% HP, a rail section is gone below 30% and the break burns with grave-fire. Destroyed: it falls apart into a heap of bones with a skull in it.',
   ],
   ram: [
+    'REVISED: the log now hangs INSIDE the ribcage from every side. The ribs and shroud cover it; you see it only through the open end facing you and where the horned head sticks out toward the wall. The north view is unchanged.',
     'Ossuary Ram: the ribcage of some huge dead beast mounted on a black cart bed. Five rib arches over a vertebra spine (which droops off the back like a tail), black shroud cloth hanging between the ribs, wheels with bone spokes.',
     'The log swings on chains from the spine and ends in a great horned skull capped in iron, whose eye sockets flare green on each blow. The strike uses the same pendulum and the same wall-contact rule as the Tortoise, so it lands exactly on the wall.',
     'Seen from behind (attacking a south wall), the open end shows two skeleton pushers inside. Grave-lanterns swing at the front corners and mist trails under it while it rolls.',
@@ -703,6 +777,7 @@ export const UNDEAD_SIEGE_NOTES = {
     'Charnel Spire: the same height rule and storeys as the Belfry (deck level with the rampart, a 30px face hanging to the ground), but in black timber clad like an ossuary: a row of skulls on every storey (some with lit eyes), crossed long bones between them, a green-lit arrow slit in the middle.',
     'Bone corner posts, a long bone laid across each storey line, and a parapet of curved rib spikes. The tall pole carries a black skull banner and a swinging iron cage-lantern of green fire. The crew are skulls peeking over the edge.',
     'The drawbridge is a coffin lid with an iron cross, studs and bone handles: it stands up while rolling, then swings down onto the rampart.',
-    'Seen from behind, the open back shows a bone ladder and a skeleton climbing it. Mist rolls around the wheels while it moves. Damage knocks skulls off (65%), then it leans and burns green (35%); the wreck is the frame lying flat with skulls spilled across the ground.',
+    'Seen from behind, the open back shows a bone ladder and a skeleton climbing it. Mist rolls around the wheels while it moves. Damage knocks skulls off (65%), then it leans and burns green (35%).',
+    'REVISED wreck (same as the Belfry\'s, in bone and black timber): it collapses. The tower shudders, the upper storeys tip over away from the wall with the lantern pole, and smash flat into two broken chunks still clad in skulls and crossed bones, with a dust burst and flying bones. The coffin-lid bridge and the skull banner are thrown past them. The bottom storey stays standing as a charred stump with snapped bone posts, one wheel knocked off, and it all burns green.',
   ],
 };
