@@ -2,7 +2,12 @@
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
 import { SIEGE_TYPES } from '../siegeArt.js';
-import { SIEGE, ORK_SIEGE, INVADER_SPEED_MUL } from '../config.js';
+import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, INVADER_SPEED_MUL } from '../config.js';
+
+/** The engine overrides of the enemy faction (null = the human defaults). */
+function factionSiege(g) {
+  return g.faction === 'ork' ? ORK_SIEGE : g.faction === 'undead' ? UNDEAD_SIEGE : null;
+}
 import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import {
@@ -116,7 +121,7 @@ function computeDockHookPoint(castle, slot, inset = 10) {
 }
 
 function rollTowerSquad(g) {
-  if (g.faction === 'ork' && g.director && g.director.rollTowerSquad) return g.director.rollTowerSquad();
+  if (g.faction !== 'human' && g.director && g.director.rollTowerSquad) return g.director.rollTowerSquad();
   const weights = SIEGE.tower.squadWeights?.[g.difficultyId]?.[g.directorId] || [50, 30, 14, 5, 1];
   const total = weights.reduce((a, b) => a + b, 0);
   let r = g.rng.next() * total;
@@ -146,14 +151,15 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
     const seg = g.director.pickRamTarget(road.side, startPt);
     if (!seg) return null;
     const ork = g.faction === 'ork';
-    const maxHp = Math.round((ork ? ORK_SIEGE.ram.hp : SIEGE.ram.hp) * g.diff.hpMul);
+    const fr = factionSiege(g) ? factionSiege(g).ram : null;
+    const maxHp = Math.round((fr ? fr.hp : SIEGE.ram.hp) * g.diff.hpMul);
     const s = {
       id: nid(g), kind, segId: seg.id, slotId: null, roadId: road.id,
-      faction: ork ? 'ork' : 'human',
-      bounty: ork ? ORK_SIEGE.ram.bounty : undefined,
-      segDmg: ork ? ORK_SIEGE.ram.segDmg : SIEGE.ram.segDmg,
-      baseCycle: ork ? ORK_SIEGE.ram.cycle : SIEGE.ram.cycle,
-      baseRoll: ork ? ORK_SIEGE.ram.rollSpeed : SIEGE.ram.rollSpeed,
+      faction: g.faction || 'human',
+      bounty: fr ? fr.bounty : undefined,
+      segDmg: fr ? fr.segDmg : SIEGE.ram.segDmg,
+      baseCycle: fr ? fr.cycle : SIEGE.ram.cycle,
+      baseRoll: fr ? fr.rollSpeed : SIEGE.ram.rollSpeed,
       trollPush: false,
       dir: entry.dir,
       x: startPt.x, y: startPt.y,
@@ -163,16 +169,16 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
       state: 'approach', phase: 0, atkT: 0, atkDur: SIEGE.ram.cycle, hitFired: false,
       flash: 0, wreckT: 0, remove: false,
       carrierIds: [], climberIds: [], squadQueue: [], squadLeft: 0, bridgeT: 0, unloadT: 0,
-      rollSpeed: ork ? ORK_SIEGE.ram.rollSpeed : SIEGE.ram.rollSpeed,
+      rollSpeed: fr ? fr.rollSpeed : SIEGE.ram.rollSpeed,
     };
     registerSiege(g, s);
 
     if (!opts.noCrew) {
-      const count = ork ? ORK_SIEGE.ram.crewCount : (SIEGE.ram.crewCount || 2);
+      const count = fr ? fr.crewCount : (SIEGE.ram.crewCount || 2);
       for (let i = 0; i < count; i++) {
         // An ork ram may be shoved by a Troll instead of its lead goblin.
-        const crewType = !ork ? 'invader_raider'
-          : (i === 0 && opts.trollPush ? 'ork_troll' : ORK_SIEGE.ram.crewType);
+        const crewType = !fr ? 'invader_raider'
+          : (ork && i === 0 && opts.trollPush ? 'ork_troll' : fr.crewType);
         const inv = spawnInvader(g, crewType, road.id, 'ram_crew');
         if (inv && crewType === 'ork_troll') s.trollPush = true;
         if (inv) {
@@ -193,13 +199,12 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   const slot = g.director.pickFreeSlot([kind], road.side, startPt);
   if (!slot) return null;
 
-  const ork = g.faction === 'ork';
-  const okCfg = ork ? ORK_SIEGE[kind] : null;
+  const okCfg = factionSiege(g) ? factionSiege(g)[kind] : null;
   const maxHp = Math.round((okCfg ? okCfg.hp : SIEGE[kind].hp) * g.diff.hpMul);
   const towerSquad = kind === 'tower' ? rollTowerSquad(g) : [];
   const s = {
     id: nid(g), kind, segId: slot.segmentId, slotId: slot.id, roadId: road.id,
-    faction: ork ? 'ork' : 'human',
+    faction: g.faction || 'human',
     bounty: okCfg ? okCfg.bounty : undefined,
     capacity: kind === 'ladder' ? (okCfg ? okCfg.capacity : 2) : undefined,
     climbDur: kind === 'ladder' ? (okCfg ? okCfg.climbDur : SIEGE.ladder.climbDur) : undefined,
@@ -242,9 +247,9 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   } else if (kind === 'tower') {
     const kChance = SIEGE.tower.escortKnightChance?.[g.difficultyId]?.[g.directorId] ?? 0.15;
     for (let i = 0; i < 2; i++) {
-      const heavy = g.rng.next() < (ork ? kChanceOrk(g) : kChance);
-      const escortType = ork
-        ? (heavy ? ORK_SIEGE.tower.escortHeavyType : ORK_SIEGE.tower.escortType)
+      const heavy = g.rng.next() < (okCfg ? kChanceOrk(g) : kChance);
+      const escortType = okCfg
+        ? (heavy ? okCfg.escortHeavyType : okCfg.escortType)
         : (heavy ? 'invader_knight' : 'invader_raider');
       const inv = spawnInvader(g, escortType, road.id, 'assault');
       if (inv) {
@@ -384,7 +389,7 @@ export function updateSiege(g, s, dt) {
         s.phase = 0;
         s.x = gp.x;
         s.y = gp.y;
-        emitPopup(g.fx, s.x, s.y - 30, s.faction === 'ork' ? 'DA JAW DROPS!' : 'SIEGE TOWER DOCKED', '#ff9a7a', 12);
+        emitPopup(g.fx, s.x, s.y - 30, s.faction === 'ork' ? 'DA JAW DROPS!' : s.faction === 'undead' ? 'THE COFFIN-LID FALLS!' : 'SIEGE TOWER DOCKED', '#ff9a7a', 12);
         sfx(g, 'woodCrack');
       }
       return;
@@ -402,9 +407,9 @@ export function updateSiege(g, s, dt) {
             let kCount = 0;
             let rCount = 0;
             for (let bi = 0; bi < batch; bi++) {
-              const fallback = s.faction === 'ork' ? 'ork_savage' : 'invader_raider';
+              const fallback = s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : 'invader_raider';
               const uType = (s.squadQueue && s.squadQueue.length) ? s.squadQueue.shift() : fallback;
-              if (uType === 'invader_knight' || uType === 'ork_black') kCount++;
+              if (uType === 'invader_knight' || uType === 'ork_black' || uType === 'undead_wraith') kCount++;
               else rCount++;
               const inv = spawnInvader(g, uType, s.roadId, 'assault');
               if (inv) {

@@ -15,10 +15,11 @@ import { geometryViolations, createIdleTracker, createCombatTracker, createTelep
 import { renderWorld, renderTitleBackdrop } from './render.js';
 import { initHud, setHudVisible, updateHud } from './hud.js';
 import { ORK_UNIT_TYPES } from './orkArt.js';
+import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import {
-  FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES,
+  FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES,
   DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty,
 } from './config.js';
 import { fmtClock, fmtGold } from './utils.js';
@@ -128,7 +129,7 @@ function paintCodexPortrait(cvP, type, size) {
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
   drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
-  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : 'rgba(240, 202, 114, 0.55)';
+  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
@@ -139,6 +140,7 @@ const CODEX_TABS = [
   { id: 'garrison', label: 'Garrison' },
   { id: 'enemies', label: 'Enemies & Siege' },
   { id: 'orks', label: 'Ork Horde' },
+  { id: 'undead', label: 'Undead Host' },
   { id: 'warlords', label: 'Warlords' },
   { id: 'controls', label: 'Controls' },
 ];
@@ -243,7 +245,9 @@ function renderCodexTab(tabId) {
     return;
   }
 
-  if (tabId === 'orks') {
+  if (tabId === 'orks' || tabId === 'undead') {
+    const undead = tabId === 'undead';
+    const cardCls = undead ? 'codex-card undead' : 'codex-card ork';
     const grid = document.createElement('div');
     grid.className = 'codex-grid';
     const fmtStats = (c) => {
@@ -252,10 +256,10 @@ function renderCodexTab(tabId) {
       if (c.chip) bits.push(`Wall ${c.chip}/hit`);
       return bits.join(' · ');
     };
-    for (const type of ORK_TYPES) {
+    for (const type of undead ? UNDEAD_TYPES : ORK_TYPES) {
       const c = INVADERS[type];
       const card = document.createElement('div');
-      card.className = 'codex-card ork';
+      card.className = cardCls;
       const info = document.createElement('div');
       info.className = 'codex-info';
       const title = document.createElement('div');
@@ -271,6 +275,26 @@ function renderCodexTab(tabId) {
       card.append(makePortraitEl(type), info);
       grid.appendChild(card);
     }
+    const undeadEngines = [
+      {
+        name: 'Bone Ladder',
+        badge: `${UNDEAD_SIEGE.ladder.hp} HP · ${UNDEAD_SIEGE.ladder.bounty}g`,
+        stats: `2 skeleton carriers · ${UNDEAD_SIEGE.ladder.capacity} climbers at once`,
+        desc: 'Long bones knuckled end to end, rib rungs, two skeletal hands that grip the parapet. Kill the carriers with blades: shot ones get back up.',
+      },
+      {
+        name: 'Charnel Spire',
+        badge: `${UNDEAD_SIEGE.tower.hp} HP · ${UNDEAD_SIEGE.tower.bounty}g`,
+        stats: `-${Math.round(UNDEAD_SIEGE.tower.arrowResist * 100)}% arrow resist · Swordsman/Reaper escorts · coffin-lid bridge`,
+        desc: 'Black timber clad in skulls and crossed bones, lit green from inside. Carries skeletons and Shroud Reapers; burns green when it falls.',
+      },
+      {
+        name: 'Ossuary Ram',
+        badge: `${UNDEAD_SIEGE.ram.hp} HP · ${UNDEAD_SIEGE.ram.bounty}g`,
+        stats: `3 zombie crew · ${UNDEAD_SIEGE.ram.segDmg} wall dmg`,
+        desc: 'A horned skull on a log, swinging inside the ribcage of some huge dead beast. Its crew are zombies: keep your men out of their reach.',
+      },
+    ];
     const orkEngines = [
       {
         name: 'Gobbo Ladder',
@@ -291,9 +315,9 @@ function renderCodexTab(tabId) {
         desc: 'Iron boar skull on a log under stitched hides. When a Troll shoves it, kill the Troll first — or scald it with oil.',
       },
     ];
-    for (const e of orkEngines) {
+    for (const e of undead ? undeadEngines : orkEngines) {
       const card = document.createElement('div');
-      card.className = 'codex-card ork';
+      card.className = cardCls;
       const info = document.createElement('div');
       info.className = 'codex-info';
       const title = document.createElement('div');
@@ -318,7 +342,7 @@ function renderCodexTab(tabId) {
     grid.className = 'codex-grid';
     for (const d of DIRECTORS) {
       const card = document.createElement('div');
-      card.className = d.faction === 'ork' ? 'codex-card ork' : 'codex-card';
+      card.className = d.faction ? `codex-card ${d.faction}` : 'codex-card';
       const info = document.createElement('div');
       info.className = 'codex-info';
       const title = document.createElement('div');
@@ -437,7 +461,7 @@ function buildOptionCards(container, list, onPick) {
   for (const item of list) {
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = item.faction === 'ork' ? 'diff-card ork' : 'diff-card';
+    card.className = item.faction ? `diff-card ${item.faction}` : 'diff-card';
     card.dataset.id = item.id;
 
     const name = document.createElement('div');
@@ -705,14 +729,16 @@ function onMatchEnd(result) {
     ork_night_goblin: 'NG', ork_forest_goblin: 'FG', ork_savage: 'Sav', ork_black: 'Blk',
     ork_troll: 'Trl', ork_giant: 'Gnt', ork_shaman: 'Sha',
     ork_cave_goblin: 'CG', ork_wolf_rider: 'Wlf', ork_boyz: 'Boy',
+    undead_skeleton: 'Spr', undead_swordsman: 'Swd', undead_archer: 'Bow', undead_zombie: 'Zom',
+    undead_rider: 'Rdr', undead_wraith: 'Rpr', undead_hulk: 'Hlk',
   };
-  const slainSub = g.faction === 'ork'
-    ? ORK_TYPES.filter((k) => bt[k]).map((k) => `${bt[k]}${SHORT[k]}`).join(' · ') || 'none'
+  const slainSub = g.faction === 'ork' || g.faction === 'undead'
+    ? (g.faction === 'ork' ? ORK_TYPES : UNDEAD_TYPES).filter((k) => bt[k]).map((k) => `${bt[k]}${SHORT[k]}`).join(' · ') || 'none'
     : `${bt.invader_raider || 0}R · ${bt.invader_knight || 0}K · ${bt.invader_archer || 0}A`;
   endStats.innerHTML = '';
   endStats.append(
     statCell(fmtClock(g.time), 'Time Held'),
-    statCell(`${g.stats.slain}`, g.faction === 'ork' ? 'Greenskins Slain' : 'Invaders Slain', slainSub),
+    statCell(`${g.stats.slain}`, g.faction === 'ork' ? 'Greenskins Slain' : g.faction === 'undead' ? 'Dead Laid to Rest' : 'Invaders Slain', slainSub),
     statCell(`${g.stats.engines}`, 'Engines Destroyed'),
     statCell(`${fmtGold(g.stats.damageDealt)}`, 'Damage Dealt'),
     statCell(`${g.stats.stationed}`, 'Defenders Deployed', `${g.stats.defendersLost || 0} lost`),

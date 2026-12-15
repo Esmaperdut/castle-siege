@@ -13,12 +13,14 @@ import {
   invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, pointInCliffs, layer1Walkable, isInBreachPass,
 } from './sim/movement.js';
 import { attachAudio } from './sim/events.js';
+import { initUndeadRules } from './sim/undead.js';
 
 export function createGame(opts) {
   const g = createGameState(opts, {
     spawnInvaderFn: spawnInvader,
     spawnSiegeFn: spawnSiege,
   });
+  initUndeadRules(g); // infection and bursting Hulks (only ever fire for undead units)
   // "battle-ready" start: the castle's opening garrison is already on the walls
   if (opts && opts.garrison === 'ready' && g.castle.garrison) placeGarrison(g);
   return g;

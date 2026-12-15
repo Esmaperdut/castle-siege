@@ -4,15 +4,20 @@
 
 import { drawWoodcutSiegeTower } from './siegeTowerArt.js';
 import { drawWoodcutLadder, drawWoodcutRam } from './siegeLadderRamArt.js';
+import { drawUndeadLadder, drawUndeadRam, drawUndeadTower } from './undeadSiegeArt.js';
 
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {'ladder'|'tower'|'ram'} kind
- * @param {object} opts { faction: 'human'|'ork', dir, state, phase, hpPct, time, flash, seed,
+ * @param {object} opts { faction: 'human'|'ork'|'undead', dir, state, phase, hpPct, time, flash, seed,
  *                        ladder: raise, load · tower: reach, faceClip, crew · ram: reach }
  */
 export function drawSiegeEngine(ctx, kind, x, y, opts = {}) {
-  if (kind === 'ladder') drawWoodcutLadder(ctx, x, y, opts);
+  if (opts.faction === 'undead') {
+    if (kind === 'ladder') drawUndeadLadder(ctx, x, y, opts);
+    else if (kind === 'tower') drawUndeadTower(ctx, x, y, opts);
+    else if (kind === 'ram') drawUndeadRam(ctx, x, y, opts);
+  } else if (kind === 'ladder') drawWoodcutLadder(ctx, x, y, opts);
   else if (kind === 'tower') drawWoodcutSiegeTower(ctx, x, y, opts);
   else if (kind === 'ram') drawWoodcutRam(ctx, x, y, opts);
 

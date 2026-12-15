@@ -316,7 +316,8 @@ export function updateHud(g, uiState = {}) {
     if (prev.personaShow !== true) {
       prev.personaShow = true;
       refs.personaRow.classList.remove('hidden');
-      refs.personaRow.classList.toggle('nerve', meter.label !== 'RAGE');
+      refs.personaRow.classList.toggle('nerve', meter.label !== 'RAGE' && meter.label !== 'SOULS');
+      refs.personaRow.classList.toggle('souls', meter.label === 'SOULS');
     }
     setText('personaLbl', refs.personaLabel, meter.label);
     setStyle('personaW', refs.personaFill, 'width', `${Math.round(clamp(meter.pct, 0, 1) * 100)}%`);
@@ -339,7 +340,7 @@ export function updateHud(g, uiState = {}) {
     }
     setText('barkWho', refs.barkWho, (g.directorMeta && g.directorMeta.name) || 'Warlord');
     setText('barkText', refs.barkText, `“${b.text}”`);
-    const cls = `hud-bark mood-${b.mood || 'normal'}${g.faction === 'ork' ? ' ork' : ''}`;
+    const cls = `hud-bark mood-${b.mood || 'normal'}${g.faction === 'ork' ? ' ork' : g.faction === 'undead' ? ' undead' : ''}`;
     if (prev.barkCls !== cls) {
       prev.barkCls = cls;
       refs.barkEl.className = cls;

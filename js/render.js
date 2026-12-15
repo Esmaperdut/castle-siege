@@ -16,6 +16,7 @@ import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
 import { drawProjectile } from './siegeArt.js';
 import { ORK_UNIT_TYPES, drawOrkProjectile } from './orkArt.js';
+import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { drawSiegeEngine } from './siegeEngineArt.js';
 import { drawParticles, drawPopups } from './particles.js';
 import { POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
@@ -72,7 +73,7 @@ function drawUnitEntity(ctx, g, u, t) {
     ctx.restore();
   }
 
-  const orkMeta = ORK_UNIT_TYPES[u.type];
+  const orkMeta = ORK_UNIT_TYPES[u.type] || UNDEAD_UNIT_TYPES[u.type]; // horde units carry their own bar sizes
   drawAnyUnit(ctx, u.type, u.x, u.y, {
     state: u.state,
     phase: u.phase,
@@ -86,6 +87,16 @@ function drawUnitEntity(ctx, g, u, t) {
 
   if (u.state === 'death') return;
 
+  if (u.chillT > 0) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(150, 240, 200, ${(0.5 + 0.25 * Math.sin(t * 5)).toFixed(2)})`;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath();
+    ctx.ellipse(u.x, u.y + 1, 10.5, 5.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   if (u.poisonT > 0) {
     ctx.save();
     ctx.strokeStyle = `rgba(150, 225, 90, ${(0.45 + 0.25 * Math.sin(t * 8)).toFixed(2)})`;
@@ -95,7 +106,7 @@ function drawUnitEntity(ctx, g, u, t) {
     ctx.stroke();
     ctx.restore();
   }
-  if (orkMeta && u.fleeT > 0) {
+  if (ORK_UNIT_TYPES[u.type] && u.fleeT > 0) {
     ctx.save();
     ctx.fillStyle = '#f2f2d0';
     ctx.font = 'bold 10px Georgia, serif';
@@ -171,7 +182,7 @@ function engineSeed(s) {
 
 function drawSiegeEntity(ctx, g, s, t) {
   const opts = {
-    faction: s.faction === 'ork' ? 'ork' : 'human',
+    faction: s.faction === 'ork' || s.faction === 'undead' ? s.faction : 'human',
     dir: s.dir,
     state: s.state,
     phase: s.kind === 'tower' ? s.phase : s.state === 'attack' ? s.phase : 0,
@@ -205,7 +216,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
     const queue = (s.squadQueue && s.squadQueue.length === s.squadLeft)
       ? s.squadQueue
-      : Array(s.squadLeft || 0).fill(s.faction === 'ork' ? 'ork_savage' : 'invader_raider');
+      : Array(s.squadLeft || 0).fill(s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : 'invader_raider');
     const climbers = s.climberIds ? s.climberIds.length : 0;
     const total = queue.length + climbers;
     const spacing = 7;
@@ -214,9 +225,10 @@ function drawSiegeEntity(ctx, g, s, t) {
     ctx.save();
     for (let i = 0; i < total; i++) {
       const isQueued = i < queue.length;
-      const isKnight = isQueued && (queue[i] === 'invader_knight' || queue[i] === 'ork_black');
+      const isKnight = isQueued && (queue[i] === 'invader_knight' || queue[i] === 'ork_black' || queue[i] === 'undead_wraith');
       const isGob = isQueued && queue[i] === 'ork_night_goblin';
-      ctx.fillStyle = isQueued ? (isKnight ? '#f0ca72' : isGob ? '#9bc24a' : '#e05848') : '#fb923c';
+      const isBone = isQueued && s.faction === 'undead';
+      ctx.fillStyle = isQueued ? (isKnight ? '#f0ca72' : isGob ? '#9bc24a' : isBone ? '#d8d2b8' : '#e05848') : '#fb923c';
       ctx.strokeStyle = '#18130d';
       ctx.lineWidth = 1;
       ctx.beginPath();

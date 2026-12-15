@@ -5,21 +5,23 @@ import { isOnRampartSurface, getZoneAt, getOuterRects } from '../castles.js';
 import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
+import { tryReassemble } from './undead.js';
 import {
   nid, sfx, getSegment, getSlot, getInvader,
   addGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals,
 } from './state.js';
 
-const PROJ_SPEED = { arrow: 430, bolt: 540, oil: 250, greenbolt: 300 };
-const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, greenbolt: 0.42 };
+const PROJ_SPEED = { arrow: 430, bolt: 540, oil: 250, greenbolt: 300, gravearrow: 400 };
+const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, greenbolt: 0.42, gravearrow: 0.28 };
 
 // =====================================================================
 //  attack-cycle helpers (exact hitPhase sync)
 // =====================================================================
 export function atkDurOf(u) {
   const mult = u.buffed ? (u.buffRate || BUFF_ATK_SPEED) : 1;
-  return Math.max(0.1, u.atkDur / mult);
+  const chill = u.chillT > 0 ? (u.chillMul || 1.3) : 1; // Barrow Bowman grave-chill
+  return Math.max(0.1, (u.atkDur * chill) / mult);
 }
 
 export function beginAttack(u) {
@@ -90,6 +92,7 @@ export function fireProjectile(g, from, aim, kind, dmg, opts = {}) {
     dmg,
     splash: opts.splash || 0,
     poison: opts.poison || null,
+    chill: opts.chill || null,
     pierce: opts.pierce || null,
     targetRef: aim.entity || null,
     targetKind: opts.targetKind || (aim.kind === 'siege' ? 'siege' : 'unit'),
@@ -198,6 +201,10 @@ export function projectileImpact(g, p) {
       t.poisonT = Math.max(t.poisonT || 0, p.poison.dur);
       t.poisonDps = p.poison.dps;
     }
+    if (p.chill && p.faction === 'invader') {
+      t.chillT = Math.max(t.chillT || 0, p.chill.dur);
+      t.chillMul = p.chill.mul;
+    }
     let mult = 1;
     if (p.pierce) {
       const key = t.type || t.kind;
@@ -230,6 +237,8 @@ export function applyDamage(g, target, amount, sourceType, auraBonus = false) {
 
 /** Black Ork plate: arrows glance off, blades bite less; bolts and oil ignore it. */
 function armorMul(cfg, sourceType) {
+  // Shroud Reapers: arrows AND bolts pass through
+  if (cfg.ethereal && (sourceType === 'defender_longbowman' || sourceType === 'defender_crossbowman')) return 1 - cfg.ethereal;
   const a = cfg.armor;
   if (!a || !sourceType) return 1;
   if (sourceType === 'oil' || sourceType === 'defender_crossbowman') return 1;
@@ -250,6 +259,14 @@ export function damageInvader(g, inv, amount, sourceType = null, auraBonus = fal
   inv.hp -= amount;
   inv.flash = 1;
   if (inv.hp <= 0) {
+    if (tryReassemble(g, inv, sourceType)) return; // shot-down skeleton: a bone pile for now
+    finishInvaderDeath(g, inv, sourceType, auraBonus);
+  }
+}
+
+/** A real invader death: bounty, stats, the death event (also used when a bone pile is scattered). */
+export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false) {
+  {
     inv.state = 'death';
     inv.deathT = 0;
     inv.attacking = false;
@@ -269,8 +286,11 @@ export function damageInvader(g, inv, amount, sourceType = null, auraBonus = fal
         { coalesce: 'gold', amount: bounty },
       );
     }
-    const ork = inv.cfg && inv.cfg.faction === 'ork';
-    emitBurst(g.fx, inv.x, inv.y - 12, { count: 9, kind: 'blood', color: ork ? '#4f6a1e' : '#a8322a', speed: 80, life: 0.45, size: 2.2, gravity: 150 });
+    const fac = inv.cfg && inv.cfg.faction;
+    const bones = !!(inv.cfg && inv.cfg.reassemble);
+    emitBurst(g.fx, inv.x, inv.y - 12, bones
+      ? { count: 8, kind: 'debris', color: '#e6dcc0', speed: 90, life: 0.5, size: 1.9, gravity: 220 }
+      : { count: 9, kind: 'blood', color: fac === 'ork' ? '#4f6a1e' : fac === 'undead' ? '#4a5a2a' : '#a8322a', speed: 80, life: 0.45, size: 2.2, gravity: 150 });
     sfx(g, 'unitDeath');
     sfx(g, 'coin');
     g.events.emit('invaderDeath', { inv });

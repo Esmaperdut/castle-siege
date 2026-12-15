@@ -1734,6 +1734,10 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
 const PORTRAIT_FRAME = {
   ork_wolf_rider: { s: 0.7, dx: 0.04, dy: 0.04 },
   ork_boyz: { s: 0.84, dx: 0.04, dy: 0.02 },
+  undead_zombie: { s: 0.74, dx: 0.02, dy: 0.04 },
+  undead_rider: { s: 0.52, dx: 0.08, dy: 0.06 },
+  undead_wraith: { s: 0.6, dx: 0.02, dy: 0.1 },
+  undead_hulk: { s: 0.58, dx: 0.04, dy: 0.06 },
 };
 export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);

@@ -28,21 +28,30 @@ import {
 } from './nav.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
-  fireProjectile, applyDamage, damageSegment, damageKeep,
+  fireProjectile, applyDamage, damageSegment, damageKeep, finishInvaderDeath,
 } from './combat.js';
 import {
   isOrk, initOrkFields, updateOrkTraits, orkDamageMul, orkMeleeExtras,
   giantRampartTarget, orkMeleeRange,
 } from './orks.js';
+import { updateBonePile } from './undead.js';
+import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
+
+/** Orks and the Undead share the horde trait layer (frenzy, cleave, pounce, aggro range…). */
+function isHorde(inv) {
+  const f = inv && inv.cfg && inv.cfg.faction;
+  return f === 'ork' || f === 'undead';
+}
 
 export function hitPhaseOf(type) {
-  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type];
+  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type] || UNDEAD_UNIT_TYPES[type];
   return m ? m.hitPhase : 0.5;
 }
 
 /** Lands a melee blow from an invader on a unit target (mob courage, cleave, stomp). */
 function invaderStrikeUnit(g, inv, target) {
-  const heavy = inv.type === 'invader_knight' || inv.type === 'ork_black' || inv.type === 'ork_troll' || inv.type === 'ork_giant' || inv.type === 'ork_boyz';
+  const heavy = inv.type === 'invader_knight' || inv.type === 'ork_black' || inv.type === 'ork_troll' || inv.type === 'ork_giant' || inv.type === 'ork_boyz'
+    || inv.type === 'undead_rider' || inv.type === 'undead_hulk';
   let dmg = inv.dmg * (isOrk(inv) ? orkDamageMul(g, inv) : 1);
   // wolf riders: the first bite after a run is a pounce
   if (inv.cfg.pounce) {
@@ -52,9 +61,11 @@ function invaderStrikeUnit(g, inv, target) {
     inv._runDist = 0;
   }
   emitBurst(g.fx, target.x, target.y - 12, { count: 5, kind: 'spark', color: '#ffd9a0', speed: 90, life: 0.25, size: 1.8 });
-  sfx(g, inv.type === 'ork_giant' || inv.type === 'ork_troll' ? 'orkSmash' : 'clang', heavy);
+  sfx(g, inv.type === 'ork_giant' || inv.type === 'ork_troll' || inv.type === 'undead_hulk' ? 'orkSmash' : 'clang', heavy);
   applyDamage(g, target, dmg, inv.type);
-  if (isOrk(inv)) orkMeleeExtras(g, inv, target, dmg);
+  if (isHorde(inv)) orkMeleeExtras(g, inv, target, dmg);
+  // Shroud Reaper: the scythe reaps life back
+  if (inv.cfg.reap && inv.hp > 0) inv.hp = Math.min(inv.maxHp, inv.hp + dmg * inv.cfg.reap);
 }
 
 export function spawnInvader(g, type, roadId, role = 'assault') {
@@ -153,7 +164,7 @@ export function spawnInvader(g, type, roadId, role = 'assault') {
   inv.holdY = chosenHy;
 
   inv.facing = Math.abs(last.x - sx) > 6 ? (sx < last.x ? 1 : -1) : (ex >= 0 ? 1 : -1);
-  if (cfg.faction === 'ork') initOrkFields(g, inv);
+  if (cfg.faction === 'ork' || cfg.faction === 'undead') initOrkFields(g, inv);
   registerInvader(g, inv);
   return inv;
 }
@@ -843,6 +854,7 @@ function updateArcher(g, inv, dt) {
         arc: inv.cfg.arrowArc,
         splash: inv.cfg.splash || 0,
         poison: inv.cfg.poison || null,
+        chill: inv.cfg.chill || null,
       });
       sfx(g, proj === 'greenbolt' ? 'shamanZap' : 'bowTwang');
     }
@@ -1025,6 +1037,7 @@ export function updateInvader(g, inv, dt) {
   if (inv.crowdWait && g.time - (inv._chaseTickT ?? -9) > 0.1) inv.crowdWait = false;
 
   if (inv.state === 'death') {
+    if (updateBonePile(g, inv, dt, (gg, u) => finishInvaderDeath(gg, u, 'defender_commander'))) return;
     inv.deathT += dt;
     inv.phase = clamp(inv.deathT / 0.85, 0, 1);
     if (inv.deathT > 1.5) inv.remove = true;
@@ -1092,7 +1105,7 @@ export function updateInvader(g, inv, dt) {
   inv._aimTarget = null;
   inv._meleeAnchor = null;
   if (!inv.entered && (inv.layer === 1 || isInsideNavBounds(inv.x, inv.y, 16))) inv.entered = true;
-  if (isOrk(inv) && updateOrkTraits(g, inv, dt)) return;
+  if (isHorde(inv) && updateOrkTraits(g, inv, dt)) return;
 
   if (inv.ramId) {
     const ram = getSiege(g, inv.ramId);
@@ -1192,7 +1205,7 @@ export function updateInvader(g, inv, dt) {
   }
 
   if (inv.chaseCd > 0) inv.chaseCd = Math.max(0, inv.chaseCd - dt);
-  const baseMeleeR = invaderIsKeepRush(g, inv) ? 36 : (isOrk(inv) ? orkMeleeRange(inv) : 140);
+  const baseMeleeR = invaderIsKeepRush(g, inv) ? 36 : (isHorde(inv) ? orkMeleeRange(inv) : 140);
   const meleeR = (inv.layer === 0 && inv.breachOrder === 'ramparts' && inv.stairAssaultId) ? Math.min(baseMeleeR, 46) : baseMeleeR;
   let melee = (inv.chaseCd || 0) > 0 ? null : findInvaderMeleeTarget(g, inv, meleeR);
   // Long berserker charges need a clear run: never chase around the Keep or a wall corner.

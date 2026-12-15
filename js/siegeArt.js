@@ -35,6 +35,25 @@ export function drawProjectile(ctx, kind, x, y, vx, vy, z = 0, opts = {}) {
     ctx.fill();
   } else {
     ctx.rotate(ang);
+    if (kind === 'gravearrow') {
+      // Barrow Bowman: a black shaft with a burning green head and a faint trail
+      ctx.strokeStyle = 'rgba(140, 240, 170, 0.25)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(6, 0); ctx.stroke();
+      ctx.strokeStyle = '#2a2622';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(7, 0); ctx.stroke();
+      ctx.fillStyle = '#9cf5b8';
+      ctx.shadowColor = '#7dffa8';
+      ctx.shadowBlur = 6;
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(5.5, -2); ctx.lineTo(5.5, 2); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#d8d0b4';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(-10, -2.3); ctx.moveTo(-7, 0); ctx.lineTo(-10, 2.3); ctx.stroke();
+      ctx.restore();
+      return;
+    }
     const isBolt = kind === 'bolt';
     const len = isBolt ? 10 : 14;
     ctx.strokeStyle = isBolt ? '#444b52' : '#6c4928';

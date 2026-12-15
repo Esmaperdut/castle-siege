@@ -13,6 +13,7 @@ import { updateCommander, updateBuffs } from './commander.js';
 import { updateDefender, assignZoneThreats } from './defenders.js';
 import { updateInvader } from './invaders.js';
 import { updateSiege } from './sieges.js';
+import { tickUndead } from './undead.js';
 import {
   updateProjectiles, damageSegment, destroySiege, damageDefender, damageCommander,
 } from './combat.js';
@@ -21,6 +22,7 @@ const ROUT_VICTORY_DELAY = 2.2;
 
 /** Forest-goblin poison: ticks every 0.5s so the hit flash pulses instead of strobing. */
 function tickPoison(g, u, dt, isCmd) {
+  if (u.chillT > 0) u.chillT = Math.max(0, u.chillT - dt); // Barrow Bowman grave-chill
   if (!(u.poisonT > 0)) return;
   if (isCmd ? u.dead : (u.state === 'death' || u.remove)) { u.poisonT = 0; return; }
   u.poisonT -= dt;
@@ -118,6 +120,7 @@ export function stepGame(g, dt) {
   updateProjectiles(g, simDt);
   for (const d of g.defenders) tickPoison(g, d, simDt, false);
   tickPoison(g, g.commander, simDt, true);
+  tickUndead(g, simDt);
 
   // Hard-rule safety post-pass for ground invaders.
   for (const inv of g.invaders) {

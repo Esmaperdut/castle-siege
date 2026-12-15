@@ -4,6 +4,7 @@
 
 import { drawWoodcutUnit, drawWoodcutPortrait } from './woodcutArt.js';
 import './woodcutNewUnits.js'; // registers Cave Goblin, Wolf Rider and Orc Boyz
+import './undeadArt.js'; // registers the Undead Host
 import { bakeWoodcutBase } from './woodcutTerrain.js';
 import { bakeGorgeBase } from './gorgeTerrain.js';
 

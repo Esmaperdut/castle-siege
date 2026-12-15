@@ -233,6 +233,31 @@ export function createAudio() {
       tone({ freq: 260, type: 'sawtooth', dur: 0.3, gain: 0.06, slideTo: 90, filter: { type: 'lowpass', freq: 1100 } });
     },
 
+    // ---- Undead Host voices
+    boneRattle() {
+      if (!throttle('bones', 140)) return;
+      for (let i = 0; i < 4; i++) {
+        noise({ dur: 0.05, gain: 0.07, type: 'bandpass', freq: 2600 + i * 500, q: 6, delay: i * 0.045 });
+      }
+      tone({ freq: 620, type: 'square', dur: 0.06, gain: 0.03, delay: 0.02, filter: { type: 'bandpass', freq: 900, q: 4 } });
+    },
+
+    graveMoan() {
+      if (!throttle('moan', 600)) return;
+      tone({ freq: 110, type: 'sawtooth', dur: 1.1, gain: 0.09, attack: 0.25, slideTo: 82, filter: { type: 'lowpass', freq: 420, q: 5 } });
+      tone({ freq: 164, type: 'triangle', dur: 1.0, gain: 0.05, attack: 0.3, detune: 25, slideTo: 120 });
+      noise({ dur: 0.9, gain: 0.04, type: 'bandpass', freq: 500, sweepTo: 200, q: 1.5 });
+    },
+
+    hollowToll() {
+      if (!throttle('toll', 1200)) return;
+      [0, 0.9].forEach((d) => {
+        tone({ freq: 98, type: 'sine', dur: 1.6, gain: 0.16, delay: d, slideTo: 96 });
+        tone({ freq: 233, type: 'sine', dur: 1.2, gain: 0.06, delay: d });
+        tone({ freq: 311, type: 'triangle', dur: 0.9, gain: 0.04, delay: d, detune: 12 });
+      });
+    },
+
     // ---- Ork Horde voices
     orkRoar(big = false) {
       if (!throttle('orkRoar', 400)) return;

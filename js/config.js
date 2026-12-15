@@ -76,8 +76,8 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1 },
-    blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Towers/Rams, 2.6x Trolls, 2.1x Boyz. Towers grant -25% ranged cover.',
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6 },
+    blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
     id: 'defender_halberdier', hotkey: '4', name: 'Halberdier', cost: 85,
@@ -186,12 +186,73 @@ export const INVADERS = {
     mob: { radius: 60, count: 3, dmgMul: 1.25, kinds: ['ork_boyz'] },
     blurb: 'Painted round shields stop 30% of arrow damage. Three or more Boyz together hit 1.25x harder ("MOAR BOYZ!").',
   },
+
+  // ------------------------------------------------------------ THE UNDEAD HOST
+  // Faction rule: skeletons that are SHOT down (arrows, bolts) fall into a bone pile and
+  // REASSEMBLE a few seconds later at half health (once). Blades, halberds, boiling oil,
+  // or the Commander walking over the pile end them for good.
+  // Gold is paid when they stay down. The dead never panic.
+  undead_skeleton: {
+    id: 'undead_skeleton', name: 'Skeleton Spearman', faction: 'undead', hp: 54, dmg: 9, range: 34, atkDur: 1.05,
+    speed: 44, bounty: 7, chip: 5,
+    armor: { arrow: 0.25, melee: 0 }, reassemble: { delay: 4, hpFrac: 0.5 },
+    blurb: 'Bare bones and a long spear. Arrows rattle through the ribs (-25%). SHOT down, it REASSEMBLES after 4s at half health; blades, oil or the Commander scatter it for good.',
+  },
+  undead_swordsman: {
+    id: 'undead_swordsman', name: 'Skeleton Swordsman', faction: 'undead', hp: 70, dmg: 11, range: 28, atkDur: 0.95,
+    speed: 46, bounty: 11, chip: 6,
+    armor: { arrow: 0.4, melee: 0.1 }, reassemble: { delay: 4, hpFrac: 0.5 },
+    blurb: 'Heater shield and a notched sword: -40% arrow, -10% melee damage. Reassembles like the Spearman when shot down. Meet it with steel.',
+  },
+  undead_archer: {
+    id: 'undead_archer', name: 'Barrow Bowman', faction: 'undead', hp: 40, dmg: 7, range: 165, atkDur: 1.6,
+    speed: 44, bounty: 11, chip: 0, arrowArc: 0.28, proj: 'gravearrow',
+    armor: { arrow: 0.25, melee: 0 }, reassemble: { delay: 4, hpFrac: 0.5 },
+    chill: { dur: 3, mul: 1.3 },
+    blurb: 'Grave-lit arrows CHILL: a defender hit attacks 30% slower for 3s. Reassembles when shot down. Send a Shieldbearer to break its bones.',
+  },
+  undead_zombie: {
+    id: 'undead_zombie', name: 'Plague Zombie', faction: 'undead', hp: 84, dmg: 10, range: 24, atkDur: 1.4,
+    speed: 31, bounty: 7, chip: 7, infect: { delay: 1.4 },
+    blurb: 'Slow and soft, but relentless. INFECTION: any defender a zombie kills rises as a zombie a moment later, right where it fell. Don\'t let them reach your men.',
+  },
+  undead_rider: {
+    id: 'undead_rider', name: 'Dread Rider', faction: 'undead', hp: 190, dmg: 19, range: 36, atkDur: 1.3,
+    speed: 72, bounty: 26, chip: 10, noClimb: true, aggroR: 200,
+    armor: { arrow: 0.4, melee: 0.15 }, pounce: { dist: 90, mul: 2.4 },
+    blurb: 'Black plate on a skeletal warhorse (-40% arrows, crossbows pierce 3x). LANCE CHARGE: the first blow after a 90px gallop hits 2.4x, gates included. Can\'t climb.',
+  },
+  undead_wraith: {
+    id: 'undead_wraith', name: 'Shroud Reaper', faction: 'undead', hp: 115, dmg: 15, range: 34, atkDur: 1.4,
+    speed: 52, bounty: 20, chip: 3, ethereal: 0.6, cleave: 3, reap: 0.5,
+    blurb: 'ETHEREAL: arrows AND bolts pass through it (-60%); blades and oil hit it fully. Its scythe cleaves 3 defenders and REAPS half the damage back as health.',
+  },
+  undead_hulk: {
+    id: 'undead_hulk', name: 'Charnel Hulk', faction: 'undead', hp: 640, dmg: 34, range: 40, atkDur: 2.0,
+    speed: 25, bounty: 55, chip: 40, noClimb: true, cleave: 2,
+    burst: { type: 'undead_zombie', count: 3 },
+    blurb: 'Stitched from many bodies. Its cleaver smashes walls (40 per blow) and cleaves 2. When it falls it BURSTS: 3 Plague Zombies crawl out. Kill it away from your men.',
+  },
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
+export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
+
+// Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
+export const UNDEAD_SIEGE = {
+  ladder: { hp: 210, bounty: 7, carrySpeed: 58, climbDur: 2.2, capacity: 3, carriers: 2, carrierType: 'undead_skeleton' },
+  tower: {
+    hp: 880, bounty: 46, rollSpeed: 40, arrowResist: 0.45,
+    escortType: 'undead_swordsman', escortHeavyType: 'undead_wraith',
+  },
+  ram: {
+    hp: 430, bounty: 28, rollSpeed: 40, segDmg: 44, cycle: 1.95,
+    crewCount: 3, crewType: 'undead_zombie',
+  },
+};
 
 // Ork engines are built from the same rules as the human ones, with these overrides.
 export const ORK_SIEGE = {
@@ -296,6 +357,17 @@ export const DIRECTORS = [
       'HUNT meter fills over time and when wolves kill defenders. At 100%: BLOOD MOON HUNT, every wolf frenzies and fresh riders charge.',
     ],
   },
+  {
+    id: 'vaelith', name: 'Vaelith, the Hollow King', short: 'VAELITH', tag: 'Undead · Endless Dead', faction: 'undead',
+    desc: 'A crowned lich who wins by attrition. His dead get back up, his zombies turn your fallen against you, and every death on the field feeds his SOULS.',
+    lore: [
+      'Grinds the WEAKEST wall (the most damaged, the least defended) and never lets go of it.',
+      'REASSEMBLE: skeletons shot down by arrows or bolts rise again after 4s. Finish them with melee or oil, or walk the Commander over the bone pile.',
+      'SOULS meter fills with every death on the field, his and yours. At 100%: GRAVE TIDE, the ground churns green below a wall (3s warning) and skeletons claw their way out.',
+      'Zombie INFECTION: defenders slain by zombies join him. Charnel Hulks burst into zombies when they fall.',
+      'The night riders: Dread Riders always swing round to your second-weakest wall.',
+    ],
+  },
 ];
 
 export function getDirector(id) {
@@ -306,8 +378,8 @@ export function getDirector(id) {
 // Controls how courtyard infiltrators split between rampart/tower clearing,
 // courtyard garrison combat, and direct Keep rushes by Warlord & insideCount tier:
 //   low (1–10 inside), mid (11–20), flood (20+). Each pair is [rampartShare, keepShare].
-export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage']);
-export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black']);
+export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton']);
+export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman']);
 
 export const BREACH_DOCTRINES = {
   vesper: {
@@ -349,6 +421,14 @@ export const BREACH_DOCTRINES = {
     mid: [0.15, 0.30],
     flood: [0.10, 0.55],
     bark: "A few boyz up da steps — rest o' ya, swamp da Keep!",
+  },
+  vaelith: {
+    cap: 10,
+    heavyClimbs: true,
+    low: [0.30, 0],
+    mid: [0.35, 0.25],
+    flood: [0.25, 0.40],
+    bark: 'Up the walls, my faithful. Silence the living.',
   },
   ulka: {
     cap: 9,
@@ -407,6 +487,8 @@ export const INVADER_SPEED_MUL = 0.9;
 export const BODY_RADIUS = {
   ork_night_goblin: 6, ork_forest_goblin: 6, ork_shaman: 8, ork_savage: 9, ork_black: 10,
   ork_troll: 13, ork_giant: 18, ork_cave_goblin: 6, ork_wolf_rider: 11, ork_boyz: 9.5,
+  undead_skeleton: 7.5, undead_swordsman: 7.5, undead_archer: 7.5, undead_zombie: 8,
+  undead_rider: 12, undead_wraith: 8.5, undead_hulk: 15,
   invader_raider: 7.5, invader_archer: 7.5, invader_knight: 10,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,

@@ -5,6 +5,7 @@
 import { SURGE_TELEGRAPH, SURGE_BADGE_TIME, TRICKLE, FINAL_WAVE_SECONDS } from './config.js';
 import { clamp, lerp, dist } from './utils.js';
 import { ORK_PERSONAS } from './orkDirectors.js';
+import { UNDEAD_PERSONAS } from './undeadDirectors.js';
 
 const IRONMAW_SURGES = [
   { id: 'ironmaw_1', name: 'Iron Vanguard',     at: 36,  tier: 1 },
@@ -39,7 +40,7 @@ export function createSiegeDirector(g) {
     ? gateSides[Math.floor(rand() * gateSides.length)]
     : allSides[0];
 
-  const makePersona = ORK_PERSONAS[g.directorId] || null;
+  const makePersona = ORK_PERSONAS[g.directorId] || UNDEAD_PERSONAS[g.directorId] || null;
   let persona = null;
   const surgeTemplates = () => (persona ? persona.surges : isVesper ? VESPER_SURGES : IRONMAW_SURGES);
 

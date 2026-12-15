@@ -1,7 +1,7 @@
 // js/undeadArt.js
-// Woodcut (A) art for the Undead faction — DESIGN PROPOSAL, not wired into the game yet.
-// Six units: Skeleton Spearman, Plague Zombie, Barrow Bowman, Dread Rider, Shroud Reaper and
-// the Charnel Hulk. They plug into js/woodcutArt.js through registerWoodcutUnit, so they share
+// Woodcut (A) art for the Undead Host (in the game; reviewed in tests/undead-preview.html).
+// Seven units: Skeleton Spearman and Swordsman, Barrow Bowman, Plague Zombie, Dread Rider,
+// Shroud Reaper and the Charnel Hulk. They plug into js/woodcutArt.js through registerWoodcutUnit, so they share
 // the shadow, the "+ animations" layer (squash/stretch, hit-stop, impact burst, recoil), the
 // hit flash and the sprite cache with the human and ork rosters.
 // Palette: weathered bone, rust, sable iron and rotten cloth, with one accent: a cold
@@ -10,21 +10,14 @@
 // hulk stand taller), k = { state, phase, time, seed, fx, isWalk, isAtk }.
 
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
+import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 
 const {
   TAU, A_INK, easeOutCubic, easeInCubic,
   trace, seg, aFill, aHatch, aLimb, aSlash, swingCurve, spearJab, bowDraw, inkCurve,
 } = WOODCUT_KIT;
 
-export const UNDEAD_UNIT_TYPES = {
-  undead_skeleton: { id: 'undead_skeleton', name: 'Skeleton Spearman', faction: 'undead', hitPhase: 0.41, baseScale: 1.0, barY: -38, barW: 16 },
-  undead_swordsman: { id: 'undead_swordsman', name: 'Skeleton Swordsman', faction: 'undead', hitPhase: 0.45, baseScale: 1.0, barY: -38, barW: 16 },
-  undead_zombie: { id: 'undead_zombie', name: 'Plague Zombie', faction: 'undead', hitPhase: 0.48, baseScale: 1.0, barY: -34, barW: 16 },
-  undead_archer: { id: 'undead_archer', name: 'Barrow Bowman', faction: 'undead', hitPhase: 0.60, baseScale: 1.0, barY: -38, barW: 15 },
-  undead_rider: { id: 'undead_rider', name: 'Dread Rider', faction: 'undead', hitPhase: 0.50, baseScale: 1.05, barY: -56, barW: 24 },
-  undead_wraith: { id: 'undead_wraith', name: 'Shroud Reaper', faction: 'undead', hitPhase: 0.50, baseScale: 1.0, barY: -48, barW: 16 },
-  undead_hulk: { id: 'undead_hulk', name: 'Charnel Hulk', faction: 'undead', hitPhase: 0.58, baseScale: 1.55, barY: -80, barW: 32 },
-};
+export { UNDEAD_UNIT_TYPES };
 
 // ------------------------------------------------------------------ palette
 const BONE = '#e6dcc0', BONE_D = '#c4b693', BONE_S = '#a59776';
