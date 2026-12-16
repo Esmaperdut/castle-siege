@@ -69,6 +69,92 @@ export function mulberry32(seed) {
 }
 
 /**
+ * Damage on the round Horn Tower (Greyhorn Deep). Its geometry matches drawHornTower in
+ * js/gorgeTerrain.js: roof disc centred at k.y + 10 with radius k.w / 2, drum foot at k.y + k.h + 4.
+ */
+function drawHornDamage(ctx, k, kPct, time) {
+  const cx = k.x + k.w / 2, r = k.w / 2, topY = k.y + 10, baseY = k.y + k.h + 4, ry = r * 0.32;
+  const ink = '#1c150f';
+  ctx.save();
+  if (kPct <= 0) {
+    // collapsed: the tower is gone down to a broken stump ringed by fallen masonry, in a
+    // scorched pit that covers its baked silhouette
+    ctx.beginPath();
+    ctx.arc(cx, topY, r + 3, Math.PI, 0);
+    ctx.lineTo(cx + r + 3, baseY - ry);
+    ctx.ellipse(cx, baseY - ry, r + 3, ry + 4, 0, 0, Math.PI);
+    ctx.closePath();
+    const g = ctx.createRadialGradient(cx, (topY + baseY) / 2, 4, cx, (topY + baseY) / 2, r + 16);
+    g.addColorStop(0, '#4a423a'); g.addColorStop(1, '#8a857b');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(23, 17, 10, 0.5)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = 'rgba(23, 17, 10, 0.35)';
+    ctx.beginPath(); ctx.ellipse(cx + 3, baseY - ry + 3, r + 6, ry + 7, 0, 0, Math.PI * 2); ctx.fill();
+    const stump = [];
+    const rng = mulberry32(k.x * 41 + k.y * 23);
+    for (let i = 0; i <= 20; i++) { const a = Math.PI + (i / 20) * Math.PI; stump.push([cx + Math.cos(a) * r, baseY - ry - 10 - rng() * 7 + Math.sin(a) * ry]); }
+    for (let i = 0; i <= 20; i++) { const a = (i / 20) * Math.PI; stump.push([cx + Math.cos(a) * r * (1 - i / 40 * 0), baseY - ry + Math.sin(a) * ry]); }
+    ctx.beginPath(); stump.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+    ctx.fillStyle = '#6f6b63'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#2a211a';
+    ctx.beginPath(); ctx.ellipse(cx, baseY - ry - 12, r - 5, ry * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 22; i++) {
+      const a = rng() * Math.PI * 2, d = r * (0.5 + rng() * 0.75);
+      const bx = cx + Math.cos(a) * d, by = baseY - ry - 6 + Math.sin(a) * d * 0.45;
+      const s = 3 + rng() * 5;
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(rng() * Math.PI);
+      ctx.fillStyle = rng() < 0.5 ? '#9a968c' : '#7f7c75';
+      ctx.fillRect(-s / 2, -s * 0.35, s, s * 0.7);
+      ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.strokeRect(-s / 2, -s * 0.35, s, s * 0.7);
+      ctx.restore();
+    }
+    for (let i = 0; i < 4; i++) {
+      const flick = 0.45 + 0.35 * Math.sin(time * 9 + i * 1.7);
+      ctx.fillStyle = `rgba(255, 130, 36, ${flick.toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(cx - 9 + i * 6, baseY - ry - 12 + (i % 2) * 2, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+  if (kPct >= 0.8) { ctx.restore(); return; }
+  // cracks and scorch stay on the tower: clip to roof disc + drum
+  ctx.beginPath();
+  ctx.arc(cx, topY, r, 0, Math.PI * 2);
+  ctx.rect(cx - r, topY, r * 2, baseY - topY);
+  ctx.clip();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = kPct < 0.45 ? 1.8 : 1.2;
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.7, topY - r * 0.5); ctx.lineTo(cx - r * 0.2, topY - r * 0.05); ctx.lineTo(cx - r * 0.35, topY + r * 0.5);
+  ctx.moveTo(cx - r * 0.75, topY + r + 2); ctx.lineTo(cx - r * 0.5, baseY - 4);
+  if (kPct < 0.55) {
+    ctx.moveTo(cx + r * 0.75, topY - r * 0.35); ctx.lineTo(cx + r * 0.3, topY + r * 0.15); ctx.lineTo(cx + r * 0.5, topY + r * 0.7);
+    ctx.moveTo(cx + r * 0.55, topY + r + 1); ctx.lineTo(cx + r * 0.75, baseY - 2);
+  }
+  ctx.stroke();
+  if (kPct < 0.55) {
+    ctx.fillStyle = 'rgba(28, 22, 16, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(cx - r * 0.45, topY + r * 0.35, 5, 3.4, 0.3, 0, Math.PI * 2);
+    ctx.ellipse(cx + r * 0.5, topY - r * 0.4, 4.5, 3, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (kPct < 0.3) {
+    // the roof has partly fallen in around the beacon
+    ctx.fillStyle = 'rgba(26, 18, 12, 0.72)';
+    ctx.beginPath(); ctx.ellipse(cx + 3, topY + 2, r * 0.55, r * 0.4, -0.18, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.4; ctx.stroke();
+    const flick = 0.48 + 0.35 * Math.sin(time * 8.5);
+    ctx.fillStyle = `rgba(255, 136, 38, ${flick.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(cx, topY + 2, 2.8, 0, Math.PI * 2);
+    ctx.arc(cx + 6, topY + 4, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
  * Draws dynamic per-frame castle visuals on top of the baked map:
  * - Waving royal blue Keep flag
  * - Progressive wall/gate cracks (<70% and <35% HP)
@@ -131,7 +217,10 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
   const kPct = Math.max(0, Math.min(1, keepHpPct));
   const kDestroyed = kPct <= 0;
 
-  if (kDestroyed) {
+  const horn = k.style === 'horn';
+  if (horn) {
+    drawHornDamage(ctx, k, kPct, time);
+  } else if (kDestroyed) {
     // Stage 4 (0% HP): Keep collapsed into blackened rubble ruins + charred crater + embers + smoke
     ctx.save();
     ctx.fillStyle = '#3c3329';
@@ -227,7 +316,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     for (let i = 0; i < smokeN; i++) {
       const cyc = (time * 0.65 + i * (1 / smokeN)) % 1;
       const sx = k.x + k.w * (0.3 + (i % 3) * 0.2) + Math.sin(time * 2 + i * 2.1) * 6;
-      const sy = k.y + k.h * 0.38 - cyc * 34;
+      const sy = (horn ? k.y + 10 : k.y + k.h * 0.38) - cyc * 34;
       const rad = 5 + cyc * (kDestroyed ? 12 : 8);
       const a = (1 - cyc) * (kDestroyed ? 0.42 : 0.28);
       ctx.fillStyle = `rgba(60, 52, 44, ${a.toFixed(2)})`;
@@ -243,7 +332,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     const bw = 54;
     const bh = 4;
     const bx = k.x + k.w * 0.5 - bw * 0.5;
-    const by = k.y - 8;
+    const by = horn ? k.y + 10 - k.w / 2 - 8 : k.y - 8;
     ctx.save();
     ctx.fillStyle = 'rgba(20, 16, 12, 0.78)';
     ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);

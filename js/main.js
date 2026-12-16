@@ -70,7 +70,7 @@ let codexOpen = false;
 let codexPausedMatch = false;
 let activeCodexTab = 'garrison';
 // 0× freezes the battle while still letting you recruit and give orders
-const SPEEDS = [0, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SPEEDS = [0, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const thumbs = {};
 let viewScale = 1;
 

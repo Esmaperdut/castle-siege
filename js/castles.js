@@ -663,7 +663,7 @@ export const CASTLES = {
     // the hold: the slender Horn Tower, standing on a square walled platform in the middle of
     // the citadel yard. The platform's wall-walk is reached only by its stairs (keepStairs); the
     // tower can only be struck from up there.
-    keep: { id: 'horn', name: 'Horn Tower', shortName: 'HORN TOWER', style: 'horn', x: 227, y: 468, w: 40, h: 40, bannerX: 247, bannerY: 476, maxHp: 2500 },
+    keep: { id: 'horn', name: 'Horn Tower', shortName: 'HORN TOWER', style: 'horn', x: 225, y: 466, w: 44, h: 44, bannerX: 262, bannerY: 474, maxHp: 2500 },
     keepDoor: { x: 247, y: 606 },
     keepPlatform: { x: 175, y: 416, w: 144, h: 144, faceH: 14 },
     towerDrumH: 20, // the citadel's towers stand tall (the turret and bastions override)

@@ -9,7 +9,7 @@
 
 import { drawInnerGateLeaves } from './gorgeTerrain.js';
 import { drawRebuildTag } from './breachArt.js';
-import { WORLD_W, WORLD_H, WALL_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround } from './castles.js';
+import { WORLD_W, WORLD_H, WALL_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH } from './castles.js';
 import {
   drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
@@ -165,6 +165,73 @@ function towerFaceClip(g, s) {
   return clip < 40 ? Math.max(0, clip) : Infinity;
 }
 
+/**
+ * Masonry that stands in front of a siege engine: a curtain-wall block (with its south face)
+ * or a round tower (with its drum) whose top lies south of the engine's deck. An engine rolls
+ * along the outside of the walls and its body hangs ~50 px below its sim point, so without
+ * this it is painted over the wall and the corner towers it passes (all engines draw after
+ * the baked castle). Docked engines keep their own face clip: their bridge must reach the rampart.
+ * Adds the shapes to the current path; returns false when nothing is in front.
+ */
+function traceEngineOccluders(ctx, g, s) {
+  const reachX = 70;   // widest engine body (ork junk tower) plus margin
+  const reachY = 120;  // deck-to-ground drop plus shadow
+  let any = false;
+  for (const r of getOuterRects(g.castle)) {
+    if (r.y < s.y || r.y > s.y + reachY) continue;
+    if (s.x < r.x - reachX || s.x > r.x + r.w + reachX) continue;
+    ctx.rect(r.x, r.y, r.w, r.h + WALL_FACE_H);
+    any = true;
+  }
+  for (const t of g.castle.towers) {
+    if (t.y < s.y || t.y - t.r > s.y + reachY) continue;
+    if (Math.abs(t.x - s.x) > t.r + reachX) continue;
+    const drum = towerDrumH(g.castle, t);
+    ctx.moveTo(t.x + t.r, t.y);
+    ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+    ctx.rect(t.x - t.r, t.y, t.r * 2, drum);
+    ctx.moveTo(t.x + t.r, t.y + drum);
+    ctx.arc(t.x, t.y + drum, t.r, 0, Math.PI);
+    any = true;
+  }
+  return any;
+}
+
+const ENGINE_BUF = 280; // px: room for the largest engine sprite, its bridge and shadow
+let _engBuf = null;
+/**
+ * Draws a siege engine, hiding the parts that are behind masonry. Engines that are rolling or
+ * wrecked go to an offscreen buffer first, then the masonry in front of them is erased from it.
+ */
+function drawEngineOccluded(ctx, g, s, opts) {
+  const occlude = s.state !== 'docked' && s.state !== 'attack';
+  if (!occlude || typeof document === 'undefined') { drawSiegeEngine(ctx, s.kind, s.x, s.y, opts); return; }
+  // match the buffer to the screen scale so the engine stays crisp
+  const m = ctx.getTransform();
+  const sc = Math.min(4, Math.max(1, Math.ceil(Math.hypot(m.a, m.b) * 2) / 2));
+  const px = Math.ceil(ENGINE_BUF * sc);
+  if (!_engBuf) _engBuf = document.createElement('canvas');
+  if (_engBuf.width !== px) { _engBuf.width = px; _engBuf.height = px; }
+  const b = _engBuf.getContext('2d');
+  const ox = Math.round(s.x) - ENGINE_BUF / 2;
+  const oy = Math.round(s.y) - ENGINE_BUF / 2 + 30; // the body hangs below the sim point
+  b.setTransform(1, 0, 0, 1, 0, 0);
+  b.clearRect(0, 0, px, px);
+  b.setTransform(sc, 0, 0, sc, -ox * sc, -oy * sc);
+  b.beginPath();
+  if (!traceEngineOccluders(b, g, s)) { drawSiegeEngine(ctx, s.kind, s.x, s.y, opts); return; }
+  b.beginPath();
+  drawSiegeEngine(b, s.kind, s.x, s.y, opts);
+  b.globalCompositeOperation = 'destination-out';
+  b.beginPath();
+  traceEngineOccluders(b, g, s);
+  b.fillStyle = '#000';
+  b.fill('nonzero');
+  b.globalCompositeOperation = 'source-over';
+  b.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(_engBuf, ox, oy, ENGINE_BUF, ENGINE_BUF);
+}
+
 const byRenderY = (a, b) => a._ry - b._ry;
 
 /** The docked ladder a climbing invader is on (towers hide their climbers inside). */
@@ -206,7 +273,7 @@ function drawSiegeEntity(ctx, g, s, t) {
     opts.faceH = s.dir === 'up' ? WALL_FACE_H : 0;
     if (s._probe) opts.probe = s._probe; // validation hook (tests/siege-validate.html)
   }
-  drawSiegeEngine(ctx, s.kind, s.x, s.y, opts);
+  drawEngineOccluded(ctx, g, s, opts);
 
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;

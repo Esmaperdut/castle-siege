@@ -156,7 +156,7 @@ export function initHud(callbacks = {}) {
   const divider = el('div', 'hud-divider');
   const controls = el('div', 'hud-controls');
   const speedGroup = el('div', 'speed-group');
-  const speedBtns = [0, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((spd) => {
+  const speedBtns = [0, 0.5, 0.75, 1, 1.25, 1.5, 2, 3].map((spd) => {
     const b = el('button', 'spd-btn', `${spd}×`);
     b.type = 'button';
     b.dataset.speed = String(spd);

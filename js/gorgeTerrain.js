@@ -663,40 +663,61 @@ export function drawInnerGateLeaves(ctx, seg, closed, hpPct = 1) {
 
 /** The Horn Tower: a slender round tower, tall enough to cast a long shadow, with a beacon on top. */
 function drawHornTower(ctx, k, rng) {
+  // A round tower seen from above and a little from the south: the crenellated roof disc,
+  // below it the visible band of the drum's south face, and the door set into that face.
   const cx = k.x + k.w / 2;
-  const r = k.w / 2 + 1;
-  const topY = k.y + r - 14;          // centre of the roof disc (the tower rises well above its platform)
-  const baseY = k.y + k.h;            // foot of the drum on the platform
-  // long cast shadow to the south-east
-  const sh = [cx - r, baseY - 4, cx + r, baseY - 10, cx + r + 52, baseY + 22, cx + 34, baseY + 38];
-  trace(ctx, sh); ctx.fillStyle = 'rgba(23, 17, 10, 0.24)'; ctx.fill();
-  hatch(ctx, sh, 2.6, 0.24, 1);
-  // drum: the tall south face of the cylinder
+  const r = k.w / 2;                  // roof radius
+  const topY = k.y + 10;              // centre of the roof disc
+  const baseY = k.y + k.h + 4;        // lowest point of the drum's foot (front of the base ellipse)
+  const ry = r * 0.32;                // the foot ellipse, foreshortened
+  // cast shadow: the drum footprint swept to the south-east (hull of two ellipses)
+  {
+    const fy = baseY - ry, dx = 30, dy = 18;
+    const a0 = Math.atan2(dy / ry, dx / r) + Math.PI / 2;
+    const sh = [];
+    for (let i = 0; i <= 16; i++) { const a = a0 + (i / 16) * Math.PI; sh.push(cx + Math.cos(a) * r, fy + Math.sin(a) * ry); }
+    for (let i = 0; i <= 16; i++) { const a = a0 + Math.PI + (i / 16) * Math.PI; sh.push(cx + dx + Math.cos(a) * r, fy + dy + Math.sin(a) * ry); }
+    trace(ctx, sh); ctx.fillStyle = 'rgba(23, 17, 10, 0.24)'; ctx.fill();
+    hatch(ctx, sh, 2.6, 0.24, 1);
+  }
+  // drum: straight sides from the roof's widest line down to the foot ellipse
   const drum = [cx - r, topY];
-  for (let i = 0; i <= 24; i++) { const a = Math.PI - (i / 24) * Math.PI; drum.push(cx + Math.cos(a) * r, baseY - r * 0.35 + Math.sin(a) * r * 0.35); }
+  for (let i = 0; i <= 24; i++) { const a = Math.PI - (i / 24) * Math.PI; drum.push(cx + Math.cos(a) * r, baseY - ry + Math.sin(a) * ry); }
   drum.push(cx + r, topY);
   inkPoly(ctx, drum, P.face, 2.2);
   ctx.save(); trace(ctx, drum); ctx.clip();
-  stoneCourses(ctx, cx - r, topY, r * 2, baseY - topY, true, rng, { stoneL: P.stoneD, stoneD: P.faceD }, 7, 12);
-  hatch(ctx, [cx + r * 0.1, topY, cx + r, topY, cx + r, baseY, cx + r * 0.1, baseY], 2.1, 0.42, 1);
+  stoneCourses(ctx, cx - r, topY, r * 2, baseY - topY, true, rng, { stoneL: P.stoneD, stoneD: P.faceD }, 5, 9);
+  // round shading: lit on the left, dark on the right
+  hatch(ctx, [cx + r * 0.25, topY, cx + r, topY, cx + r, baseY, cx + r * 0.25, baseY], 2, 0.42, 1);
+  hatch(ctx, [cx + r * 0.65, topY, cx + r, topY, cx + r, baseY, cx + r * 0.65, baseY], 1.6, 0.35, -1);
   ctx.restore();
   trace(ctx, drum); ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.stroke();
-  // arrow slits up the drum and the door at its foot
-  ctx.fillStyle = INK;
-  ctx.fillRect(cx - 1, topY + r + 4, 2.2, 7);
-  ctx.fillRect(cx - 12, topY + r + 9, 2, 6);
-  door(ctx, cx - 6, baseY + 1, 12, 12, { wood: P.wood }, true);
-  // roof disc with crenellated rim
+  // roof disc with a crenellated rim (drawn over the top of the drum)
   inkPoly(ctx, circlePts(cx, topY, r, 32), P.stone, 2.4);
   inkPoly(ctx, circlePts(cx, topY, r - 6, 32), P.flag, 1.1);
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * TAU;
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * TAU + 0.15;
     ctx.save();
     ctx.translate(cx + Math.cos(a) * (r - 3), topY + Math.sin(a) * (r - 3));
     ctx.rotate(a);
     inkPoly(ctx, rectPts(-3, -4, 6, 8), P.stoneL, 1.1);
     ctx.restore();
   }
+  // door: an arched timber door set into the drum face, its sill on the foot line
+  const dw = 11, dh = 11, dyB = baseY - 1.5;
+  const arch = [cx - dw / 2, dyB];
+  for (let i = 0; i <= 10; i++) { const a = Math.PI + (i / 10) * Math.PI; arch.push(cx + Math.cos(a) * dw / 2, dyB - dh + dw / 2 + Math.sin(a) * dw / 2); }
+  arch.push(cx + dw / 2, dyB);
+  inkPoly(ctx, arch, '#1f1a14', 1.6);
+  const leaf = [];
+  for (let i = 0; i < arch.length; i += 2) leaf.push(cx + (arch[i] - cx) * 0.78, dyB - (dyB - arch[i + 1]) * 0.84);
+  inkPoly(ctx, leaf, P.wood, 0.9);
+  ctx.strokeStyle = 'rgba(23, 17, 10, 0.6)'; ctx.lineWidth = 0.7;
+  ctx.beginPath(); for (const px of [cx - 1.8, cx + 1.8]) { ctx.moveTo(px, dyB - dh + 2.5); ctx.lineTo(px, dyB); } ctx.stroke();
+  ctx.fillStyle = '#3a3a3e'; ctx.fillRect(cx - dw * 0.39, dyB - 4.5, dw * 0.78, 1.2);
+  // arrow slits either side of the door
+  ctx.fillStyle = INK;
+  for (const sx of [cx - r * 0.55, cx + r * 0.55]) ctx.fillRect(sx - 0.9, topY + r + 1.5, 1.8, 5.5);
   // the horn spire: a small upper turret with the beacon fire
   const sr = 9;
   inkPoly(ctx, circlePts(cx + 2, topY + 3, sr, 18), P.face, 1.6);
@@ -709,10 +730,7 @@ function drawHornTower(ctx, k, rng) {
   inkPoly(ctx, circlePts(cx, topY, 6, 14), '#3a3a3e', 1.2);
   inkPoly(ctx, blob(cx, topY - 1, 4.4, 7, rng, 0.25), '#e8742a', 0.8);
   inkPoly(ctx, blob(cx, topY - 1.6, 2.2, 6, rng, 0.2), '#ffd27a', 0);
-  // banner
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.moveTo(cx + r - 6, topY - 6); ctx.lineTo(cx + r - 6, topY - 30); ctx.stroke();
-  inkPoly(ctx, [cx + r - 6, topY - 30, cx + r + 12, topY - 27, cx + r - 6, topY - 22], P.bannerL, 1.1);
+  // the banner is the live keep flag (js/terrain.js), planted on the rim at k.bannerX/Y
 }
 
 // ------------------------------------------------------------------ the Long Wall
