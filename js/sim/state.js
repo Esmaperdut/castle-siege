@@ -140,6 +140,7 @@ export function bark(g, text, opts = {}) {
 }
 
 export function addGold(g, amt) {
+  if (g.__exp && g.__exp.bountyMul != null) amt *= g.__exp.bountyMul; // EXP
   g.gold += amt;
   g.stats.goldEarned += amt;
 }

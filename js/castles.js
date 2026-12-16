@@ -665,7 +665,8 @@ export const CASTLES = {
     // tower can only be struck from up there.
     keep: { id: 'horn', name: 'Horn Tower', shortName: 'HORN TOWER', style: 'horn', x: 227, y: 468, w: 40, h: 40, bannerX: 247, bannerY: 476, maxHp: 2500 },
     keepDoor: { x: 247, y: 606 },
-    keepPlatform: { x: 175, y: 416, w: 144, h: 144 },
+    keepPlatform: { x: 175, y: 416, w: 144, h: 144, faceH: 14 },
+    towerDrumH: 20, // the citadel's towers stand tall (the turret and bastions override)
     // the citadel ring stands taller than the Long Wall: no walking between their wall-walks
     wallSteps: [{ x: 470, y0: 250, y1: 400 }],
     keepStairs: ['stair_keep', 'stair_keep_w'],
@@ -693,29 +694,29 @@ export const CASTLES = {
     ramparts: [
       // the citadel: a north wall from the mountain to the Long Wall, and an east wall down to
       // the inner gate (the mountains close its west and south sides)
-      { id: 'cit_n',  side: 'N', zoneGroup: 'W', x: 80,   y: 280, w: 390, h: 56 },
+      { id: 'cit_n',  side: 'N', zoneGroup: 'W', x: 80,   y: 280, w: 390, h: 56, faceH: 18 },
       { id: 'cit_e',  side: 'E', zoneGroup: 'W', x: 414,  y: 280, w: 56,  h: 242 },
       // the Horn Tower's walled platform
       { id: 'kp_n',   side: 'N', zoneGroup: 'E', x: 175,  y: 416, w: 144, h: 52 },
       { id: 'kp_s',   side: 'S', zoneGroup: 'E', x: 175,  y: 508, w: 144, h: 52 },
       { id: 'kp_w',   side: 'W', zoneGroup: 'E', x: 175,  y: 468, w: 52,  h: 40 },
       { id: 'kp_e',   side: 'E', zoneGroup: 'E', x: 267,  y: 468, w: 52,  h: 40 },
-      { id: 'lw_1',   side: 'N', zoneGroup: 'N', x: 470,  y: 322, w: 140, h: 56 },
-      { id: 'lw_2',   side: 'N', zoneGroup: 'N', x: 610,  y: 294, w: 140, h: 56 },
-      { id: 'lw_3',   side: 'N', zoneGroup: 'N', x: 750,  y: 274, w: 140, h: 56 },
-      { id: 'lw_4',   side: 'N', zoneGroup: 'N', x: 890,  y: 294, w: 140, h: 56 },
-      { id: 'lw_5',   side: 'N', zoneGroup: 'N', x: 1030, y: 322, w: 140, h: 56 },
+      { id: 'lw_1',   side: 'N', zoneGroup: 'N', x: 470,  y: 322, w: 140, h: 56, faceH: 12 },
+      { id: 'lw_2',   side: 'N', zoneGroup: 'N', x: 610,  y: 294, w: 140, h: 56, faceH: 12 },
+      { id: 'lw_3',   side: 'N', zoneGroup: 'N', x: 750,  y: 274, w: 140, h: 56, faceH: 12 },
+      { id: 'lw_4',   side: 'N', zoneGroup: 'N', x: 890,  y: 294, w: 140, h: 56, faceH: 12 },
+      { id: 'lw_5',   side: 'N', zoneGroup: 'N', x: 1030, y: 322, w: 140, h: 56, faceH: 12 },
     ],
     towers: [
       { id: 'tower_cit_nw', name: 'Citadel North-West', x: 112, y: 312, r: 42, rangeBonus: 1.40 },
       { id: 'tower_gate_w', name: 'Gate Tower West',    x: 218, y: 302, r: 34, rangeBonus: 1.45 },
       { id: 'tower_gate_e', name: 'Gate Tower East',    x: 362, y: 302, r: 34, rangeBonus: 1.45 },
       { id: 'tower_cit_ne', name: 'Citadel North-East', x: 438, y: 312, r: 40, rangeBonus: 1.40 },
-      { id: 'tower_gate_turret', name: 'Inner Gate Turret', x: 442, y: 498, r: 24, rangeBonus: 1.25 },
-      { id: 'bastion_1',    name: 'First Bastion',      x: 610, y: 308, r: 28, rangeBonus: 1.35 },
-      { id: 'bastion_2',    name: 'Culvert Bastion W',  x: 750, y: 284, r: 26, rangeBonus: 1.35 },
-      { id: 'bastion_3',    name: 'Culvert Bastion E',  x: 890, y: 284, r: 26, rangeBonus: 1.35 },
-      { id: 'bastion_4',    name: 'Far Bastion',        x: 1030, y: 308, r: 28, rangeBonus: 1.35 },
+      { id: 'tower_gate_turret', name: 'Inner Gate Turret', x: 442, y: 498, r: 24, rangeBonus: 1.25, drumH: 8 },
+      { id: 'bastion_1',    name: 'First Bastion',      x: 610, y: 308, r: 28, rangeBonus: 1.35, drumH: 0 },
+      { id: 'bastion_2',    name: 'Culvert Bastion W',  x: 750, y: 284, r: 26, rangeBonus: 1.35, drumH: 0 },
+      { id: 'bastion_3',    name: 'Culvert Bastion E',  x: 890, y: 284, r: 26, rangeBonus: 1.35, drumH: 0 },
+      { id: 'bastion_4',    name: 'Far Bastion',        x: 1030, y: 308, r: 28, rangeBonus: 1.35, drumH: 0 },
     ],
     stairs: [
       // the citadel walls: up to the north wall beside the north-west tower, and in the corner
@@ -969,6 +970,44 @@ export function isInOuterFootprint(castle, x, y, pad = 0) {
   const rects = getOuterRects(castle);
   for (let i = 0; i < rects.length; i++) {
     if (pointInRect(x, y, rects[i], pad)) return true;
+  }
+  return false;
+}
+
+/** Height of a tower's drum: the face drawn below its circle where it stands over open ground. */
+export function towerDrumH(castle, t) {
+  return t.drumH ?? castle.towerDrumH ?? TOWER_FACE_H;
+}
+
+/** Height of the inner face drawn under the wall-walk whose courtyard-side edge is at (x, y). */
+export function innerFaceH(castle, x, y) {
+  let h = INNER_NORTH_FACE_H;
+  for (const r of castle.ramparts) {
+    if (r.faceH && x >= r.x && x <= r.x + r.w && Math.abs(y - (r.y + r.h)) <= 6) h = Math.max(h, r.faceH);
+  }
+  return h;
+}
+
+/**
+ * Masonry a ground unit can't stand on although it lies in the courtyard area, as the art
+ * draws it: the inner face under a north wall-walk (feet stop at its foot), and the drum
+ * under a tower. `faces = false` skips the faces (a breach has knocked them down).
+ */
+export function inWallFoot(castle, x, y, pad = 0, faces = true) {
+  if (faces) {
+    if (!isInCourtyardArea(castle, x, y - INNER_NORTH_FACE_H, 0)) return true;
+    for (const r of castle.ramparts) {
+      if (r.faceH && x >= r.x && x <= r.x + r.w && y >= r.y + r.h && y < r.y + r.h + r.faceH) return true;
+    }
+    const p = castle.keepPlatform;
+    if (p && p.faceH && x >= p.x && x <= p.x + p.w && y >= p.y + p.h && y < p.y + p.h + p.faceH) return true;
+  }
+  for (const t of castle.towers) {
+    const r = t.r + pad;
+    const dx = x - t.x;
+    if (dx > r || dx < -r) continue;
+    const cy = Math.min(Math.max(y, t.y), t.y + towerDrumH(castle, t));
+    if (dx * dx + (y - cy) * (y - cy) <= r * r) return true;
   }
   return false;
 }
@@ -1351,10 +1390,7 @@ export function isOnCourtyardFloor(castle, x, y, margin = 8) {
     if (!isInCourtyardArea(castle, x + probes[i][0], y + probes[i][1], 0)) return false;
   }
   if (pointInAnyKeep(castle, x, y, margin)) return false;
-  for (const t of castle.towers) {
-    if (pointInCircle(x, y, t.x, t.y, t.r + 1)) return false;
-  }
-  return true;
+  return !inWallFoot(castle, x, y, 1);
 }
 
 /**
@@ -1379,11 +1415,16 @@ export function isOnRampartSurface(castle, x, y, breachedSet = null, margin = 5)
     return false;
   };
 
+  // the body stands up from the feet, so they may go right to the courtyard-side lip of a
+  // wall-walk; only a south wall's bottom edge is a parapet to keep clear of
+  const onSouth = castle.ramparts.some((r) => r.side === 'S' && pointInRect(x, y, r, 0));
+  const down = onSouth ? margin : Math.min(margin, 1);
   const diag = margin * 0.72;
+  const diagDown = Math.min(diag, down);
   const probes = margin > 0
     ? [
-      [0, 0], [margin, 0], [-margin, 0], [0, margin], [0, -margin],
-      [diag, diag], [-diag, diag], [diag, -diag], [-diag, -diag],
+      [0, 0], [margin, 0], [-margin, 0], [0, down], [0, -margin],
+      [diag, diagDown], [-diag, diagDown], [diag, -diag], [-diag, -diag],
     ]
     : [[0, 0]];
   for (let i = 0; i < probes.length; i++) {

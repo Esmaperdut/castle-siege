@@ -602,6 +602,28 @@ export function createNav(g) {
         }
       }
 
+      // Two neighbouring wall-walk cells only link when a unit can walk straight between their
+      // centres: a sliver of open air thinner than a cell (a stair fan set against a wall's
+      // face, a tower beside a stair) must not join two surfaces the art keeps apart.
+      const l1 = nav.invL1;
+      const cracked = [];
+      for (let i = 0; i < GRID_N; i++) {
+        if (l1[i] !== 1) continue;
+        const cx = i % COLS;
+        const cy = (i / COLS) | 0;
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          if (cx + dx >= COLS || cy + dy >= ROWS) continue;
+          const j = i + dx + dy * COLS;
+          if (l1[j] !== 1) continue;
+          const x0 = cx * CELL + CELL * 0.5;
+          const y0 = cy * CELL + CELL * 0.5;
+          for (let k = 2; k < CELL; k += 2) {
+            if (!layer1Walkable(game, x0 + dx * k, y0 + dy * k)) { cracked.push(i, j); break; }
+          }
+        }
+      }
+      for (const i of cracked) l1[i] = 0;
+
       // Guarantee portal anchor cells are always traversable on their respective grids.
       for (const s of castle.stairs) {
         const topC = worldToCell(s.topPt.x, s.topPt.y);

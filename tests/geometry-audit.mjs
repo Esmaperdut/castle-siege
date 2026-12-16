@@ -1260,10 +1260,11 @@ try {
       A.station(gk, 'defender_mason');
       const mk = gk.defenders.find((d) => d.type === 'defender_mason');
       mk.route = []; mk.x = 640; mk.y = 414; mk.layer = 0; mk.postX = 640; mk.postY = 414;
-      gk.keepHp -= 100;
-      const k0 = gk.keepHp;
+      // damage the hold itself (g.keepHp is only the HUD total of the holds)
+      gk.keeps[0].hp -= 100;
+      const k0 = gk.keeps[0].hp;
       for (let t = 0; t < 3; t += DT) A.stepGame(gk, DT);
-      masonRepairDiscipline = ignoredRaiderForRepair && gk.keepHp > k0;
+      masonRepairDiscipline = ignoredRaiderForRepair && gk.keeps[0].hp > k0;
     }
 
     // 3. Crossbowman has lower base damage/DPS than Longbowman, yet crushes Knights & Armored Towers via multipliers
@@ -3251,7 +3252,7 @@ try {
     const topCenter = document.querySelector('.hud-top-center').getBoundingClientRect();
     const topRight = document.querySelector('.hud-top-right').getBoundingClientRect();
     const speedBtnCount = document.querySelectorAll('.spd-btn').length;
-    const topHudFits = speedBtnCount === 5 && topRight.left >= topCenter.right - 1 && topRight.right <= frameRect.right - 1;
+    const topHudFits = speedBtnCount === 8 && topRight.left >= topCenter.right - 1 && topRight.right <= frameRect.right - 1;
 
     return { hudVisible, warlordText, hasVesperNodes, cardCount: cards.length, cardsOverlap, auraFits, speedBtnCount, topHudFits };
   });
@@ -3301,12 +3302,12 @@ try {
     const p = document.querySelector('#pauseScreen .panel-sm');
     return p.scrollHeight <= p.clientHeight + 2;
   });
-  await page.click('#paceTogglePause .pace-btn[data-pace="0.5"]');
+  await page.click('#paceTogglePause .pace-btn[data-pace="1.2"]');
   const pace50 = await page.evaluate(() => ({
     ui: window.__KR_TEST__.worldPace,
     game: window.__KR_TEST__.game.worldPace,
   }));
-  await page.click('#paceTogglePause .pace-btn[data-pace="0.3"]');
+  await page.click('#paceTogglePause .pace-btn[data-pace="0.8"]');
   const pace30 = await page.evaluate(() => ({
     ui: window.__KR_TEST__.worldPace,
     game: window.__KR_TEST__.game.worldPace,
@@ -3319,10 +3320,10 @@ try {
   await page.click('#btnResume');
   await page.waitForTimeout(80);
   const paceToggleOk = titleCheck.perfToggleGone && titleCheck.artToggleGone && titleCheck.optBtns === 0 &&
-    titleCheck.flickerBtns === 0 && titleCheck.gateBtns === 0 && titleCheck.paceBtns === 8 && noPauseScroll &&
-    Math.abs(pace50.ui - 0.5) < 0.01 && Math.abs(pace50.game - 0.5) < 0.01 &&
-    Math.abs(pace30.ui - 0.3) < 0.01 && Math.abs(pace30.game - 0.3) < 0.01 &&
-    Math.abs(pace100.ui - 1) < 0.01 && Math.abs(pace100.game - 1) < 0.01;
+    titleCheck.flickerBtns === 0 && titleCheck.gateBtns === 0 && titleCheck.paceBtns === 9 && noPauseScroll &&
+    Math.abs(pace50.ui - 1.2) < 0.01 && Math.abs(pace50.game - 0.84) < 0.01 &&
+    Math.abs(pace30.ui - 0.8) < 0.01 && Math.abs(pace30.game - 0.56) < 0.01 &&
+    Math.abs(pace100.ui - 1) < 0.01 && Math.abs(pace100.game - 0.7) < 0.01;
 
   report.P4 = {
     titleCheck,
@@ -3335,7 +3336,9 @@ try {
     popupCheck,
   };
 
-  if (!titleCheck.hudHidden || !titleCheck.noTitleScroll || titleCheck.castleCardCount !== 5 || !paceToggleOk) report.P4_FAIL = 'Title screen HUD/scroll/5-card/paceToggle check failed';
+  const { CASTLES } = await import('../js/castles.js');
+  const castleTotal = Object.keys(CASTLES).length;
+  if (!titleCheck.hudHidden || !titleCheck.noTitleScroll || titleCheck.castleCardCount !== castleTotal || !paceToggleOk) report.P4_FAIL = `Title screen HUD/scroll/${castleTotal}-card/paceToggle check failed`;
   else if (!codexOpenOk.open || !codexOpenOk.hasShield || !codexClosedOk) report.P4_FAIL = 'Codex modal check failed';
   else if (!hudLayout.hudVisible || !hudLayout.warlordText.includes('VESPER') || !hudLayout.hasVesperNodes ||
            hudLayout.cardCount !== 5 || hudLayout.cardsOverlap || !hudLayout.auraFits || !hudLayout.topHudFits) {

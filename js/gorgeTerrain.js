@@ -5,7 +5,7 @@
 // The art follows the castle geometry in js/castles.js exactly where units can stand (wall runs,
 // yard, Deep, towers); polygons only round off what nobody walks on (chamfered corners).
 
-import { WORLD_W, WORLD_H, isInOuterFootprint, getCourtyardRects } from './castles.js';
+import { WORLD_W, WORLD_H, isInOuterFootprint, getCourtyardRects, towerDrumH } from './castles.js';
 import { mulberry32 } from './terrain.js';
 import { TERRAIN_KIT } from './woodcutTerrain.js';
 
@@ -535,7 +535,7 @@ function drawCitadel(ctx, castle, rng) {
   shadowFill(ctx, rectPts(we.x - 10, we.y + wn.h, 10, we.h - wn.h), 0.12);
 
   // inner faces seen from behind: the tall north wall, and the foot of the east wall
-  faceStrip(ctx, wn.x, wn.y + wn.h, we.x - wn.x, 18);
+  faceStrip(ctx, wn.x, wn.y + wn.h, we.x - wn.x, wn.faceH);
 
   // wall-walks
   const outline = [wn.x, wn.y, we.x + we.w, wn.y, we.x + we.w, we.y + we.h, we.x, we.y + we.h, we.x, wn.y + wn.h, wn.x, wn.y + wn.h];
@@ -573,7 +573,7 @@ function drawKeepPlatform(ctx, castle, rng) {
   const p = castle.keepPlatform;
   const sts = (castle.keepStairs || []).map((id) => castle.stairs.find((s) => s.id === id)).filter(Boolean);
   shadowFill(ctx, rectPts(p.x + 9, p.y + 10, p.w, p.h + 12), 0.2);
-  faceStrip(ctx, p.x, p.y + p.h, p.w, 14);
+  faceStrip(ctx, p.x, p.y + p.h, p.w, p.faceH);
   inkPoly(ctx, rectPts(p.x, p.y, p.w, p.h), P.stone, 2.6);
   stoneCourses(ctx, p.x + 1, p.y + 1, p.w - 2, p.h - 2, true, rng, P, 10, 17);
   // battlements round the outer edge (left open where the stair arrives)
@@ -723,7 +723,7 @@ function drawLongWall(ctx, castle, rng) {
   // inner faces (seen from behind) with timber hoardings
   for (const r of runs) {
     const y = r.y + r.h;
-    faceStrip(ctx, r.x, y, r.w, 12);
+    faceStrip(ctx, r.x, y, r.w, r.faceH);
   }
   // timber hoardings and scaffold walks against the inner face, clear of stairs and wall runs
   const stairsX = castle.stairs.map((st) => st.fan ? st.fan.cx : st.x + st.w / 2);
@@ -874,7 +874,7 @@ export function bakeGorgeBase(castle, scale = 2) {
   for (const t of castle.towers) {
     if (t.id.startsWith('bastion')) continue;
     // the citadel's towers stand taller than the Long Wall's bastions; the gate turret is squat
-    towerDrum(ctx, castle, t, t.id === 'tower_gate_turret' ? 8 : 20);
+    towerDrum(ctx, castle, t, towerDrumH(castle, t));
     roundTop(ctx, t.x, t.y, t.r, rng, false);
   }
   const gate = castle.segments.find((s) => s.kind === 'gate');

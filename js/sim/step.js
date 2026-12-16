@@ -62,7 +62,9 @@ export function stepGame(g, dt) {
   // each living hold pays the standard treasury income
   let liveHolds = 0;
   for (let i = 0; i < g.keeps.length; i++) if (!g.keeps[i].fallen) liveHolds++;
-  g.gold += GOLD_PER_SEC * Math.max(1, liveHolds) * simDt;
+  g.gold += GOLD_PER_SEC * Math.max(1, liveHolds) * simDt * (g.__exp && g.__exp.incomeMul != null ? g.__exp.incomeMul : 1) // EXP
+    * (g.__exp && g.__exp.territory && g.moraleMax ? g.morale / g.moraleMax : 1); // EXP
+  if (g.__exp && g.__exp.upkeep) { let n = 0; for (const d of g.defenders) if (d.state !== 'death' && !d.remove) n++; g.gold = Math.max(0, g.gold - g.__exp.upkeep * n * simDt); } // EXP
   updateInnerGates(g);
 
   if (g.bark) {

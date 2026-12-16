@@ -348,6 +348,7 @@ export function damageDefender(g, d, amount, sourceType = null) {
   if (d.cfg && d.cfg.ranged && d.onTower && d.layer === 1 && srcCfg && srcCfg.proj) {
     dmg *= (1 - TOWER_RANGED_COVER);
   }
+  if (g.__exp && g.__exp.morale && g.moraleMax) dmg *= 1 + g.__exp.morale * (1 - g.morale / g.moraleMax); // EXP
   d.hp -= dmg;
   d.flash = 1;
   if (d.hp <= 0) {

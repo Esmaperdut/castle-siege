@@ -59,8 +59,10 @@ let selectedCastle = 'stonekeep';
 let selectedDiff = 'siege';
 let selectedDirector = 'random';
 let gameSpeed = 1;
+// Pause-menu pace is relative: 100% is the old 70% world speed (PACE_BASE).
+const PACE_BASE = 0.7;
 let selectedWorldPace = 1;
-const VALID_PACES = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
+const VALID_PACES = [1.2, 1.15, 1.1, 1.05, 1, 0.95, 0.9, 0.85, 0.8];
 let dprCap = 2;
 let lowFpsStreak = 0;
 let hoverUnitType = null;
@@ -75,7 +77,7 @@ let viewScale = 1;
 const LS_CASTLE = 'kr_castle';
 const LS_DIFF = 'kr_difficulty';
 const LS_DIRECTOR = 'kr_director';
-const LS_PACE = 'kr_world_pace';
+const LS_PACE = 'kr_world_pace_v2'; // v2: relative to PACE_BASE
 
 // ---------------------------------------------------------------- canvas sizing
 function resize() {
@@ -533,7 +535,7 @@ function setWorldPace(pace) {
   for (const b of document.querySelectorAll('.pace-btn[data-pace]')) {
     b.classList.toggle('selected', Math.abs(Number(b.dataset.pace) - selectedWorldPace) < 0.01);
   }
-  if (game) game.worldPace = selectedWorldPace;
+  if (game) game.worldPace = selectedWorldPace * PACE_BASE;
   hudDirty = true;
   try { localStorage.setItem(LS_PACE, String(selectedWorldPace)); } catch (e) { /* private mode */ }
 }
@@ -626,7 +628,7 @@ function startMatch() {
     castleId: selectedCastle,
     difficultyId: selectedDiff,
     directorId: selectedDirector,
-    worldPace: selectedWorldPace,
+    worldPace: selectedWorldPace * PACE_BASE,
     seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
   });
   attachAudio(game, audio);

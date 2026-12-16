@@ -332,7 +332,7 @@ const _postSpotCache = { g: null, key: '', spot: null };
 function getCachedPostSpot(g, c) {
   const key = `${Math.round(c.x)}|${Math.round(c.y)}|${c.layer}|${g.defenders.length}|${g.nav ? g.nav.version : 0}`;
   if (_postSpotCache.g === g && _postSpotCache.key === key) return _postSpotCache.spot;
-  const spot = findPostSpot(g, c.x, c.y, c.layer);
+  const spot = findPostSpot(g, c.x, c.y, c.layer, getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId));
   _postSpotCache.g = g;
   _postSpotCache.key = key;
   _postSpotCache.spot = spot;

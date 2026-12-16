@@ -1200,7 +1200,9 @@ function paintHuman(ctx, type, k) {
   const idleBob = state === 'idle' ? Math.sin(phase * TAU) * 0.9 : 0;
   const stride = isWalk ? Math.sin(phase * TAU) : 0;
   const walkBob = isWalk ? Math.abs(Math.cos(phase * TAU)) * -1.8 : 0;
-  const lungeX = isAtk ? Math.sin(phase * Math.PI) * 3.5 : 0;
+  // archers barely step into the shot; the crossbowman stands planted and takes the kick
+  const lungeAmt = type === 'defender_longbowman' ? 1.5 : type === 'defender_crossbowman' ? 0 : 3.5;
+  const lungeX = isAtk ? Math.sin(phase * Math.PI) * lungeAmt : 0;
   const bodyY = -4 + idleBob + walkBob;
   // fx: the head rides the bob a beat late (secondary motion); cloth flutters harder on the march
   const headLag = fx && isWalk ? (Math.abs(Math.cos(phase * TAU - 0.7)) - Math.abs(Math.cos(phase * TAU))) * -1.1 : 0;
@@ -1269,27 +1271,45 @@ function paintHuman(ctx, type, k) {
       break;
     }
     case 'defender_longbowman': {
+      // the bow stands taller than the man: read 1 is a tall vertical arc
       hQuiver(ctx, bodyY);
       hTorso(ctx, bodyY, 11.5, 11.5, AZ, AZ_L);
-      hBow(ctx, 5.5, bodyY - 7, bowAmt, 19, twang);
-      hHead(ctx, headLag + bodyY - 14.5, 'hood', { hoodColor: A_AZURE, flutter: flut });
+      hBow(ctx, 6.5, bodyY - 11, bowAmt, 34, twang);
+      hHead(ctx, headLag + bodyY - 14.5, 'hood', { hoodColor: A_AZURE, flutter: flut * 1.4 });
       break;
     }
     case 'defender_crossbowman': {
+      // crossbow held level at the cheek, prod seen from above as a flat bar:
+      // read 1 is a flat horizontal line at head height
       hTorso(ctx, bodyY, 12, 11.5, AZ, '#5b728f', { quilt: true });
+      hHead(ctx, headLag + bodyY - 14.5, 'kettle');
       const recoil = isAtk && phase >= 0.32 && phase <= 0.55 ? Math.sin(((phase - 0.32) / 0.23) * Math.PI) : 0;
       const loaded = !isAtk || phase < 0.35 || phase > 0.85;
       // fx: harder kick, then the stock tips up while the string is spanned again
       const reload = fx && isAtk && phase > 0.55 ? Math.sin(Math.min(1, (phase - 0.55) / 0.35) * Math.PI) : 0;
       ctx.save();
-      ctx.translate(4.5, bodyY - 6.5);
-      ctx.rotate(-0.55 * reload);
-      hCrossbow(ctx, 0, 0, recoil * (fx ? 1.5 : 1), loaded);
+      ctx.translate(2.5 - recoil * (fx ? 3 : 2), bodyY - 11);
+      ctx.rotate(-0.6 * reload);
+      const stock = [-3, -1.6, 17, -1.6, 17, 1.4, 6, 1.6, 2.5, 3.8, -3, 2];
+      aFill(ctx, stock, '#6b4423', 1.3);
+      aHatch(ctx, stock, 6, 1.2, 0.5);
+      aFill(ctx, [13.6, -6.2, 15.8, -6.2, 16.2, 6.2, 14, 6.2], '#8e959c', 1.3);
+      seg(ctx, 15, -6, loaded ? 7 : 15, 0, 0.7, '#e8dfc9');
+      seg(ctx, loaded ? 7 : 15, 0, 15, 6, 0.7, '#e8dfc9');
+      inkCurve(ctx, () => { ctx.beginPath(); ctx.ellipse(19, 0, 2.2, 2.8, 0, 0, TAU); }, 0.9, '#8e959c');
+      if (loaded) aFill(ctx, [6, -0.7, 18.4, -0.7, 20.2, 0, 18.4, 0.7, 6, 0.7], STEEL_L, 0.5);
       ctx.restore();
-      hHead(ctx, headLag + bodyY - 14.5, 'skullcap');
       break;
     }
     case 'defender_halberdier': {
+      // boiling-oil pot slung behind (drawn first so the body overlaps it); the weapon side reads clean
+      const pot = [-11.6, bodyY - 6, -5.2, bodyY - 6, -5.6, bodyY - 2.2, -6.8, bodyY + 0.2, -10.2, bodyY + 0.2, -11.2, bodyY - 2.2];
+      aFill(ctx, pot, SABLE, 1.3);
+      aHatch(ctx, pot, -8.5, 1.2, 0.5);
+      aFill(ctx, [-10.8, bodyY - 6.2, -6, bodyY - 6.2, -6.4, bodyY - 5, -10.4, bodyY - 5], '#e0912a', 0.6);
+      ctx.fillStyle = '#f6d36a';
+      ctx.fillRect(-9.4 + Math.sin(time * 5) * 0.8, bodyY - 6, 0.8, 0.6);
+      ctx.fillRect(-7.4, bodyY - 5.9 + Math.sin(time * 7) * 0.2, 0.6, 0.6);
       hTorso(ctx, bodyY, 14, 12.5, STEEL, A_AZURE);
       aFill(ctx, [-2.4, bodyY - 12, 2.8, bodyY - 12, 2.8, bodyY - 3, -2.4, bodyY - 3], A_AZURE, 1);
       seg(ctx, 0.2, bodyY - 11.6, 0.2, bodyY - 3.4, 0.8, A_OR, 'butt');
@@ -1304,13 +1324,6 @@ function paintHuman(ctx, type, k) {
       aFill(ctx, [16, -1.2, 22.6, 0, 16, 1.2], STEEL_L, 1);
       aFill(ctx, [11.4, 0.8, 9.6, 4.6, 12.6, 1.2], STEEL_L, 0.9);
       ctx.restore();
-      const pot = [2.4, bodyY - 5.4, 10.6, bodyY - 5.4, 10, bodyY - 1.6, 8.6, bodyY + 0.8, 4.4, bodyY + 0.8, 3, bodyY - 1.6];
-      aFill(ctx, pot, SABLE, 1.3);
-      aHatch(ctx, pot, 6, 1.2, 0.5);
-      aFill(ctx, [3.6, bodyY - 5.6, 9.4, bodyY - 5.6, 8.8, bodyY - 4.4, 4.2, bodyY - 4.4], '#e0912a', 0.6);
-      ctx.fillStyle = '#f6d36a';
-      ctx.fillRect(5.2 + Math.sin(time * 5) * 0.8, bodyY - 5.4, 0.8, 0.6);
-      ctx.fillRect(7.4, bodyY - 5.3 + Math.sin(time * 7) * 0.2, 0.6, 0.6);
       hHead(ctx, headLag + bodyY - 15, 'visor');
       break;
     }
@@ -1783,4 +1796,7 @@ export const WOODCUT_KIT = {
   TAU, A_INK, A_OR, A_GULES, A_AZURE, easeOutCubic, easeInCubic,
   trace, seg, aFill, aHatch, aXHatch, aLimb, aFeet, aShoes, aSlash, aOrkHead, aGoblinHead,
   swingCurve, spearJab, bowDraw, inkCurve,
+  // human kit (used by design-proposal pages and future human painters)
+  hBoots, hTorso, hHead, hSword, hHeater, hRoundShield, hBow, hQuiver, hCrossbow,
+  SKIN, STEEL, STEEL_D, STEEL_L, AZ, AZ_L, GU_D, SABLE, LEATHER,
 };

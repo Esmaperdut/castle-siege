@@ -13,7 +13,7 @@ import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from 
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep } from './state.js';
 import { computeSeparation, wallStandPoint, invaderSolidAt, isReachableGroundInvader, isOnBattlefield, isInBreachGap } from './movement.js';
-import { findDefenderPath, hasGridLOS, findGridPath } from './nav.js';
+import { findDefenderPath, hasGridLOS, findGridPath, CELL } from './nav.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, fireProjectile, applyDamage,
@@ -25,10 +25,13 @@ const POST_ANGLES = 24;
 /** An idle melee defender within this distance of its post counts as home. */
 const HOME_RADIUS = 24;
 
-export function findPostSpot(g, x, y, layer) {
+// area (optional): a zone the spot must lie in — the commander's own wall or yard, so a
+// full platform doesn't spill recruits onto a wall across the yard
+export function findPostSpot(g, x, y, layer, area = null) {
   const margin = layer === 1 ? 5 : 8;
   const isSpotFree = (px, py) => {
     if (!isWalkableForDefender(g.castle, px, py, layer, g.breached, margin, false)) return false;
+    if (area && !isPointInZone(g.castle, area, px, py, 2)) return false;
     for (const d of g.defenders) {
       if (d.state === 'death' || d.remove) continue;
       if (dist(d.postX, d.postY, px, py) < POST_MIN_SPACING) return false;
@@ -213,7 +216,7 @@ function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null) {
     if (best && bestMinAllyD >= 160 && bestTowerPen === 0) break;
   }
   if (best) return best;
-  return findPostSpot(g, nearX, nearY, zone.layer);
+  return findPostSpot(g, nearX, nearY, zone.layer, zone);
 }
 
 /**
@@ -649,9 +652,20 @@ export function tryStation(g, typeKey) {
       : getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
   const nearX = isMason ? (masonNear ? c.x : homeDoor.x) : c.x;
   const nearY = isMason ? (masonNear ? c.y : homeDoor.y) : c.y;
-  const spot = zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY) : findPostSpot(g, c.x, c.y, c.layer);
+  // EXP area cap: a zone holds one defender per areaPer px² of its floor
+  if (g.__exp && g.__exp.areaPer && !isMason) {
+    const az = zone || getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
+    if (az) {
+      const area = az.rects.reduce((s, r) => s + r.w * r.h, 0);
+      let n = 0;
+      for (const o of g.defenders) if (o.state !== 'death' && !o.remove && !o.cfg.repair && (o.zoneId === az.id || (o.postLayer === az.layer && isPointInZone(g.castle, az, o.postX, o.postY, 2)))) n++;
+      if (n >= Math.max(2, Math.floor(area / g.__exp.areaPer))) { toast(g, 'NO ROOM', 'This stretch is fully manned', '#e8735c'); return false; }
+    }
+  }
+  const spot = zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY)
+    : findPostSpot(g, c.x, c.y, c.layer, getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId));
   if (!spot) {
-    toast(g, 'NO ROOM TO STAND', 'Keep and ramparts block every nearby post', '#e8735c');
+    toast(g, 'NO ROOM TO STAND', 'Every post where the commander stands is taken', '#e8735c');
     sfx(g, 'error');
     return false;
   }
@@ -866,10 +880,19 @@ function marchDefender(g, d, dt) {
 
   // If wedged against a corner or newly breached gap, replan promptly via dual-layer A*.
   if (d.stuckT > 0.6 || d.routeT > 20) {
+    const wedged = d.stuckT > 0.6;
     d.routeT = 0;
     d.stuckT = 0;
     const end = route[route.length - 1];
     d.route = findDefenderPath(g, d.x, d.y, d.layer, end.x, end.y, end.layer ?? d.postLayer);
+    // the plan assumes the clearance of a cell's centre; a unit wedged off-centre against a
+    // corner would replan the same blocked line forever, so it steps to its cell's centre first
+    const cx = Math.floor(d.x / CELL) * CELL + CELL / 2;
+    const cy = Math.floor(d.y / CELL) * CELL + CELL / 2;
+    if (wedged && d.route.length && !d.route[0].stair && dist(d.x, d.y, cx, cy) > 1
+        && isWalkableForDefender(g.castle, cx, cy, d.layer, g.breached, d.layer === 1 ? 5 : 8, false)) {
+      d.route.unshift({ x: cx, y: cy, layer: d.layer });
+    }
     d.routeNavVer = g.nav ? g.nav.version : 0;
   } else if (dist(d.x, d.y, wp.x, wp.y) < 4.5) {
     d.x = wp.x;
@@ -920,6 +943,10 @@ function acquireTarget(g, d, range) {
     if (inv.insideTower) return;
     if (!isOnBattlefield(inv.x, inv.y, 4)) return;
     if (!cfg.ranged) {
+      if (g.__exp && g.__exp.reach && d.layer === 1 && inv.layer === 0 && g.castle.keepPlatform && rectDist(inv.x, inv.y, g.castle.keepPlatform) < 14) {
+        if (dist(d.x, d.y, inv.x, inv.y) <= range + 14) consider(inv, 'unit', inv.x, inv.y, 0, range + 14); // EXP reach
+        return;
+      }
       if (inv.layer !== d.layer) return;
       if (d.layer === 0 && !isReachableGroundInvader(g, inv.x, inv.y)) return;
     }

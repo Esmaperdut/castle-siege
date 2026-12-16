@@ -6,7 +6,7 @@
 // The layout proposals live only in tests/woodcut-terrain.js.
 
 import {
-  WORLD_W, WORLD_H, WALL_FACE_H, TOWER_FACE_H, INNER_NORTH_FACE_H,
+  WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, towerDrumH,
   getOuterRects, getCourtyardRects, isInOuterFootprint, isInCourtyardArea,
 } from './castles.js';
 import { mulberry32 } from './terrain.js';
@@ -757,7 +757,7 @@ function drawTower(ctx, t, pal, castle) {
   for (let i = 0; i <= N; i++) {
     const a = Math.PI * (1 - i / N);
     const px = t.x + Math.cos(a) * t.r, py = t.y + Math.sin(a) * t.r;
-    drum.push(px, py + (onDeck(px, py + 2.5) ? 3.5 : TOWER_FACE_H));
+    drum.push(px, py + (onDeck(px, py + 2.5) ? 3.5 : towerDrumH(castle, t)));
   }
   drum.push(t.x + t.r, t.y);
   const sh = drum.map((v, i) => v + (i % 2 ? 6 : 5));
@@ -769,7 +769,7 @@ function drawTower(ctx, t, pal, castle) {
   ctx.strokeStyle = 'rgba(23, 17, 10, 0.4)';
   ctx.lineWidth = 0.9;
   ctx.beginPath();
-  for (let sx = t.x - t.r + 9; sx < t.x + t.r - 3; sx += 11) { ctx.moveTo(sx, t.y); ctx.lineTo(sx, t.y + t.r + TOWER_FACE_H); }
+  for (let sx = t.x - t.r + 9; sx < t.x + t.r - 3; sx += 11) { ctx.moveTo(sx, t.y); ctx.lineTo(sx, t.y + t.r + towerDrumH(castle, t)); }
   ctx.stroke();
   hatch(ctx, clipX(drum, t.x + t.r * 0.15, true), 2.1, 0.45, 1);
   towerTop(ctx, t.x, t.y, t.r, pal);

@@ -6,6 +6,7 @@ import {
   WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H,
   isInOuterFootprintAsym, isInTowerFootprint, isInCourtyardArea,
   isOnCourtyardFloor, isOnRampartSurface, resolveDefenderMovement, isPointInZone, getZoneById, pointInAnyKeep, waterSpeedMul, inCausewayWall, inWallStep,
+  inWallFoot, innerFaceH,
 } from '../castles.js';
 import { clamp, lerp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitPopup } from '../particles.js';
@@ -14,6 +15,35 @@ import {
   hasGridLOS, findGridPath, findEnginePath, findEnginePathAvoiding, findInvaderPath, CELL, COLS, ROWS,
 } from './nav.js';
 import { bodyRadius, crowdTraits } from '../config.js';
+
+// Last resort after the sideways probes: a unit whose steering gets nowhere this frame and
+// that has stayed within 2px of one spot (stopped or jittering) for half a second is wedged
+// against geometry the nav grid already routes around (a corner it reached off-centre, a
+// cell the grid calls blocked); it walks to the centre of the nearest open cell. (A unit
+// merely slowed by a crowd still moves each frame and is left alone.)
+function unwedge(g, u, grid, toward, prevX, prevY, speed, dt) {
+  if (u._wedgeX == null || Math.hypot(u.x - u._wedgeX, u.y - u._wedgeY) > 2 || g.time - (u._wedgeAt || 0) > 0.2) {
+    u._wedgeX = u.x; u._wedgeY = u.y; u._wedgeT = 0;
+  }
+  u._wedgeAt = g.time;
+  u._wedgeT += dt;
+  if (u._wedgeT < 0.5 || !grid || Math.hypot(u.x - prevX, u.y - prevY) >= 0.05) return;
+  const cx = (u.x / CELL) | 0;
+  const cy = (u.y / CELL) | 0;
+  let bx = 0;
+  let by = 0;
+  let bestD = Infinity;
+  for (let y = cy - 1; y <= cy + 1; y++) {
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      if (x < 0 || y < 0 || x >= COLS || grid[y * COLS + x] !== 1) continue;
+      const px = x * CELL + CELL / 2;
+      const py = y * CELL + CELL / 2;
+      const d = Math.hypot(px - u.x, py - u.y);
+      if (d > 1.5 && d < bestD) { bestD = d; bx = px; by = py; }
+    }
+  }
+  if (bestD < Infinity) toward(g, u, bx, by, speed, dt);
+}
 
 export function isOnBattlefield(x, y, margin = 4) {
   return x >= margin && x <= WORLD_W - margin && y >= margin && y <= WORLD_H - margin;
@@ -45,7 +75,7 @@ export function isInBreachPass(g, x, y) {
     if (seg.approachDir === 'up') {
       if (x >= seg.x + 8 && x <= seg.x + seg.w - 8 && y >= seg.y - 12 && y <= seg.y + seg.h + WALL_FACE_H + 8) return true;
     } else if (seg.approachDir === 'down') {
-      if (x >= seg.x + 8 && x <= seg.x + seg.w - 8 && y >= seg.y - 10 && y <= seg.y + seg.h + INNER_NORTH_FACE_H + 6) return true;
+      if (x >= seg.x + 8 && x <= seg.x + seg.w - 8 && y >= seg.y - 10 && y <= seg.y + seg.h + innerFaceH(g.castle, seg.x + seg.w / 2, seg.y + seg.h) + 6) return true;
     } else if (y >= seg.y + 18 && y <= seg.y + seg.h - 6 && x >= seg.x - 12 && x <= seg.x + seg.w + 12) {
       return true;
     }
@@ -104,10 +134,8 @@ export function invaderSolidAt(g, x, y) {
   if (inCourt) {
     if (pointInAnyKeep(c, x, y, 0)) return true;
     if (innerGateSolid(g, x, y, 2)) return true;
-    // Prevent courtyard units from clipping upward into interior North wall faces.
-    if (!inBreach && !isInCourtyardArea(c, x, y - INNER_NORTH_FACE_H, 0)) return true;
-    if (isInTowerFootprint(c, x, y, 2, 9)) return true;
-    return false;
+    // the inner wall faces (not where a breach knocked them down) and the tower drums
+    return inWallFoot(c, x, y, 1, !inBreach);
   }
   if (inBreach) return false;
   if (isInTowerFootprint(c, x, y, 5, 15)) return true;
@@ -303,6 +331,7 @@ export function invaderSteer(g, u, dirX, dirY, speed, dt, sepWeight = 1.0) {
       if (Math.hypot(u.x - prevX, u.y - prevY) >= 0.05) break;
     }
   }
+  unwedge(g, u, g.nav && g.nav.invGround, invaderToward, prevX, prevY, speed, dt);
   const adx = u.x - prevX;
   const ady = u.y - prevY;
   const aLen = Math.hypot(adx, ady);
@@ -364,6 +393,7 @@ export function layer1Steer(g, u, dirX, dirY, speed, dt, sepWeight = 0.7) {
       if (Math.hypot(u.x - prevX, u.y - prevY) >= 0.05) break;
     }
   }
+  unwedge(g, u, g.nav && g.nav.invL1, layer1Toward, prevX, prevY, speed, dt);
   const adx = u.x - prevX;
   const ady = u.y - prevY;
   const aLen = Math.hypot(adx, ady);
