@@ -5,7 +5,7 @@
 // controls, tooltips, surge banner, toast, and debug telemetry panel.
 
 import { drawAnyPortrait } from './artStyle.js';
-import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD } from './config.js';
+import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE } from './config.js';
 import { fmtClock, fmtGold, clamp } from './utils.js';
 
 const ROLE_SHORT = {
@@ -140,7 +140,18 @@ export function initHud(callbacks = {}) {
   const cmdrDownVal = el('span', 'cmdr-down hidden', 'DOWN');
   row2.append(goldVal, defCountVal, cmdrLbl, cmdrMeter, cmdrDownVal);
 
-  vitalsGrid.append(row1, row2);
+  // Morale (battle rule): one segment per step, the target step lit, the fill easing toward it
+  const row3 = el('div', 'vitals-row morale-row hidden');
+  const moraleLbl = el('span', 'vital-lbl', 'MORALE');
+  const moraleBar = el('div', 'morale-bar');
+  const moraleFill = el('div', 'morale-fill');
+  const moraleSegs = el('div', 'morale-segs');
+  moraleBar.append(moraleFill, moraleSegs);
+  const moraleVal = el('span', 'vital-val morale-val', '');
+  row3.title = 'Morale: one step per wall section and yard where your defenders outnumber the attackers, minus open breaches. Lower morale: defenders take more damage (up to +40%).';
+  row3.append(moraleLbl, moraleBar, moraleVal);
+
+  vitalsGrid.append(row1, row2, row3);
 
   const divider = el('div', 'hud-divider');
   const controls = el('div', 'hud-controls');
@@ -278,6 +289,7 @@ export function initHud(callbacks = {}) {
     clockVal, clockSub, timelineFill, timelineNodes, timelineNext,
     keepFill, keepHpVal, wallPctVal, breachChip,
     goldVal, defCountVal, cmdrFill, cmdrDownVal,
+    moraleRow: row3, moraleBar, moraleFill, moraleSegs, moraleVal,
     speedBtns, muteBtn, pauseBtn,
     cards, auraCount, auraFill, auraSub,
     tooltip, ttName, ttCost, ttStats, ttDesc,
@@ -288,6 +300,35 @@ export function initHud(callbacks = {}) {
 export function setHudVisible(visible) {
   if (!rootEl) return;
   rootEl.classList.toggle('hidden', !visible);
+}
+
+// Morale bar: shown while the Morale rule is on. The fill is the applied morale (it eases one
+// step per MORALE.stepS seconds in the sim); the segment of the target step lights up.
+function updateMorale(g) {
+  const on = !!(g.rules && g.rules.morale && g.moraleMax);
+  if (prev.moraleOn !== on) {
+    prev.moraleOn = on;
+    refs.moraleRow.classList.toggle('hidden', !on);
+  }
+  if (!on) return;
+  const max = g.moraleMax;
+  const segs = refs.moraleSegs;
+  if (segs.children.length !== max) {
+    segs.textContent = '';
+    for (let i = 0; i < max; i++) segs.appendChild(document.createElement('span'));
+    prev.moraleTarget = null;
+  }
+  const target = Math.round(g.morale);
+  if (prev.moraleTarget !== target) {
+    prev.moraleTarget = target;
+    for (let i = 0; i < max; i++) segs.children[i].classList.toggle('target', i === target - 1);
+  }
+  const shown = clamp(g.moraleShown ?? g.morale, 0, max);
+  setStyle('moraleW', refs.moraleFill, 'width', `${((shown / max) * 100).toFixed(1)}%`);
+  const cls = `morale-bar${shown / max < 0.34 ? ' low' : ''}${target === 0 ? ' zero' : ''}`;
+  if (prev.moraleCls !== cls) { prev.moraleCls = cls; refs.moraleBar.className = cls; }
+  const dmgUp = Math.round(MORALE.dmg * (1 - shown / max) * 100);
+  setText('moraleVal', refs.moraleVal, `${target}/${max}${dmgUp ? ` · +${dmgUp}% DMG` : ''}`);
 }
 
 function setText(key, node, val) {
@@ -306,6 +347,8 @@ function setStyle(key, node, prop, val) {
 
 export function updateHud(g, uiState = {}) {
   if (!refs || !g) return;
+
+  updateMorale(g);
 
   // Warlord + threat
   const short = (g.directorMeta && g.directorMeta.short) || (g.directorId === 'vesper' ? 'VESPER' : 'IRONMAW');

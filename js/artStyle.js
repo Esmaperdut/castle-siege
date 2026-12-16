@@ -19,7 +19,8 @@ export function drawAnyPortrait(ctx, type, cx, cy, size = 34) {
 }
 
 /** Baked static map + castle. */
-export function bakeAnyCastleBase(castle, scale = 2) {
-  if (castle.biome === 'gorge') return bakeGorgeBase(castle, scale);
-  return bakeWoodcutBase(castle, scale);
+/** opts.roads === false: leave the approach roads off the map (the Show Roads option). */
+export function bakeAnyCastleBase(castle, scale = 2, opts = {}) {
+  if (castle.biome === 'gorge') return bakeGorgeBase(castle, scale, opts);
+  return bakeWoodcutBase(castle, scale, opts);
 }

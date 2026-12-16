@@ -789,7 +789,7 @@ function drawLongWall(ctx, castle, rng) {
 }
 
 // ------------------------------------------------------------------ main bake
-export function bakeGorgeBase(castle, scale = 2) {
+export function bakeGorgeBase(castle, scale = 2, opts = {}) {
   const off = document.createElement('canvas');
   off.width = Math.round(WORLD_W * scale);
   off.height = Math.round(WORLD_H * scale);
@@ -799,7 +799,7 @@ export function bakeGorgeBase(castle, scale = 2) {
   const rng = mulberry32(castle.seed);
 
   drawGround(ctx, castle, rng);
-  drawTracks(ctx, castle, rng);
+  if (opts.roads !== false) drawTracks(ctx, castle, rng); // the ground beside them stays clear either way
 
   // puddles on the coomb and in the Deep (never on the walls, tracks or stream)
   const stream = castle.stream || [];

@@ -2,7 +2,7 @@
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
 import { isOnRampartSurface, getZoneAt, getOuterRects } from '../castles.js';
-import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS } from '../config.js';
+import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
@@ -348,7 +348,8 @@ export function damageDefender(g, d, amount, sourceType = null) {
   if (d.cfg && d.cfg.ranged && d.onTower && d.layer === 1 && srcCfg && srcCfg.proj) {
     dmg *= (1 - TOWER_RANGED_COVER);
   }
-  if (g.__exp && g.__exp.morale && g.moraleMax) dmg *= 1 + g.__exp.morale * (1 - g.morale / g.moraleMax); // EXP
+  // Morale rule: up to +MORALE.dmg as the castle is lost (the applied morale eases one step per MORALE.stepS)
+  if (g.rules && g.rules.morale && g.moraleMax) dmg *= 1 + MORALE.dmg * (1 - g.moraleShown / g.moraleMax);
   d.hp -= dmg;
   d.flash = 1;
   if (d.hp <= 0) {

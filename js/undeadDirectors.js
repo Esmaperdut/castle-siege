@@ -255,7 +255,7 @@ function vaelithPersona(director, g, rand) {
         const copies = type === 'undead_zombie' && rand() < 0.5 ? 2 : 1; // zombies often shamble in pairs
         for (let c = 0; c < copies; c++) {
           director.at(delay, () => g.spawnInvader(type, rRoad.id, roleFor(type)));
-          delay += 0.5;
+          delay += director.gap(1, 0.5);
           spawned++;
         }
       }

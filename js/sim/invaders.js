@@ -7,7 +7,7 @@ import { UNIT_TYPES } from '../unitArt.js';
 import { ORK_UNIT_TYPES } from '../orkArt.js';
 import {
   INVADERS, KEEP_ASSAULT, ARCHER_IDLE_ASCENT, SIEGE, INVADER_SPEED_MUL,
-  bodyRadius, crowdTraits, getBreachDoctrine, AGILE_FLANKERS, HEAVY_LINEBREAKERS,
+  bodyRadius, crowdTraits, getBreachDoctrine, AGILE_FLANKERS, HEAVY_LINEBREAKERS, WIDE_ROAD,
 } from '../config.js';
 import { clamp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitPopup } from '../particles.js';
@@ -119,9 +119,11 @@ export function spawnInvader(g, type, roadId, role = 'assault') {
   const epx = -ey;
   const epy = ex;
 
-  const lanes = [0, -1, 1, -1.6, 1.6];
-  const laneOffset = lanes[seq % lanes.length] * 10;
-  const backJit = g.rng.next() * 14;
+  // Wide Roads rule: seven abreast, and a second rank behind when a group spawns at once
+  const wide = g.rules && g.rules.wideRoads;
+  const lanes = wide ? [0, -1, 1, -2, 2, -3, 3] : [0, -1, 1, -1.6, 1.6];
+  const laneOffset = lanes[seq % lanes.length] * (wide ? WIDE_ROAD.lane : 10);
+  const backJit = g.rng.next() * 14 + (wide ? Math.floor((seq % 14) / 7) * WIDE_ROAD.row : 0);
   let sx = road.spawnPt.x - ex * backJit + epx * laneOffset;
   let sy = road.spawnPt.y - ey * backJit + epy * laneOffset;
   if (invaderSolidAt(g, sx, sy)) {

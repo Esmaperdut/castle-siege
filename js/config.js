@@ -42,6 +42,18 @@ export const KEEP_ASSAULT = {
   keepPct: 0.4,     // share of the inside force that assaults the Keep
 };
 
+// ---------------------------------------------------------------- battle rules (pause menu)
+// wideRoads: a group sent down one road spawns at once, seven abreast
+// rangedCut: longbow and crossbow damage cut (one of RANGED_CUTS)
+// morale:    defenders take up to +MORALE.dmg damage as walls and yards are lost (sim/pressure.js)
+// showRoads: draw the approach roads on the map (art only)
+// bountyMul: share of the gold paid for each kill (0.5 to 1 in 0.05 steps)
+export const BATTLE_RULES = { wideRoads: false, rangedCut: 0, morale: false, showRoads: true, bountyMul: 1 };
+export const RANGED_CUTS = [0, 0.2, 0.4];
+export const WIDE_ROAD = { lane: 8, row: 18 }; // px between spawn lanes, px between ranks
+// tick: s between recounts; stepS: s the applied (and shown) morale takes to move one step
+export const MORALE = { dmg: 0.4, stepS: 6, tick: 0.5 };
+
 // ---------------------------------------------------------------- stationing
 // posts keep the two units' body radii apart: see postGap in sim/defenders.js
 export const POST_RADIUS = 9;

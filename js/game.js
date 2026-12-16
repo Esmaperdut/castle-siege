@@ -14,6 +14,15 @@ import {
 } from './sim/movement.js';
 import { attachAudio } from './sim/events.js';
 import { initUndeadRules } from './sim/undead.js';
+import { bakeAnyCastleBase } from './artStyle.js';
+
+/** Change a battle rule mid-siege (pause menu). Roads on/off rebakes the map. */
+export function setBattleRule(g, key, value) {
+  if (!g || !g.rules || g.rules[key] === value) return;
+  g.rules[key] = value;
+  if (key === 'showRoads') g.base = bakeAnyCastleBase(g.castle, 2, { roads: value });
+  if (key === 'morale') { g.moraleShown = null; g._moraleT = null; } // re-count from scratch when switched on
+}
 
 export function createGame(opts) {
   const g = createGameState(opts, {

@@ -7,7 +7,7 @@ import { bakeAnyCastleBase } from '../artStyle.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS,
   BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
-  getDifficulty, getDirector, DIRECTORS, INVADERS,
+  getDifficulty, getDirector, DIRECTORS, INVADERS, BATTLE_RULES,
 } from '../config.js';
 import { makeFx } from '../particles.js';
 import { createSiegeDirector } from '../siegeDirector.js';
@@ -140,7 +140,7 @@ export function bark(g, text, opts = {}) {
 }
 
 export function addGold(g, amt) {
-  if (g.__exp && g.__exp.bountyMul != null) amt *= g.__exp.bountyMul; // EXP
+  if (g.rules && g.rules.bountyMul != null) amt *= g.rules.bountyMul; // Gold per kill rule
   g.gold += amt;
   g.stats.goldEarned += amt;
 }
@@ -203,8 +203,9 @@ export function endMatch(g, result) {
  * Creates a fresh simulation state. `spawnInvaderFn` and `spawnSiegeFn` are
  * injected by the top-level factory to avoid circular module initialization.
  */
-export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1, garrison = 'empty' }, { spawnInvaderFn, spawnSiegeFn }) {
+export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1, garrison = 'empty', rules = null }, { spawnInvaderFn, spawnSiegeFn }) {
   const castle = getCastle(castleId);
+  const battleRules = { ...BATTLE_RULES, ...(rules || {}) };
   setClosedGates(castle, null); // inner gates start open
   const diff = getDifficulty(difficultyId);
   const matchSeed = seed !== undefined ? seed : ((castle.seed ^ 0x9e3779b9) >>> 0);
@@ -315,7 +316,8 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     flipLog: [],
 
     input: { up: false, down: false, left: false, right: false },
-    base: bakeAnyCastleBase(castle, 2),
+    rules: battleRules,
+    base: bakeAnyCastleBase(castle, 2, { roads: battleRules.showRoads }),
     director: null,
     onEnd: null,
   };

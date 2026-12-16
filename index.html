@@ -69,6 +69,48 @@
             <button type="button" class="pace-btn" data-pace="0.8">80%</button>
           </div>
         </div>
+        <div id="battleRules" class="pace-control rules-control" role="group" aria-label="Battle rules">
+          <div class="pace-head">
+            <span class="pace-lbl">BATTLE RULES</span>
+            <span class="pace-note">Kept for your next sieges</span>
+          </div>
+          <div class="rule-row" title="A group sent down a road marches out at once, seven abreast">
+            <span class="rule-name">WIDE ROADS</span>
+            <div class="pace-group">
+              <button type="button" class="pace-btn" data-rule="wideRoads" data-val="false">OFF</button>
+              <button type="button" class="pace-btn" data-rule="wideRoads" data-val="true">ON</button>
+            </div>
+          </div>
+          <div class="rule-row" title="Longbowman and crossbowman damage">
+            <span class="rule-name">BOW &amp; CROSSBOW DMG</span>
+            <div class="pace-group">
+              <button type="button" class="pace-btn" data-rule="rangedCut" data-val="0">-0%</button>
+              <button type="button" class="pace-btn" data-rule="rangedCut" data-val="0.2">-20%</button>
+              <button type="button" class="pace-btn" data-rule="rangedCut" data-val="0.4">-40%</button>
+            </div>
+          </div>
+          <div class="rule-row" title="One step per wall section and yard held (more defenders than attackers there), minus open breaches. At zero, defenders take +40% damage.">
+            <span class="rule-name">MORALE</span>
+            <div class="pace-group">
+              <button type="button" class="pace-btn" data-rule="morale" data-val="false">OFF</button>
+              <button type="button" class="pace-btn" data-rule="morale" data-val="true">ON</button>
+            </div>
+          </div>
+          <div class="rule-row" title="Gold paid for each kill (100% = the normal bounty)">
+            <span class="rule-name">GOLD PER KILL</span>
+            <div class="rule-slider">
+              <input id="ruleBounty" type="range" min="50" max="100" step="5" value="100" aria-label="Gold per kill">
+              <span id="ruleBountyVal" class="rule-slider-val">100%</span>
+            </div>
+          </div>
+          <div class="rule-row" title="Draw the approach roads on the map (looks only)">
+            <span class="rule-name">SHOW ROADS</span>
+            <div class="pace-group">
+              <button type="button" class="pace-btn" data-rule="showRoads" data-val="false">OFF</button>
+              <button type="button" class="pace-btn" data-rule="showRoads" data-val="true">ON</button>
+            </div>
+          </div>
+        </div>
         <div class="start-row">
           <button id="btnResume" class="btn-primary" type="button">RESUME</button>
           <button id="btnCodexPause" class="btn-ghost" type="button">FIELD CODEX [C]</button>

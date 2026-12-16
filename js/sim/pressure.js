@@ -1,7 +1,7 @@
 // Crowd pressure. An attacker that has reached its objective — the wall/gate it is breaking, or the base
 // of a hold — but can't strike it (every slot taken, or the way up held) still pushes on
 // it: it adds a share of its blow. Numbers then count even where the front is narrow.
-import { CROWD_PRESSURE } from '../config.js';
+import { CROWD_PRESSURE, MORALE } from '../config.js';
 import { rectDist } from '../utils.js';
 import { isPointInZone } from '../castles.js';
 import { getSegment } from './state.js';
@@ -20,27 +20,33 @@ function holdBase(g, ks) {
   return p && cx >= p.x && cx <= p.x + p.w && cy >= p.y && cy <= p.y + p.h ? p : k;
 }
 
-// EXP morale: share of the castle's zones (walls + yards) where living defenders outnumber
-// attackers, minus open breaches
-function updateMorale(g) {
-  if (g._moraleT != null && g.time - g._moraleT < 0.5) return;
-  g._moraleT = g.time;
+// Morale rule. Steps: one per wall section and yard (g.moraleMax). The target (g.morale) is the
+// zones where living defenders outnumber attackers (a zone without defenders is not held; the
+// commander doesn't count), minus open breaches. The applied morale (g.moraleShown, what the HUD
+// bar shows) walks toward the target one step per MORALE.stepS seconds.
+function updateMorale(g, dt) {
   const zones = g.castle.zones || [];
-  let held = 0;
-  for (const z of zones) {
-    let nd = 0, na = 0;
-    for (const d of g.defenders) if (d.state !== 'death' && !d.remove && d.layer === z.layer && isPointInZone(g.castle, z, d.x, d.y, 2)) nd++;
-    if (!nd && !g.__exp.quiet) continue;
-    for (const u of g.invaders) if (u.state !== 'death' && !u.remove && u.entered && u.layer === z.layer && isPointInZone(g.castle, z, u.x, u.y, 2)) na++;
-    if (nd > na || (g.__exp.quiet && na === 0)) held++;
+  if (g._moraleT == null || g.time - g._moraleT >= MORALE.tick) {
+    g._moraleT = g.time;
+    let held = 0;
+    for (const z of zones) {
+      let nd = 0, na = 0;
+      for (const d of g.defenders) if (d.state !== 'death' && !d.remove && d.layer === z.layer && isPointInZone(g.castle, z, d.x, d.y, 2)) nd++;
+      if (!nd) continue;
+      for (const u of g.invaders) if (u.state !== 'death' && !u.remove && u.entered && u.layer === z.layer && isPointInZone(g.castle, z, u.x, u.y, 2)) na++;
+      if (nd > na) held++;
+    }
+    g.moraleMax = zones.length;
+    g.morale = Math.max(0, Math.min(zones.length, held - g.breached.size));
+    if (g.moraleShown == null) g.moraleShown = g.morale;
   }
-  g.moraleMax = zones.length;
-  g.morale = Math.max(0, Math.min(zones.length, held - (g.__exp.breachesCount === false ? 0 : g.breached.size)));
-  g._moraleSum = (g._moraleSum || 0) + g.morale / g.moraleMax; g._moraleN = (g._moraleN || 0) + 1;
+  const step = dt / MORALE.stepS;
+  g.moraleShown += Math.max(-step, Math.min(step, g.morale - g.moraleShown));
+  g._moraleSum = (g._moraleSum || 0) + g.moraleShown / g.moraleMax * dt; g._moraleN = (g._moraleN || 0) + dt; // lab stats
 }
 
 export function applyCrowdPressure(g, dt) {
-  if (g.__exp && (g.__exp.morale || g.__exp.territory)) updateMorale(g);
+  if ((g.rules && g.rules.morale) || (g.__exp && g.__exp.territory)) updateMorale(g, dt);
   const share = g.crowdPressure ?? CROWD_PRESSURE; // g.crowdPressure: per-game override (tests)
   if (!share) return;
   const acc = g._pressAcc || (g._pressAcc = { t: 0, seg: {}, keep: new Map() });

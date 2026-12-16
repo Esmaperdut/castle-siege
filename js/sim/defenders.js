@@ -1022,7 +1022,8 @@ function defenderStrike(g, d, target, range) {
   const cfg = d.cfg;
   if (cfg.ranged) {
     const shotDist = dist(d.x, d.y, target.x, target.y);
-    const shotDmg = cfg.dmg * rangeDecayMul(cfg, shotDist, range);
+    const shotDmg = cfg.dmg * rangeDecayMul(cfg, shotDist, range)
+      * (g.rules && g.rules.rangedCut && (d.type === 'defender_longbowman' || d.type === 'defender_crossbowman') ? 1 - g.rules.rangedCut : 1);
     fireProjectile(g, d, { x: target.x, y: target.y, entity: target.ref, kind: target.kind }, cfg.proj, shotDmg, {
       faction: 'defender',
       pierce: cfg.pierce || null,

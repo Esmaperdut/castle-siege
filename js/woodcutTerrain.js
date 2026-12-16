@@ -1074,7 +1074,7 @@ function drawBridge(ctx, b, pal) {
 }
 
 // ------------------------------------------------------------------ main bake
-export function bakeWoodcutBase(castle, scale = 2) {
+export function bakeWoodcutBase(castle, scale = 2, opts = {}) {
   const off = document.createElement('canvas');
   off.width = Math.round(WORLD_W * scale);
   off.height = Math.round(WORLD_H * scale);
@@ -1094,7 +1094,7 @@ export function bakeWoodcutBase(castle, scale = 2) {
     if (c.kind === 'lava') drawLava(ctx, lavaShape(c, rng), pal, rng, c);
     else if (!c.kind || c.kind === 'cliff') drawCliff(ctx, cliffShape(c, rng), pal, rng, c, c.edge);
   }
-  drawRoads(ctx, castle, pal, rng);
+  if (opts.roads !== false) drawRoads(ctx, castle, pal, rng); // the ground beside them stays clear either way
   if (castle.bridges) for (const b of castle.bridges) drawBridge(ctx, b, pal);
 
   // castle ground shadow (hatched)

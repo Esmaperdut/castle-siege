@@ -9,7 +9,7 @@ import {
 } from './castles.js';
 import {
   createGame, stepGame, tryStation, buildSnapshot, devDamageSegment, spawnSiege, devDestroySiege, damageInvader,
-  spawnInvader, invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, attachAudio, layer1Walkable,
+  spawnInvader, invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, attachAudio, layer1Walkable, setBattleRule,
 } from './game.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
 import { renderWorld, renderTitleBackdrop } from './render.js';
@@ -20,7 +20,7 @@ import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import {
   FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES,
-  DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty,
+  DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS,
 } from './config.js';
 import { fmtClock, fmtGold } from './utils.js';
 
@@ -78,6 +78,8 @@ const LS_CASTLE = 'kr_castle';
 const LS_DIFF = 'kr_difficulty';
 const LS_DIRECTOR = 'kr_director';
 const LS_PACE = 'kr_world_pace_v2'; // v2: relative to PACE_BASE
+const LS_RULES = 'kr_battle_rules';
+let battleRules = { ...BATTLE_RULES };
 
 // ---------------------------------------------------------------- canvas sizing
 function resize() {
@@ -540,6 +542,52 @@ function setWorldPace(pace) {
   try { localStorage.setItem(LS_PACE, String(selectedWorldPace)); } catch (e) { /* private mode */ }
 }
 
+// ---------------------------------------------------------------- battle rules (pause menu)
+function cleanRules(raw) {
+  const r = { ...BATTLE_RULES };
+  if (raw && typeof raw === 'object') {
+    for (const k of ['wideRoads', 'morale', 'showRoads']) if (typeof raw[k] === 'boolean') r[k] = raw[k];
+    if (RANGED_CUTS.includes(raw.rangedCut)) r.rangedCut = raw.rangedCut;
+    if (Number.isFinite(raw.bountyMul)) r.bountyMul = Math.round(Math.min(1, Math.max(0.5, raw.bountyMul)) * 20) / 20;
+  }
+  return r;
+}
+
+function setBattleRuleUi(key, value) {
+  battleRules[key] = value;
+  if (key === 'bountyMul') {
+    const pct = Math.round(value * 100);
+    const slider = document.getElementById('ruleBounty');
+    if (slider && Number(slider.value) !== pct) slider.value = String(pct);
+    const lbl = document.getElementById('ruleBountyVal');
+    if (lbl) lbl.textContent = `${pct}%`;
+  }
+  for (const b of document.querySelectorAll('.pace-btn[data-rule]')) {
+    if (b.dataset.rule !== key) continue;
+    b.classList.toggle('selected', JSON.parse(b.dataset.val) === value);
+  }
+  if (game) setBattleRule(game, key, value);
+  hudDirty = true;
+  try { localStorage.setItem(LS_RULES, JSON.stringify(battleRules)); } catch (e) { /* private mode */ }
+}
+
+function buildRulesToggle() {
+  for (const b of document.querySelectorAll('.pace-btn[data-rule]')) {
+    b.addEventListener('click', () => {
+      b.blur();
+      setBattleRuleUi(b.dataset.rule, JSON.parse(b.dataset.val));
+      audio.unlock();
+      audio.uiClick();
+    });
+  }
+  const slider = document.getElementById('ruleBounty');
+  if (slider) {
+    slider.addEventListener('input', () => setBattleRuleUi('bountyMul', Number(slider.value) / 100));
+    slider.addEventListener('change', () => { slider.blur(); audio.unlock(); audio.uiClick(); });
+  }
+  for (const k of Object.keys(battleRules)) setBattleRuleUi(k, battleRules[k]);
+}
+
 function buildPaceToggle() {
   for (const b of document.querySelectorAll('.pace-btn[data-pace]')) {
     b.addEventListener('click', () => {
@@ -629,6 +677,7 @@ function startMatch() {
     difficultyId: selectedDiff,
     directorId: selectedDirector,
     worldPace: selectedWorldPace * PACE_BASE,
+    rules: { ...battleRules },
     seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
   });
   attachAudio(game, audio);
@@ -1056,7 +1105,9 @@ function boot() {
     if (d && DIFFICULTIES.some((x) => x.id === d)) selectedDiff = d;
     if (w && DIRECTORS.some((x) => x.id === w)) selectedDirector = w;
     if (wp !== null) selectedWorldPace = snapWorldPace(wp);
-  } catch (e) { /* private mode */ }
+    const br = localStorage.getItem(LS_RULES);
+    if (br) battleRules = cleanRules(JSON.parse(br));
+  } catch (e) { /* private mode or bad JSON */ }
 
   initHud({
     onStation: (type) => { if (game && screen === 'playing') { tryStation(game, type); hudDirty = true; } },
@@ -1075,6 +1126,7 @@ function boot() {
   buildDiffCards();
   buildDirectorCards();
   buildPaceToggle();
+  buildRulesToggle();
   buildLegend(pauseLegend);
   buildCodexModal();
   selectCastle(selectedCastle);
