@@ -792,13 +792,14 @@ function plagueZombie(ctx, k) {
   const { isWalk, isAtk, phase: p, time, seed, state } = k;
   const v = ((seed % 3) + 3) % 3;
   const idle = state === 'idle';
-  const skin = ['#8d9a72', '#9a9d80', '#86936b'][v];
-  const shirt = ['#6b5b45', '#5c5a4a', '#6e4f3c'][v];
+  // pale sickly skin and pale burial linen, so the body reads against dark ground
+  const skin = ['#aab88a', '#b3b596', '#a1b07f'][v];
+  const shirt = ['#b3a586', '#a6a28a', '#b39478'][v];
   // the good leg steps; the bad one drags behind, toes scraping
   const s = isWalk ? Math.sin(p * TAU) : 0;
   const bob = isWalk ? -Math.max(0, s) * 1.8 + Math.max(0, -s) * 0.6 : Math.sin(time * 1.1 + seed) * 0.4;
   const lurch = isWalk ? s * 0.12 : idle ? Math.sin(time * 0.9 + seed) * 0.06 : 0;
-  let lean = 0.28 + lurch, jaw = 0.35 + (idle ? Math.sin(time * 1.7 + seed) * 0.08 : 0), reach = 0;
+  let lean = 0.3 + lurch, jaw = 0.35 + (idle ? Math.sin(time * 1.7 + seed) * 0.08 : 0), reach = 0;
   let ca = isWalk ? 0.75 + s * 0.25 : 0.7 + Math.sin(time * 1.2 + seed) * 0.08, slash = 0;
   if (isAtk) {
     if (v === 2) {
@@ -819,12 +820,12 @@ function plagueZombie(ctx, k) {
     const lift = isWalk ? Math.max(0, Math.cos(p * TAU)) * 2.2 : 0;
     const fx = 2.8 + s * 3.4, fy = -lift;
     const hx = 1.2, hy = -11 + bob;
-    aLimb(ctx, -1, hy, -2.6 - s * 1, -5.4, 2.4, RAG_D);
+    aLimb(ctx, -1, hy, -2.6 - s * 1, -5.4, 2.4, skin);
     aLimb(ctx, -2.6 - s * 1, -5.4, -4.4 - s * 1.4, -1.4, 1.9, skin);
     aFill(ctx, [-6 - s * 1.4, -0.2, -2.6 - s * 1.4, 0, -3.4 - s * 1.4, -2.2, -5.6 - s * 1.4, -1.6], ROT_D, 1);
     if (isWalk && s < -0.3) { ctx.strokeStyle = 'rgba(90, 70, 44, 0.5)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-7 - s * 1.4, 0.4); ctx.lineTo(-10, 0.6); ctx.stroke(); }
     const kx = (hx + fx) / 2 + 1.6, ky = (hy + fy) / 2;
-    aLimb(ctx, hx, hy, kx, ky, 2.6, shirt === '#5c5a4a' ? RAG : RAG_D);
+    aLimb(ctx, hx, hy, kx, ky, 2.6, ROT_D);
     aLimb(ctx, kx, ky, fx, fy - 1.4, 2, skin);
     aFill(ctx, [fx - 1.8, fy, fx + 3.4, fy, fx + 2.4, fy - 2, fx - 1, fy - 2.4], ROT_D, 1);
   }
@@ -837,7 +838,7 @@ function plagueZombie(ctx, k) {
   ctx.translate(-1.2, -21.5);
   ctx.rotate(ca);
   aSlash(ctx, 15, -1.0, 0.6, slash);
-  aLimb(ctx, 0, 0, 5.2, 0, 2.2, RAG_D);
+  aLimb(ctx, 0, 0, 5.2, 0, 2.2, ROT_D);
   aLimb(ctx, 5.2, 0, 10, 0.6, 1.7, skin);
   if (v === 0) {
     aLimb(ctx, 9.4, 0.6, 12.6, 0.6, 1.2, '#4a3520');
@@ -859,8 +860,8 @@ function plagueZombie(ctx, k) {
     ctx.stroke();
   }
   ctx.restore();
-  // rag shirt, a rotten hole showing ribs, dark stains
-  const torso = [-5, -22.5, 4, -23.4, 5.6, -20, 5, -14, 5.4, -11.2, 3.4, -12.2, 2, -10.4, 0.4, -12, -1.6, -10.6, -3, -12.2, -5, -11, -5.6, -16];
+  // narrow rag shirt torn into long tatters, a rotten hole showing ribs, dark stains
+  const torso = [-4.4, -22.2, 3.6, -23, 5, -20, 4.6, -14, 5.2, -9.6, 3.6, -11.6, 2.2, -9, 0.6, -11.8, -1, -9.2, -2.6, -11.8, -4.4, -9.8, -5, -16];
   aFill(ctx, torso, shirt, 1.6);
   aHatch(ctx, torso, -1.8, 1.5, 0.55);
   const hole = [1.2, -19.4, 4.6, -19, 4.8, -15.2, 1.6, -15.6];
@@ -872,15 +873,15 @@ function plagueZombie(ctx, k) {
   ctx.beginPath(); ctx.ellipse(-2.4, -16, 1.6, 2.4, 0.3, 0, TAU); ctx.fill();
   aFill(ctx, [-5.2, -14, 5.2, -14, 5.2, -12.6, -5.2, -12.6], '#3a2a1c', 0.8); // rope belt
   // neck and the lolling head
-  aLimb(ctx, 1.5, -22.6, 4, -24.6, 2.2, skin);
+  aLimb(ctx, 1.5, -22.6, 4.2, -25.2, 2.4, skin);
   const loll = idle ? Math.sin(time * 0.7 + seed) * 0.3 : isWalk ? lurch * 1.6 : 0.1;
-  zombieHead(ctx, 5.4 + reach * 0.2, -26.6, 3.8, skin, jaw, loll, 0.55);
+  zombieHead(ctx, 6 + reach * 0.2, -27.8, 5.2, skin, jaw, loll, 1);
   // front arm, reaching
   const grab = isWalk ? Math.sin(p * TAU + 1) * 0.12 : idle ? Math.sin(time * 1.4 + seed) * 0.1 : 0;
   ctx.save();
   ctx.translate(2.8, -21.5);
   ctx.rotate(-0.35 + grab - (v === 2 && isAtk ? 0.2 : 0) + (isAtk && v !== 2 ? 0.3 : 0));
-  aLimb(ctx, 0, 0, 5, 0.4, 2.3, shirt);
+  aLimb(ctx, 0, 0, 5, 0.4, 2.3, skin);
   aLimb(ctx, 5, 0.4, 10.6 + (v === 2 ? reach : 0), 0.8, 1.8, skin);
   ctx.strokeStyle = A_INK; ctx.lineWidth = 0.9; ctx.beginPath();
   const hx = 10.6 + (v === 2 ? reach : 0);
