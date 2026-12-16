@@ -43,7 +43,7 @@ export const KEEP_ASSAULT = {
 };
 
 // ---------------------------------------------------------------- stationing
-export const POST_MIN_SPACING = 14;
+// posts keep the two units' body radii apart: see postGap in sim/defenders.js
 export const POST_RADIUS = 9;
 // Stationed defenders leave their post to fight nearby attackers, then walk home.
 // Their patrol/defense zone is the same radius as the Commander's aura: they can

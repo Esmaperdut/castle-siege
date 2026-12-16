@@ -535,7 +535,7 @@ function evacuateBreachedRampart(g, seg) {
       let pt = safeBreachEvacPt(g, seg, d.postX, d.postY);
       // every post of the breached run lands on the same point beside the gap: give each
       // its own free spot there, or neighbours share a post and shove each other forever
-      const free = findPostSpot(g, pt.x, pt.y, pt.layer);
+      const free = findPostSpot(g, pt.x, pt.y, pt.layer, null, d.type);
       if (free) pt = { x: free.x, y: free.y, layer: pt.layer };
       d.postX = pt.x;
       d.postY = pt.y;

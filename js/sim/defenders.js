@@ -8,7 +8,7 @@ import {
   getZoneAt, getZoneById, isPointInZone, waterSpeedMul, hasSplitGround,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
-import { DEFENDERS, POST_LEASH, POST_MIN_SPACING, HEAVY_INVADERS, BUFF_ATK_SPEED } from '../config.js';
+import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, bodyRadius } from '../config.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep } from './state.js';
@@ -27,14 +27,20 @@ const HOME_RADIUS = 24;
 
 // area (optional): a zone the spot must lie in — the commander's own wall or yard, so a
 // full platform doesn't spill recruits onto a wall across the yard
-export function findPostSpot(g, x, y, layer, area = null) {
+// Two posts keep their units' body radii apart (BODY_RADIUS): bowmen pack closer,
+// shieldbearers and halberdiers get more room. An unknown recruit counts as radius 8.
+function postGap(d, forType) {
+  return bodyRadius({ type: forType }) + bodyRadius(d);
+}
+
+export function findPostSpot(g, x, y, layer, area = null, forType = null) {
   const margin = layer === 1 ? 5 : 8;
   const isSpotFree = (px, py) => {
     if (!isWalkableForDefender(g.castle, px, py, layer, g.breached, margin, false)) return false;
     if (area && !isPointInZone(g.castle, area, px, py, 2)) return false;
     for (const d of g.defenders) {
       if (d.state === 'death' || d.remove) continue;
-      if (dist(d.postX, d.postY, px, py) < POST_MIN_SPACING) return false;
+      if (dist(d.postX, d.postY, px, py) < postGap(d, forType)) return false;
     }
     return true;
   };
@@ -154,7 +160,7 @@ function findInZonePath(g, zone, sx, sy, tx, ty) {
   return p;
 }
 
-function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null) {
+function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null, forType = null) {
   const margin = zone.layer === 1 ? 5 : 8;
   const activeDefs = g.defenders.filter((d) => d.id !== excludeDefId && d.state !== 'death' && !d.remove);
   const allies = activeDefs.filter((d) => isZoneUnit(d.cfg) && d.zoneId === zone.id);
@@ -163,7 +169,7 @@ function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null) {
     if (!isWalkableForDefender(g.castle, px, py, zone.layer, g.breached, margin, false)) return false;
     if (!isPointInZone(g.castle, zone, px, py, 2)) return false;
     for (const d of activeDefs) {
-      if (dist(d.postX, d.postY, px, py) < POST_MIN_SPACING) return false;
+      if (dist(d.postX, d.postY, px, py) < postGap(d, forType)) return false;
     }
     return true;
   };
@@ -216,7 +222,7 @@ function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null) {
     if (best && bestMinAllyD >= 160 && bestTowerPen === 0) break;
   }
   if (best) return best;
-  return findPostSpot(g, nearX, nearY, zone.layer, zone);
+  return findPostSpot(g, nearX, nearY, zone.layer, zone, forType);
 }
 
 /**
@@ -662,8 +668,8 @@ export function tryStation(g, typeKey) {
       if (n >= Math.max(2, Math.floor(area / g.__exp.areaPer))) { toast(g, 'NO ROOM', 'This stretch is fully manned', '#e8735c'); return false; }
     }
   }
-  const spot = zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY)
-    : findPostSpot(g, c.x, c.y, c.layer, getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId));
+  const spot = zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY, null, typeKey)
+    : findPostSpot(g, c.x, c.y, c.layer, getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId), typeKey);
   if (!spot) {
     toast(g, 'NO ROOM TO STAND', 'Every post where the commander stands is taken', '#e8735c');
     sfx(g, 'error');
@@ -733,7 +739,7 @@ export function placeGarrison(g, list = g.castle.garrison || []) {
     const zone = !zoneMode ? null
       : cfg.repair ? getZoneAt(g.castle, e.x, e.y, 0)
         : getZoneAt(g.castle, e.x, e.y, e.layer);
-    const spot = zoneMode ? findZoneGuardSpot(g, zone, e.x, e.y) : findPostSpot(g, e.x, e.y, e.layer);
+    const spot = zoneMode ? findZoneGuardSpot(g, zone, e.x, e.y, null, e.type) : findPostSpot(g, e.x, e.y, e.layer, null, e.type);
     if (!spot) continue;
     const layer = zone ? zone.layer : e.layer;
     let postId = null;

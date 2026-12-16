@@ -39,8 +39,18 @@ import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
 
 /** Orks and the Undead share the horde trait layer (frenzy, cleave, pounce, aggro range…). */
 /**
- * No headway toward a goal `d` px away for a second (the crowd ahead) means stand for 1.2s,
- * then try again. Returns true while standing.
+ * How long to stand after a stall: 1.2s, longer each time it stalls again within 6s (the same
+ * jam), up to 3.6s, so the back of a crowd settles instead of pacing in and out of it.
+ */
+function stallWait(g, inv) {
+  inv._stallN = g.time - (inv._stallAt ?? -99) < 6 ? Math.min(3, (inv._stallN || 0) + 1) : 1;
+  inv._stallAt = g.time;
+  return 1.2 * inv._stallN;
+}
+
+/**
+ * No headway toward a goal `d` px away for a second (the crowd ahead) means stand a while
+ * (stallWait), then try again. Returns true while standing.
  */
 function crowdStalled(g, inv, d) {
   if (inv._stallUntil != null) {
@@ -55,7 +65,7 @@ function crowdStalled(g, inv, d) {
   const prog = inv._stallD - d;
   inv._stallT = g.time;
   inv._stallD = d;
-  if (prog < 6) { inv._stallUntil = g.time + 1.2; return true; }
+  if (prog < 6) { inv._stallUntil = g.time + stallWait(g, inv); return true; }
   return false;
 }
 
@@ -1594,7 +1604,7 @@ export function updateInvader(g, inv, dt) {
       {
         inv._chaseTickT = g.time;
         if (inv.crowdWait) {
-          if (g.time - (inv._keepProbeT ?? 0) >= 1.2) {
+          if (g.time - (inv._keepProbeT ?? 0) >= (inv._keepWaitS || 1.2)) {
             inv._keepProbeT = g.time;
             inv.crowdWait = false;
             inv._keepSampleT = g.time;
@@ -1619,6 +1629,7 @@ export function updateInvader(g, inv, dt) {
           if (prog < 6) {
             inv.crowdWait = true;
             inv._keepProbeT = g.time;
+            inv._keepWaitS = stallWait(g, inv);
             inv.dbg = 'keep-wait';
             endAttack(inv);
             tickLocomotion(inv, dt, false, 0);
