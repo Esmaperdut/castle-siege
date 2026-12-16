@@ -1432,10 +1432,14 @@ export function isOnRampartSurface(castle, x, y, breachedSet = null, margin = 5)
   }
 
   if (breachedSet && breachedSet.size > 0) {
+    // a breach cuts the wall-walk across its whole depth (lip included), and only its
+    // broken ends are trimmed: the same rule the attackers walk by
     for (const seg of castle.segments) {
-      if (breachedSet.has(seg.id) && pointInRect(x, y, seg, -6)) {
-        return false;
-      }
+      if (!breachedSet.has(seg.id)) continue;
+      const horiz = seg.approachDir === 'up' || seg.approachDir === 'down';
+      const px = horiz ? -6 : 4;
+      const py = horiz ? 4 : -6;
+      if (x >= seg.x - px && x <= seg.x + seg.w + px && y >= seg.y - py && y <= seg.y + seg.h + py) return false;
     }
   }
   return true;

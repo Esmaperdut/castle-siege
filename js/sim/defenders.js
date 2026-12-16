@@ -943,8 +943,9 @@ function acquireTarget(g, d, range) {
     if (inv.insideTower) return;
     if (!isOnBattlefield(inv.x, inv.y, 4)) return;
     if (!cfg.ranged) {
-      if (g.__exp && g.__exp.reach && d.layer === 1 && inv.layer === 0 && g.castle.keepPlatform && rectDist(inv.x, inv.y, g.castle.keepPlatform) < 14) {
-        if (dist(d.x, d.y, inv.x, inv.y) <= range + 14) consider(inv, 'unit', inv.x, inv.y, 0, range + 14); // EXP reach
+      // the platform edge cuts both ways: melee on it strikes down at attackers at its foot
+      if (d.layer === 1 && inv.layer === 0 && g.castle.keepPlatform && rectDist(inv.x, inv.y, g.castle.keepPlatform) < 14) {
+        if (dist(d.x, d.y, inv.x, inv.y) <= range + 14) consider(inv, 'unit', inv.x, inv.y, 0, range + 14);
         return;
       }
       if (inv.layer !== d.layer) return;

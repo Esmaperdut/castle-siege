@@ -244,8 +244,8 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
     return n >= meleeSlots(ref, inv) ? 160 : n * 6;
   };
 
-  // EXP reach: from the foot of the hold's platform, strike defenders on its edge
-  const xReach = g.__exp && g.__exp.reach && inv.layer === 0 && g.castle.keepPlatform
+  // from the foot of a hold's raised platform, strike the defenders standing on its edge
+  const xReach = inv.layer === 0 && g.castle.keepPlatform
     && rectDist(inv.x, inv.y, g.castle.keepPlatform) < 14;
   g.defenderGrid.forEachInRadius(inv.x, inv.y, xReach ? Math.max(searchR, 60) : searchR, (d) => {
     if (xReach && d.layer === 1 && !d.remove && d.state !== 'death') {
