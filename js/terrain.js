@@ -3,9 +3,11 @@
 // geometry debug overlay, and deterministic PRNG helper shared with js/woodcutTerrain.js.
 
 import { WALL_FACE_H } from './castles.js';
+import { drawBreachRubble } from './breachArt.js';
 
 const _rubbleCache = new WeakMap();
-function getBakedRubble(castle, seg, pal) {
+/** The breach art (js/breachArt.js) baked once per segment; it never changes while rebuilding. */
+function getBakedRubble(castle, seg) {
   let bySeg = _rubbleCache.get(castle);
   if (!bySeg) {
     bySeg = new Map();
@@ -15,7 +17,7 @@ function getBakedRubble(castle, seg, pal) {
   if (entry) return entry;
 
   const breachH = seg.side === 'S' ? seg.h + WALL_FACE_H : seg.h;
-  const pad = 6;
+  const pad = 26; // rubble spills past both faces
   const w = seg.w + pad * 2;
   const h = breachH + pad * 2;
   const scale = 2;
@@ -23,34 +25,9 @@ function getBakedRubble(castle, seg, pal) {
   cv.width = Math.ceil(w * scale);
   cv.height = Math.ceil(h * scale);
   const rctx = cv.getContext('2d');
-  rctx.save();
   rctx.scale(scale, scale);
   rctx.translate(-(seg.x - pad), -(seg.y - pad));
-
-  rctx.fillStyle = pal.road;
-  rctx.fillRect(seg.x + 2, seg.y + 2, seg.w - 4, breachH - 4);
-  rctx.fillStyle = 'rgba(34, 26, 18, 0.52)';
-  rctx.beginPath();
-  rctx.ellipse(seg.x + seg.w * 0.5, seg.y + breachH * 0.5, seg.w * 0.42, breachH * 0.42, 0, 0, Math.PI * 2);
-  rctx.fill();
-
-  const rng = mulberry32(seg.x * 31 + seg.y * 17);
-  for (let i = 0; i < 18; i++) {
-    const rx = seg.x + 6 + rng() * (seg.w - 12);
-    const ry = seg.y + 6 + rng() * (breachH - 12);
-    const rw = 5 + rng() * 9;
-    const rh = 4 + rng() * 6;
-    rctx.fillStyle = (seg.kind === 'gate' && i < 6) ? '#5a3b20' : (rng() < 0.5 ? '#888378' : '#69655c');
-    rctx.strokeStyle = '#252019';
-    rctx.lineWidth = 1.1;
-    rctx.save();
-    rctx.translate(rx, ry);
-    rctx.rotate(rng() * Math.PI);
-    rctx.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
-    rctx.strokeRect(-rw * 0.5, -rh * 0.5, rw, rh);
-    rctx.restore();
-  }
-  rctx.restore();
+  drawBreachRubble(rctx, castle, seg);
   entry = { cv, pad, w, h };
   bySeg.set(seg.id, entry);
   return entry;
@@ -91,36 +68,18 @@ export function mulberry32(seed) {
   };
 }
 
-function getBiomePalette(biome) {
-  if (biome === 'highlands') {
-    return { road: '#b7a885' };
-  }
-  if (biome === 'river') {
-    return { road: '#c5b89a' };
-  }
-  if (biome === 'volcanic') {
-    return { road: '#786359' };
-  }
-  if (biome === 'frost') {
-    return { road: '#bfb8a8' };
-  }
-  return { road: '#c8b484' };
-}
-
 /**
  * Draws dynamic per-frame castle visuals on top of the baked map:
  * - Waving royal blue Keep flag
  * - Progressive wall/gate cracks (<70% and <35% HP)
- * - Full breached rubble passage when segment HP === 0
+ * - Collapsed rubble section (js/breachArt.js) when segment HP === 0
  */
 export function drawCastleDynamic(ctx, castle, state = {}) {
   const {
-    time = 0, segmentHp = {}, breached = null, rebuildProgress = {},
+    time = 0, segmentHp = {}, breached = null,
     keepHpPct = 1, keepHit = false,
   } = state;
-  const pal = getBiomePalette(castle.biome);
-
-  // 1. Segment cracks, open breaches, and sky-blue scaffolding reconstruction
+  // 1. Segment cracks and open breaches
   for (const seg of castle.segments) {
     const hp = segmentHp[seg.id] !== undefined ? segmentHp[seg.id] : seg.maxHp;
     const pct = Math.max(0, Math.min(1, hp / seg.maxHp));
@@ -129,91 +88,9 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
 
     ctx.save();
     if (isBreached) {
-      const breachH = seg.side === 'S' ? seg.h + WALL_FACE_H : seg.h;
-      const baked = getBakedRubble(castle, seg, pal);
+      // Collapsed section; it looks the same while masons rebuild (progress is the HUD tag)
+      const baked = getBakedRubble(castle, seg);
       ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
-
-      const rPct = Math.max(0, Math.min(1, (rebuildProgress[seg.id] || 0) / seg.maxHp));
-      if (rPct > 0) {
-        // Under reconstruction: still passable gap with progressive shoulder stone + timber scaffolding
-        const horiz = seg.w > seg.h;
-        if (horiz) {
-          const buildW = Math.round(seg.w * rPct * 0.42);
-          ctx.fillStyle = '#c8c1b1';
-          ctx.strokeStyle = '#5c5446';
-          ctx.lineWidth = 1.2;
-          if (buildW > 2) {
-            ctx.fillRect(seg.x + 2, seg.y + 4, buildW, breachH - 8);
-            ctx.strokeRect(seg.x + 2, seg.y + 4, buildW, breachH - 8);
-            ctx.fillRect(seg.x + seg.w - buildW - 2, seg.y + 4, buildW, breachH - 8);
-            ctx.strokeRect(seg.x + seg.w - buildW - 2, seg.y + 4, buildW, breachH - 8);
-          }
-        } else {
-          const buildH = Math.round(breachH * rPct * 0.42);
-          ctx.fillStyle = '#c8c1b1';
-          ctx.strokeStyle = '#5c5446';
-          ctx.lineWidth = 1.2;
-          if (buildH > 2) {
-            ctx.fillRect(seg.x + 4, seg.y + 2, seg.w - 8, buildH);
-            ctx.strokeRect(seg.x + 4, seg.y + 2, seg.w - 8, buildH);
-            ctx.fillRect(seg.x + 4, seg.y + breachH - buildH - 2, seg.w - 8, buildH);
-            ctx.strokeRect(seg.x + 4, seg.y + breachH - buildH - 2, seg.w - 8, buildH);
-          }
-        }
-
-        // Timber scaffolding poles & cross-braces
-        ctx.strokeStyle = '#a67238';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(seg.x + 6, seg.y + 6);
-        ctx.lineTo(seg.x + seg.w - 6, seg.y + breachH - 6);
-        ctx.moveTo(seg.x + seg.w - 6, seg.y + 6);
-        ctx.lineTo(seg.x + 6, seg.y + breachH - 6);
-        ctx.stroke();
-
-        // Pulsing sky-blue construction zone outline
-        const pulse = 0.55 + 0.35 * Math.sin(time * 5);
-        ctx.strokeStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 4]);
-        ctx.strokeRect(seg.x + 3, seg.y + 3, seg.w - 6, breachH - 6);
-        ctx.setLineDash([]);
-
-        // Distinct hatched sky-blue Rebuild Progress Bar (visually distinct from live HP bars)
-        const cx = seg.x + seg.w * 0.5;
-        const bw = 50;
-        const bh = 6;
-        const bx = cx - bw * 0.5;
-        const by = seg.y - 10;
-        ctx.fillStyle = 'rgba(14, 29, 47, 0.92)';
-        ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(bx, by, bw * rPct, bh);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(bx, by, bw * rPct, bh);
-        ctx.clip();
-        ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
-        ctx.lineWidth = 1.4;
-        for (let hx = -bh; hx < bw + bh; hx += 6) {
-          ctx.beginPath();
-          ctx.moveTo(bx + hx, by + bh);
-          ctx.lineTo(bx + hx + bh, by);
-          ctx.stroke();
-        }
-        ctx.restore();
-        ctx.strokeStyle = '#7dd3fc';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
-      } else {
-        // Subtle red pulsing breach warning outline
-        const pulse = 0.35 + 0.25 * Math.sin(time * 5);
-        ctx.strokeStyle = `rgba(210, 52, 42, ${pulse.toFixed(2)})`;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 4]);
-        ctx.strokeRect(seg.x + 3, seg.y + 3, seg.w - 6, breachH - 6);
-        ctx.setLineDash([]);
-      }
     } else {
       // Progressive stone cracks
       const cx = seg.x + seg.w * 0.5;
