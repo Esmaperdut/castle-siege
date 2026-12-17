@@ -18,7 +18,7 @@ import {
 } from './state.js';
 import {
   inCourtyard, isInBreachGap, isOnBattlefield, isInsideNavBounds,
-  invaderSolidAt, invaderToward, invaderSteer,
+  invaderSolidAt, invaderToward, invaderSteer, roomAhead,
   layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo,
   nearestStairTop, stepDescent, wallStandPoint, hackSpotFor, nearestSegmentTo,
   wallFaceDist, wallStrikePoint, courtSide, blockingInnerGate, intactInnerGate,
@@ -38,24 +38,19 @@ import { updateBonePile } from './undead.js';
 import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
 
 /** Orks and the Undead share the horde trait layer (frenzy, cleave, pounce, aggro range…). */
-/**
- * How long to stand after a stall: 1.2s, longer each time it stalls again within 6s (the same
- * jam), up to 3.6s, so the back of a crowd settles instead of pacing in and out of it.
- */
-function stallWait(g, inv) {
-  inv._stallN = g.time - (inv._stallAt ?? -99) < 6 ? Math.min(3, (inv._stallN || 0) + 1) : 1;
-  inv._stallAt = g.time;
-  return 1.2 * inv._stallN;
-}
+// the shortest stand once a unit has queued, so a stall isn't undone the very next frame
+const QUEUE_MIN_S = 0.6;
 
 /**
- * No headway toward a goal `d` px away for a second (the crowd ahead) means stand a while
- * (stallWait), then try again. Returns true while standing.
+ * Queue behind a crowd: no headway toward a goal `d` px away for a second means stand,
+ * and step on again only once the space ahead has opened (the crowd moved off), not
+ * after a set time — so the back of a crowd waits instead of pacing in and out of it.
+ * Returns true while standing.
  */
 function crowdStalled(g, inv, d) {
-  if (inv._stallUntil != null) {
-    if (g.time < inv._stallUntil) return true;
-    inv._stallUntil = null; // waited: measure afresh from here
+  if (inv._queueT != null) {
+    if (g.time - inv._queueT < QUEUE_MIN_S || !roomAhead(g, inv, inv._wantX || 0, inv._wantY || 0)) return true;
+    inv._queueT = null; // room ahead: measure headway afresh from here
     inv._stallT = g.time;
     inv._stallD = d;
     return false;
@@ -65,7 +60,7 @@ function crowdStalled(g, inv, d) {
   const prog = inv._stallD - d;
   inv._stallT = g.time;
   inv._stallD = d;
-  if (prog < 6) { inv._stallUntil = g.time + stallWait(g, inv); return true; }
+  if (prog < 6) { inv._queueT = g.time; return true; }
   return false;
 }
 
@@ -1021,6 +1016,8 @@ function updateArcher(g, inv, dt) {
       // "blocked" = no real progress towards the spot for a while (jostling isn't progress)
       if (kd < (inv._postBest ?? Infinity) - 3) { inv._postBest = kd; inv._postBlockT = 0; }
       else inv._postBlockT = (inv._postBlockT || 0) + dt;
+      // further out, the attackers packing the way to the hold: queue until it opens
+      if (crowdStalled(g, inv, kd)) { inv.dbg = 'archer-keep-wait'; tickLocomotion(inv, dt, false, 0); return; }
       const kf = sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y);
       if (kd > 120 && kf.ok && (kf.vx !== 0 || kf.vy !== 0)) invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt, 0.5);
       else invaderNavigateTo(g, inv, kg.x, kg.y, inv.speed, dt, 0.6);
@@ -1606,7 +1603,8 @@ export function updateInvader(g, inv, dt) {
       {
         inv._chaseTickT = g.time;
         if (inv.crowdWait) {
-          if (g.time - (inv._keepProbeT ?? 0) >= (inv._keepWaitS || 1.2)) {
+          // step on once the space ahead toward the hold has opened
+          if (g.time - (inv._keepProbeT ?? 0) >= QUEUE_MIN_S && roomAhead(g, inv, inv._wantX || 0, inv._wantY || 0)) {
             inv._keepProbeT = g.time;
             inv.crowdWait = false;
             inv._keepSampleT = g.time;
@@ -1631,7 +1629,6 @@ export function updateInvader(g, inv, dt) {
           if (prog < 6) {
             inv.crowdWait = true;
             inv._keepProbeT = g.time;
-            inv._keepWaitS = stallWait(g, inv);
             inv.dbg = 'keep-wait';
             endAttack(inv);
             tickLocomotion(inv, dt, false, 0);

@@ -203,6 +203,33 @@ export function invaderToward(g, u, tx, ty, speed, dt) {
 const JAM_SQUEEZE = 0.3;
 const JAM_LIMIT = 3; // seconds of full squeeze before a unit gives up and waits
 
+/**
+ * Is there room to step forward along (dirX, dirY)? False while an attacker that isn't
+ * walking the same way (standing, fighting, queuing) fills the personal space ahead:
+ * a unit queuing behind a crowd waits on this rather than on a timer.
+ */
+export function roomAhead(g, u, dirX, dirY) {
+  const len = Math.hypot(dirX, dirY);
+  if (len < 0.001 || !g.invaderGrid) return true;
+  const vx = dirX / len;
+  const vy = dirY / len;
+  const ru = bodyRadius(u);
+  let room = true;
+  g.invaderGrid.forEachInRadius(u.x, u.y, 64, (b) => {
+    if (!room || b === u || b.state === 'death' || b.remove || b.layer !== u.layer || !b.entered) return;
+    if (b.climbing || b.descending || b.insideTower) return;
+    const dx = b.x - u.x;
+    const dy = b.y - u.y;
+    const d = Math.hypot(dx, dy) || 0.05;
+    if ((vx * dx + vy * dy) / d < 0.5) return; // not ahead
+    // one walking our way is the queue moving off, not a blocker
+    if (!b.attacking && g.time - (b._steerAt ?? -1) <= 0.03 && (b._steerVx || 0) * vx + (b._steerVy || 0) * vy > 0.5) return;
+    if (d >= (ru + bodyRadius(b)) * 2.6 + 10) return;
+    if (d < pairMinDist(g, u, b) + 4) room = false;
+  });
+  return room;
+}
+
 /** Another attacker within normal personal space of u (i.e. u is held up by a crowd). */
 function crowdedAround(g, u) {
   const tr = crowdTraits();
@@ -299,6 +326,8 @@ export function invaderSteer(g, u, dirX, dirY, speed, dt, sepWeight = 1.0) {
       vy = comb.vy;
     }
   }
+  u._wantX = hx; // where it means to go (its actual step may be bent by the crowd)
+  u._wantY = hy;
 
   const prevX = u.x;
   const prevY = u.y;
@@ -407,6 +436,17 @@ export function layer1Steer(g, u, dirX, dirY, speed, dt, sepWeight = 0.7) {
  * Navigates a ground invader to (tx, ty) using direct grid LOS or cached A* waypoints.
  * Returns true when arrived within 4px.
  */
+/** True line of sight for a walking attacker: no masonry along the way (fine collision, 4 px steps). */
+function clearWalk(g, x1, y1, x2, y2) {
+  const d = Math.hypot(x2 - x1, y2 - y1);
+  const n = Math.max(1, Math.ceil(d / 4));
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    if (invaderSolidAt(g, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return false;
+  }
+  return true;
+}
+
 export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
   const dGoal = dist(u.x, u.y, tx, ty);
   if (dGoal < 1.5) return true;
@@ -430,7 +470,17 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
     && dist(u._navGoal.x, u._navGoal.y, tx, ty) <= 22
     && ((movedRecently && (g.time - (u._navTime || 0)) < 1.8) || !dueReplan || (g.time - (u._navTime || 0)) < ttl);
 
-  if (!cacheValid) {
+  // Route hysteresis: a unit nudged a few px by the crowd can slip into the coarse nav
+  // grid's shadow of a wall corner, and a fresh plan from there starts with a cell centre
+  // behind it — walk back, replan, walk on, over and over. While the next waypoint of the
+  // current route is still in true line of sight it keeps that route.
+  if (!cacheValid && u._navPath && u._navPath.length && u._navVer === g.nav.version && u._navGoal
+      && dist(u._navGoal.x, u._navGoal.y, tx, ty) <= 22 && clearWalk(g, u.x, u.y, u._navPath[0].x, u._navPath[0].y)) {
+    u._navTime = g.time;
+    u._navGoal = { x: tx, y: ty };
+    const last = u._navPath[u._navPath.length - 1];
+    if (dist(last.x, last.y, tx, ty) > 1) u._navPath[u._navPath.length - 1] = { x: tx, y: ty };
+  } else if (!cacheValid) {
     u._navPath = findInvaderPath(g, u.x, u.y, tx, ty);
     u._navVer = g.nav.version;
     u._navGoal = { x: tx, y: ty };
@@ -1356,6 +1406,12 @@ export function relaxInvaderCrowds(g, dt) {
   const tr = crowdTraits();
   const maxStep = Math.min(tr.step, tr.step * 19 * dt);
   const searchR = Math.min(96, 36 * tr.open.space + tr.open.pad + 6);
+  // the widest a pair's spacing can ever be (pairMinDist only ever shrinks it, archers aside):
+  // pairs further apart than this are skipped before the costly spacing checks
+  const maxSpace = Math.max(tr.open.space, tr.tight.space);
+  const maxPad = Math.max(tr.open.pad, tr.tight.pad);
+  let maxR = 0; // the bulkiest attacker on the field bounds every unit's search
+  for (const u of g.invaders) if (!u.remove && u.state !== 'death') maxR = Math.max(maxR, bodyRadius(u));
 
   for (const a of g.invaders) {
     if (a.state === 'death' || a.remove || !a.entered || a.climbing || a.descending || a.insideTower) continue;
@@ -1393,14 +1449,21 @@ export function relaxInvaderCrowds(g, dt) {
     let px = 0;
     let py = 0;
     let deep = false;
-    g.invaderGrid.forEachInRadius(a.x, a.y, searchR, (b) => {
+    const ra0 = bodyRadius(a);
+    // a standing unit (queuing, holding, fighting) gives little way to walkers: they are
+    // the ones moving, so they slide round it instead of shoving it out of its place
+    const aStands = a.attacking || (g.time - (a._steerAt || -1)) > 0.03;
+    const reachA = Math.min(searchR, Math.max((ra0 + maxR) * maxSpace + maxPad, 22));
+    g.invaderGrid.forEachInRadius(a.x, a.y, reachA, (b) => {
       if (b === a || b.state === 'death' || b.remove || b.layer !== a.layer || !b.entered) return;
       if (b.climbing || b.descending || b.insideTower) return;
       if ((b.role === 'carrier' && b.ladderId) || b.ramId) return;
 
-      const minDist = pairMinDist(g, a, b);
       let dx = a.x - b.x;
       let dy = a.y - b.y;
+      const reach = Math.max((ra0 + bodyRadius(b)) * maxSpace + maxPad, 22);
+      if (dx * dx + dy * dy >= reach * reach) return;
+      const minDist = pairMinDist(g, a, b);
       let d = Math.hypot(dx, dy);
       if (d >= minDist) return;
       if (d < 0.05) {
@@ -1409,8 +1472,9 @@ export function relaxInvaderCrowds(g, dt) {
         dy = Math.sin(ang);
         d = 0.05;
       }
-      const w = (minDist - d) / minDist;
+      let w = (minDist - d) / minDist;
       if (w > 0.3) deep = true;
+      if (aStands && !b.attacking && (g.time - (b._steerAt || -1)) <= 0.03) w *= 0.35;
       px += (dx / d) * w;
       py += (dy / d) * w;
     });

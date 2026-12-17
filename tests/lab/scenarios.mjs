@@ -215,4 +215,84 @@ export function columns(job) {
   return { spawned, groups: groups.size, spawnSpreadS: spawnN ? +(spawnSpread / spawnN).toFixed(2) : 0, depth: avg(depth), width: avg(width) };
 }
 
-export const SCENARIOS = { platform, control, capacity, columns };
+// ---------------------------------------------------------------- stuck audit (headless)
+/**
+ * The same match and the same checks as tests/stuck-audit.mjs (which runs them in a browser):
+ * a growing defence, the hold kept standing, every unit watched for 'frozen' (walking but
+ * within 5px for 4s) and 'dance' (80+px walked in 4s inside a 20px circle, never striking).
+ * job.trace = unit id: also log that unit's movement every 0.1s (see tests/lab/trace in run.mjs).
+ */
+export function stuck(job) {
+  const secs = job.maxT || 200;
+  const g = G.createGame({ castleId: job.castle, difficultyId: 'siege', directorId: job.dir, seed: job.seed, garrison: 'ready', rules: parseVariant(job.variant || 'base').rules });
+  g.__exp = parseVariant(job.variant || 'base').exp;
+  const WIN = 4;
+  const ROSTER = ['defender_shieldbearer', 'defender_halberdier', 'defender_longbowman', 'defender_crossbowman',
+    'defender_shieldbearer', 'defender_halberdier', 'defender_mason', 'defender_longbowman'];
+  let ri = 0;
+  const waiting = (u) => u.climbing || u.descending || u.insideTower || u.ramId || u.towerId
+    || (u.ladderId && u.role === 'carrier') || u.waitClimb || u.crowdWait || u.hackWait || u.breachWait
+    || u._jamHold || !u.entered;
+  const hist = new Map();
+  const lastFlag = new Map();
+  const incidents = [];
+  const trace = [];
+  let danceS = 0;
+  let jitterS = 0;
+  let t = 0;
+  for (; t < secs; t += DT) {
+    const tick = Math.round(t / DT);
+    if (tick % 600 === 0 && g.defenders.filter((x) => x.state !== 'death').length < 22) {
+      g.gold = Math.max(g.gold, 400);
+      DEF.tryStation(g, ROSTER[ri++ % ROSTER.length]);
+    }
+    if (g.keeps) for (const k of g.keeps) k.hp = Math.max(k.hp, k.maxHp * 0.4);
+    g.keepHp = Math.max(g.keepHp, 1);
+    STEP.stepGame(g, DT);
+    if (g.phase !== 'playing') break;
+    if (job.trace != null && tick % 6 === 0) {
+      const u = g.invaders.find((q) => q.id === job.trace) || g.defenders.find((q) => q.id === job.trace);
+      if (u) {
+        const steered = (g.time - (u._steerAt || -1)) <= 0.03;
+        const tg = [...g.defenders, g.commander].find((q) => q.id === u._meleeTargetId);
+        trace.push({ t: +t.toFixed(1), x: +u.x.toFixed(1), y: +u.y.toFixed(1), dbg: (u.dbg || '-') + (steered ? ` steer(${(u._steerVx || 0).toFixed(2)},${(u._steerVy || 0).toFixed(2)})` : ' [standing]') + (u._navPath && u._navPath.length ? ` path[${u._navPath.length}]=` + u._navPath.slice(0, 3).map((w) => `${Math.round(w.x)},${Math.round(w.y)}`).join(' ') + ` t${(g.time - (u._navTime || 0)).toFixed(1)}` : ' los'), st: u.state, tgt: tg ? `${tg.id}@${Math.round(tg.x)},${Math.round(tg.y)}` : null, cw: !!u.crowdWait });
+      }
+    }
+    if (tick % 6 !== 0) continue;
+    const watch = [];
+    for (const u of g.invaders) watch.push([u, 'attacker', waiting(u)]);
+    for (const u of g.defenders) watch.push([u, 'defender', false]);
+    for (const [u, side, skip] of watch) {
+      if (skip || u.state === 'death' || u.remove) { hist.delete(u.id); continue; }
+      let h = hist.get(u.id);
+      if (!h) { h = []; hist.set(u.id, h); }
+      h.push({ t, x: u.x, y: u.y, a: !!u.attacking, w: u.state === 'walk' });
+      while (h.length > 2 && t - h[0].t > WIN) h.shift();
+      if (t - h[0].t < WIN - 0.05 || h.some((p) => p.a)) continue;
+      let path = 0;
+      let span = 0;
+      for (let i = 1; i < h.length; i++) {
+        path += Math.hypot(h[i].x - h[i - 1].x, h[i].y - h[i - 1].y);
+        span = Math.max(span, Math.hypot(h[i].x - h[0].x, h[i].y - h[0].y));
+      }
+      // continuous measures (less noisy than incidents): unit-seconds spent pacing in place
+      if (side === 'attacker' && span < 20) {
+        if (path >= 80) danceS += 0.1;
+        if (path >= 40) jitterS += 0.1;
+      }
+      let kind = null;
+      if (path >= 80 && span < 20) kind = 'dance';
+      else if (h.every((p) => p.w) && span < 5) kind = 'frozen';
+      if (!kind) continue;
+      if (t - (lastFlag.get(u.id) ?? -99) < 8) continue;
+      lastFlag.set(u.id, t);
+      incidents.push({
+        t: +t.toFixed(1), kind, side, id: u.id, type: u.type, x: Math.round(u.x), y: Math.round(u.y),
+        layer: u.layer, dbg: u.dbg || '-', path: Math.round(path), span: Math.round(span),
+      });
+    }
+  }
+  return { end: g.phase, t: Math.round(t), incidents, trace, danceS: Math.round(danceS), jitterS: Math.round(jitterS) };
+}
+
+export const SCENARIOS = { platform, control, capacity, columns, stuck };

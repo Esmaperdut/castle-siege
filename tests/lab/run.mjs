@@ -3,7 +3,9 @@
 //   node tests/lab/run.mjs <scenario> [--variants base,stairs,r20+morale] [--castles greyhorn]
 //        [--diffs siege,laststand] [--dirs ironmaw,gorgrak,vaelith] [--seeds 777,778] [--json out.json]
 //
-// scenarios: platform | control | capacity | columns  (see tests/lab/scenarios.mjs)
+// scenarios: platform | control | capacity | columns | stuck  (see tests/lab/scenarios.mjs)
+//   stuck: the browser stuck audit (tests/stuck-audit.mjs), headless; defaults to every castle.
+//          --trace <unitId> with one castle/dir/seed prints that unit's movement.
 import { Worker } from 'node:worker_threads';
 import { cpus } from 'node:os';
 import { writeFileSync } from 'node:fs';
@@ -13,17 +15,18 @@ const scenario = args[0];
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const list = (k, d) => opt(k, d).split(',').filter(Boolean);
 const variants = list('variants', 'base');
-const castles = list('castles', 'greyhorn');
+const castles = list('castles', scenario === 'stuck' ? 'stonekeep,ironcrag,riverwatch,emberhold,frostmarch,greyhorn' : 'greyhorn');
 const diffs = list('diffs', 'siege');
 const dirs = list('dirs', 'ironmaw,gorgrak,vaelith');
 const seeds = list('seeds', '777').map(Number);
 const maxT = opt('maxT', null);
+const traceId = opt('trace', null);
 const threads = +opt('threads', Math.max(1, cpus().length - 1));
 
 const jobs = [];
 for (const variant of variants) for (const castle of castles) for (const diff of diffs) {
   if (scenario === 'capacity') { jobs.push({ scenario, variant, castle, diff, seed: 1 }); continue; }
-  for (const dir of dirs) for (const seed of seeds) jobs.push({ scenario, variant, castle, diff, dir, seed, ...(maxT ? { maxT: +maxT } : {}) });
+  for (const dir of dirs) for (const seed of seeds) jobs.push({ scenario, variant, castle, diff, dir, seed, ...(maxT ? { maxT: +maxT } : {}), ...(traceId ? { trace: +traceId } : {}) });
 }
 
 const results = [];
@@ -48,6 +51,42 @@ await new Promise((resolve) => {
 const fails = results.filter((r) => !r.ok);
 for (const f of fails) console.error('JOB FAILED', JSON.stringify(f.job), f.err.split('\n').slice(0, 4).join(' | '));
 const ok = results.filter((r) => r.ok);
+if (scenario === 'stuck') {
+  // same report as tests/stuck-audit.mjs
+  let total = 0;
+  let bad = 0;
+  const byVariant = new Map();
+  const sorted = ok.sort((a, b) => variants.indexOf(a.job.variant) - variants.indexOf(b.job.variant) || castles.indexOf(a.job.castle) - castles.indexOf(b.job.castle) || dirs.indexOf(a.job.dir) - dirs.indexOf(b.job.dir) || a.job.seed - b.job.seed);
+  for (const r of sorted) {
+    const { job, res } = r;
+    const tag = `${variants.length > 1 ? job.variant + ' ' : ''}${job.dir}@${job.castle}#${job.seed}`;
+    for (const p of res.trace) console.log(`  ${p.t} (${p.x},${p.y}) ${p.dbg} ${p.st}${p.cw ? ' cw' : ''} tgt=${p.tgt ?? '-'}${p.push ? ` push=${p.push}` : ''}`);
+    const v = byVariant.get(job.variant) || { n: 0, inc: 0, bad: 0, dance: 0, frozen: 0, danceS: 0, jitterS: 0 };
+    byVariant.set(job.variant, v);
+    v.n++;
+    v.danceS += res.danceS || 0;
+    v.jitterS += res.jitterS || 0;
+    if (!res.incidents.length) { console.log(`ok   ${tag} (${res.t}s)`); continue; }
+    total += res.incidents.length; bad++; v.inc += res.incidents.length; v.bad++;
+    for (const i of res.incidents) v[i.kind]++;
+    const groups = {};
+    for (const i of res.incidents) {
+      const k = `${i.side} ${i.kind} ${i.type} L${i.layer} near (${Math.round(i.x / 40) * 40},${Math.round(i.y / 40) * 40}) [${i.dbg}] #${i.id}@${i.t}s`;
+      groups[k] = (groups[k] || 0) + 1;
+    }
+    console.log(`FAIL ${tag} (${res.t}s): ${res.incidents.length} incident(s)`);
+    for (const [k, n] of Object.entries(groups)) console.log(`       ${n}x ${k}`);
+  }
+  for (const [v, s] of byVariant) {
+    console.log(`${v}: ${s.inc} incident(s) (${s.dance} dance, ${s.frozen} frozen) in ${s.bad}/${s.n} matches`);
+    console.log(`${v}: attackers pacing in place ${s.danceS} unit-s (strong) / ${s.jitterS} unit-s (mild), all matches`);
+  }
+  console.log(`${ok.length} jobs in ${((Date.now() - t0) / 1000).toFixed(0)}s on ${threads} threads`);
+  if (fails.length || total) process.exitCode = 1;
+  const jo = opt('json', null);
+  if (jo) writeFileSync(jo, JSON.stringify(results, null, 1));
+  process.exit();
+}
 const key = (j) => `${j.variant} | ${j.castle} ${j.diff}`;
 const groups = new Map();
 for (const r of ok) { const k = key(r.job); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
