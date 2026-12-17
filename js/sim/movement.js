@@ -204,7 +204,7 @@ export function invaderToward(g, u, tx, ty, speed, dt) {
 // =====================================================================
 // a walker stuck >1s in a crowd slips between allies at this fraction of normal spacing
 const JAM_SQUEEZE = 0.3;
-const JAM_LIMIT = 3; // seconds of full squeeze before a unit gives up and waits
+const JAM_LIMIT = 1; // seconds of full squeeze before a unit gives up and waits
 
 /**
  * Is there room to step forward along (dirX, dirY)? False while an attacker that isn't

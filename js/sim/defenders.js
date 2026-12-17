@@ -834,11 +834,10 @@ function marchByFlow(g, d, speed, dt) {
     if (!route.length) finishMarch(g, d);
     return true;
   }
-  // the last stretch is walked straight: a spot can lie in a cell of the field's 8 px grid
-  // that counts as wall, where the field would only circle it
-  if (de < 12) return false;
   const f = flowToward(g, d, end.x, end.y);
-  if (!f.ok || (f.vx === 0 && f.vy === 0)) return false;
+  // within a cell of the field's goal the last stretch is walked straight: a spot can lie in
+  // a cell of the 8 px grid that counts as wall, where the field only rocks across a cell edge
+  if (!f.ok || (f.vx === 0 && f.vy === 0) || f.dist < 8) return false;
   const stepLen = Math.min(de, speed * (d.layer === 0 ? waterSpeedMul(g.castle, d.x, d.y) : 1) * dt);
   const res = resolveDefenderMovement(g.castle, d.x, d.y, d.layer, d.x + f.vx * stepLen, d.y + f.vy * stepLen, g.breached);
   const moved = Math.hypot(res.x - d.x, res.y - d.y);
@@ -1722,6 +1721,13 @@ export function updateDefender(g, d, dt) {
         };
 
         let movedRes = tryStep(hx, hy);
+        if (movedRes && aim.flow && (hx !== hx0 || hy !== hy0)) {
+          // a mate's spacing only bends the way, never undoes it: a step to where the field
+          // points back (a narrow stretch of wall-walk beside a standing archer) is not taken,
+          // or the soldier rocked there between the field and the shove
+          const f2 = flowToward(g, { x: movedRes.x, y: movedRes.y, layer: d.layer, postLayer: d.postLayer, type: d.type }, standPt.x, standPt.y);
+          if (f2.ok && f2.vx * hx + f2.vy * hy < 0) movedRes = null;
+        }
         if (!movedRes && Math.abs(hx) > 0.2) movedRes = tryStep(Math.sign(hx), 0);
         if (!movedRes && Math.abs(hy) > 0.2) movedRes = tryStep(0, Math.sign(hy));
         if (!movedRes && (hx !== hx0 || hy !== hy0)) {

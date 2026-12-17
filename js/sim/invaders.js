@@ -35,7 +35,7 @@ import {
   giantRampartTarget, orkMeleeRange,
 } from './orks.js';
 import { updateBonePile } from './undead.js';
-import { openFor } from './flow.js';
+import { openFor, flowToward } from './flow.js';
 import { claimMeleeSlot, claimQueueSpot, holdMeleeSlot, ringHasRoom, ringRadius } from './slots.js';
 import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
 
@@ -989,7 +989,11 @@ function updateArcher(g, inv, dt) {
     const fy = goal.y + (gx / gLen) * lat;
     const tx = (!invaderSolidAt(g, fx, fy) && isOnBattlefield(fx, fy, 12)) ? fx : goal.x;
     const ty = (!invaderSolidAt(g, fx, fy) && isOnBattlefield(fx, fy, 12)) ? fy : goal.y;
-    invaderNavigateTo(g, inv, tx, ty, inv.speed, dt, 0.85, ARCHER_QUEUE);
+    // only down the flow field: a defender it has no way toward (up on a wall-walk with no
+    // ground beneath in reach) isn't walked at along the coarse route, whose plan flipped
+    // back and forth; it stands, and the chase lapses
+    const canWalk = flowToward(g, inv, tx, ty).ok;
+    if (canWalk) invaderNavigateTo(g, inv, tx, ty, inv.speed, dt, 0.85, ARCHER_QUEUE);
     // chase while it gets closer; no progress for 1.2 s (a wall between, or jostling in a
     // crowd) means it can't get there from here: drop the chase for a few seconds
     if (g.time - (inv._chaseTick ?? -9) > 0.5) { inv._chaseBest = Infinity; inv._chaseT = g.time; }
@@ -999,11 +1003,15 @@ function updateArcher(g, inv, dt) {
     // it in range can't hold it outside forever
     if (g.time - inv._chaseT < 1.2) {
       inv.idleShootT = (inv.idleShootT || 0) + dt;
-      tickLocomotion(inv, dt, true, inv.speed);
+      tickLocomotion(inv, dt, canWalk, inv.speed);
       return;
     }
     inv._chaseCd = g.time + 5;
     inv._chaseFails = (inv._chaseFails || 0) + 1;
+    // the ground a chase won is its firing spot now: walking back to the old one, then out
+    // again at the next defender in sight, went back and forth
+    inv.holdX = inv.x; inv.holdY = inv.y;
+    inv._keepPost = { x: inv.x, y: inv.y };
   }
 
   // Already inside with nothing in sight: never wander back out to the skirmish line or a
@@ -1012,8 +1020,11 @@ function updateArcher(g, inv, dt) {
     inv.idleShootT = ARCHER_IDLE_ASCENT;
     // the firing post is where it settled (crowd spacing places neighbours), as long as
     // that stays near its spot at the keep — not the exact spot, or crowds pace forever
+    // (wherever the crowd shoves it, as long as the keep stays within bowshot)
     let kg = keepGoal(g, inv);
-    if (inv._keepPost && dist(inv._keepPost.x, inv._keepPost.y, kg.x, kg.y) < 60) kg = inv._keepPost;
+    const kr = invKeep(g, inv);
+    const kp = inv._keepPost && nearestPointOnRect(inv._keepPost.x, inv._keepPost.y, kr);
+    if (kp && dist(inv._keepPost.x, inv._keepPost.y, kp.x, kp.y) <= inv.cfg.range) kg = inv._keepPost;
     const kd = dist(inv.x, inv.y, kg.x, kg.y);
     inv._holdWalk = inv._holdWalk ? kd > 14 : kd > 30;
     // close to the spot but blocked by archers already standing there: stand here instead
@@ -1577,6 +1588,15 @@ export function updateInvader(g, inv, dt) {
           inv._keepStairId = kStair.id;
         }
       }
+      const kf = kStair ? keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv) : null;
+      if (kf && kf.ok && kf.vx === 0 && kf.vy === 0) {
+        // the hold's flow ends at the foot of every stair: one that brought it to another
+        // stair's foot than the one it picked (the nearest as the crow flies, not by the way
+        // round) takes that stair, or it walked off toward its own and the flow led it back
+        const here = kStairs.reduce((b, st) => (dist(inv.x, inv.y, st.botPt.x, st.botPt.y) < dist(inv.x, inv.y, b.botPt.x, b.botPt.y) ? st : b));
+        kStair = here;
+        inv._keepStairId = here.id;
+      }
       if (kStair) {
         inv.crowdWait = false;
         const sd = dist(inv.x, inv.y, kStair.botPt.x, kStair.botPt.y);
@@ -1588,7 +1608,6 @@ export function updateInvader(g, inv, dt) {
         }
         inv.dbg = 'keep-stair-walk';
         endAttack(inv);
-        const kf = keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv);
         if (sd > 24 && kf.ok && (kf.vx !== 0 || kf.vy !== 0)) {
           invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt, 0.5);
         } else {
