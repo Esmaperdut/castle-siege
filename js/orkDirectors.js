@@ -572,7 +572,7 @@ function skabnatchPersona(director, g, rand) {
         if (type === 'ork_shaman' && aliveOfType(g, 'ork_shaman') >= 3) type = 'ork_forest_goblin';
         // sappers and wolves go for the second-quietest wall: two fronts to watch
         const road = (i % 3 === 2 || type === 'ork_cave_goblin' || type === 'ork_wolf_rider') ? roadB : roadA;
-        director.at(director.gap(i, 0.32), () => g.spawnInvader(type, road.id, roleFor(type)));
+        director.at(0, () => g.spawnInvader(type, road.id, roleFor(type)));
       }
       if (t > 22 && rand() < 0.5 * diff.siegeMul) {
         const slotSide = ranked.find((w) => w.freeSlots > 0)?.side || sideA;
@@ -924,7 +924,7 @@ function grubnakPersona(director, g, rand) {
         // sappers (and half the Boyz, as guards) go to the dig site; the rest keep the other wall busy
         const toSite = type === 'ork_cave_goblin' || rand() < (type === 'ork_boyz' ? 0.5 : 0.3);
         const road = toSite ? roadSite : roadOther;
-        director.at(director.gap(i, 0.34), () => {
+        director.at(0, () => {
           const inv = g.spawnInvader(type, road.id, roleFor(type));
           if (inv && toSite && site && !g.breached.has(site.id)) inv.segId = site.id;
         });
@@ -1226,7 +1226,7 @@ function ulkaPersona(director, g, rand) {
             wolvesPlanned++;
           }
         }
-        director.at(director.gap(i, 0.4), () => g.spawnInvader(type, road.id, roleFor(type)));
+        director.at(0, () => g.spawnInvader(type, road.id, roleFor(type)));
       }
       if (t > 40 && rand() < 0.28 * diff.siegeMul) {
         const r = rand();

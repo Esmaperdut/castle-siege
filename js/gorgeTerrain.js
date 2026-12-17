@@ -237,31 +237,6 @@ function drawWaterfall(ctx, pts, fromY, rng) {
     inkPoly(ctx, blob(cx, cy, 2.5 + rng() * 3.5, 6, rng, 0.2), '#eef4f6', 0.7, 'rgba(23, 17, 10, 0.45)');
   }
 }
-function drawTracks(ctx, castle, rng) {
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const roads = castle.approachRoads
-    .map((r) => (r.causeway ? { waypoints: r.waypoints.slice(0, (r.causewayFrom || 0) + 1) } : r))
-    .filter((r) => r.waypoints.length > 1);
-  for (const r of roads) { polyline(ctx, r.waypoints); ctx.strokeStyle = P.mud; ctx.globalAlpha = 0.55; ctx.lineWidth = 22; ctx.stroke(); }
-  for (const r of roads) { polyline(ctx, r.waypoints); ctx.strokeStyle = P.ground2; ctx.globalAlpha = 0.6; ctx.lineWidth = 9; ctx.stroke(); }
-  ctx.globalAlpha = 1;
-  ctx.restore();
-  // trampled pebbles
-  for (const r of roads) {
-    const w = r.waypoints;
-    for (let i = 0; i < w.length - 1; i++) {
-      const len = Math.hypot(w[i + 1].x - w[i].x, w[i + 1].y - w[i].y);
-      for (let d = 0; d < len; d += 22) {
-        if (rng() < 0.45) continue;
-        const t = d / len;
-        const x = w[i].x + (w[i + 1].x - w[i].x) * t + (rng() - 0.5) * 16, y = w[i].y + (w[i + 1].y - w[i].y) * t + (rng() - 0.5) * 16;
-        inkPoly(ctx, blob(x, y, 1.4 + rng() * 1.4, 5, rng), P.rockL, 0.6);
-      }
-    }
-  }
-}
 function drawCauseway(ctx, cw) {
   const pts = cw.pts;
   const hw = cw.halfWidth, wall = cw.wall;
@@ -807,7 +782,7 @@ function drawLongWall(ctx, castle, rng) {
 }
 
 // ------------------------------------------------------------------ main bake
-export function bakeGorgeBase(castle, scale = 2, opts = {}) {
+export function bakeGorgeBase(castle, scale = 2) {
   const off = document.createElement('canvas');
   off.width = Math.round(WORLD_W * scale);
   off.height = Math.round(WORLD_H * scale);
@@ -817,7 +792,6 @@ export function bakeGorgeBase(castle, scale = 2, opts = {}) {
   const rng = mulberry32(castle.seed);
 
   drawGround(ctx, castle, rng);
-  if (opts.roads !== false) drawTracks(ctx, castle, rng); // the ground beside them stays clear either way
 
   // puddles on the coomb and in the Deep (never on the walls, tracks or stream)
   const stream = castle.stream || [];

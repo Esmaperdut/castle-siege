@@ -43,14 +43,12 @@ export const KEEP_ASSAULT = {
 };
 
 // ---------------------------------------------------------------- battle rules (pause menu)
-// wideRoads: a group sent down one road spawns at once, seven abreast
 // rangedCut: longbow and crossbow damage cut (one of RANGED_CUTS)
 // morale:    defenders take up to +MORALE.dmg damage as walls and yards are lost (sim/pressure.js)
-// showRoads: draw the approach roads on the map (art only)
 // bountyMul: share of the gold paid for each kill (0.5 to 1 in 0.05 steps)
-export const BATTLE_RULES = { wideRoads: false, rangedCut: 0, morale: false, showRoads: true, bountyMul: 1 };
+export const BATTLE_RULES = { rangedCut: 0, morale: false, bountyMul: 1 };
 export const RANGED_CUTS = [0, 0.2, 0.4];
-export const WIDE_ROAD = { lane: 8, row: 18 }; // px between spawn lanes, px between ranks
+export const WIDE_ROAD = { lane: 8, row: 18 }; // a group spawning at once: px between lanes, px between ranks
 // tick: s between recounts; stepS: s the applied (and shown) morale takes to move one step
 export const MORALE = { dmg: 0.4, stepS: 6, tick: 0.5 };
 
@@ -510,6 +508,24 @@ export const BODY_RADIUS = {
 };
 export function bodyRadius(u) { return BODY_RADIUS[u.type] || 8; }
 
+// Movement mass: who gives way when bodies press together. The lighter of two
+// overlapping units takes most of the separation (a goblin makes room for a giant, never the
+// reverse); standing/fighting/queuing units count MOVE.holdMul times heavier than walkers.
+export const UNIT_MASS = {
+  ork_night_goblin: 1, ork_forest_goblin: 1, ork_cave_goblin: 1, ork_shaman: 1.5, ork_savage: 2,
+  ork_boyz: 2.5, ork_black: 3, ork_wolf_rider: 3, ork_troll: 5, ork_giant: 8,
+  undead_skeleton: 1.2, undead_swordsman: 1.5, undead_archer: 1.2, undead_zombie: 1.5,
+  undead_wraith: 1.5, undead_rider: 3, undead_hulk: 5,
+  invader_raider: 1.5, invader_archer: 1.2, invader_knight: 2.5,
+  defender_shieldbearer: 3, defender_halberdier: 2.5, defender_longbowman: 1.5,
+  defender_crossbowman: 1.5, defender_mason: 1.5, defender_commander: 4,
+};
+export function unitMass(u) { return UNIT_MASS[u.type] || 2; }
+export const MOVE = {
+  holdMul: 4, // a standing unit's mass multiplier
+  // flow-field size classes by body radius: needed clearance from masonry (px)
+  classMaxR: [8, 12, Infinity], classClear: [2, 6, 9],
+};
 // Crowd spacing: every unit keeps a size-aware personal space so melees stay readable.
 //  open  = spacing on open ground; tight = next to masonry / on ramparts / stairs
 //  (blended per unit by how much free ground surrounds it);

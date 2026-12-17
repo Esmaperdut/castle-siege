@@ -237,10 +237,6 @@ export function createSiegeDirector(g) {
       director.pending.push({ at: director.elapsed + delay, run });
     },
 
-    /** Delay of the i-th unit of a group sent down one road (Wide Roads rule: all at once). */
-    gap(i, step) {
-      return g.rules && g.rules.wideRoads ? 0 : i * step;
-    },
 
     reserveSiegeDelay(roadId, requestedDelay) {
       const targetAt = director.elapsed + requestedDelay;
@@ -254,7 +250,7 @@ export function createSiegeDirector(g) {
       const { road, type, role, count = 1, gap = 0.5, side, trollPush = false } = wave;
       for (let i = 0; i < count; i++) {
         const siege = type === 'ladder' || type === 'tower' || type === 'ram';
-        const delay = baseDelay + (siege ? i * gap : director.gap(i, gap));
+        const delay = baseDelay + (siege ? i * gap : 0);
         if (siege) {
           const r = road || director.pickRoad(side).id;
           const actualDelay = director.reserveSiegeDelay(r, delay);
@@ -308,7 +304,7 @@ export function createSiegeDirector(g) {
           const type = rollVesper();
           const role = type === 'invader_archer' ? 'archer' : 'assault';
           const road = i % 2 === 0 ? roadA : roadB;
-          director.at(director.gap(i, 0.5), () => g.spawnInvader(type, road.id, role));
+          director.at(0, () => g.spawnInvader(type, road.id, role));
         }
         director.trickleCount += group;
 
@@ -342,7 +338,7 @@ export function createSiegeDirector(g) {
       for (let i = 0; i < group; i++) {
         const type = rollIronmaw();
         const role = type === 'invader_archer' ? 'archer' : 'assault';
-        director.at(director.gap(i, 0.55), () => g.spawnInvader(type, road.id, role));
+        director.at(0, () => g.spawnInvader(type, road.id, role));
       }
       director.trickleCount += group;
 

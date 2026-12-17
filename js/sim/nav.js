@@ -11,6 +11,7 @@ import {
   isOnBattlefield, invaderSolidAt, pointInCliffs, layer1Walkable,
 } from './movement.js';
 import { getSegment } from './state.js';
+import { makeFamily, sampleFamily } from './flow.js';
 
 export const CELL = 16;
 export const COLS = Math.ceil(WORLD_W / CELL); // 80
@@ -53,61 +54,6 @@ export function cellToWorld(cx, cy) {
 
 export function cellIdx(cx, cy) {
   return cy * COLS + cx;
-}
-
-// Lightweight binary min-heap on parallel arrays (zero GC churn per node).
-class MinHeap {
-  constructor() {
-    this.ids = [];
-    this.pri = [];
-  }
-
-  get size() {
-    return this.ids.length;
-  }
-
-  push(id, p) {
-    const ids = this.ids;
-    const pri = this.pri;
-    let i = ids.length;
-    ids.push(id);
-    pri.push(p);
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (pri[parent] <= p) break;
-      ids[i] = ids[parent];
-      pri[i] = pri[parent];
-      i = parent;
-    }
-    ids[i] = id;
-    pri[i] = p;
-  }
-
-  pop() {
-    const ids = this.ids;
-    const pri = this.pri;
-    const top = ids[0];
-    const lastId = ids.pop();
-    const lastP = pri.pop();
-    const n = ids.length;
-    if (n > 0) {
-      let i = 0;
-      while (true) {
-        const l = (i << 1) + 1;
-        const r = l + 1;
-        if (l >= n) break;
-        let c = l;
-        if (r < n && pri[r] < pri[l]) c = r;
-        if (pri[c] >= lastP) break;
-        ids[i] = ids[c];
-        pri[i] = pri[c];
-        i = c;
-      }
-      ids[i] = lastId;
-      pri[i] = lastP;
-    }
-    return top;
-  }
 }
 
 function insideBreachRect(g, x, y, pad = -6) {
@@ -216,142 +162,12 @@ export function hasGridLOS(grid, x1, y1, x2, y2) {
 }
 
 /**
- * Computes a multi-source Dijkstra distance + gradient flow field on `grid`.
- * Each reachable cell stores a unit direction vector pointing to its lowest-cost
- * neighbor (strict no-corner-cutting), guaranteeing zero local minima.
+ * The flow toward a shared goal at (x, y) for unit u: { vx, vy, dist, ok }. Goal fields are
+ * the fine flow fields' families (flow.js makeFamily), dist in coarse cells.
  */
-export function buildFlowField(grid, seedIndices) {
-  const distArr = new Float32Array(GRID_N);
-  const dirX = new Float32Array(GRID_N);
-  const dirY = new Float32Array(GRID_N);
-  distArr.fill(INF);
-
-  const heap = new MinHeap();
-  for (let i = 0; i < seedIndices.length; i++) {
-    const idx = seedIndices[i];
-    if (idx < 0 || idx >= GRID_N || grid[idx] !== 1) continue;
-    if (distArr[idx] === 0) continue;
-    distArr[idx] = 0;
-    heap.push(idx, 0);
-  }
-
-  while (heap.size > 0) {
-    const u = heap.pop();
-    const du = distArr[u];
-    const ux = u % COLS;
-    const uy = (u - ux) / COLS;
-
-    for (let k = 0; k < DIRS.length; k++) {
-      const [ox, oy, cost] = DIRS[k];
-      const nx = ux + ox;
-      const ny = uy + oy;
-      if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
-      const v = ny * COLS + nx;
-      if (grid[v] !== 1) continue;
-      if (ox !== 0 && oy !== 0) {
-        if (grid[uy * COLS + nx] !== 1 || grid[ny * COLS + ux] !== 1) continue;
-      }
-      const nd = du + cost;
-      if (nd < distArr[v]) {
-        distArr[v] = nd;
-        heap.push(v, nd);
-      }
-    }
-  }
-
-  for (let cy = 0; cy < ROWS; cy++) {
-    for (let cx = 0; cx < COLS; cx++) {
-      const u = cy * COLS + cx;
-      const du = distArr[u];
-      if (du >= INF || du === 0) continue;
-      let bestIdx = -1;
-      let bestCost = du;
-      for (let k = 0; k < DIRS.length; k++) {
-        const [ox, oy] = DIRS[k];
-        const nx = cx + ox;
-        const ny = cy + oy;
-        if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
-        const v = ny * COLS + nx;
-        if (grid[v] !== 1) continue;
-        if (ox !== 0 && oy !== 0) {
-          if (grid[cy * COLS + nx] !== 1 || grid[ny * COLS + cx] !== 1) continue;
-        }
-        if (distArr[v] < bestCost) {
-          bestCost = distArr[v];
-          bestIdx = v;
-        }
-      }
-      if (bestIdx !== -1) {
-        const bx = bestIdx % COLS;
-        const by = (bestIdx - bx) / COLS;
-        const dx = bx - cx;
-        const dy = by - cy;
-        const len = Math.hypot(dx, dy) || 1;
-        dirX[u] = dx / len;
-        dirY[u] = dy / len;
-      }
-    }
-  }
-
-  return { dist: distArr, dirX, dirY };
-}
-
-export function sampleFlow(grid, field, x, y) {
+export function sampleFlow(grid, field, x, y, u = null) {
   if (!field) return { vx: 0, vy: 0, dist: INF, ok: false };
-  const { cx, cy } = worldToCell(x, y);
-  const idx = cellIdx(cx, cy);
-  // a thin wall (causeway parapet) can run through a cell: if the cell's centre is on the
-  // other side of it, its arrow is wrong for this unit; read a neighbour it can reach instead
-  const ownOk = field.dist[idx] < INF
-    && walkableFrom(grid, x, y, cx * CELL + CELL * 0.5, cy * CELL + CELL * 0.5);
-  if (ownOk) {
-    const vx = field.dirX[idx];
-    const vy = field.dirY[idx];
-    // aim at the centre of the cell the flow points to, not just along its direction: a
-    // unit at the edge of its cell otherwise scrapes along (or into) a corner beside it
-    if (vx !== 0 || vy !== 0) {
-      const tx = (cx + Math.round(vx)) * CELL + CELL * 0.5;
-      const ty = (cy + Math.round(vy)) * CELL + CELL * 0.5;
-      const dx = tx - x;
-      const dy = ty - y;
-      const len = Math.hypot(dx, dy);
-      if (len > 2 && (dx * vx + dy * vy) > 0 && walkableFrom(grid, x, y, tx, ty)) {
-        return { vx: dx / len, vy: dy / len, dist: field.dist[idx], ok: true };
-      }
-      // that line is blocked by a corner: step back to the middle of its own cell first
-      const ox = cx * CELL + CELL * 0.5 - x;
-      const oy = cy * CELL + CELL * 0.5 - y;
-      const ol = Math.hypot(ox, oy);
-      if (ol > 2 && !(grid.solidAt && grid.solidAt(x + ox * 0.5, y + oy * 0.5))) {
-        return { vx: ox / ol, vy: oy / ol, dist: field.dist[idx], ok: true };
-      }
-    }
-    return { vx, vy, dist: field.dist[idx], ok: true };
-  }
-  let bestIdx = -1;
-  let bestScore = INF;
-  for (let r = 1; r <= 3; r++) {
-    const minX = Math.max(0, cx - r);
-    const maxX = Math.min(COLS - 1, cx + r);
-    const minY = Math.max(0, cy - r);
-    const maxY = Math.min(ROWS - 1, cy + r);
-    for (let ny = minY; ny <= maxY; ny++) {
-      for (let nx = minX; nx <= maxX; nx++) {
-        const nIdx = cellIdx(nx, ny);
-        if (grid[nIdx] !== 1 || field.dist[nIdx] >= INF) continue;
-        if (!walkableFrom(grid, x, y, nx * CELL + CELL * 0.5, ny * CELL + CELL * 0.5)) continue;
-        const score = field.dist[nIdx] + Math.hypot(nx - cx, ny - cy) * 0.5;
-        if (score < bestScore) { bestScore = score; bestIdx = nIdx; }
-      }
-    }
-    if (bestIdx !== -1) break;
-  }
-  if (bestIdx === -1) return { vx: 0, vy: 0, dist: INF, ok: false };
-  const wp = cellToWorld(bestIdx % COLS, Math.floor(bestIdx / COLS));
-  const dx = wp.x - x;
-  const dy = wp.y - y;
-  const len = Math.hypot(dx, dy) || 1;
-  return { vx: dx / len, vy: dy / len, dist: field.dist[bestIdx], ok: true };
+  return sampleFamily(field, u, x, y);
 }
 
 /**
@@ -667,7 +483,7 @@ export function getKeepFlow(g, keepDef = null) {
         }
       }
     }
-    const field = buildFlowField(g.nav.invGround, seeds);
+    const field = makeFamily(g, seeds, COLS, CELL);
     if (keepDef) g.nav.keepFields.set(keepDef.id, field);
     else g.nav.keepField = field;
     return field;
@@ -693,7 +509,7 @@ export function getKeepFlow(g, keepDef = null) {
       }
     }
   }
-  const field = buildFlowField(g.nav.invGround, seeds);
+  const field = makeFamily(g, seeds, COLS, CELL);
   if (keepDef) g.nav.keepFields.set(keepDef.id, field);
   else g.nav.keepField = field;
   return field;
@@ -709,7 +525,7 @@ export function getStairFlow(g) {
     const idx = findNearestWalkableCell(g.nav.invL1, c.cx, c.cy, 2);
     if (idx !== -1) seeds.push(idx);
   }
-  g.nav.stairField = buildFlowField(g.nav.invL1, seeds);
+  g.nav.stairField = makeFamily(g, seeds, COLS, CELL, 'inv1');
   return g.nav.stairField;
 }
 
@@ -754,7 +570,7 @@ export function getSegmentFlow(g, segId) {
     const near = findNearestWalkableCell(g.nav.invGround, dc.cx, dc.cy, 3);
     if (near !== -1) seeds.push(near);
   }
-  field = buildFlowField(g.nav.invGround, seeds);
+  field = makeFamily(g, seeds, COLS, CELL);
   g.nav.segFields.set(segId, field);
   return field;
 }

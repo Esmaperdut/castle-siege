@@ -4,7 +4,7 @@
 // leaves, splinters and a bent iron grate. The image stays the same while masons rebuild;
 // only drawRebuildTag shows their progress.
 
-import { WALL_FACE_H } from './castles.js';
+import { WALL_FACE_H, breachInsets } from './castles.js';
 
 const INK = '#17110a';
 const TAU = Math.PI * 2;
@@ -191,10 +191,12 @@ export function drawBreachRubble(ctx, castle, seg) {
     ctx.fillRect(gu, gv, gs, gs * 0.8);
   }
 
-  // 2. broken wall stubs on both ends (they cover the cut edge of the baked wall)
-  const jagDepth = Math.min(20, L * 0.2);
+  // 2. broken wall stubs on both ends (they cover the cut edge of the baked wall), broken
+  //    off within a few px of where the sim ends the wall-walk and opens the passage
+  const insets = breachInsets(seg);
+  const jagDepth = 6;
   for (const end of [0, 1]) {
-    const edge = brokenEdge(rng, T + 4, 6, jagDepth);
+    const edge = brokenEdge(rng, T + 4, insets[end] - jagDepth / 2, jagDepth);
     edge.forEach((p) => { p[1] -= 2; });
     const pts = [];
     for (const [u, v] of edge) pts.push(end ? L - u : u, v);
@@ -225,7 +227,7 @@ export function drawBreachRubble(ctx, castle, seg) {
   for (let i = 0; i < n; i++) {
     const end = rng() < 0.5 ? 0 : 1;
     const t = Math.pow(rng(), 2);
-    const reachU = jagDepth + 2 + t * (L * 0.34);
+    const reachU = insets[end] + jagDepth / 2 + 2 + t * (L * 0.34);
     const u = end ? L - reachU : reachU;
     // spill: more blocks at the two faces, some out beyond them
     const side = rng();

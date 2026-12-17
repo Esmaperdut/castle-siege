@@ -13,6 +13,7 @@ import {
 } from './castles.js';
 import { engineSolidAt, pointInCliffs, isInBreachPass } from './game.js';
 import { findGridPath, hasGridLOS } from './sim/nav.js';
+import { engineOnBreach } from './sim/state.js';
 
 function inRect(x, y, r, pad = 0) {
   return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
@@ -84,7 +85,8 @@ export function geometryViolations(g) {
     const inBreachP = isInBreachPass(g, inv.x, inv.y);
 
     // 2. ground invaders may never stand in intact masonry or highland cliffs
-    if (inv.layer === 0 && ring && !onStair && !inBreachOpening(g, inv.x, inv.y)) {
+    // (the breach corridor pierces the wall's aprons too, as the sim's own collision does)
+    if (inv.layer === 0 && ring && !onStair && !inBreachOpening(g, inv.x, inv.y) && !inBreachP) {
       push('invader-in-wall', 'invader', inv, 'layer-0 unit inside solid wall ring');
     }
     if (inv.layer === 0 && pointInCliffs(c, inv.x, inv.y, -2)) {
@@ -150,12 +152,12 @@ export function geometryViolations(g) {
   for (const d of g.defenders) if (d.state !== 'death' && !d.remove) bounds(d, 'defender');
   if (!cmd.dead) bounds(cmd, 'commander');
 
-  // hard rule: a ladder (or siege tower) never leans on a breached (hole)
-  // segment — it topples the moment the segment breaches
+  // hard rule: a ladder (or siege tower) never leans on a stretch of wall that has
+  // come down — it topples the moment that stretch breaches
   for (const s of g.sieges) {
     if (s.kind !== 'ladder' && s.kind !== 'tower') continue;
     if (s.remove || s.state === 'destroyed') continue;
-    if (g.breached.has(s.segId)) {
+    if (engineOnBreach(g, s)) {
       push('engine-on-breach', 'siege', s, `${s.kind} ${s.id} still docked/approaching breached ${s.segId}`);
     }
   }
@@ -301,8 +303,10 @@ export function createIdleTracker(windowSecs = 3) {
       // ramparts must shoot, walk or take the stairs); carriers/escorts follow engines;
       // stationed defenders waiting at an empty post are by design — the
       // combat tracker's defender-passive check owns that case instead.
-      // crowdWait = second-rank melee holding behind a full front rank (by design)
-      const skip = (inv.role === 'archer' && (inv.layer === 0 || !anyTarget)) || inv.ladderId || inv.towerId || inv.ramId || inv.climbing || inv.descending || inv.crowdWait || inv.hackWait || inv.breachWait || inv._jamHold;
+      // crowdWait = second-rank melee holding behind a full front rank (by design);
+      // queueWait = standing at the back of whoever holds the spot it is walking to (by design)
+      const skip = (inv.role === 'archer' && (inv.layer === 0 || !anyTarget)) || inv.ladderId || inv.towerId || inv.ramId || inv.climbing || inv.descending || inv.crowdWait || inv.hackWait || inv.breachWait || inv._jamHold
+        || g.time - (inv.queueWait ?? -9) < 0.1;
       consider(inv, skip);
     }
 

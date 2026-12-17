@@ -1035,30 +1035,6 @@ function drawGround(ctx, castle, pal, rng, extraBlocked) {
   }
 }
 
-function drawRoads(ctx, castle, pal, rng) {
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const r of castle.approachRoads) { polyline(ctx, r.waypoints); ctx.strokeStyle = INK; ctx.lineWidth = 29; ctx.stroke(); }
-  for (const r of castle.approachRoads) { polyline(ctx, r.waypoints); ctx.strokeStyle = pal.road; ctx.lineWidth = 25; ctx.stroke(); }
-  // wheel ruts: darker band with the centre filled back in
-  for (const r of castle.approachRoads) { polyline(ctx, r.waypoints); ctx.strokeStyle = pal.roadEdge; ctx.globalAlpha = 0.55; ctx.lineWidth = 15; ctx.stroke(); ctx.globalAlpha = 1; }
-  for (const r of castle.approachRoads) { polyline(ctx, r.waypoints); ctx.strokeStyle = pal.road; ctx.lineWidth = 12.5; ctx.stroke(); }
-  ctx.restore();
-  // pebbles
-  for (const r of castle.approachRoads) {
-    const w = r.waypoints;
-    for (let i = 0; i < w.length - 1; i++) {
-      const len = Math.hypot(w[i + 1].x - w[i].x, w[i + 1].y - w[i].y);
-      for (let d = 0; d < len; d += 26) {
-        if (rng() < 0.5) continue;
-        const t = d / len;
-        const x = w[i].x + (w[i + 1].x - w[i].x) * t + (rng() - 0.5) * 16, y = w[i].y + (w[i + 1].y - w[i].y) * t + (rng() - 0.5) * 16;
-        inkPoly(ctx, blob(x, y, 1.6 + rng() * 1.4, 5, rng), pal.roadEdge, 0.6);
-      }
-    }
-  }
-}
 function drawBridge(ctx, b, pal) {
   ctx.fillStyle = 'rgba(23, 17, 10, 0.28)';
   ctx.fillRect(b.x + 3, b.y + 6, b.w, b.h);
@@ -1074,7 +1050,7 @@ function drawBridge(ctx, b, pal) {
 }
 
 // ------------------------------------------------------------------ main bake
-export function bakeWoodcutBase(castle, scale = 2, opts = {}) {
+export function bakeWoodcutBase(castle, scale = 2) {
   const off = document.createElement('canvas');
   off.width = Math.round(WORLD_W * scale);
   off.height = Math.round(WORLD_H * scale);
@@ -1094,7 +1070,6 @@ export function bakeWoodcutBase(castle, scale = 2, opts = {}) {
     if (c.kind === 'lava') drawLava(ctx, lavaShape(c, rng), pal, rng, c);
     else if (!c.kind || c.kind === 'cliff') drawCliff(ctx, cliffShape(c, rng), pal, rng, c, c.edge);
   }
-  if (opts.roads !== false) drawRoads(ctx, castle, pal, rng); // the ground beside them stays clear either way
   if (castle.bridges) for (const b of castle.bridges) drawBridge(ctx, b, pal);
 
   // castle ground shadow (hatched)

@@ -7,6 +7,7 @@ import {
   isInOuterFootprintAsym, isInTowerFootprint, isInCourtyardArea,
   isOnCourtyardFloor, isOnRampartSurface, resolveDefenderMovement, isPointInZone, getZoneById, pointInAnyKeep, waterSpeedMul, inCausewayWall, inWallStep,
   inWallFoot, innerFaceH,
+  breachInsets, inBreachCut,
 } from '../castles.js';
 import { clamp, lerp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitPopup } from '../particles.js';
@@ -14,7 +15,8 @@ import { getSegment, setFacing } from './state.js';
 import {
   hasGridLOS, findGridPath, findEnginePath, findEnginePathAvoiding, findInvaderPath, CELL, COLS, ROWS,
 } from './nav.js';
-import { bodyRadius, crowdTraits } from '../config.js';
+import { bodyRadius, crowdTraits, unitMass, MOVE } from '../config.js';
+import { flowToward } from './flow.js';
 
 // Last resort after the sideways probes: a unit whose steering gets nowhere this frame and
 // that has stayed within 2px of one spot (stopped or jittering) for half a second is wedged
@@ -72,11 +74,12 @@ export function isInBreachPass(g, x, y) {
   for (const id of g.breached) {
     const seg = getSegment(g, id);
     if (!seg) continue;
+    const [a, b] = breachInsets(seg); // the opening the art draws, between its two stubs
     if (seg.approachDir === 'up') {
-      if (x >= seg.x + 8 && x <= seg.x + seg.w - 8 && y >= seg.y - 12 && y <= seg.y + seg.h + WALL_FACE_H + 8) return true;
+      if (x >= seg.x + a && x <= seg.x + seg.w - b && y >= seg.y - 12 && y <= seg.y + seg.h + WALL_FACE_H + 8) return true;
     } else if (seg.approachDir === 'down') {
-      if (x >= seg.x + 8 && x <= seg.x + seg.w - 8 && y >= seg.y - 10 && y <= seg.y + seg.h + innerFaceH(g.castle, seg.x + seg.w / 2, seg.y + seg.h) + 6) return true;
-    } else if (y >= seg.y + 18 && y <= seg.y + seg.h - 6 && x >= seg.x - 12 && x <= seg.x + seg.w + 12) {
+      if (x >= seg.x + a && x <= seg.x + seg.w - b && y >= seg.y - 10 && y <= seg.y + seg.h + innerFaceH(g.castle, seg.x + seg.w / 2, seg.y + seg.h) + 6) return true;
+    } else if (y >= seg.y + a && y <= seg.y + seg.h - b && x >= seg.x - 12 && x <= seg.x + seg.w + 12) {
       return true;
     }
   }
@@ -225,7 +228,7 @@ export function roomAhead(g, u, dirX, dirY) {
     // one walking our way is the queue moving off, not a blocker
     if (!b.attacking && g.time - (b._steerAt ?? -1) <= 0.03 && (b._steerVx || 0) * vx + (b._steerVy || 0) * vy > 0.5) return;
     if (d >= (ru + bodyRadius(b)) * 2.6 + 10) return;
-    if (d < pairMinDist(g, u, b) + 4) room = false;
+    if (d < pairMinDist(g, u, b, false) + 4) room = false; // (queue at the spacing standers keep)
   });
   return room;
 }
@@ -376,6 +379,9 @@ export function invaderSteer(g, u, dirX, dirY, speed, dt, sepWeight = 1.0) {
   return true;
 }
 
+// a unit standing (fighting, holding, queuing) digs in against walkers
+const isWalking = (g, b) => !b.attacking && g.time - (b._steerAt ?? -1) <= 0.03;
+
 /**
  * Steers a Layer-1 invader along (dirX, dirY) on ramparts/towers/stairs with separation.
  */
@@ -402,6 +408,19 @@ export function layer1Steer(g, u, dirX, dirY, speed, dt, sepWeight = 0.7) {
   layer1Toward(g, u, u.x + vx * reach, u.y + vy * reach, speed, dt);
   if (Math.hypot(u.x - prevX, u.y - prevY) < 0.05 && (vx !== hx || vy !== hy)) {
     layer1Toward(g, u, u.x + hx * reach, u.y + hy * reach, speed, dt);
+  }
+  // blocked outright (a wedge where a tower's round deck meets a straight wall-walk, where
+  // neither axis slides): fan the step out from the heading up to 100 degrees either side
+  // and take the first that stands, nearest the heading first
+  if (Math.hypot(u.x - prevX, u.y - prevY) < 0.05) {
+    const a0 = Math.atan2(hy, hx);
+    const st = Math.max(0.3, speed * dt);
+    for (let k = 1; k <= 10; k++) {
+      const a = a0 + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 0.35;
+      const nx = u.x + Math.cos(a) * st;
+      const ny = u.y + Math.sin(a) * st;
+      if (layer1Walkable(g, nx, ny)) { u.x = nx; u.y = ny; break; }
+    }
   }
   // Corner-lip unstick: probe ±45deg/±60deg tangents along walkable rampart tiles
   if (Math.hypot(u.x - prevX, u.y - prevY) < 0.05) {
@@ -447,10 +466,35 @@ function clearWalk(g, x1, y1, x2, y2) {
   return true;
 }
 
-export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7) {
+/**
+ * Walk toward (tx, ty). `queue` = [minD, maxD] makes the walker stand
+ * (u.queueWait) instead of shoving into units standing in its way while it is between
+ * minD and maxD px from the goal — closer in, it slips between them to its spot.
+ */
+export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7, queue = null) {
   const dGoal = dist(u.x, u.y, tx, ty);
   if (dGoal < 1.5) return true;
   const effSep = isInBreachPass(g, u.x, u.y) ? Math.min(sepWeight, 0.25) : sepWeight;
+  u._navTx = tx; u._navTy = ty; u._navT = g.time; // (for traces)
+  // shared flow field to the goal: no per-unit route to fall off and re-plan
+  const f = flowToward(g, u, tx, ty);
+  if (f.ok) {
+    u._navPath = null;
+    // a spot already taken by others standing there: stop at the back of them (arrived)
+    if (queue && dGoal >= queue[0] && dGoal < queue[1] && !roomAhead(g, u, f.vx, f.vy)) {
+      u.queueWait = g.time;
+      return queue[1] <= 48; // (a taken spot near the goal counts as reached)
+    }
+    if (f.vx === 0 && f.vy === 0) {
+      // as near as it can stand (the spot itself is in masonry or too tight for its size)
+      u.queueWait = g.time;
+      return true;
+    }
+    const sw = dGoal < 6 ? 0 : dGoal < 18 ? effSep * 0.45 : effSep;
+    invaderSteer(g, u, f.vx, f.vy, speed, dt, sw);
+    return dist(u.x, u.y, tx, ty) < 4;
+  }
+  // (no field answer: off the fine grid, say) the coarse route
 
   g.nav.ensureBuilt(g);
   if (hasGridLOS(g.nav.invGround, u.x, u.y, tx, ty)) {
@@ -907,12 +951,7 @@ function isInRampartBreach(g, x, y) {
   for (const id of g.breached) {
     const seg = getSegment(g, id);
     if (!seg) continue;
-    const horiz = seg.approachDir === 'up' || seg.approachDir === 'down';
-    const px = horiz ? -6 : 4;
-    const py = horiz ? 4 : -6;
-    if (x >= seg.x - px && x <= seg.x + seg.w + px && y >= seg.y - py && y <= seg.y + seg.h + py) {
-      return true;
-    }
+    if (inBreachCut(seg, x, y)) return true;
   }
   return false;
 }
@@ -945,6 +984,78 @@ export function layer1Toward(g, u, tx, ty, speed, dt) {
     u.y = p.y;
   }
   return Math.hypot(tx - u.x, ty - u.y) < 1.5;
+}
+
+/**
+ * Steer a Layer-1 attacker toward (tx, ty) down the rampart flow field.
+ * false = no answer this tick (the caller's coarse route).
+ */
+export function layer1FlowTo(g, u, tx, ty, speed, dt, sepWeight = 0.65) {
+  const f = flowToward(g, u, tx, ty, 'inv1');
+  if (!f.ok) return false;
+  if (f.vx === 0 && f.vy === 0) { u.queueWait = g.time; return true; } // as near as it can get
+  layer1Steer(g, u, f.vx, f.vy, speed, dt, sepWeight);
+  return true;
+}
+
+/**
+ * An attacker on a stretch of wall-walk that breaches have cut off from every
+ * staircase climbs down the rubble of the nearest breach it can reach. Returns true while
+ * it is handling the unit (walking to the broken end, or starting down).
+ */
+export function breachDescent(g, inv, speed, dt) {
+  if (!g.breached || !g.breached.size) return false;
+  let best = null;
+  for (const id of g.breached) {
+    const seg = getSegment(g, id);
+    if (!seg) continue;
+    const horiz = seg.approachDir === 'up' || seg.approachDir === 'down';
+    const cx = seg.x + seg.w * 0.5;
+    const cy = seg.y + seg.h * 0.5;
+    for (const sgn of [-1, 1]) {
+      // the broken end of the wall-walk: the walkable point nearest the gap on this side
+      let end = null;
+      let endD = Infinity;
+      for (let a = -12; a <= 12; a += 2) {
+        for (let b = -seg.h * 0.5 - 8; b <= seg.h * 0.5 + 8 && horiz; b += 2) {
+          const x = sgn < 0 ? seg.x + a : seg.x + seg.w + a;
+          const y = cy + b;
+          const d = Math.abs(x - cx) + Math.abs(b) * 0.5;
+          if (d < endD && layer1Walkable(g, x, y)) { endD = d; end = { x, y }; }
+        }
+        for (let b = -seg.w * 0.5 - 8; b <= seg.w * 0.5 + 8 && !horiz; b += 2) {
+          const y = sgn < 0 ? seg.y + a : seg.y + seg.h + a;
+          const x = cx + b;
+          const d = Math.abs(y - cy) + Math.abs(b) * 0.5;
+          if (d < endD && layer1Walkable(g, x, y)) { endD = d; end = { x, y }; }
+        }
+      }
+      if (!end) continue;
+      // where it lands: the gap's floor just inside the broken end
+      let land = null;
+      for (let k = 14; k <= 40 && !land; k += 4) {
+        const lx = horiz ? end.x - sgn * k : cx;
+        const ly = horiz ? cy : end.y - sgn * k;
+        if (!invaderSolidAt(g, lx, ly) && isInBreachGap(g, lx, ly)) land = { x: lx, y: ly };
+      }
+      if (!land) continue;
+      const f = flowToward(g, inv, end.x, end.y, 'inv1');
+      if (!f.ok) continue;
+      if (!best || f.dist < best.f.dist) best = { end, land, f };
+    }
+  }
+  if (!best) return false;
+  if (dist(inv.x, inv.y, best.end.x, best.end.y) <= 10 || (best.f.vx === 0 && best.f.vy === 0)) {
+    inv.dbg = 'rubble-descend';
+    inv.descending = { top: { x: inv.x, y: inv.y }, bot: best.land, t: 0 };
+    inv.onRampart = false;
+    inv.attacking = false;
+    inv.state = 'walk';
+    return true;
+  }
+  inv.dbg = 'rubble-walk';
+  layer1Steer(g, inv, best.f.vx, best.f.vy, speed, dt, 0.65);
+  return true;
 }
 
 export function nearestStairTop(g, inv) {
@@ -1385,7 +1496,7 @@ function spacingFor(g, tr, a, b = null) {
   };
 }
 
-function pairMinDist(g, a, b) {
+function pairMinDist(g, a, b, passing = true) {
   const tr = crowdTraits();
   const sp = spacingFor(g, tr, a, b);
   let md = (bodyRadius(a) + bodyRadius(b)) * sp.space + sp.pad;
@@ -1393,6 +1504,16 @@ function pairMinDist(g, a, b) {
   else if (onHackLine(g, a) || onHackLine(g, b)) md *= tr.breach; // shoulder to shoulder at a wall
   else if (a.role === 'archer' && b.role === 'archer') md = Math.max(md, 22);
   md *= lerp(1, JAM_SQUEEZE, Math.max(a._jam || 0, b._jam || 0)); // let a jammed walker squeeze past
+  // the readable spacing is kept between units that move together (both standing, or
+  // walking the same way); any other pair is passing each other, a walker past a stander or
+  // two walkers crossing, and passes at body contact (a troll walking against a milling
+  // crowd was shoved back by every walker it met head-on, over and over)
+  if (passing) {
+    const aW = !a.attacking && g.time - (a._steerAt ?? -1) <= 0.03;
+    const bW = !b.attacking && g.time - (b._steerAt ?? -1) <= 0.03;
+    const together = aW === bW && (!aW || (a._steerVx || 0) * (b._steerVx || 0) + (a._steerVy || 0) * (b._steerVy || 0) > 0.5);
+    if (!together) md = Math.min(md, bodyRadius(a) + bodyRadius(b) + 1);
+  }
   return md;
 }
 
@@ -1474,7 +1595,11 @@ export function relaxInvaderCrowds(g, dt) {
       }
       let w = (minDist - d) / minDist;
       if (w > 0.3) deep = true;
-      if (aStands && !b.attacking && (g.time - (b._steerAt || -1)) <= 0.03) w *= 0.35;
+      // inverse mass: the lighter of the two gives the most way; one standing digs in
+      // (MOVE.holdMul), so a walker slides off it unless it far outweighs it
+      const mA = aStands ? unitMass(a) * MOVE.holdMul : unitMass(a);
+      const mB = isWalking(g, b) ? unitMass(b) : unitMass(b) * MOVE.holdMul;
+      w *= (2 * mB) / (mA + mB);
       px += (dx / d) * w;
       py += (dy / d) * w;
     });
@@ -1630,14 +1755,19 @@ export function relaxDefenderCrowds(g, dt) {
     let px = 0;
     let py = 0;
     const rd = bodyRadius(d);
+    // two soldiers both fighting stand shoulder to shoulder, as on a wall-walk (the rings
+    // they fight from are packed so); the roomy spacing is for those at rest, and pushing a
+    // fighting line out to it loosened it and shoved men off their places
+    const engagedD = !!d.zoneTarget;
     g.defenderGrid.forEachInRadius(d.x, d.y, 40, (o) => {
       if (o === d || o.state === 'death' || o.remove || o.layer !== d.layer) return;
       const ro = bodyRadius(o);
+      const atRest = !(engagedD && o.zoneTarget);
       const targetSep = (o.cfg && o.cfg.repair)
         ? (rd + ro) * 1.18
         : (o.cfg && o.cfg.ranged)
           ? (rd + ro) * 1.10
-          : (d.layer === 0 ? (rd + ro) * 1.52 : (rd + ro) * 1.18);
+          : (d.layer === 0 && atRest ? (rd + ro) * 1.52 : (rd + ro) * 1.18);
 
       let dx = d.x - o.x;
       let dy = d.y - o.y;

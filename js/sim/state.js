@@ -2,12 +2,12 @@
 // Game state creation, O(1) entity/geometry registries, event helpers,
 // and frozen read-only debug snapshots.
 
-import { WORLD_W, WORLD_H, getCastle, getZoneAt, getKeeps, setClosedGates } from '../castles.js';
+import { WORLD_W, WORLD_H, getCastle, getZoneAt, getKeeps, setClosedGates, inBreachCut } from '../castles.js';
 import { bakeAnyCastleBase } from '../artStyle.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS,
   BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
-  getDifficulty, getDirector, DIRECTORS, INVADERS, BATTLE_RULES,
+  getDifficulty, getDirector, DIRECTORS, INVADERS, BATTLE_RULES, bodyRadius,
 } from '../config.js';
 import { makeFx } from '../particles.js';
 import { createSiegeDirector } from '../siegeDirector.js';
@@ -47,6 +47,40 @@ export function getSegment(g, id) {
 export function getSlot(g, id) {
   if (!id) return null;
   return g.slotById.get(id) || null;
+}
+
+// ---------------------------------------------------------------- melee reach
+//  size reach  a weapon reaches a body's edge, not its centre: a body bigger than a man's
+//              is struck from further off (a giant from 10 px further than a man)
+//  fight back  a soldier struck in melee may strike back at whoever struck it, from as far
+//              as that one struck it (attackers already turn on whoever cuts at them)
+const MAN_RADIUS = 8;
+const FIGHT_BACK_S = 1.5;
+
+/** Extra reach for striking `target` because of its size (0 for a man-sized body). */
+export function reachBonus(g, target) {
+  return target ? Math.max(0, bodyRadius(target) - MAN_RADIUS) : 0;
+}
+
+/** An attacker's melee blow landed on defender `d`: remember who, from how far. */
+export function noteMeleeHit(g, d, inv) {
+  d._hitBy = inv.id;
+  d._hitT = g.time;
+  d._hitFrom = Math.hypot(inv.x - d.x, inv.y - d.y);
+}
+
+/** How far defender `d` may strike `foe` by fighting back (0 = not fighting back). */
+export function fightBackReach(g, d, foe) {
+  if (!foe || d._hitBy !== foe.id || g.time - (d._hitT ?? -9) > FIGHT_BACK_S) return 0;
+  return (d._hitFrom || 0) + 6;
+}
+
+/** Does this ladder or siege tower lean on a stretch of wall that has come down? */
+export function engineOnBreach(g, s) {
+  if ((s.kind !== 'ladder' && s.kind !== 'tower') || !g.breached.has(s.segId)) return false;
+  const dock = getSlot(g, s.slotId);
+  const seg = g.castle.segments.find((q) => q.id === s.segId);
+  return !dock || !seg || inBreachCut(seg, dock.rampartPt.x, dock.rampartPt.y);
 }
 
 export function getRoad(g, id) {
@@ -317,7 +351,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
 
     input: { up: false, down: false, left: false, right: false },
     rules: battleRules,
-    base: bakeAnyCastleBase(castle, 2, { roads: battleRules.showRoads }),
+    base: bakeAnyCastleBase(castle, 2),
     director: null,
     onEnd: null,
   };

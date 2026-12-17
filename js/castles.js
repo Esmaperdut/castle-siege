@@ -1379,11 +1379,15 @@ export function isOnStair(castle, x, y, pad = 6) {
  * watchtower cylinder bases such as Ironcrag's North Great Bastion).
  */
 export function isOnCourtyardFloor(castle, x, y, margin = 8) {
+  // the body stands up from the feet, so they may come half as close again to the wall
+  // below them (a south wall) as to the others
+  const down = margin * 0.5;
   const diag = margin * 0.72;
+  const diagDown = Math.min(diag, down);
   const probes = margin > 0
     ? [
-      [0, 0], [margin, 0], [-margin, 0], [0, margin], [0, -margin],
-      [diag, diag], [-diag, diag], [diag, -diag], [-diag, -diag],
+      [0, 0], [margin, 0], [-margin, 0], [0, down], [0, -margin],
+      [diag, diagDown], [-diag, diagDown], [diag, -diag], [-diag, -diag],
     ]
     : [[0, 0]];
   for (let i = 0; i < probes.length; i++) {
@@ -1432,17 +1436,32 @@ export function isOnRampartSurface(castle, x, y, breachedSet = null, margin = 5)
   }
 
   if (breachedSet && breachedSet.size > 0) {
-    // a breach cuts the wall-walk across its whole depth (lip included), and only its
-    // broken ends are trimmed: the same rule the attackers walk by
+    // a breach cuts the wall-walk across its whole depth (lip included); only the stubs the
+    // art leaves standing at its ends stay walkable, and a body keeps to them as it keeps to
+    // any other edge of the wall-walk (it stood over the drawn rubble)
     for (const seg of castle.segments) {
-      if (!breachedSet.has(seg.id)) continue;
-      const horiz = seg.approachDir === 'up' || seg.approachDir === 'down';
-      const px = horiz ? -6 : 4;
-      const py = horiz ? 4 : -6;
-      if (x >= seg.x - px && x <= seg.x + seg.w + px && y >= seg.y - py && y <= seg.y + seg.h + py) return false;
+      if (breachedSet.has(seg.id) && inBreachCut(seg, x, y, margin)) return false;
     }
   }
   return true;
+}
+
+/**
+ * Wall left standing at each end of a breached segment, along its length (from its top or
+ * left end, then from the other end), px. The one source for the art's broken stubs, the
+ * wall-walk's cut and the ground passage through the gap, so all three show the same opening.
+ */
+export function breachInsets(seg) {
+  return seg.approachDir === 'up' || seg.approachDir === 'down' ? [8, 8] : [18, 6];
+}
+
+/** Is (x, y) in the part of a breached segment's wall-walk the breach took away? (`keep`: px a body keeps from the broken edge) */
+export function inBreachCut(seg, x, y, keep = 0) {
+  const [a, b] = breachInsets(seg);
+  if (seg.approachDir === 'up' || seg.approachDir === 'down') {
+    return x >= seg.x + a - keep && x <= seg.x + seg.w - b + keep && y >= seg.y - 4 && y <= seg.y + seg.h + 4;
+  }
+  return y >= seg.y + a - keep && y <= seg.y + seg.h - b + keep && x >= seg.x - 4 && x <= seg.x + seg.w + 4;
 }
 
 /**

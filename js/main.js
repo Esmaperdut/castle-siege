@@ -12,6 +12,7 @@ import {
   spawnInvader, invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, attachAudio, layer1Walkable, setBattleRule,
 } from './game.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
+import { engineOnBreach } from './sim/state.js';
 import { renderWorld, renderTitleBackdrop } from './render.js';
 import { initHud, setHudVisible, updateHud } from './hud.js';
 import { ORK_UNIT_TYPES } from './orkArt.js';
@@ -546,7 +547,7 @@ function setWorldPace(pace) {
 function cleanRules(raw) {
   const r = { ...BATTLE_RULES };
   if (raw && typeof raw === 'object') {
-    for (const k of ['wideRoads', 'morale', 'showRoads']) if (typeof raw[k] === 'boolean') r[k] = raw[k];
+    if (typeof raw.morale === 'boolean') r.morale = raw.morale;
     if (RANGED_CUTS.includes(raw.rangedCut)) r.rangedCut = raw.rangedCut;
     if (Number.isFinite(raw.bountyMul)) r.bountyMul = Math.round(Math.min(1, Math.max(0.5, raw.bountyMul)) * 20) / 20;
   }
@@ -1089,6 +1090,7 @@ function installDebugHook() {
     getZoneById,
     isPointInZone,
     layer1Walkable,
+    engineOnBreach,
     live: () => game,
     liveViolations: () => (game ? geometryViolations(game) : []),
   };

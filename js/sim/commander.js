@@ -7,7 +7,7 @@ import { UNIT_TYPES } from '../unitArt.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED } from '../config.js';
 import { dist, dist2 } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { sfx, setFacing } from './state.js';
+import { sfx, setFacing, reachBonus } from './state.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, applyDamage,
@@ -34,10 +34,11 @@ export function findCommanderTarget(g) {
   let best = null;
   let bestD = maxR;
 
-  g.invaderGrid.forEachInRadius(c.x, c.y, maxR, (inv) => {
+  g.invaderGrid.forEachInRadius(c.x, c.y, maxR + 12, (inv) => {
     if (inv.insideTower || inv.layer !== c.layer) return;
     if (c.layer === 0 && !isReachableGroundInvader(g, inv.x, inv.y)) return;
-    const d = dist(c.x, c.y, inv.x, inv.y);
+    // (a big body is reached from further off: ranked by the gap to its edge)
+    const d = dist(c.x, c.y, inv.x, inv.y) - reachBonus(g, inv);
     if (d < bestD) { bestD = d; best = { ref: inv, kind: 'unit', x: inv.x, y: inv.y }; }
   });
 

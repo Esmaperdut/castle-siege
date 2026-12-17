@@ -194,7 +194,8 @@ try {
     out.rampart = { reachedTopOut: topOut, stillOnWall, viol: census(viol), sample: viol.slice(0, 4) };
   }
 
-  // G — a breached segment must topple its ladders (no "stair through the wall")
+  // G — a breach must topple the ladders leaning on the stretch that came down (no "stair
+  // through the wall"); a ladder on the standing wall beside it stays
   {
     const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege' });
     let docked = null;
@@ -211,7 +212,7 @@ try {
       A.stepGame(g, DT);
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
     }
-    const ladderOnBreach = g.sieges.filter((s) => s.kind === 'ladder' && !s.remove && s.state !== 'destroyed' && g.breached.has(s.segId)).length;
+    const ladderOnBreach = g.sieges.filter((s) => s.kind === 'ladder' && !s.remove && s.state !== 'destroyed' && A.engineOnBreach(g, s)).length;
     out.ladderBreach = { hadLadder, ladderOnBreach, viol: census(viol), sample: viol.slice(0, 4) };
   }
 
@@ -327,7 +328,7 @@ try {
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
       if (g.phase !== 'playing') break;
     }
-    const towerOnBreach = g.sieges.filter((s) => s.kind === 'tower' && !s.remove && s.state !== 'destroyed' && g.breached.has(s.segId)).length;
+    const towerOnBreach = g.sieges.filter((s) => s.kind === 'tower' && !s.remove && s.state !== 'destroyed' && A.engineOnBreach(g, s)).length;
     out.T_tower = { docked, knights, towerOnBreach, eject: g.ejectCount, viol: census(viol), sample: viol.slice(0, 4) };
     if (!docked) out.T_FAIL = 'tower never docked';
     if (knights === 0) out.T_FAIL = 'tower never unloaded knights onto layer 1';

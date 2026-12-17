@@ -14,12 +14,12 @@ import { emitBurst, emitPopup } from '../particles.js';
 import {
   nid, sfx, bark, getSegment, getSlot, getSiege, getRoad, resolveRoad,
   registerInvader, setFacing,
-  nearestLiveKeep,
+  nearestLiveKeep, reachBonus, noteMeleeHit,
 } from './state.js';
 import {
   inCourtyard, isInBreachGap, isOnBattlefield, isInsideNavBounds,
   invaderSolidAt, invaderToward, invaderSteer, roomAhead,
-  layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo,
+  layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo, layer1FlowTo, breachDescent,
   nearestStairTop, stepDescent, wallStandPoint, hackSpotFor, nearestSegmentTo,
   wallFaceDist, wallStrikePoint, courtSide, blockingInnerGate, intactInnerGate,
 } from './movement.js';
@@ -35,11 +35,15 @@ import {
   giantRampartTarget, orkMeleeRange,
 } from './orks.js';
 import { updateBonePile } from './undead.js';
+import { openFor } from './flow.js';
+import { claimMeleeSlot, claimQueueSpot, holdMeleeSlot, ringHasRoom, ringRadius } from './slots.js';
 import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
 
 /** Orks and the Undead share the horde trait layer (frenzy, cleave, pounce, aggro range…). */
 // the shortest stand once a unit has queued, so a stall isn't undone the very next frame
 const QUEUE_MIN_S = 0.6;
+const ARCHER_QUEUE = [0, 48]; // a bowman stops at the back of whoever holds its spot
+const SLOT_QUEUE = [24, Infinity]; // a slot walker queues behind standers until close to its slot
 
 /**
  * Queue behind a crowd: no headway toward a goal `d` px away for a second means stand,
@@ -89,6 +93,7 @@ function invaderStrikeUnit(g, inv, target) {
   emitBurst(g.fx, target.x, target.y - 12, { count: 5, kind: 'spark', color: '#ffd9a0', speed: 90, life: 0.25, size: 1.8 });
   sfx(g, inv.type === 'ork_giant' || inv.type === 'ork_troll' || inv.type === 'undead_hulk' ? 'orkSmash' : 'clang', heavy);
   applyDamage(g, target, dmg, inv.type);
+  if (target.ref && target.ref.cfg && !target.ref.cfg.ranged) noteMeleeHit(g, target.ref, inv);
   if (isHorde(inv)) orkMeleeExtras(g, inv, target, dmg);
   // Shroud Reaper: the scythe reaps life back
   if (inv.cfg.reap && inv.hp > 0) inv.hp = Math.min(inv.maxHp, inv.hp + dmg * inv.cfg.reap);
@@ -114,11 +119,10 @@ export function spawnInvader(g, type, roadId, role = 'assault') {
   const epx = -ey;
   const epy = ex;
 
-  // Wide Roads rule: seven abreast, and a second rank behind when a group spawns at once
-  const wide = g.rules && g.rules.wideRoads;
-  const lanes = wide ? [0, -1, 1, -2, 2, -3, 3] : [0, -1, 1, -1.6, 1.6];
-  const laneOffset = lanes[seq % lanes.length] * (wide ? WIDE_ROAD.lane : 10);
-  const backJit = g.rng.next() * 14 + (wide ? Math.floor((seq % 14) / 7) * WIDE_ROAD.row : 0);
+  // a group marches out at once: seven abreast, and a second rank behind
+  const lanes = [0, -1, 1, -2, 2, -3, 3];
+  const laneOffset = lanes[seq % lanes.length] * WIDE_ROAD.lane;
+  const backJit = g.rng.next() * 14 + Math.floor((seq % 14) / 7) * WIDE_ROAD.row;
   let sx = road.spawnPt.x - ex * backJit + epx * laneOffset;
   let sy = road.spawnPt.y - ey * backJit + epy * laneOffset;
   if (invaderSolidAt(g, sx, sy)) {
@@ -239,7 +243,7 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
   // engaged (so a raider sent for the tower archers still turns on the halberdier
   // cutting at it on the way).
   const ENGAGED = 10000;
-  const engaged = (ref, dd) => dd <= inv.cfg.range + 4
+  const engaged = (ref, dd) => dd <= inv.cfg.range + 4 + reachBonus(g, ref)
     || (inv._hitBy === ref.id && g.time - (inv._hitT || -9) < 1.5);
 
   // Attack slots: a defender only has room for so many attackers around it;
@@ -248,6 +252,8 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
   const slotPenalty = (ref) => {
     let n = focus.get(ref.id) || 0;
     if (inv._meleeTargetId === ref.id) n = Math.max(0, n - 1);
+    // (one already queuing for this target keeps its place in the queue)
+    if (inv.layer === 0) return inv._meleeTargetId === ref.id || ringHasRoom(g, inv, ref) ? n * 6 : 160;
     return n >= meleeSlots(ref, inv) ? 160 : n * 6;
   };
 
@@ -468,7 +474,7 @@ function invKeep(g, inv) {
   let bestD = Infinity;
   for (const k of g.keeps) {
     if (k.fallen) continue;
-    const f = sampleFlow(g.nav.invGround, getKeepFlow(g, k.def), inv.x, inv.y);
+    const f = sampleFlow(g.nav.invGround, getKeepFlow(g, k.def), inv.x, inv.y, inv);
     const d = f.ok ? f.dist : Infinity;
     if (d < bestD) { bestD = d; best = k.def; }
   }
@@ -492,7 +498,7 @@ function invKeepFlow(g, inv) {
   if (side === 2) return kf;
   if (side === 1) return getSegmentFlow(g, ig.id) || kf;
   // still outside with its own wall standing: any way to the hold, else the inner gate
-  if (sampleFlow(g.nav.invGround, kf, inv.x, inv.y).ok) return kf;
+  if (sampleFlow(g.nav.invGround, kf, inv.x, inv.y, inv).ok) return kf;
   return getSegmentFlow(g, ig.id) || kf;
 }
 
@@ -942,7 +948,8 @@ function updateArcher(g, inv, dt) {
           return;
         }
         inv.dbg = 'archer-stair-walk';
-        const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y);
+        const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv);
+        if (!flow.ok && breachDescent(g, inv, inv.speed, dt)) { tickLocomotion(inv, dt, true, inv.speed); return; }
         if (sd > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
           layer1Steer(g, inv, flow.vx, flow.vy, inv.speed, dt, 0.5);
         } else {
@@ -982,7 +989,7 @@ function updateArcher(g, inv, dt) {
     const fy = goal.y + (gx / gLen) * lat;
     const tx = (!invaderSolidAt(g, fx, fy) && isOnBattlefield(fx, fy, 12)) ? fx : goal.x;
     const ty = (!invaderSolidAt(g, fx, fy) && isOnBattlefield(fx, fy, 12)) ? fy : goal.y;
-    invaderNavigateTo(g, inv, tx, ty, inv.speed, dt, 0.85);
+    invaderNavigateTo(g, inv, tx, ty, inv.speed, dt, 0.85, ARCHER_QUEUE);
     // chase while it gets closer; no progress for 1.2 s (a wall between, or jostling in a
     // crowd) means it can't get there from here: drop the chase for a few seconds
     if (g.time - (inv._chaseTick ?? -9) > 0.5) { inv._chaseBest = Infinity; inv._chaseT = g.time; }
@@ -1018,9 +1025,9 @@ function updateArcher(g, inv, dt) {
       else inv._postBlockT = (inv._postBlockT || 0) + dt;
       // further out, the attackers packing the way to the hold: queue until it opens
       if (crowdStalled(g, inv, kd)) { inv.dbg = 'archer-keep-wait'; tickLocomotion(inv, dt, false, 0); return; }
-      const kf = sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y);
+      const kf = sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv);
       if (kd > 120 && kf.ok && (kf.vx !== 0 || kf.vy !== 0)) invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt, 0.5);
-      else invaderNavigateTo(g, inv, kg.x, kg.y, inv.speed, dt, 0.6);
+      else invaderNavigateTo(g, inv, kg.x, kg.y, inv.speed, dt, 0.6, ARCHER_QUEUE);
       tickLocomotion(inv, dt, true, inv.speed);
     } else {
       inv.dbg = 'archer-keep-hold';
@@ -1041,7 +1048,7 @@ function updateArcher(g, inv, dt) {
     const shouldWalk = inv._holdWalk ? hd > 14 : hd > 26;
     inv._holdWalk = shouldWalk;
     if (shouldWalk) {
-      invaderNavigateTo(g, inv, inv.holdX, inv.holdY, inv.speed, dt, 0.6);
+      invaderNavigateTo(g, inv, inv.holdX, inv.holdY, inv.speed, dt, 0.6, ARCHER_QUEUE);
       tickLocomotion(inv, dt, true, inv.speed);
     } else {
       inv.holdX = inv.x;
@@ -1058,7 +1065,7 @@ function updateArcher(g, inv, dt) {
 
   if (!inv.inCourt && g.breached.size > 0) {
     g.nav.ensureBuilt(g);
-    const kf = sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y);
+    const kf = sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv);
     // walk in through the breach however far it is, unless a ladder/bridge is the shorter way up
     let viaBreach = kf.ok && (kf.vx !== 0 || kf.vy !== 0);
     if (viaBreach && ascent && kf.dist >= 22) {
@@ -1067,6 +1074,10 @@ function updateArcher(g, inv, dt) {
       viaBreach = kf.dist * 16 <= dist(inv.x, inv.y, gp.x, gp.y) * 1.3;
     }
     if (viaBreach) {
+      // the ground it has won is its skirmish line now; a shot fired from the breach resets
+      // the idle clock, and walking back out to the old line from there, then in again at the
+      // next defender in sight, went back and forth for ever
+      inv.holdX = inv.x; inv.holdY = inv.y;
       inv.dbg = 'archer-breach';
       // the hold's attackers packing the way in: stand a moment, then try again
       if (crowdStalled(g, inv, kf.dist * 16)) { inv.dbg = 'archer-breach-wait'; tickLocomotion(inv, dt, false, 0); return; }
@@ -1098,7 +1109,7 @@ function updateArcher(g, inv, dt) {
     const walkSeg = inv._holdWalk ? sd > 12 : sd > 24;
     inv._holdWalk = walkSeg;
     if (walkSeg) {
-      invaderNavigateTo(g, inv, p.x, p.y, inv.speed, dt, 0.6);
+      invaderNavigateTo(g, inv, p.x, p.y, inv.speed, dt, 0.6, ARCHER_QUEUE);
       tickLocomotion(inv, dt, true, inv.speed);
       return;
     }
@@ -1140,7 +1151,8 @@ export function updateInvader(g, inv, dt) {
         }
         if (stair) {
           g.nav.ensureBuilt(g);
-          const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y);
+          const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv);
+          if (!flow.ok && breachDescent(g, inv, inv.speed * 1.25, dt)) { tickLocomotion(inv, dt, true, inv.speed * 1.25); return; }
           if (dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y) > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
             layer1Steer(g, inv, flow.vx, flow.vy, inv.speed * 1.25, dt, 0.55);
           } else {
@@ -1286,7 +1298,7 @@ export function updateInvader(g, inv, dt) {
   const meleeR = (inv.layer === 0 && inv.breachOrder === 'ramparts' && inv.stairAssaultId) ? Math.min(baseMeleeR, 46) : baseMeleeR;
   let melee = findInvaderMeleeTarget(g, inv, meleeR);
   // after a failed chase it stops chasing for a while, but still fights whoever is in reach
-  if (melee && (inv.chaseCd || 0) > 0 && dist(inv.x, inv.y, melee.x, melee.y) > inv.cfg.range + 4
+  if (melee && (inv.chaseCd || 0) > 0 && dist(inv.x, inv.y, melee.x, melee.y) > inv.cfg.range + 4 + reachBonus(g, melee.ref)
       && !(inv._hitBy === melee.ref.id && g.time - (inv._hitT || -9) < 1.5)) melee = null;
   // Long berserker charges need a clear run: never chase around the Keep or a wall corner.
   if (melee && meleeR > 140 && inv.layer === 0 && dist(inv.x, inv.y, melee.x, melee.y) > 140) {
@@ -1299,12 +1311,14 @@ export function updateInvader(g, inv, dt) {
     }
     const dd = dist(inv.x, inv.y, melee.x, melee.y);
     const meleeHold = inv.attacking ? 6 : 0;
-    if (dd <= inv.cfg.range + meleeHold) {
+    const bonus = reachBonus(g, melee.ref);
+    if (dd <= inv.cfg.range + meleeHold + bonus) {
       inv.dbg = 'melee-unit';
       inv.stuckT = 0;
       inv._chaseStall = 0;
       inv.chaseCd = 0;
-      inv._meleeAnchor = { kind: 'unit', x: melee.x, y: melee.y, maxR: inv.cfg.range - 0.5 };
+      inv._meleeAnchor = { kind: 'unit', x: melee.x, y: melee.y, maxR: inv.cfg.range - 0.5 + bonus };
+      if (inv.layer === 0 && melee.ref.layer === 0) { holdMeleeSlot(g, inv, melee.ref); inv.crowdWait = false; }
       if (melee.x < inv.x - 2) setFacing(g, inv, -1);
       else if (melee.x > inv.x + 2) setFacing(g, inv, 1);
       beginAttack(inv);
@@ -1317,6 +1331,7 @@ export function updateInvader(g, inv, dt) {
     inv._chaseTickT = g.time;
     // A defended breach only takes so many bodies: the rest hold outside its mouth.
     if (inCourtyard(g, melee.x, melee.y) !== inCourtyard(g, inv.x, inv.y) && holdAtFullBreach(g, inv, dt, melee.x)) return;
+    if (inv.layer === 0 && melee.ref.layer === 0) { meleeViaSlot(g, inv, melee, dd, dt); return; }
     if (g.time - (inv._chaseSampleT ?? -9) >= 1) {
       // progress = distance closed (or net physical displacement if target switched)
       const sameTgt = inv._chaseTargetId === melee.ref.id;
@@ -1364,7 +1379,7 @@ export function updateInvader(g, inv, dt) {
       // keep leaning in gently so the gap closes the moment a slot frees up
       if (inv.layer === 0) {
         invaderNavigateTo(g, inv, melee.x, melee.y, inv.speed * 0.25, dt, 0.8);
-      } else if (inv.layer === 1) {
+      } else if (inv.layer === 1 && !layer1FlowTo(g, inv, melee.x, melee.y, inv.speed * 0.28, dt, 0.55)) {
         g.nav.ensureBuilt(g);
         if (hasGridLOS(g.nav.invL1, inv.x, inv.y, melee.x, melee.y)) {
           layer1Steer(g, inv, (melee.x - inv.x) / Math.max(1, dd), (melee.y - inv.y) / Math.max(1, dd), inv.speed * 0.28, dt, 0.55);
@@ -1405,7 +1420,9 @@ export function updateInvader(g, inv, dt) {
           : (!invaderSolidAt(g, fx, fy) && isOnBattlefield(fx, fy, 8));
         if (ok) { chaseX = fx; chaseY = fy; }
       }
-      if (inv.layer === 1) {
+      if (inv.layer === 1 && layer1FlowTo(g, inv, chaseX, chaseY, inv.speed, dt, 0.65)) {
+        // (down the wall-walk's flow field)
+      } else if (inv.layer === 1) {
         g.nav.ensureBuilt(g);
         if (hasGridLOS(g.nav.invL1, inv.x, inv.y, chaseX, chaseY)) {
           const dc = Math.max(1, dist(inv.x, inv.y, chaseX, chaseY));
@@ -1457,7 +1474,8 @@ export function updateInvader(g, inv, dt) {
       const dd = dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y);
       inv.dbg = 'stair-walk';
       endAttack(inv);
-      const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y);
+      const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv);
+      if (!flow.ok && breachDescent(g, inv, inv.speed, dt)) { tickLocomotion(inv, dt, true, inv.speed); return; }
       if (dd > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
         layer1Steer(g, inv, flow.vx, flow.vy, inv.speed, dt, 0.65);
       } else {
@@ -1476,7 +1494,7 @@ export function updateInvader(g, inv, dt) {
   if (seg && g.breached.has(seg.id) && holdAtFullBreach(g, inv, dt, seg.x + seg.w * 0.5)) return;
   if (!seg) {
     endAttack(inv);
-    const kf = sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y);
+    const kf = sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv);
     if (kf.ok && (kf.vx !== 0 || kf.vy !== 0)) {
       invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt, 0.5);
     } else {
@@ -1487,13 +1505,13 @@ export function updateInvader(g, inv, dt) {
   }
 
   const breached = g.breached.has(seg.id) || g.segmentHp[seg.id] <= 0;
-  const keepFlow = g.breached.size > 0 ? sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y) : null;
+  const keepFlow = g.breached.size > 0 ? sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv) : null;
   const nearBreachFlow = !!(keepFlow && keepFlow.ok && keepFlow.dist < 14);
 
   if (inv.inCourt || breached || nearBreachFlow) {
     if (!inv.inCourt) {
       endAttack(inv);
-      const kf = keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y);
+      const kf = keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv);
       const sepW = nearAnyBreach(g, inv.x, inv.y) ? 0.25 : 0.55;
       if (kf.ok && (kf.vx !== 0 || kf.vy !== 0)) {
         invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt, sepW);
@@ -1570,7 +1588,7 @@ export function updateInvader(g, inv, dt) {
         }
         inv.dbg = 'keep-stair-walk';
         endAttack(inv);
-        const kf = keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y);
+        const kf = keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv);
         if (sd > 24 && kf.ok && (kf.vx !== 0 || kf.vy !== 0)) {
           invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt, 0.5);
         } else {
@@ -1646,7 +1664,7 @@ export function updateInvader(g, inv, dt) {
         const len = Math.hypot(dx, dy) || 1;
         invaderSteer(g, inv, dx / len, dy / len, inv.speed, dt, dd < 18 ? 0 : 0.45);
       } else {
-        const kf = keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y);
+        const kf = keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv);
         if (kf.ok && (kf.vx !== 0 || kf.vy !== 0)) {
           invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt, 0.5);
         } else {
@@ -1724,7 +1742,9 @@ function keepPlatformAssault(g, inv, dt) {
   const ty = sy + (oy / ol) * inv.cfg.range * 0.55;
   g.nav.ensureBuilt(g);
   const td = Math.max(1, dist(inv.x, inv.y, tx, ty));
-  if (hasGridLOS(g.nav.invL1, inv.x, inv.y, tx, ty)) {
+  if (layer1FlowTo(g, inv, tx, ty, inv.speed, dt, td < 12 ? 0.2 : 0.55)) {
+    // (down the wall-walk's flow field)
+  } else if (hasGridLOS(g.nav.invL1, inv.x, inv.y, tx, ty)) {
     layer1Steer(g, inv, (tx - inv.x) / td, (ty - inv.y) / td, inv.speed, dt, td < 12 ? 0.2 : 0.55);
   } else {
     const path = findGridPath(g.nav.invL1, inv.x, inv.y, tx, ty);
@@ -1733,6 +1753,59 @@ function keepPlatformAssault(g, inv, dt) {
     layer1Steer(g, inv, (wp.x - inv.x) / dw, (wp.y - inv.y) / dw, inv.speed, dt, 0.55);
   }
   tickLocomotion(inv, dt, true, inv.speed);
+}
+
+/** An attacker already striking stands at body contact between inv and its spot. */
+function hackerAhead(g, inv, spot) {
+  const sx = spot.x - inv.x;
+  const sy = spot.y - inv.y;
+  const sl = Math.hypot(sx, sy) || 1;
+  const ra = bodyRadius(inv);
+  let found = false;
+  g.invaderGrid.forEachInRadius(inv.x, inv.y, ra + 24, (b) => {
+    if (found || b === inv || !b.attacking || b.layer !== 0 || b.state === 'death' || b.remove) return;
+    const bx = b.x - inv.x;
+    const by = b.y - inv.y;
+    const d = Math.hypot(bx, by);
+    // touching it (a hand's breadth of slack), and it stands within 45 degrees of the way on
+    if (d <= ra + bodyRadius(b) + 4 && (bx * sx + by * sy) / (d * sl || 1) > 0.7) found = true;
+  });
+  return found;
+}
+
+/**
+ * Walk to a free place on the target's ring and fight from there; with the
+ * ring full, hold just behind it, facing the fight, until a place frees up.
+ */
+function meleeViaSlot(g, inv, melee, dd, dt) {
+  endAttack(inv);
+  inv.stuckT = 0;
+  inv.chaseCd = 0;
+  const slot = claimMeleeSlot(g, inv, melee.ref);
+  if (slot) {
+    inv.dbg = 'melee-slot';
+    inv.crowdWait = false;
+    inv._chaseTickT = -9; // a walker like any other (the jam valve lets it squeeze through a crowd)
+    invaderNavigateTo(g, inv, slot.x, slot.y, inv.speed, dt, 0.5, SLOT_QUEUE);
+    tickLocomotion(inv, dt, true, inv.speed);
+    return;
+  }
+  inv.dbg = 'melee-queue';
+  inv.crowdWait = true;
+  const hold = ringRadius(inv, melee.ref) + bodyRadius(inv) * 2 + 6;
+  // its own place on the waiting ring; with that full too, the point on its own way in
+  const spot = claimQueueSpot(g, inv, melee.ref, hold);
+  const k = hold / Math.max(1, dd);
+  const qx = spot ? spot.x : melee.x + (inv.x - melee.x) * k;
+  const qy = spot ? spot.y : melee.y + (inv.y - melee.y) * k;
+  if (spot ? Math.hypot(qx - inv.x, qy - inv.y) > 3 : dd > hold + 2) {
+    invaderNavigateTo(g, inv, qx, qy, inv.speed, dt, 0.6);
+    tickLocomotion(inv, dt, true, inv.speed);
+    return;
+  }
+  if (melee.x < inv.x - 2) setFacing(g, inv, -1);
+  else if (melee.x > inv.x + 2) setFacing(g, inv, 1);
+  tickLocomotion(inv, dt, false, 0);
 }
 
 /** Walk to a hack spot on `seg` and chop at it (outer walls, or an inner gate from the inside). */
@@ -1814,7 +1887,25 @@ function hackWall(g, inv, seg, dt, allowReroute) {
   const atHackSpot = dd <= (14 + hackHold) || (faceDistNow <= (segReach + hackHold) && dd <= (25 + hackHold));
   // the hack line in front of a wall is a tight space: shoulder-to-shoulder spacing
   if (dd <= 70) inv._hackLineT = g.time;
-  if (!atHackSpot) {
+  // a spot it cannot get any nearer to (a hacker of its own already stands
+  // there, or it lies in the masonry of a slanted wall) while it is within reach of the wall
+  // face: it hacks from where it stands instead of shouldering forward for ever
+  const nearAsCan = !atHackSpot && inv.layer === 0 && dd <= 48 && (inv._jam || 0) >= 1
+    && faceDistNow <= segReach + 6;
+  if (!atHackSpot && !nearAsCan && inv.layer === 0 && dd <= 48
+      && !openFor(g, inv, stand.x, stand.y) && hackerAhead(g, inv, stand)) {
+    // its spot lies in the masonry of a slanted wall, past a hacker already at work shoulder
+    // to it: it can come no nearer, so it waits its turn there
+    inv.dbg = 'hack-queue';
+    inv.queueWait = g.time;
+    endAttack(inv);
+    const np = wallStrikePoint(g, seg, inv.x, inv.y);
+    if (np.x < inv.x - 2) setFacing(g, inv, -1);
+    else if (np.x > inv.x + 2) setFacing(g, inv, 1);
+    tickLocomotion(inv, dt, false, 0);
+    return;
+  }
+  if (!atHackSpot && !nearAsCan) {
     inv.dbg = 'stand-walk';
     endAttack(inv);
     g.nav.ensureBuilt(g);
@@ -1826,7 +1917,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
     } else {
       // the wall's flow brings it to the hack line; along the line itself (where the flow
       // has nothing more to say) it paths to its own spot
-      const sf = sampleFlow(g.nav.invGround, getSegmentFlow(g, seg.id), inv.x, inv.y);
+      const sf = sampleFlow(g.nav.invGround, getSegmentFlow(g, seg.id), inv.x, inv.y, inv);
       if (sf.ok && sf.dist > 2 && (sf.vx !== 0 || sf.vy !== 0)) {
         invaderSteer(g, inv, sf.vx, sf.vy, inv.speed, dt, 0.65);
       } else {

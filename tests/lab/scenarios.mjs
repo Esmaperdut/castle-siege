@@ -7,7 +7,6 @@ import { G, STEP, DEF, CASTLES, DT } from './headless.mjs';
 //   stairs   two more stairs onto the Horn Tower platform (north and east)
 //   r20/r40  longbow and crossbow damage -20% / -40%
 //   morale   defenders take up to +40% damage as the castle is lost (wall sections + yards held)
-//   roads    Wide Roads rule: a group sent down a road spawns at once, seven abreast (also 'batch'/'wide')
 export function parseVariant(variant) {
   const opts = new Set(variant.split('+').filter(Boolean));
   const num = (prefix, dflt) => {
@@ -25,7 +24,6 @@ export function parseVariant(variant) {
   if (opts.has('r40')) rules.rangedCut = 0.4;
   if (opts.has('morale')) rules.morale = true;
   const bty = num('bty', null); if (bty != null) rules.bountyMul = bty; // bty0.75 = 75% gold per kill
-  if (opts.has('roads') || opts.has('batch') || [...opts].some((o) => o.startsWith('wide'))) rules.wideRoads = true;
   return { opts, exp, rules, stairs: opts.has('stairs') };
 }
 
@@ -232,7 +230,7 @@ export function stuck(job) {
   let ri = 0;
   const waiting = (u) => u.climbing || u.descending || u.insideTower || u.ramId || u.towerId
     || (u.ladderId && u.role === 'carrier') || u.waitClimb || u.crowdWait || u.hackWait || u.breachWait
-    || u._jamHold || !u.entered;
+    || u._jamHold || !u.entered || g.time - (u.queueWait ?? -9) < 0.1;
   const hist = new Map();
   const lastFlag = new Map();
   const incidents = [];
@@ -255,7 +253,7 @@ export function stuck(job) {
       if (u) {
         const steered = (g.time - (u._steerAt || -1)) <= 0.03;
         const tg = [...g.defenders, g.commander].find((q) => q.id === u._meleeTargetId);
-        trace.push({ t: +t.toFixed(1), x: +u.x.toFixed(1), y: +u.y.toFixed(1), dbg: (u.dbg || '-') + (steered ? ` steer(${(u._steerVx || 0).toFixed(2)},${(u._steerVy || 0).toFixed(2)})` : ' [standing]') + (u._navPath && u._navPath.length ? ` path[${u._navPath.length}]=` + u._navPath.slice(0, 3).map((w) => `${Math.round(w.x)},${Math.round(w.y)}`).join(' ') + ` t${(g.time - (u._navTime || 0)).toFixed(1)}` : ' los'), st: u.state, tgt: tg ? `${tg.id}@${Math.round(tg.x)},${Math.round(tg.y)}` : null, cw: !!u.crowdWait });
+        trace.push({ t: +t.toFixed(1), x: +u.x.toFixed(1), y: +u.y.toFixed(1), dbg: (u.dbg || '-') + (steered ? ` steer(${(u._steerVx || 0).toFixed(2)},${(u._steerVy || 0).toFixed(2)})` : ' [standing]') + (g.time - (u._navT ?? -9) < 0.05 ? ` goal(${Math.round(u._navTx)},${Math.round(u._navTy)})` : '') + (u._navPath && u._navPath.length ? ` path[${u._navPath.length}]=` + u._navPath.slice(0, 3).map((w) => `${Math.round(w.x)},${Math.round(w.y)}`).join(' ') + ` t${(g.time - (u._navTime || 0)).toFixed(1)}` : ' los'), st: u.state, tgt: tg ? `${tg.id}@${Math.round(tg.x)},${Math.round(tg.y)}` : null, cw: !!u.crowdWait });
       }
     }
     if (tick % 6 !== 0) continue;

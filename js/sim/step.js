@@ -15,6 +15,30 @@ import { updateInvader } from './invaders.js';
 import { applyCrowdPressure } from './pressure.js';
 import { updateSiege } from './sieges.js';
 import { tickUndead } from './undead.js';
+
+/**
+ * The walk/idle pose follows how a unit actually moves (smoothed speed with
+ * hysteresis), not what it is trying to do, so a blocked unit stands instead of marching in
+ * place and a shoved one doesn't stride. Its logical state is left alone.
+ */
+function updateAnimStates(g, dt) {
+  const upd = (u) => {
+    // (a fallen unit drops its walk/idle pose, or it would play that instead of dying)
+    if (u.remove || u.state === 'death') { u.animState = null; return; }
+    const px = u._animX ?? u.x;
+    const py = u._animY ?? u.y;
+    u._animX = u.x;
+    u._animY = u.y;
+    const v = dt > 0 ? Math.hypot(u.x - px, u.y - py) / dt : 0;
+    u._animV = (u._animV ?? v) + (v - (u._animV ?? v)) * Math.min(1, dt * 10);
+    if (u.state !== 'walk' && u.state !== 'idle') { u.animState = null; return; }
+    if (u.climbing || u.descending) { u.animState = null; return; }
+    const walking = u.animState === 'walk' ? u._animV > 5 : u._animV > 10;
+    u.animState = walking ? 'walk' : 'idle';
+  };
+  for (const u of g.invaders) upd(u);
+  for (const d of g.defenders) upd(d);
+}
 import {
   updateProjectiles, damageSegment, destroySiege, damageDefender, damageCommander,
 } from './combat.js';
@@ -138,6 +162,8 @@ export function stepGame(g, dt) {
     inv.mouthDone = false;
     g.ejectCount++;
   }
+
+  updateAnimStates(g, simDt);
 
   // Hard-rule safety post-pass for siege engines.
   for (const s of g.sieges) {

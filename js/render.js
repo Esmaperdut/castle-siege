@@ -76,7 +76,7 @@ function drawUnitEntity(ctx, g, u, t) {
 
   const orkMeta = ORK_UNIT_TYPES[u.type] || UNDEAD_UNIT_TYPES[u.type]; // horde units carry their own bar sizes
   drawAnyUnit(ctx, u.type, u.x, u.y, {
-    state: u.state,
+    state: u.animState || u.state, // walk/idle pose from how it actually moves
     phase: u.phase,
     facing: u.facing,
     time: t,
@@ -980,13 +980,16 @@ export function renderWorld(ctx, g, uiState = null) {
 
   for (const s of g.sieges) {
     s._ry = s.y;
-    if (s.kind === 'tower') towers.push(s);
-    else ground.push(s);
+    ground.push(s);
   }
   for (const d of g.defenders) pushUnit(d);
   for (const inv of g.invaders) {
     pushUnit(inv);
-    if (inv.climbing && inv.layer !== 1) {
+    if (inv.insideTower) {
+      // inside a siege tower: just behind it
+      const tw = g.sieges.find((s) => s.id === inv.ladderId);
+      if (tw) inv._ry = tw.y - 0.001;
+    } else if (inv.climbing && inv.layer !== 1) {
       // a climber is on the ladder's face: always in front of it, whichever way the ladder points
       const lad = climbLadderOf(g, inv);
       // (several climbers past the ladder's centre keep their own order: lower on screen = in front)
@@ -999,26 +1002,19 @@ export function renderWorld(ctx, g, uiState = null) {
     else ground.push(c);
   }
 
-  ground.sort(byRenderY);
-  upper.sort(byRenderY);
-
-  // ---- 3. courtyard / outer ground entities ----------------------------
-  drawFootMarkers(ctx, g, ground);
-  for (const e of ground) {
-    if (e.kind === 'ladder' || e.kind === 'ram') drawSiegeEntity(ctx, g, e, t);
-    else drawUnitEntity(ctx, g, e, t);
-  }
-
-  // ---- 4. siege towers (drawbridge overlaps the wall edge) -------------
-  for (const e of towers) drawSiegeEntity(ctx, g, e, t);
-
-  // ---- 5. rampart & watchtower entities --------------------------------
+  // ---- 3. every unit and engine, ground and wall-walk alike, in one pass: whoever stands
+  // lower on screen is in front (a giant in a breach covers the wall-walk behind it)
   for (const zh of zoneHighlights) {
     if (zh.zone.layer === 1) drawZoneOverlay(ctx, g, zh.zone, { ...zh, t });
   }
+  drawFootMarkers(ctx, g, ground);
   drawFootMarkers(ctx, g, upper);
-  for (const e of upper) {
-    if (e.kind === 'ladder' || e.kind === 'ram') drawSiegeEntity(ctx, g, e, t);
+  const all = towers;
+  for (const e of ground) all.push(e);
+  for (const e of upper) all.push(e);
+  all.sort(byRenderY);
+  for (const e of all) {
+    if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower') drawSiegeEntity(ctx, g, e, t);
     else drawUnitEntity(ctx, g, e, t);
   }
   drawTowerBadges(ctx, g);

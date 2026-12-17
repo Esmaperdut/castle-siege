@@ -8,7 +8,7 @@ import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
 import { findPostSpot } from './defenders.js';
 import {
-  nid, sfx, getSegment, getSlot, getInvader,
+  nid, sfx, getSegment, getSlot, getInvader, engineOnBreach,
   addGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals,
 } from './state.js';
@@ -595,10 +595,9 @@ export function damageSegment(g, segId, amount) {
     sfx(g, 'breach');
     g.hitstop = Math.max(g.hitstop, 0.05);
     g.events.emit('breach', { seg });
+    // a ladder or tower falls only if it leans on the stretch of wall that came down
     for (const s of g.sieges) {
-      if ((s.kind === 'ladder' || s.kind === 'tower') && !s.remove && s.state !== 'destroyed' && s.segId === segId) {
-        destroySiege(g, s, 'fell');
-      }
+      if (!s.remove && s.state !== 'destroyed' && s.segId === segId && engineOnBreach(g, s)) destroySiege(g, s, 'fell');
     }
   }
 }
