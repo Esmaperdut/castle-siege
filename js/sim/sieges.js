@@ -277,7 +277,8 @@ const CARRY_SLACK = 10;   // px a carrier may trail its place before the ladder 
 const CARRY_LET_GO = 3;   // s a carrier held fast short of its place lets go of the ladder
 /**
  * A carrier's place on its ladder: beside it (alternate sides, pairs further back), or, where
- * that is stone, tucked in behind it on the line it has just travelled.
+ * stone stands there or between it and the ladder (the thin causeway parapet the ladder has
+ * just rounded), tucked in behind it on the line it has just travelled.
  */
 function carryPlace(g, s, c) {
   const k = c.carrySeat || 0;
@@ -287,9 +288,30 @@ function carryPlace(g, s, c) {
   const back = 16 + Math.floor(k / 2) * 14;
   const x = s.x - dv.x * back + pv.x * side * 13;
   const y = s.y - dv.y * back + pv.y * side * 13;
-  if (!invaderSolidAt(g, x, y)) return { x, y };
-  const tb = 26 + k * 12;
-  return { x: s.x - dv.x * tb, y: s.y - dv.y * tb };
+  if (groundClear(g, s.x, s.y, x, y)) return { x, y };
+  return trailPoint(s, 26 + k * 12);
+}
+
+/** True when nothing an invader can't walk through lies on the straight line a-b. */
+function groundClear(g, ax, ay, bx, by) {
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 3));
+  for (let i = 1; i <= n; i++) if (invaderSolidAt(g, ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n)) return false;
+  return true;
+}
+
+const TRAIL_STEP = 4;   // px between the points a carried ladder remembers of its way
+const TRAIL_LEN = 24;   // points kept: ~90 px, more than the last carrier's place behind it
+/** The point `back` px behind the ladder along the way it actually came. */
+function trailPoint(s, back) {
+  let px = s.x, py = s.y, left = back;
+  const tr = s.trail || [];
+  for (let i = tr.length - 1; i >= 0; i--) {
+    const d = Math.hypot(tr[i].x - px, tr[i].y - py);
+    if (d >= left) return { x: px + ((tr[i].x - px) * left) / d, y: py + ((tr[i].y - py) * left) / d };
+    left -= d; px = tr[i].x; py = tr[i].y;
+  }
+  const dv = dirVec(s.dir); // a fresh ladder: straight back along its heading
+  return { x: px - dv.x * left, y: py - dv.y * left };
 }
 
 export function updateSiege(g, s, dt) {
@@ -318,6 +340,12 @@ export function updateSiege(g, s, dt) {
       const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
       const lagging = carriers.some((c) => { const p = carryPlace(g, s, c); return dist(c.x, c.y, p.x, p.y) > CARRY_SLACK; });
       const arrived = !lagging && engineAdvance(g, s, gp, dt);
+      const tr = s.trail || (s.trail = []);
+      const last = tr[tr.length - 1];
+      if (!last || Math.hypot(s.x - last.x, s.y - last.y) >= TRAIL_STEP) {
+        tr.push({ x: s.x, y: s.y });
+        if (tr.length > TRAIL_LEN) tr.shift();
+      }
       const dv = dirVec(s.dir);
       for (const c of carriers) {
         const p = carryPlace(g, s, c);

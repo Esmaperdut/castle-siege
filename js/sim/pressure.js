@@ -54,8 +54,10 @@ export function applyCrowdPressure(g, dt) {
     if (inv.state === 'death' || inv.remove || inv.layer !== 0 || inv.role === 'archer') continue;
     if (inv.attacking || inv.climbing || inv.descending || !inv.entered || !inv.cfg) continue;
     const per = share * dt / (inv.cfg.atkDur || 1);
-    if (inv.hackWait && inv.segId && !g.breached.has(inv.segId)) {
-      const seg = getSegment(g, inv.segId);
+    // the wall or gate it is waiting at (an inner gate, past the outer wall it was sent to)
+    const waitSeg = inv._hackSeg || inv.segId;
+    if (inv.hackWait && waitSeg && !g.breached.has(waitSeg)) {
+      const seg = getSegment(g, waitSeg);
       if (seg && rectDist(inv.x, inv.y, seg) <= REACH) {
         acc.seg[seg.id] = (acc.seg[seg.id] || 0) + per * (inv.cfg.chip || 0) * g.diff.dmgMul * wallDmgMul(inv.cfg);
         continue;
