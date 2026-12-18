@@ -82,8 +82,9 @@ function unitOccluders(g) {
   // the ink outline is drawn centred on the stone's edge: half its width lies outside
   const INK = 1.5;
   // the wall-walks, and the gatehouses (drawn on their own rectangles, which stand a few
-  // pixels proud of the wall on some maps)
-  const gates = c.segments.filter((sg) => sg.kind === 'gate' && !(g.breached && g.breached.has(sg.id)));
+  // pixels proud of the wall on some maps). Not an inner gate (Greyhorn's citadel gate): that
+  // is a passage at ground level with two wooden leaves, nothing to stand behind
+  const gates = c.segments.filter((sg) => sg.kind === 'gate' && !sg.inner && !(g.breached && g.breached.has(sg.id)));
   for (const r of [...(c.ramparts || []), ...gates]) {
     const horiz = r.w >= r.h;
     // its visible south face: the inner north wall's is shorter
