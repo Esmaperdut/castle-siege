@@ -66,8 +66,8 @@ function drawFootMarkers(ctx, g, list) {
 //  Masonry in front of ground units. The castle is baked under every unit, so a man standing
 //  against a wall had his spear and shoulder painted across its top. A ground unit beside or
 //  behind a wall or tower is hidden wherever the masonry is drawn: the walls read as tall.
-//  (A giant towers over them: only its lower body, up to the wall's height, is hidden, so the
-//  club it swings at the men on the wall-walk shows. A unit in front of a wall's visible face
+//  (A towering unit - a giant, a charnel hulk - stands over them: only its lower body, up to
+//  the wall's height, is hidden, so the club it swings at the men on the wall-walk shows. A unit in front of a wall's visible face
 //  is not behind it at all.)
 // ---------------------------------------------------------------------
 
@@ -133,10 +133,10 @@ function clipUnitBehindMasonry(ctx, g, u) {
     shape();
     ctx.clip('evenodd');
   };
-  const tall = !!(u.cfg && u.cfg.reachUp);
+  const tall = !!(u.cfg && u.cfg.towering);
   for (const o of unitOccluders(g)) {
     if (u.y >= o.frontY) continue; // in front of it
-    const top = tall ? u.y - o.height : -Infinity; // a giant clears the masonry above its height
+    const top = tall ? u.y - o.height : -Infinity; // a towering unit clears the masonry above its height
     if (o.kind === 'rect') {
       const y0 = Math.max(o.y, top);
       const y1 = o.y + o.h;

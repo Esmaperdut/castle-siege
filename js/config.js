@@ -21,6 +21,10 @@ export const GOLD_PER_SEC = 10;
 // (a gate it waits its turn at, a hold it is massed around) — see sim/pressure.js
 // Walls and gates are half again as resistant to units (blades, crowds pressing, arrows in a
 // wooden gate, a giant toppling onto them): units do 2/3 of their damage; rams do it all.
+// So do the great beasts marked `wallBreaker` (Troll, Giant, Charnel Hulk): their blows land
+// on a wall as hard as a ram's.
+// `towering` units (Giant, Charnel Hulk) stand taller than the deepest wall-walk (56-72 px):
+// masonry hides only their legs, up to the wall's height. (A Troll, 45 px, does not.)
 export const UNIT_WALL_DMG_MUL = 2 / 3;
 export const CROWD_PRESSURE = 0.1;            // passive treasury income
 
@@ -167,7 +171,7 @@ export const INVADERS = {
   // Trolls: regenerating, dim-witted wall-wreckers.
   ork_troll: {
     id: 'ork_troll', name: 'Troll', faction: 'ork', hp: 460, dmg: 30, range: 36, atkDur: 1.9,
-    speed: 31, bounty: 40, chip: 26,
+    speed: 31, bounty: 40, chip: 26, wallBreaker: true,
     regen: 9, burnStops: 5, cleave: 2, noClimb: true,
     stupid: { every: [5, 11], chance: 0.4, dur: 1.4 },
     blurb: 'Regenerates 9 HP/s unless scalded by OIL (stops regen 5s). Club cleaves 2. Too heavy to climb; sometimes forgets what it was doing.',
@@ -175,7 +179,7 @@ export const INVADERS = {
   // Giants: walking battering rams that swat defenders off the battlements.
   ork_giant: {
     id: 'ork_giant', name: 'Giant', faction: 'ork', hp: 1150, dmg: 48, range: 46, atkDur: 2.7,
-    speed: 23, bounty: 120, chip: 85,
+    speed: 23, bounty: 120, chip: 85, wallBreaker: true, towering: true,
     stomp: 50, reachUp: 72, noClimb: true, topple: { len: 110, width: 30, unitDmg: 70, wallDmg: 120 },
     blurb: 'Smashes walls like a ram (85 per blow), STOMPS everything nearby, and plucks defenders off the ramparts. Falls FORWARD when slain, crushing all in its path.',
   },
@@ -252,7 +256,7 @@ export const INVADERS = {
   },
   undead_hulk: {
     id: 'undead_hulk', name: 'Charnel Hulk', faction: 'undead', hp: 640, dmg: 34, range: 40, atkDur: 2.0,
-    speed: 25, bounty: 55, chip: 40, noClimb: true, cleave: 2,
+    speed: 25, bounty: 55, chip: 40, wallBreaker: true, towering: true, noClimb: true, cleave: 2,
     burst: { type: 'undead_zombie', count: 3 },
     blurb: 'Stitched from many bodies. Its cleaver smashes walls (40 per blow) and cleaves 2. When it falls it BURSTS: 3 Plague Zombies crawl out. Kill it away from your men.',
   },

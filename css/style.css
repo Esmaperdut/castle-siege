@@ -1272,3 +1272,23 @@ h2 {
   .castle-row, .diff-row, .codex-grid { grid-template-columns: 1fr; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* pause panel: the recorded match's id (local play only) */
+.match-id {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  margin: 0.5em 0 0.2em;
+  font-size: 0.72em;
+  color: var(--text-dim);
+}
+.match-id.hidden { display: none; }
+.match-id-lbl { letter-spacing: 0.08em; }
+.match-id code {
+  color: #e6dac1;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 0.2em 0.5em;
+  user-select: all;
+}
+.btn-ghost.btn-xs { font-size: 0.9em; padding: 0.25em 0.7em; }

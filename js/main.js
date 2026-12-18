@@ -19,6 +19,7 @@ import { ORK_UNIT_TYPES } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
+import { matchLog } from './matchLog.js';
 import {
   FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES,
   DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS, realSeconds,
@@ -44,6 +45,9 @@ const btnCodex = document.getElementById('btnCodex');
 const btnCodexPause = document.getElementById('btnCodexPause');
 const btnCloseCodex = document.getElementById('btnCloseCodex');
 const btnResume = document.getElementById('btnResume');
+const matchIdRow = document.getElementById('matchIdRow');
+const matchIdText = document.getElementById('matchIdText');
+const btnCopyMatchId = document.getElementById('btnCopyMatchId');
 const btnRestartPause = document.getElementById('btnRestartPause');
 const btnMenuPause = document.getElementById('btnMenuPause');
 const btnRematch = document.getElementById('btnRematch');
@@ -680,6 +684,7 @@ function startMatch() {
     rules: { ...battleRules },
     seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
   });
+  matchLog.start(game);
   attachAudio(game, audio);
   game.muted = audio.isMuted();
   game.onEnd = () => { /* resolved in the loop */ };
@@ -699,6 +704,8 @@ function togglePause(force) {
   if (wantPaused && screen === 'playing') {
     screen = 'paused';
     hudDirty = true;
+    matchLog.mark(game, 'pause');
+    showMatchId();
     show(pauseScreen, true);
     audio.uiClick();
   } else if (!wantPaused && screen === 'paused') {
@@ -710,7 +717,16 @@ function togglePause(force) {
   }
 }
 
+// local play only: the recorded match's id, to hand over a moment for investigation
+function showMatchId() {
+  if (!matchIdRow) return;
+  const id = matchLog.id;
+  show(matchIdRow, !!id);
+  if (id) { matchIdText.textContent = id; btnCopyMatchId.textContent = 'COPY'; }
+}
+
 function toTitle() {
+  matchLog.end(game, 'quit');
   closeCodex(true);
   screen = 'title';
   game = null;
@@ -749,6 +765,7 @@ function onMatchEnd(result) {
   hoverUnitType = null;
   screen = 'ended';
   const g = game;
+  matchLog.end(g, result);
   const win = result === 'victory';
   endTitle.textContent = win ? 'THE KEEP HOLDS' : 'THE KEEP HAS FALLEN';
   endTitle.classList.toggle('defeat', !win);
@@ -911,6 +928,14 @@ if (btnCodex) btnCodex.addEventListener('click', () => { btnCodex.blur(); openCo
 if (btnCodexPause) btnCodexPause.addEventListener('click', () => { btnCodexPause.blur(); openCodex(); });
 if (btnCloseCodex) btnCloseCodex.addEventListener('click', () => { btnCloseCodex.blur(); closeCodex(); });
 btnResume.addEventListener('click', () => { btnResume.blur(); togglePause(false); });
+if (btnCopyMatchId) btnCopyMatchId.addEventListener('click', () => {
+  btnCopyMatchId.blur();
+  const id = matchLog.id;
+  if (!id) return;
+  const done = () => { btnCopyMatchId.textContent = 'COPIED'; };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(id).then(done, () => {});
+  else { const r = document.createRange(); r.selectNodeContents(matchIdText); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand('copy'); done(); }
+});
 btnRestartPause.addEventListener('click', () => { btnRestartPause.blur(); startMatch(); });
 btnMenuPause.addEventListener('click', () => { btnMenuPause.blur(); toTitle(); });
 btnRematch.addEventListener('click', () => { btnRematch.blur(); startMatch(); });
@@ -996,6 +1021,7 @@ function frame(now) {
     let steps = 0;
     while (acc >= FIXED_DT && steps < maxSteps) {
       stepGame(game, FIXED_DT);
+      matchLog.tick(game);
       acc -= FIXED_DT;
       steps++;
     }

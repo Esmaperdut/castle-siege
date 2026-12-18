@@ -2017,8 +2017,11 @@ function hackWall(g, inv, seg, dt, allowReroute) {
   const hackHold = inv.attacking ? 3 : 0;
   const inReach = faceDistNow <= segReach + hackHold;
   // it closes up to its spot on the contact line before it swings (not from the edge of its
-  // reach); one it cannot get to (a body in the way) it strikes from as near as it can, below
-  const atHackSpot = inReach && dd <= 2.5 + hackHold * 2;
+  // reach); one it cannot get to (a body in the way) it strikes from as near as it can, below.
+  // A blow once begun lands while the wall is in reach: shoved off its spot by the crowd
+  // mid-swing it steps back only after the blow (a troll's 1.9 s swing was lost every time)
+  const midSwing = inv.attacking && !inv.hitFired;
+  const atHackSpot = inReach && (midSwing || dd <= 2.5 + hackHold * 2);
   if (!atHackSpot && !inReach && dd <= 10 && inv.layer === 0 && claim && claim.rank === 1) {
     // its spot is in the second row and its weapon is short: it waits its turn there, facing
     // the wall, till a front-row spot opens (it is then promoted straight forward)
@@ -2091,7 +2094,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
     if (swat) {
       invaderStrikeUnit(g, inv, swat);
     } else if (inv.cfg.chip > 0) {
-      let chipDmg = inv.cfg.chip * g.diff.dmgMul * UNIT_WALL_DMG_MUL;
+      let chipDmg = inv.cfg.chip * g.diff.dmgMul * (inv.cfg.wallBreaker ? 1 : UNIT_WALL_DMG_MUL);
       let pounceGate = false;
       if (inv.cfg.pounce && seg.kind === 'gate' && (inv._runDist || 0) >= inv.cfg.pounce.dist) {
         chipDmg *= inv.cfg.pounce.mul;

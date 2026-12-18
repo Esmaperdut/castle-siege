@@ -39,6 +39,8 @@ const PORT = 8790;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 
 const server = createServer(async (req, res) => {
+  // the game's local match recorder (js/matchLog.js): accept and drop, audits are not logged
+  if (req.method === 'POST' && req.url.startsWith('/__matchlog/')) { req.resume(); res.writeHead(204); res.end(); return; }
   try {
     const path = normalize(decodeURIComponent(req.url.split('?')[0])).replace(/^([.][.][/\\])+/, '');
     // on win32 normalize('/') is '\' — treat both as the site root
