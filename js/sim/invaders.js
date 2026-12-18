@@ -8,7 +8,7 @@ import { ORK_UNIT_TYPES } from '../orkArt.js';
 import {
   INVADERS, KEEP_ASSAULT, ARCHER_IDLE_ASCENT, SIEGE, INVADER_SPEED_MUL,
   bodyRadius, crowdTraits, getBreachDoctrine, AGILE_FLANKERS, HEAVY_LINEBREAKERS, WIDE_ROAD,
-  UNIT_WALL_DMG_MUL, beastWallMul,
+  wallDmgMul,
 } from '../config.js';
 import { clamp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitPopup } from '../particles.js';
@@ -2076,7 +2076,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
     if (swat) {
       invaderStrikeUnit(g, inv, swat);
     } else if (inv.cfg.chip > 0) {
-      let chipDmg = inv.cfg.chip * g.diff.dmgMul * (inv.cfg.wallBreaker ? 1 : UNIT_WALL_DMG_MUL) * beastWallMul(inv.cfg);
+      let chipDmg = inv.cfg.chip * g.diff.dmgMul * wallDmgMul(inv.cfg);
       let pounceGate = false;
       if (inv.cfg.pounce && seg.kind === 'gate' && (inv._runDist || 0) >= inv.cfg.pounce.dist) {
         chipDmg *= inv.cfg.pounce.mul;

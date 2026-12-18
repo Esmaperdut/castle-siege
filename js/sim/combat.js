@@ -2,7 +2,7 @@
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
 import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut } from '../castles.js';
-import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE, UNIT_WALL_DMG_MUL, beastWallMul } from '../config.js';
+import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE, UNIT_WALL_DMG_MUL, wallDmgMul } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
@@ -358,7 +358,7 @@ function giantTopple(g, inv) {
     const sx = clamp(midX, seg.x, seg.x + seg.w);
     const sy = clamp(y, seg.y, seg.y + seg.h);
     if (inLine(sx, sy) || dist(sx, sy, x1, y) < 18) {
-      damageSegment(g, seg.id, tp.wallDmg * UNIT_WALL_DMG_MUL * beastWallMul(inv.cfg));
+      damageSegment(g, seg.id, tp.wallDmg * wallDmgMul(inv.cfg));
       emitPopup(g.fx, sx, sy - 24, 'GIANT FELL ON THE WALL!', '#ff9a7a', 11);
       break;
     }

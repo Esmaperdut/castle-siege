@@ -22,18 +22,17 @@ export const START_GOLD = 150;
 export const GOLD_PER_SEC = 10;
 // share of its blow an attacker adds to an objective it has reached but can't strike
 // (a gate it waits its turn at, a hold it is massed around) — see sim/pressure.js
-// Walls and gates are half again as resistant to units (blades, crowds pressing, arrows in a
-// wooden gate, a giant toppling onto them): units do 2/3 of their damage; rams do it all.
-// So do the great beasts marked `wallBreaker` (Troll, Giant, Charnel Hulk): their blows land
-// on a wall as hard as a ram's.
-// On top of that, everything those great beasts do to a wall or gate (blows, the weight of one
-// waiting at a gate, a giant toppling onto one) is half as much again: BEAST_WALL_MUL.
+// How much of a unit's damage a wall or gate takes (rams take none of this: they do it all).
+// Masonry and oak shrug off most of what units do (blades, crowds pressing, arrows in a wooden
+// gate): UNIT_WALL_DMG_MUL. The great beasts marked `wallBreaker` (Troll, Giant, Charnel Hulk)
+// do twice what a ram would, in everything they do to one: their blows, the weight of one
+// waiting at a gate, a giant toppling onto it: BEAST_WALL_MUL.
 // `towering` units (Giant, Charnel Hulk) stand taller than the deepest wall-walk (56-72 px):
 // masonry hides only their legs, up to the wall's height. (A Troll, 45 px, does not.)
-export const UNIT_WALL_DMG_MUL = 2 / 3;
-export const BEAST_WALL_MUL = 1.5;
-/** The great beasts' extra on walls and gates (1 for every other unit). */
-export const beastWallMul = (cfg) => (cfg && cfg.wallBreaker ? BEAST_WALL_MUL : 1);
+export const UNIT_WALL_DMG_MUL = 0.53;
+export const BEAST_WALL_MUL = 2;
+/** The share of a unit's damage a wall or gate takes from it. */
+export const wallDmgMul = (cfg) => (cfg && cfg.wallBreaker ? BEAST_WALL_MUL : UNIT_WALL_DMG_MUL);
 export const CROWD_PRESSURE = 0.1;            // passive treasury income
 
 // ---------------------------------------------------------------- commander

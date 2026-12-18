@@ -1182,16 +1182,19 @@ function findRepairTarget(g, d, prevRepairId = null) {
   return best;
 }
 
+// a little room between a mason and the stone it works on, whichever wall
+const MASON_WALL_GAP = 2;
+
 function innerFacePoint(seg, lat = 0, dep = 18) {
   const cx = seg.x + seg.w * 0.5;
   const cy = seg.y + seg.h * 0.5;
   switch (seg.approachDir) {
     // (a south wall is below the feet: the body rises away from it, so the feet come closer,
     // as they do to any wall below them on the courtyard floor)
-    case 'up': return { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: seg.y - Math.max(dep * 0.5, dep - 9) };
-    case 'down': return { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: seg.y + seg.h + dep };
-    case 'right': return { x: seg.x + seg.w + dep, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) };
-    case 'left': return { x: seg.x - dep, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) };
+    case 'up': return { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: seg.y - Math.max(dep * 0.5, dep - 9) - MASON_WALL_GAP };
+    case 'down': return { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: seg.y + seg.h + dep + MASON_WALL_GAP };
+    case 'right': return { x: seg.x + seg.w + dep + MASON_WALL_GAP, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) };
+    case 'left': return { x: seg.x - dep - MASON_WALL_GAP, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) };
     default: return { x: cx, y: cy };
   }
 }

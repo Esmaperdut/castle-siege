@@ -1,7 +1,7 @@
 // Crowd pressure. An attacker that has reached its objective — the wall/gate it is breaking, or the base
 // of a hold — but can't strike it (every slot taken, or the way up held) still pushes on
 // it: it adds a share of its blow. Numbers then count even where the front is narrow.
-import { CROWD_PRESSURE, MORALE, UNIT_WALL_DMG_MUL, beastWallMul } from '../config.js';
+import { CROWD_PRESSURE, MORALE, wallDmgMul } from '../config.js';
 import { rectDist } from '../utils.js';
 import { isPointInZone } from '../castles.js';
 import { getSegment } from './state.js';
@@ -57,7 +57,7 @@ export function applyCrowdPressure(g, dt) {
     if (inv.hackWait && inv.segId && !g.breached.has(inv.segId)) {
       const seg = getSegment(g, inv.segId);
       if (seg && rectDist(inv.x, inv.y, seg) <= REACH) {
-        acc.seg[seg.id] = (acc.seg[seg.id] || 0) + per * (inv.cfg.chip || 0) * g.diff.dmgMul * UNIT_WALL_DMG_MUL * beastWallMul(inv.cfg);
+        acc.seg[seg.id] = (acc.seg[seg.id] || 0) + per * (inv.cfg.chip || 0) * g.diff.dmgMul * wallDmgMul(inv.cfg);
         continue;
       }
     }
