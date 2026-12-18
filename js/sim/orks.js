@@ -38,7 +38,7 @@ function lerpRange(g, [a, b]) {
 /** Free to act on its own (not glued to an engine, ladder, stair or road entry). */
 function freeAgent(inv) {
   return inv.entered && !inv.climbing && !inv.descending && !inv.ladderId
-    && !inv.ramId && !inv.towerId && !inv.insideTower && inv.layer === 0;
+    && !inv.towerId && !inv.insideTower && inv.layer === 0;
 }
 
 function nearestThreat(g, inv, radius) {

@@ -44,7 +44,6 @@ export function tryReassemble(g, inv, sourceType) {
   inv.risingT = 0;
   // let go of any engine it was carrying or crewing
   inv.ladderId = null;
-  inv.ramId = null;
   inv.towerId = null;
   for (const s of g.sieges) {
     const i = s.carrierIds ? s.carrierIds.indexOf(inv.id) : -1;

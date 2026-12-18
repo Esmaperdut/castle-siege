@@ -6,7 +6,7 @@ import { WORLD_W, WORLD_H, getCastle, getZoneAt, getKeeps, setClosedGates, inBre
 import { bakeAnyCastleBase } from '../artStyle.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS, SIEGE,
-  BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
+  BUFF_ATK_SPEED, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
   getDifficulty, getDirector, DIRECTORS, INVADERS, BATTLE_RULES, bodyRadius,
 } from '../config.js';
 import { makeFx } from '../particles.js';
@@ -484,7 +484,6 @@ export function buildSnapshot(g) {
       radius: +g.auraRadius.toFixed(0),
       buffed: g.defenders.filter((d) => d.buffed && d.state !== 'death').length,
       atkSpeedBonus: BUFF_ATK_SPEED,
-      dmgReduction: BUFF_DMG_REDUCTION,
     },
     surges: {
       launched: g.director.launchedCount,

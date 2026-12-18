@@ -9,7 +9,7 @@
 
 import { drawInnerGateLeaves } from './gorgeTerrain.js';
 import { drawRebuildTag } from './breachArt.js';
-import { WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
+import { isOnStair, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
 import {
   drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
@@ -78,7 +78,12 @@ function unitOccluders(g) {
   const c = g.castle;
   const list = [];
   const gaps = c.segments.filter((sg) => g.breached && g.breached.has(sg.id));
-  for (const r of c.ramparts || []) {
+  // the ink outline is drawn centred on the stone's edge: half its width lies outside
+  const INK = 1.5;
+  // the wall-walks, and the gatehouses (drawn on their own rectangles, which stand a few
+  // pixels proud of the wall on some maps)
+  const gates = c.segments.filter((sg) => sg.kind === 'gate' && !(g.breached && g.breached.has(sg.id)));
+  for (const r of [...(c.ramparts || []), ...gates]) {
     const horiz = r.w >= r.h;
     // its visible south face: the inner north wall's is shorter
     const faceH = isInCourtyardArea(c, r.x + r.w * 0.5, r.y + r.h + 2, 0) ? INNER_NORTH_FACE_H : WALL_FACE_H;
@@ -95,12 +100,12 @@ function unitOccluders(g) {
       const y = horiz ? r.y : a;
       const w = horiz ? b - a : r.w;
       const h = (horiz ? r.h : b - a) + faceH;
-      list.push({ kind: 'rect', x, y, w, h, frontY: y + h, height: WALL_FACE_H });
+      list.push({ kind: 'rect', x: x - INK, y: y - INK, w: w + INK * 2, h: h + INK, frontY: y + h, height: WALL_FACE_H });
     }
   }
   for (const tw of c.towers) {
     const drum = towerDrumH(c, tw);
-    list.push({ kind: 'tower', x: tw.x, y: tw.y, r: tw.r, drum, frontY: tw.y + drum, height: Math.max(drum, WALL_FACE_H) });
+    list.push({ kind: 'tower', x: tw.x, y: tw.y, r: tw.r + INK, drum, frontY: tw.y + drum, height: Math.max(drum, WALL_FACE_H) });
   }
   g._unitOcc = { key, castle: c, list };
   return list;
@@ -119,6 +124,7 @@ function circleBelow(ctx, cx, cy, r, top) {
 function clipUnitBehindMasonry(ctx, g, u) {
   const BIG = 600;
   const reach = 130; // the widest unit art (a giant and its club) from its feet
+  const below = 12;  // how far unit art reaches below the feet (shields, blades, a stride)
   let clipped = false;
   const cut = (shape) => {
     if (!clipped) { ctx.save(); clipped = true; }
@@ -134,10 +140,10 @@ function clipUnitBehindMasonry(ctx, g, u) {
     if (o.kind === 'rect') {
       const y0 = Math.max(o.y, top);
       const y1 = o.y + o.h;
-      if (y1 <= y0 || o.x > u.x + reach || o.x + o.w < u.x - reach || y0 > u.y + 4) continue;
+      if (y1 <= y0 || o.x > u.x + reach || o.x + o.w < u.x - reach || y0 > u.y + below) continue;
       cut(() => ctx.rect(o.x, y0, o.w, y1 - y0));
     } else {
-      if (Math.abs(o.x - u.x) > o.r + reach || o.y - o.r > u.y + 4 || o.y + o.drum + o.r <= top) continue;
+      if (Math.abs(o.x - u.x) > o.r + reach || o.y - o.r > u.y + below || o.y + o.drum + o.r <= top) continue;
       // its round top, its drum and its round foot, each cut at `top` (each its own clip: an
       // even-odd path of overlapping parts would leave holes where they overlap)
       if (o.y + o.r > top) cut(() => circleBelow(ctx, o.x, o.y, o.r, top));
@@ -154,7 +160,8 @@ function clipUnitBehindMasonry(ctx, g, u) {
 function drawUnitEntity(ctx, g, u, t) {
   if (u.insideTower) return;
   // a ground unit is hidden where the masonry it stands behind or beside is in front of it
-  if (u.layer === 0 && !u.climbing && !u.descending && clipUnitBehindMasonry(ctx, g, u)) {
+  // (one on a stair is on the masonry, not behind it)
+  if (u.layer === 0 && !u.climbing && !u.descending && !isOnStair(g.castle, u.x, u.y, 0) && clipUnitBehindMasonry(ctx, g, u)) {
     try { drawUnitBody(ctx, g, u, t); } finally { ctx.restore(); }
     return;
   }

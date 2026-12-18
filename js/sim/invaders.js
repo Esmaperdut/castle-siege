@@ -147,7 +147,7 @@ export function spawnInvader(g, type, roadId, role = 'assault') {
     role,
     roadId: road.id,
     segId: road.targetSegment,
-    ladderId: null, towerId: null, ramId: null,
+    ladderId: null, towerId: null,
     climbing: false, climbT: 0,
     inCourt: false, onRampart: false,
     entered: isInsideNavBounds(sx, sy, 16),
@@ -403,20 +403,83 @@ export function invaderIsKeepRush(g, inv) {
   return (inv.keepRoll || 0) < KEEP_ASSAULT.keepPct;
 }
 
+// An engine takes on only as many attackers as it can lift in ASCENT_WINDOW seconds: those
+// climbing it, queued at its foot or walking to it. The rest keep to their own target, so a
+// ladder that docks no longer drags a whole gate mob off and back again when it falls.
+const ASCENT_WINDOW = 10;
+function ascentCap(s) {
+  const lift = s.kind === 'tower' ? (SIEGE.tower.capacity || 3) : (s.capacity || 2);
+  const dur = s.kind === 'tower' ? SIEGE.tower.bridgeTransit : (s.climbDur || SIEGE.ladder.climbDur);
+  return Math.ceil(lift * ASCENT_WINDOW / dur);
+}
+const ASCENT_RADIUS = 260; // how far a wall attacker looks for a docked ladder or tower
+const isStriking = (u) => u.attacking && u.dbg === 'hack';
+// wall attackers not striking (waiting, back row, walking up): first in line for a ladder
+const FREE_DBG = new Set(['hack-backrow', 'hack-wait', 'hack-queue', 'stand-walk', 'gate-approach']);
+function climbableNow(s) {
+  if (s.remove || s.state !== 'docked') return false;
+  return s.kind === 'ladder' || (s.kind === 'tower' && s.phase >= 1 && s.squadLeft <= 0);
+}
+/**
+ * Attackers each engine has taken on, and how many free wall attackers stand within reach of
+ * its foot (rebuilt once a tick; a walker renews its place each tick).
+ */
+function ascentTakers(g) {
+  if (g._takersAt === g.time && g._takers) return g._takers;
+  const m = new Map();
+  const free = new Map();
+  const feet = [];
+  for (const s of g.sieges) {
+    if (!climbableNow(s)) continue;
+    const slot = getSlot(g, s.slotId);
+    if (slot) feet.push({ id: s.id, x: slot.groundPt.x, y: slot.groundPt.y });
+  }
+  for (const u of g.invaders) {
+    if (u.state === 'death' || u.remove || u.layer !== 0) continue;
+    const id = u.ladderId ?? (g.time - (u._ascentAt ?? -9) < 0.25 ? u.ascentId : null);
+    if (id != null) { m.set(id, (m.get(id) || 0) + 1); continue; }
+    if (!FREE_DBG.has(u.dbg) || u.role === 'archer' || (u.cfg && u.cfg.noClimb) || u.inCourt) continue;
+    for (const f of feet) {
+      if (dist(u.x, u.y, f.x, f.y) <= ASCENT_RADIUS) free.set(f.id, (free.get(f.id) || 0) + 1);
+    }
+  }
+  m.free = free;
+  g._takers = m;
+  g._takersAt = g.time;
+  return m;
+}
+/** Walking to an engine's foot: hold a place among its takers. */
+function takeAscent(g, inv, s) {
+  if (inv.ascentId !== s.id || g.time - (inv._ascentAt ?? -9) >= 0.25) {
+    const m = ascentTakers(g);
+    m.set(s.id, (m.get(s.id) || 0) + 1);
+    const f = m.free.get(s.id) || 0;
+    if (f > 0 && FREE_DBG.has(inv.dbg)) m.free.set(s.id, f - 1); // counted as free this tick
+  }
+  inv.ascentId = s.id;
+  inv._ascentAt = g.time;
+}
+
 function findClimbableAscent(g, inv, seg, radius = 180) {
   if (inv.cfg && inv.cfg.noClimb) return null;
+  const takers = ascentTakers(g);
+  // one striking its wall goes last: only where the free attackers near the foot can't fill it
+  const striking = isStriking(inv);
+  const held = g.time - (inv._ascentAt ?? -9) < 0.25 ? inv.ascentId : null;
   let best = null;
   let bestScore = Infinity;
   for (const s of g.sieges) {
-    if (s.remove || s.state === 'destroyed') continue;
-    const isLadder = s.kind === 'ladder' && s.state === 'docked';
-    const isBridge = s.kind === 'tower' && s.state === 'docked' && s.phase >= 1 && s.squadLeft <= 0;
-    if (!isLadder && !isBridge) continue;
+    if (!climbableNow(s)) continue;
+    const isBridge = s.kind === 'tower';
     const slot = getSlot(g, s.slotId);
     if (!slot) continue;
+    if (s.id === held) return s; // keep to the one already chosen
+    const n = takers.get(s.id) || 0;
+    if (n + (striking ? takers.free.get(s.id) || 0 : 0) >= ascentCap(s)) continue;
     const dd = dist(inv.x, inv.y, slot.groundPt.x, slot.groundPt.y);
     if (dd > radius) continue;
-    const score = dd - (seg && s.segId === seg.id ? 90 : 0) - (isBridge ? 20 : 0);
+    // nearer, at its own wall, a bridge, and with fewer already making for it
+    const score = dd - (seg && s.segId === seg.id ? 90 : 0) - (isBridge ? 20 : 0) + n * 25;
     if (score < bestScore) { bestScore = score; best = s; }
   }
   return best;
@@ -1136,6 +1199,7 @@ function updateArcher(g, inv, dt) {
 
   if (ascent) {
     if (joinOrQueueLadder(g, inv, ascent, dt)) return;
+    takeAscent(g, inv, ascent);
     endAttack(inv);
     const slot = getSlot(g, ascent.slotId);
     const gp = slot ? slot.groundPt : { x: ascent.x, y: ascent.y };
@@ -1183,7 +1247,6 @@ export function updateInvader(g, inv, dt) {
 
   if (inv.routing) {
     endAttack(inv);
-    inv.ramId = null;
     inv.stairAssaultId = null;
     if (inv.descending) { stepDescent(g, inv, dt); return; }
     if (!inv.climbing) {
@@ -1245,11 +1308,6 @@ export function updateInvader(g, inv, dt) {
   if (!inv.entered && (inv.layer === 1 || isInsideNavBounds(inv.x, inv.y, 16))) inv.entered = true;
   if (isHorde(inv) && updateOrkTraits(g, inv, dt)) return;
 
-  if (inv.ramId) {
-    const ram = getSiege(g, inv.ramId);
-    if (ram && !ram.remove && ram.state === 'approach') return;
-    inv.ramId = null;
-  }
 
   if (inv.ladderId) {
     const ladder = getSiege(g, inv.ladderId);
@@ -1745,9 +1803,10 @@ export function updateInvader(g, inv, dt) {
   }
 
   if ((inv.seekCd || 0) > 0) inv.seekCd -= dt;
-  const ascent = (inv.seekCd || 0) <= 0 ? findClimbableAscent(g, inv, seg, 260) : null;
+  const ascent = (inv.seekCd || 0) <= 0 ? findClimbableAscent(g, inv, seg, ASCENT_RADIUS) : null;
   if (ascent) {
     if (joinOrQueueLadder(g, inv, ascent, dt)) return;
+    takeAscent(g, inv, ascent);
     inv.dbg = 'ladder-walk';
     endAttack(inv);
     const slot = getSlot(g, ascent.slotId);
@@ -1897,6 +1956,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
           const altAsc = findClimbableAscent(g, inv, null, 360);
           const altSlot = altAsc ? getSlot(g, altAsc.slotId) : null;
           if (altAsc && altSlot) {
+            takeAscent(g, inv, altAsc);
             inv._rerouteCd = g.time + 6;
             inv.hackWait = false;
             endAttack(inv);

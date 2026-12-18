@@ -75,7 +75,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
   }
   g.invaderGrid.forEachInRadius(gp.x, gp.y, boardRadius, (inv) => {
     if (s.climberIds.length >= capacity) return;
-    if (inv.layer !== 0 || inv.climbing || inv.descending || inv.ladderId || inv.ramId) return;
+    if (inv.layer !== 0 || inv.climbing || inv.descending || inv.ladderId) return;
     if (inv.cfg && inv.cfg.noClimb) return;
     if (dist(inv.x, inv.y, gp.x, gp.y) < boardRadius) startClimb(g, inv, s);
   });
@@ -173,7 +173,6 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   if (kind === 'ram') {
     const seg = g.director.pickRamTarget(road.side, startPt);
     if (!seg) return null;
-    const ork = g.faction === 'ork';
     const fr = factionSiege(g) ? factionSiege(g).ram : null;
     const maxHp = Math.round((fr ? fr.hp : SIEGE.ram.hp) * g.diff.hpMul);
     const s = {
@@ -183,7 +182,6 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
       segDmg: fr ? fr.segDmg : SIEGE.ram.segDmg,
       baseCycle: fr ? fr.cycle : SIEGE.ram.cycle,
       baseRoll: fr ? fr.rollSpeed : SIEGE.ram.rollSpeed,
-      trollPush: false,
       dir: entry.dir,
       x: startPt.x, y: startPt.y,
       waypoints: road.waypoints, wpIdx: startWpIdx,
@@ -195,27 +193,6 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
       rollSpeed: fr ? fr.rollSpeed : SIEGE.ram.rollSpeed,
     };
     registerSiege(g, s);
-
-    if (!opts.noCrew) {
-      const count = fr ? fr.crewCount : (SIEGE.ram.crewCount || 2);
-      for (let i = 0; i < count; i++) {
-        // An ork ram may be shoved by a Troll instead of its lead goblin.
-        const crewType = !fr ? 'invader_raider'
-          : (ork && i === 0 && opts.trollPush ? 'ork_troll' : fr.crewType);
-        const inv = spawnInvader(g, crewType, road.id, 'ram_crew');
-        if (inv && crewType === 'ork_troll') s.trollPush = true;
-        if (inv) {
-          const side = i % 2 === 0 ? -1 : 1;
-          const back = 14 + Math.floor(i / 2) * 14;
-          const cx = startPt.x - entry.edx * back + entry.epx * side * 20;
-          const cy = startPt.y - entry.edy * back + entry.epy * side * 20;
-          if (!invaderSolidAt(g, cx, cy)) { inv.x = cx; inv.y = cy; }
-          inv.entered = isInsideNavBounds(inv.x, inv.y, 16);
-          inv.ramId = s.id;
-          s.carrierIds.push(inv.id);
-        }
-      }
-    }
     return s;
   }
 
@@ -264,6 +241,8 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
         if (!invaderSolidAt(g, cx, cy)) { inv.x = cx; inv.y = cy; }
         inv.entered = isInsideNavBounds(inv.x, inv.y, 16);
         inv.ladderId = s.id;
+        inv.carrying = true;
+        inv.carrySeat = i; // its own place on the ladder, for the whole carry
         s.carrierIds.push(inv.id);
       }
     }
@@ -294,6 +273,25 @@ function kChanceOrk(g) {
   return [0.1, 0.22, 0.35, 0.48, 0.6][g.diff.rank ?? 2];
 }
 
+const CARRY_SLACK = 10;   // px a carrier may trail its place before the ladder waits for it
+const CARRY_LET_GO = 3;   // s a carrier held fast short of its place lets go of the ladder
+/**
+ * A carrier's place on its ladder: beside it (alternate sides, pairs further back), or, where
+ * that is stone, tucked in behind it on the line it has just travelled.
+ */
+function carryPlace(g, s, c) {
+  const k = c.carrySeat || 0;
+  const dv = dirVec(s.dir);
+  const pv = perpVec(s.dir);
+  const side = k % 2 === 0 ? -1 : 1;
+  const back = 16 + Math.floor(k / 2) * 14;
+  const x = s.x - dv.x * back + pv.x * side * 13;
+  const y = s.y - dv.y * back + pv.y * side * 13;
+  if (!invaderSolidAt(g, x, y)) return { x, y };
+  const tb = 26 + k * 12;
+  return { x: s.x - dv.x * tb, y: s.y - dv.y * tb };
+}
+
 export function updateSiege(g, s, dt) {
   s.flash = Math.max(0, s.flash - dt * 4);
   if (g.routing && s.kind === 'ram' && s.state === 'attack') return;
@@ -308,32 +306,40 @@ export function updateSiege(g, s, dt) {
 
   if (s.kind === 'ladder') {
     if (s.state === 'approach') {
+      // The carriers carry the ladder: each walks to its own place on it, and the ladder only
+      // moves on while every one of them is at its place.
       const carriers = s.carrierIds
         .map((id) => getInvader(g, id))
-        .filter((c) => c && c.state !== 'death' && !c.remove);
+        .filter((c) => c && c.state !== 'death' && !c.remove && c.carrying && c.ladderId === s.id);
       if (!carriers.length) {
         destroySiege(g, s, 'fell');
         return;
       }
       const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
-      const arrived = engineAdvance(g, s, gp, dt);
+      const lagging = carriers.some((c) => { const p = carryPlace(g, s, c); return dist(c.x, c.y, p.x, p.y) > CARRY_SLACK; });
+      const arrived = !lagging && engineAdvance(g, s, gp, dt);
       const dv = dirVec(s.dir);
-      const pv = perpVec(s.dir);
-      carriers.forEach((c, i) => {
-        const side = i % 2 === 0 ? -1 : 1;
-        const back = 16 + Math.floor(i / 2) * 14;
-        const nx = s.x - dv.x * back + pv.x * side * 13;
-        const ny = s.y - dv.y * back + pv.y * side * 13;
-        if (!invaderSolidAt(g, nx, ny)) {
-          c.x = nx;
-          c.y = ny;
-        }
+      for (const c of carriers) {
+        const p = carryPlace(g, s, c);
+        const x0 = c.x;
+        const y0 = c.y;
+        const d0 = dist(c.x, c.y, p.x, p.y);
+        const spd = Math.max(c.speed, s.rollSpeed * 1.5);
+        // far behind (knocked back, round an obstacle): find the way; close: step straight in
+        if (d0 > 24 && c.entered) invaderNavigateTo(g, c, p.x, p.y, spd, dt, 0.25);
+        else invaderToward(g, c, p.x, p.y, spd, dt);
+        const d1 = dist(c.x, c.y, p.x, p.y);
+        const moved = Math.hypot(c.x - x0, c.y - y0) > 0.05;
+        // one held fast (by a tower drum, a crowd), not just catching up, lets go after a
+        // while: the others carry on
+        const held = d1 > CARRY_SLACK && d1 > d0 - c.speed * dt * 0.25;
+        c._carryLagT = held ? (c._carryLagT || 0) + dt : 0;
+        if (c._carryLagT > CARRY_LET_GO) { c.carrying = false; c.ladderId = null; continue; }
         if (!c.entered && isInsideNavBounds(c.x, c.y, 16)) c.entered = true;
-        c.state = 'walk';
-        c.animT += dt * 1.6;
-        c.phase = c.animT % 1;
+        c.state = moved ? 'walk' : 'idle';
+        if (moved) { c.animT += dt * 1.6; c.phase = c.animT % 1; }
         c.facing = dv.x !== 0 ? (dv.x > 0 ? 1 : -1) : c.facing;
-      });
+      }
       if (arrived && slot) {
         s.state = 'docked';
         s.dockT = 0;
@@ -365,7 +371,9 @@ export function updateSiege(g, s, dt) {
         }
         for (const id of s.carrierIds) {
           const c = getInvader(g, id);
-          if (c && c.state !== 'death' && !c.remove && s.climberIds.indexOf(id) === -1) {
+          if (!c || !c.carrying) continue;
+          c.carrying = false;
+          if (c.state !== 'death' && !c.remove && c.ladderId === s.id && s.climberIds.indexOf(id) === -1) {
             s.climberIds.push(id);
           }
         }
@@ -503,88 +511,23 @@ export function updateSiege(g, s, dt) {
       s.pathGoal = null;
       s.wpIdx = isInsideNavBounds(s.x, s.y, 18) ? s.waypoints.length : Math.min(1, s.waypoints.length - 1);
       seg = next;
-      // the crew it docked with pick the ram back up for the new target — but only
-      // those still outside and close by; anyone already off fighting stays free
-      for (const id of s.carrierIds) {
-        const c = getInvader(g, id);
-        if (!c || c.state === 'death' || c.remove || c.ramId) continue;
-        if (c.layer !== 0 || c.inCourt || c.climbing || c.descending || c.ladderId || c.towerId) continue;
-        if (dist(c.x, c.y, s.x, s.y) <= 120) c.ramId = s.id;
-      }
     }
 
-    const liveCrew = s.carrierIds
-      .map((id) => getInvader(g, id))
-      .filter((c) => c && c.state !== 'death' && !c.remove);
-
     if (s.state === 'approach') {
-      // Only crew still attached push and are walked by the ram. Crew it released
-      // (at a dock, or when their own update dropped the link) run their own AI;
-      // steering them here as well made the two fight every frame.
-      const crew = liveCrew.filter((c) => c.ramId === s.id);
-      const speedMul = crew.length >= 2
-        ? 1.0
-        : crew.length === 1
-          ? SIEGE.ram.oneCrewSpeedMul
-          : SIEGE.ram.noCrewSpeedMul;
-      const trollMul = s.trollPush && crew.some((c) => c.type === 'ork_troll') ? ORK_SIEGE.ram.trollPush.speedMul : 1;
-      s.rollSpeed = (s.baseRoll || SIEGE.ram.rollSpeed) * speedMul * trollMul;
-
+      // a ram rolls itself (no crew) at a fixed share of its base speed
+      s.rollSpeed = (s.baseRoll || SIEGE.ram.rollSpeed) * SIEGE.ram.speedMul;
       const arrived = engineAdvance(g, s, seg.dockPoint, dt);
-      const dv = dirVec(s.dir);
-      const pv = perpVec(s.dir);
-      crew.forEach((c, i) => {
-        const side = i % 2 === 0 ? -1 : 1;
-        const back = 12 + Math.floor(i / 2) * 14;
-        const cand = [
-          { x: s.x - dv.x * back + pv.x * side * 20, y: s.y - dv.y * back + pv.y * side * 20 },
-          { x: s.x - dv.x * back - pv.x * side * 20, y: s.y - dv.y * back - pv.y * side * 20 },
-          { x: s.x - dv.x * (back + 6), y: s.y - dv.y * (back + 6) },
-        ];
-        let placed = false;
-        for (const pt of cand) {
-          if (!invaderSolidAt(g, pt.x, pt.y) && dist(c.x, c.y, pt.x, pt.y) <= 44) {
-            c.x = pt.x;
-            c.y = pt.y;
-            placed = true;
-            break;
-          }
-        }
-        if (!placed) {
-          const targetPt = cand.find((pt) => !invaderSolidAt(g, pt.x, pt.y)) || { x: s.x, y: s.y };
-          const crewSpd = Math.max(c.speed, s.rollSpeed * 1.25);
-          if (!c.entered) {
-            invaderToward(g, c, targetPt.x, targetPt.y, crewSpd, dt);
-          } else {
-            invaderNavigateTo(g, c, targetPt.x, targetPt.y, crewSpd, dt, 0.25);
-          }
-        }
-        if (!c.entered && isInsideNavBounds(c.x, c.y, 16)) c.entered = true;
-        c.state = 'walk';
-        c.animT += dt * 1.4;
-        c.phase = c.animT % 1;
-        c.facing = dv.x !== 0 ? (dv.x > 0 ? 1 : -1) : c.facing;
-      });
-
       if (arrived) {
         s.state = 'attack';
         s.atkT = 0;
         s.hitFired = false;
         s.dir = seg.approachDir;
-        for (const c of liveCrew) c.ramId = null;
       }
       return;
     }
 
     if (s.state === 'attack') {
-      const nearCrew = liveCrew.filter((c) => dist(c.x, c.y, s.x, s.y) <= 90).length;
-      const cycleMul = nearCrew >= 2
-        ? 1.0
-        : nearCrew === 1
-          ? SIEGE.ram.oneCrewCycleMul
-          : SIEGE.ram.noCrewCycleMul;
-      const trollNear = s.trollPush && liveCrew.some((c) => c.type === 'ork_troll' && dist(c.x, c.y, s.x, s.y) <= 90);
-      s.atkDur = (s.baseCycle || SIEGE.ram.cycle) * cycleMul * (trollNear ? ORK_SIEGE.ram.trollPush.cycleMul : 1);
+      s.atkDur = (s.baseCycle || SIEGE.ram.cycle) * SIEGE.ram.cycleMul;
 
       if (tickAttack(s, dt, SIEGE_TYPES.ram.hitPhase)) {
         const dv = dirVec(seg.approachDir);
@@ -627,7 +570,7 @@ function parkRam(g, s, dt) {
   if (!s.parkPt) { s._backing = false; return; }
   const faceDir = s.dir;
   s.wpIdx = s.waypoints ? s.waypoints.length : 0;
-  s.rollSpeed = (s.baseRoll || SIEGE.ram.rollSpeed) * SIEGE.ram.noCrewSpeedMul;
+  s.rollSpeed = (s.baseRoll || SIEGE.ram.rollSpeed) * SIEGE.ram.speedMul;
   const arrived = dist(s.x, s.y, s.parkPt.x, s.parkPt.y) < 4 || engineAdvance(g, s, s.parkPt, dt);
   s.dir = faceDir; // backs out, the head still toward the wall
   s._backing = !arrived;

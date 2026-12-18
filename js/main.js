@@ -100,7 +100,7 @@ window.addEventListener('resize', resize);
 function legendItems() {
   const items = [
     ['WASD', 'Move Commander (courtyard, stairs, ramparts, towers)'],
-    ['AURA', "Permanent aura: +25% attack speed, -25% damage taken"],
+    ['AURA', "Permanent aura: +20% attack speed, +20% gold from kills"],
   ];
   DEFENDER_ORDER.forEach((type) => {
     const c = DEFENDERS[type];

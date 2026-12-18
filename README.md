@@ -40,8 +40,8 @@ wherever they can reach them, and chew walls down until they breach.
 | 4 | Halberdier | 70g | Cleave + boiling-oil AoE; **2×** vs ladders & rams |
 | 5 | Castle Mason | 50g | Repairs walls within 130px; rebuilds a *clear* breach to 25% |
 
-Defenders inside the Commander's golden aura gain a **permanent passive: +25% attack speed,
-−25% damage taken** — no key press, the presence alone is the buff. Standing near the
+Defenders inside the Commander's golden aura gain a **permanent passive: +20% attack speed,
+and +20% gold for the kills they make** — no key press, the presence alone is the buff. Standing near the
 Commander is therefore part of every garrison plan.
 
 ## The siege

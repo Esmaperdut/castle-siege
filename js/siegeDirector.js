@@ -258,14 +258,14 @@ export function createSiegeDirector(g) {
     },
 
     scheduleWave(wave, baseDelay = 0) {
-      const { road, type, role, count = 1, gap = 0.5, side, trollPush = false } = wave;
+      const { road, type, role, count = 1, gap = 0.5, side } = wave;
       for (let i = 0; i < count; i++) {
         const siege = type === 'ladder' || type === 'tower' || type === 'ram';
         const delay = baseDelay + (siege ? i * gap : 0);
         if (siege) {
           const r = road || director.pickRoad(side).id;
           const actualDelay = director.reserveSiegeDelay(r, delay);
-          director.at(actualDelay, () => g.spawnSiege(type, r, { side, role, trollPush }));
+          director.at(actualDelay, () => g.spawnSiege(type, r, { side, role }));
         } else {
           director.at(delay, () => {
             const r = road || director.pickRoad(side).id;

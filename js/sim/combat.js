@@ -2,7 +2,7 @@
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
 import { isOnRampartSurface, getZoneAt, getOuterRects } from '../castles.js';
-import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE, UNIT_WALL_DMG_MUL } from '../config.js';
+import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE, UNIT_WALL_DMG_MUL } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
@@ -366,7 +366,7 @@ function giantTopple(g, inv) {
 
 export function damageDefender(g, d, amount, sourceType = null) {
   if (d.state === 'death' || d.remove) return;
-  let dmg = d.buffed ? amount * (1 - BUFF_DMG_REDUCTION) : amount;
+  let dmg = amount;
   const srcCfg = sourceType ? INVADERS[sourceType] : null;
   if (d.cfg && d.cfg.arrowResist && srcCfg && srcCfg.proj === 'arrow') {
     dmg *= (1 - d.cfg.arrowResist);
@@ -514,7 +514,6 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
     if (inv && inv.state !== 'death') {
       inv.ladderId = null;
       inv.towerId = null;
-      inv.ramId = null;
     }
   }
   s.climberIds.length = 0;

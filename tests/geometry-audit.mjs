@@ -907,28 +907,19 @@ try {
       archerIdleAscent15s = !climbedBefore12s && climbedAfter15s;
     }
 
-    // 3. Ram crew slowdown: uncrewed ram rolls ~55% as far as crewed ram
+    // 3. Crewless ram: it comes alone and rolls itself at its set pace
     let ramCrewSlowdown = false;
     {
       const g1 = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 303 });
       g1.director.nextTrickle = 1e9; g1.director.pending.length = 0;
+      const n0 = g1.invaders.length;
       const r1 = A.spawnSiege(g1, 'ram', 'road_s');
       r1.x = 640; r1.y = 662; r1.wpIdx = 1;
       const r1x0 = r1.x, r1y0 = r1.y;
-
-      const g2 = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 303 });
-      g2.director.nextTrickle = 1e9; g2.director.pending.length = 0;
-      const r2 = A.spawnSiege(g2, 'ram', 'road_s');
-      r2.x = 640; r2.y = 662; r2.wpIdx = 1;
-      const r2x0 = r2.x, r2y0 = r2.y;
-      for (const id of r2.carrierIds) {
-        const inv = g2.invaders.find((u) => u.id === id);
-        if (inv) { inv.hp = 0; inv.state = 'death'; inv.remove = true; }
-      }
-      for (let t = 0; t < 1.5; t += DT) { A.stepGameSeconds(g1, DT); A.stepGameSeconds(g2, DT); }
+      for (let t = 0; t < 1.5; t += DT) A.stepGameSeconds(g1, DT);
       const d1 = Math.hypot(r1.x - r1x0, r1.y - r1y0);
-      const d2 = Math.hypot(r2.x - r2x0, r2.y - r2y0);
-      ramCrewSlowdown = d1 > 55 && d2 < d1 * 0.68 && g1.ejectCount === 0 && g2.ejectCount === 0;
+      ramCrewSlowdown = g1.invaders.length === n0 && d1 > 35 && g1.ejectCount === 0;
+      out.P3_ramRoll = +d1.toFixed(1);
     }
 
     // 4. Persistent siege tower bridge: ground raiders cross after knights unload
@@ -1000,7 +991,7 @@ try {
       const oh = go.defenders.find((d) => d.type === 'defender_halberdier');
       oh.route = []; oh.x = 640; oh.y = 546; oh.layer = 1; oh.postX = 640; oh.postY = 546; oh.postLayer = 1;
       oh.oilCd = 0.05;
-      const oRam = A.spawnSiege(go, 'ram', 'road_s', { noCrew: true });
+      const oRam = A.spawnSiege(go, 'ram', 'road_s');
       oRam.x = 640; oRam.y = 598; oRam.state = 'attack'; oRam.wpIdx = oRam.waypoints.length;
       for (let t = 0; t < 2.5; t += DT) A.stepGameSeconds(go, DT);
       const oilHitRam = go.puddles.length > 0 && oRam.hp < oRam.maxHp;
@@ -1069,7 +1060,7 @@ try {
     };
     if (!archerWallOcclusion) out.P3_FAIL = 'Outside archer fired through intact wall or failed through breach';
     else if (!archerIdleAscent15s) out.P3_FAIL = 'Outside archer did not follow ~15s inactivity ascent rule';
-    else if (!ramCrewSlowdown) out.P3_FAIL = 'Uncrewed battering ram failed slowdown check';
+    else if (!ramCrewSlowdown) out.P3_FAIL = 'Crewless battering ram spawned units or failed to roll';
     else if (!towerPersistentBridge) out.P3_FAIL = 'Ground raiders failed to board persistent siege tower bridge';
     else if (!counterPriorities) out.P3_FAIL = 'Counter-unit defender AI priority/synergy check failed';
     else if (!directorPersonalities) out.P3_FAIL = 'Warlord director personality/invariant check failed';
@@ -1157,6 +1148,7 @@ try {
       }
       if (probe && !probe.remove && probe.inCourt && g2.breached.has('south_gate')) {
         enteredDuringRebuild = true;
+        probe.remove = true; // it has proved the way open: it is not here to kill the mason
       }
       if (!g2.breached.has('south_gate') && g2.segmentHp.south_gate === sg.maxHp) {
         sealedAt100 = true;
@@ -2830,6 +2822,8 @@ try {
       ladA.x = 495; ladA.y = 602;
       ladA.wpIdx = ladA.waypoints.length;
       ladA.entered = true;
+      // its carriers come with it (they carry it: left behind, it would wait for them)
+      for (const u of gA.invaders) if (u.ladderId === ladA.id) { u.x = ladA.x; u.y = ladA.y; u.entered = true; }
       let prevDirA = ladA.dir;
       let flipsA = 0;
       let minDistA = Infinity;

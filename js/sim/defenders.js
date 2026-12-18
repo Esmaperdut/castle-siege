@@ -1028,7 +1028,6 @@ function acquireTarget(g, d, range) {
     } else if (d.type === 'defender_longbowman') {
       if (inv.role === 'archer') bonus += inv.type === 'ork_shaman' ? 120 : 95;
       if (inv.role === 'carrier') bonus += 85;
-      if (inv.role === 'ram_crew') bonus += 75;
       if (inv.climbing) bonus += 70;
     } else if (d.type === 'defender_halberdier') {
       if (inv.climbing) bonus += 60;

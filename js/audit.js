@@ -254,7 +254,7 @@ export function createIdleTracker(windowSecs = 3) {
     // unit-stacked: an attacker buried under 3+ others (closer than 80% of their
     // combined body radii) for windowSecs straight — the crowd collapsed into a heap.
     const live = g.invaders.filter((u) => u.state !== 'death' && !u.remove && u.entered && !u.climbing
-      && !u.descending && !u.insideTower && !(u.ladderId && u.role === 'carrier') && !u.ramId);
+      && !u.descending && !u.insideTower && !(u.ladderId && u.role === 'carrier'));
     for (const u of live) {
       let n = 0;
       for (const o of live) {
@@ -312,7 +312,7 @@ export function createIdleTracker(windowSecs = 3) {
       // combat tracker's defender-passive check owns that case instead.
       // crowdWait = second-rank melee holding behind a full front rank (by design);
       // queueWait = standing at the back of whoever holds the spot it is walking to (by design)
-      const skip = (inv.role === 'archer' && (inv.layer === 0 || !anyTarget)) || inv.ladderId || inv.towerId || inv.ramId || inv.climbing || inv.descending || inv.crowdWait || inv.hackWait || inv.breachWait || inv._jamHold
+      const skip = (inv.role === 'archer' && (inv.layer === 0 || !anyTarget)) || inv.ladderId || inv.towerId || inv.climbing || inv.descending || inv.crowdWait || inv.hackWait || inv.breachWait || inv._jamHold
         || g.time - (inv.queueWait ?? -9) < 0.1;
       consider(inv, skip);
     }

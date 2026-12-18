@@ -83,7 +83,7 @@ function sideSegments(g, side) {
 /** Free to be re-routed to another wall: outside the castle, on foot, not on an engine. */
 function canReroute(inv) {
   return alive(inv) && inv.entered && inv.layer === 0 && !inv.inCourt && !inv.climbing
-    && !inv.descending && !inv.ladderId && !inv.towerId && !inv.ramId && inv.role !== 'archer';
+    && !inv.descending && !inv.ladderId && !inv.towerId && inv.role !== 'archer';
 }
 
 function makeOpenBarks(g, lines) {
@@ -242,7 +242,7 @@ function gorgrakPersona(director, g, rand) {
         if (gs) {
           st.grudgeSide = gs;
           st.grudgeUntil = director.elapsed + 40;
-          director.scheduleWave({ side: gs, type: 'ram', count: 2, gap: 2.5, trollPush: true }, 0.5);
+          director.scheduleWave({ side: gs, type: 'ram', count: 2, gap: 2.5 }, 0.5);
         }
       }
       if (st.impatient && g.breached.size === 0) addRage(dt * 0.9);
@@ -298,7 +298,7 @@ function gorgrakPersona(director, g, rand) {
         let kind = 'ram';
         if (t > 100 && r < 0.3) kind = 'tower';
         else if (r > 0.85) kind = 'ladder';
-        director.scheduleWave({ side, type: kind, count: 1, trollPush: kind === 'ram' && t > 90 && rand() < 0.4 }, 1.2 + rand() * 1.8);
+        director.scheduleWave({ side, type: kind, count: 1 }, 1.2 + rand() * 1.8);
       }
       return spawned;
     },
@@ -318,7 +318,7 @@ function gorgrakPersona(director, g, rand) {
         waves.push({ side: s1, type: 'ork_savage', role: 'assault', count: 2, gap: 0.45 });
       } else if (surge.tier === 2) {
         waves.push({ side: s0, type: 'ork_troll', role: 'assault', count: 2, gap: 2.0 });
-        waves.push({ side: s0, type: 'ram', count: 1, trollPush: true });
+        waves.push({ side: s0, type: 'ram', count: 1 });
         waves.push({ side: s0, type: 'ork_black', role: 'assault', count: 3, gap: 0.6 });
         waves.push({ side: s0, type: 'ork_boyz', role: 'assault', count: 4, gap: 0.5 });
         waves.push({ side: s1, type: 'ork_savage', role: 'assault', count: 5, gap: 0.4 });
@@ -340,7 +340,7 @@ function gorgrakPersona(director, g, rand) {
       } else {
         waves.push({ side: s0, type: 'ork_troll', role: 'assault', count: 2, gap: 1.6 });
         waves.push({ side: s0, type: 'tower', count: 1 });
-        waves.push({ side: s0, type: 'ram', count: 1, trollPush: true });
+        waves.push({ side: s0, type: 'ram', count: 1 });
         waves.push({ side: s0, type: 'ork_black', role: 'assault', count: 5, gap: 0.55 });
         waves.push({ side: s0, type: 'ork_boyz', role: 'assault', count: 6, gap: 0.45 });
         waves.push({ side: s0, type: 'ork_savage', role: 'assault', count: 5, gap: 0.35 });
@@ -1262,7 +1262,7 @@ function ulkaPersona(director, g, rand) {
         waves.push({ side: anvil, type: 'ork_boyz', role: 'assault', count: 6, gap: 0.45 });
         waves.push({ side: anvil, type: 'ork_black', role: 'assault', count: 3, gap: 0.6 });
         waves.push({ side: anvil, type: 'ork_troll', role: 'assault', count: 1 });
-        waves.push({ side: anvil, type: 'ram', count: 1, trollPush: true });
+        waves.push({ side: anvil, type: 'ram', count: 1 });
         waves.push({ side: p0, type: 'ork_wolf_rider', role: 'assault', count: 4, gap: 0.4 });
         waves.push({ side: p0, type: 'ork_cave_goblin', role: 'assault', count: 4, gap: 0.35 });
         waves.push({ side: p0, type: 'ram', count: 1 });

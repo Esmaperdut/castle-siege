@@ -239,7 +239,7 @@ export function initHud(callbacks = {}) {
   const auraMeter = el('div', 'meter aura-meter');
   const auraFill = el('div', 'meter-fill');
   auraMeter.appendChild(auraFill);
-  const auraSub = el('div', 'aura-sub', '+25% ATK · -20% DMG · +20% GOLD');
+  const auraSub = el('div', 'aura-sub', '+20% ATK · +20% GOLD');
   auraCard.append(auraHead, auraMeter, auraSub);
 
   // Clean keyboard hints

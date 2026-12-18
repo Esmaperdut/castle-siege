@@ -38,8 +38,7 @@ export const COMMANDER = {
 // ---------------------------------------------------------------- golden aura
 // The Commander's presence is a PERMANENT passive aura — no key required.
 export const AURA_RADIUS = 115;
-export const BUFF_ATK_SPEED = 1.25;        // +25% attack speed inside the aura
-export const BUFF_DMG_REDUCTION = 0.20;    // -20% damage taken inside the aura
+export const BUFF_ATK_SPEED = 1.20;        // +20% attack speed inside the aura
 export const BUFF_GOLD_BONUS = 0.20;       // +20% kill bounty (rounded up) inside the aura
 export const TOWER_RANGED_COVER = 0.25;    // -25% incoming ranged/magic dmg for ranged defenders on watchtowers
 
@@ -273,8 +272,7 @@ export const UNDEAD_SIEGE = {
     escortType: 'undead_swordsman', escortHeavyType: 'undead_wraith',
   },
   ram: {
-    hp: 430, bounty: 28, rollSpeed: 40, segDmg: 44, cycle: 1.95,
-    crewCount: 3, crewType: 'undead_zombie',
+    hp: 473, bounty: 28, rollSpeed: 40, segDmg: 44, cycle: 1.95,
   },
 };
 
@@ -286,9 +284,7 @@ export const ORK_SIEGE = {
     escortType: 'ork_savage', escortHeavyType: 'ork_black',
   },
   ram: {
-    hp: 390, bounty: 26, rollSpeed: 46, segDmg: 40, cycle: 1.85,
-    crewCount: 3, crewType: 'ork_night_goblin',
-    trollPush: { speedMul: 1.35, cycleMul: 0.78 },
+    hp: 429, bounty: 26, rollSpeed: 46, segDmg: 40, cycle: 1.85,
   },
 };
 
@@ -328,9 +324,10 @@ export const SIEGE = {
     },
   },
   ram: {
-    id: 'ram', hp: 350, bounty: 24, rollSpeed: 48, cycle: 1.70, segDmg: 34,
-    crewCount: 2, noCrewSpeedMul: 0.55, oneCrewSpeedMul: 0.78,
-    noCrewCycleMul: 1.45, oneCrewCycleMul: 1.20, radius: 28,
+    // a ram rolls itself, with no crew: speed and hit rate halfway between the old full crew
+    // (x1) and no crew (x0.55 speed, x1.45 cycle), and 10% more life for the crew it lost
+    id: 'ram', hp: 385, bounty: 24, rollSpeed: 48, cycle: 1.70, segDmg: 34,
+    speedMul: 0.775, cycleMul: 1.225, radius: 28,
   },
 };
 

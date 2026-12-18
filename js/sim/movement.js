@@ -264,7 +264,6 @@ export function computeSeparation(g, u, grid, radius = 22, maxForce = 0.65) {
     if (other === u || other.remove || other.state === 'death') return;
     if (other.layer !== u.layer) return;
     if (other.climbing || other.descending || other.insideTower) return;
-    if (other.ladderId && other.role === 'carrier') return;
 
     let dx = u.x - other.x;
     let dy = u.y - other.y;
@@ -1646,7 +1645,8 @@ export function relaxInvaderCrowds(g, dt) {
       }
       a._jamT = g.time;
     }
-    if ((a.role === 'carrier' && a.ladderId) || a.ramId) continue;
+    // a carrier keeps its place on its ladder; the others go round it
+    if (a.carrying && a.ladderId) continue;
 
     let px = 0;
     let py = 0;
@@ -1659,7 +1659,6 @@ export function relaxInvaderCrowds(g, dt) {
     g.invaderGrid.forEachInRadius(a.x, a.y, reachA, (b) => {
       if (b === a || b.state === 'death' || b.remove || b.layer !== a.layer || !b.entered) return;
       if (b.climbing || b.descending || b.insideTower) return;
-      if ((b.role === 'carrier' && b.ladderId) || b.ramId) return;
 
       let dx = a.x - b.x;
       let dy = a.y - b.y;
