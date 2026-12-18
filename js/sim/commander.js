@@ -1,13 +1,13 @@
 // js/sim/commander.js
 // Player-controlled Commander movement, melee combat, respawn, and passive golden aura.
 
-import { resolveDefenderMovement, getZoneAt, waterSpeedMul } from '../castles.js';
+import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf } from '../castles.js';
 import { isReachableGroundInvader } from './movement.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED } from '../config.js';
 import { dist, dist2 } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { sfx, setFacing, reachBonus } from './state.js';
+import { sfx, setFacing, reachBonus, nearestLiveKeep } from './state.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, applyDamage,
@@ -17,9 +17,11 @@ export function respawnCommander(g) {
   const c = g.commander;
   c.dead = false;
   c.hp = c.maxHp;
-  c.x = g.castle.commanderStart.x;
-  c.y = g.castle.commanderStart.y;
-  c.layer = g.castle.commanderStart.layer;
+  // he regroups where the troops muster: at the door of the living hold nearest where he fell
+  const at = musterPointOf((nearestLiveKeep(g, c.x, c.y) || g.keeps[0]).def);
+  c.x = at.x;
+  c.y = at.y;
+  c.layer = at.layer;
   c.zoneId = (getZoneAt(g.castle, c.x, c.y, c.layer) || {}).id || 'courtyard';
   c.invulnT = 2.2;
   c.state = 'idle';

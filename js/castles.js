@@ -674,6 +674,8 @@ export const CASTLES = {
     // tower can only be struck from up there.
     keep: { id: 'horn', name: 'Horn Tower', shortName: 'HORN TOWER', style: 'horn', x: 225, y: 466, w: 44, h: 44, bannerX: 262, bannerY: 474, maxHp: 2500 },
     keepDoor: { x: 247, y: 606 },
+    // its troops step out of the tower's own door, up on the platform, and take its stairs down
+    keepMuster: { x: 247, y: 522, layer: 1 },
     keepPlatform: { x: 175, y: 416, w: 144, h: 144, faceH: 14 },
     towerDrumH: 20, // the citadel's towers stand tall (the turret and bastions override)
     // the citadel ring stands taller than the Long Wall: no walking between their wall-walks
@@ -948,9 +950,18 @@ export function getKeeps(castle) {
   if (castle._keepList) return castle._keepList;
   const list = castle.keeps && castle.keeps.length
     ? castle.keeps
-    : [{ id: 'keep', name: 'The Keep', shortName: 'KEEP', ...castle.keep, door: castle.keepDoor }];
+    : [{ id: 'keep', name: 'The Keep', shortName: 'KEEP', ...castle.keep, door: castle.keepDoor, muster: castle.keepMuster }];
   Object.defineProperty(castle, '_keepList', { value: list, enumerable: false });
   return list;
+}
+
+/**
+ * Where a hold's new troops step out, and where the commander regroups: its door on the yard,
+ * unless the hold names its own spot (`muster`: a tower door up on a platform). The door
+ * itself stays the hold's foot on the yard, where it is attacked and repaired.
+ */
+export function musterPointOf(keepDef) {
+  return keepDef.muster || { x: keepDef.door.x, y: keepDef.door.y, layer: 0 };
 }
 
 /** True when (x, y) lies inside any hold rect (grown by pad). */

@@ -6,6 +6,7 @@ import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
   isOnCourtyardFloor, isOnRampartSurface, pointInRect,
   getZoneAt, getZoneById, isPointInZone, waterSpeedMul, hasSplitGround,
+  musterPointOf,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, bodyRadius } from '../config.js';
@@ -631,13 +632,13 @@ function routeLen(sx, sy, route) {
 export function musterDoor(g, x, y, layer) {
   const live = g.keeps.filter((k) => !k.fallen);
   if (live.length <= 1) {
-    const door = (live[0] || g.keeps[0]).def.door;
+    const door = musterPointOf((live[0] || g.keeps[0]).def);
     return { door, route: null, keep: live[0] || g.keeps[0] };
   }
   let best = null;
   for (const k of live) {
-    const door = k.def.door;
-    const route = findDefenderPath(g, door.x, door.y, 0, x, y, layer);
+    const door = musterPointOf(k.def);
+    const route = findDefenderPath(g, door.x, door.y, door.layer, x, y, layer);
     const ok = route && (route.length > 0 || dist(door.x, door.y, x, y) < 24);
     const len = ok ? routeLen(door.x, door.y, route) : Infinity;
     if (!best || len < best.len) best = { door, route: ok ? route : null, keep: k, len };
@@ -710,7 +711,7 @@ export function tryStation(g, typeKey) {
   const door = muster.door;
   const d = {
     id: nid(g), type: typeKey, cfg,
-    x: door.x, y: door.y, layer: 0,
+    x: door.x, y: door.y, layer: door.layer,
     postX: x, postY: y, postLayer: layer,
     zoneId: zone ? zone.id : null,
     zoneTarget: null, zoneTargetKey: null,
@@ -719,7 +720,7 @@ export function tryStation(g, typeKey) {
     hp: cfg.hp, maxHp: cfg.hp,
     flash: 0, buffed: false, buffRate: 1,
     deathT: 0, remove: false,
-    route: muster.route || findDefenderPath(g, door.x, door.y, 0, x, y, layer),
+    route: muster.route || findDefenderPath(g, door.x, door.y, door.layer, x, y, layer),
     routeNavVer: g.nav ? g.nav.version : 0,
     oilCd: cfg.oil ? cfg.oil.cd * 0.6 : 0,
     targetId: null, onTower: false, rangeMult: 1, postId,
