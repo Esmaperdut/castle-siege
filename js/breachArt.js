@@ -76,8 +76,11 @@ function hatch(ctx, pts, gap = 2.4, alpha = 0.35, d = 1, lw = 0.7) {
 function frameFor(seg) {
   if (seg.side === 'N') return { L: seg.w, T: seg.h, face: 0, m: [1, 0, 0, 1, seg.x, seg.y] };
   if (seg.side === 'S') return { L: seg.w, T: seg.h + WALL_FACE_H, face: WALL_FACE_H, m: [1, 0, 0, -1, seg.x, seg.y + seg.h + WALL_FACE_H] };
-  if (seg.side === 'W') return { L: seg.h, T: seg.w, face: 0, m: [0, 1, 1, 0, seg.x, seg.y] };
-  return { L: seg.h, T: seg.w, face: 0, m: [0, 1, -1, 0, seg.x + seg.w, seg.y] };
+  // a side wall that breaks out through the castle's south-facing corner takes that
+  // corner's hanging face with it: the gap runs on over the face band
+  const L = seg.h + (seg.openEnd === 'end' ? WALL_FACE_H : 0);
+  if (seg.side === 'W') return { L, T: seg.w, face: 0, m: [0, 1, 1, 0, seg.x, seg.y] };
+  return { L, T: seg.w, face: 0, m: [0, 1, -1, 0, seg.x + seg.w, seg.y] };
 }
 
 /** Jagged broken-wall edge: stepped like snapped courses. Returns u-offsets at v stations. */
@@ -196,6 +199,7 @@ export function drawBreachRubble(ctx, castle, seg) {
   const insets = breachInsets(seg);
   const jagDepth = 6;
   for (const end of [0, 1]) {
+    if (!insets[end]) continue; // an open end (outer corner gone): no stub
     const edge = brokenEdge(rng, T + 4, insets[end] - jagDepth / 2, jagDepth);
     edge.forEach((p) => { p[1] -= 2; });
     const pts = [];

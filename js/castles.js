@@ -419,12 +419,14 @@ export const CASTLES = {
       { id: 'tower_e_bastion', name: 'East Ember Bastion', x: 932, y: 360, r: 42, rangeBonus: 1.40 },
     ],
     stairs: [
-      { id: 'stair_nw', x: 534, y: 184, w: 50, h: 50, ascendDir: 'up',   topPt: { x: 550, y: 166 }, botPt: { x: 572, y: 224 }, fan: { cx: 534, cy: 184, r: 50, a0: 0,              a1: Math.PI * 0.5 } },
-      { id: 'stair_ne', x: 696, y: 184, w: 50, h: 50, ascendDir: 'up',   topPt: { x: 730, y: 166 }, botPt: { x: 708, y: 224 }, fan: { cx: 746, cy: 184, r: 50, a0: Math.PI * 0.5,  a1: Math.PI } },
-      { id: 'stair_sw', x: 534, y: 486, w: 50, h: 50, ascendDir: 'down', topPt: { x: 550, y: 554 }, botPt: { x: 572, y: 496 }, fan: { cx: 534, cy: 536, r: 50, a0: -Math.PI * 0.5, a1: 0 } },
-      { id: 'stair_se', x: 696, y: 486, w: 50, h: 50, ascendDir: 'down', topPt: { x: 730, y: 554 }, botPt: { x: 708, y: 496 }, fan: { cx: 746, cy: 536, r: 50, a0: Math.PI,        a1: Math.PI * 1.5 } },
-      { id: 'stair_w',  x: 384, y: 382, w: 54, h: 54, ascendDir: 'left',  topPt: { x: 368, y: 422 }, botPt: { x: 428, y: 396 }, fan: { cx: 384, cy: 436, r: 54, a0: -Math.PI * 0.5, a1: 0 } },
-      { id: 'stair_e',  x: 842, y: 284, w: 54, h: 54, ascendDir: 'right', topPt: { x: 912, y: 298 }, botPt: { x: 852, y: 324 }, fan: { cx: 896, cy: 284, r: 54, a0: Math.PI * 0.5,  a1: Math.PI } },
+      // each fan sits exactly in its courtyard corner, so both walls of the corner are reached
+      // from anywhere on the steps (the corner stairs of every castle work this way)
+      { id: 'stair_nw', x: 524, y: 184, w: 50, h: 50, ascendDir: 'up',   topPt: { x: 514, y: 168 }, botPt: { x: 564, y: 224 }, fan: { cx: 524, cy: 184, r: 50, a0: 0,              a1: Math.PI * 0.5 } },
+      { id: 'stair_ne', x: 706, y: 184, w: 50, h: 50, ascendDir: 'up',   topPt: { x: 766, y: 168 }, botPt: { x: 716, y: 224 }, fan: { cx: 756, cy: 184, r: 50, a0: Math.PI * 0.5,  a1: Math.PI } },
+      { id: 'stair_sw', x: 524, y: 486, w: 50, h: 50, ascendDir: 'down', topPt: { x: 514, y: 552 }, botPt: { x: 564, y: 496 }, fan: { cx: 524, cy: 536, r: 50, a0: -Math.PI * 0.5, a1: 0 } },
+      { id: 'stair_se', x: 706, y: 486, w: 50, h: 50, ascendDir: 'down', topPt: { x: 766, y: 552 }, botPt: { x: 716, y: 496 }, fan: { cx: 756, cy: 536, r: 50, a0: Math.PI,        a1: Math.PI * 1.5 } },
+      { id: 'stair_w',  x: 384, y: 386, w: 54, h: 54, ascendDir: 'left',  topPt: { x: 374, y: 456 }, botPt: { x: 427, y: 397 }, fan: { cx: 384, cy: 440, r: 54, a0: -Math.PI * 0.5, a1: 0 } },
+      { id: 'stair_e',  x: 842, y: 280, w: 54, h: 54, ascendDir: 'right', topPt: { x: 906, y: 264 }, botPt: { x: 853, y: 323 }, fan: { cx: 896, cy: 280, r: 54, a0: Math.PI * 0.5,  a1: Math.PI } },
     ],
     segments: [
       {
@@ -447,7 +449,8 @@ export const CASTLES = {
       },
       {
         id: 'west_wall', name: 'NW Basalt Breachway', kind: 'wall', side: 'W', zoneGroup: 'W',
-        x: 312, y: 224, w: 72, h: 80, maxHp: 800,
+        x: 312, y: 208, w: 72, h: 110, maxHp: 800, // the whole wall end: the arm's corner to round tower
+        openEnd: 'start', // ...so the breach opens through that corner, no stub left
         approachDir: 'right',
         dockPoint: { x: 276, y: 264 },
         entryPoint: { x: 402, y: 294 },
@@ -455,7 +458,8 @@ export const CASTLES = {
       },
       {
         id: 'east_wall', name: 'SE Basalt Breachway', kind: 'wall', side: 'E', zoneGroup: 'E',
-        x: 896, y: 416, w: 72, h: 80, maxHp: 800,
+        x: 896, y: 402, w: 72, h: 110, maxHp: 800, // the whole wall end: round tower to the arm's corner
+        openEnd: 'end', // ...so the breach opens through that corner, no stub left
         approachDir: 'left',
         dockPoint: { x: 1004, y: 456 },
         entryPoint: { x: 878, y: 426 },
@@ -1534,8 +1538,14 @@ export function isOnRampartSurface(castle, x, y, breachedSet = null, margin = 5)
  * left end, then from the other end), px. The one source for the art's broken stubs, the
  * wall-walk's cut and the ground passage through the gap, so all three show the same opening.
  */
+// The broken stubs a breach leaves at its two ends ([start, end] along the wall), which also
+// bound the walkable gap. A segment that runs out to an outer corner of the castle
+// (`openEnd: 'start' | 'end'`) leaves no stub there: the corner is gone with the wall.
 export function breachInsets(seg) {
-  return seg.approachDir === 'up' || seg.approachDir === 'down' ? [8, 8] : [18, 6];
+  const ins = seg.approachDir === 'up' || seg.approachDir === 'down' ? [8, 8] : [18, 6];
+  if (seg.openEnd === 'start') ins[0] = 0;
+  if (seg.openEnd === 'end') ins[1] = 0;
+  return ins;
 }
 
 /** Is (x, y) in the part of a breached segment's wall-walk the breach took away? (`keep`: px a body keeps from the broken edge) */
@@ -1558,16 +1568,18 @@ export function getStairCorridorAt(castle, x, y) {
       if (pointInFan(x, y, f, 3)) return s;
       // Bridge wall-flush straight edges of the fan so any edge touching a wall
       // transitions smoothly into/out of the adjacent rampart without a deadband
-      // (while guarding against overhanging watchtower rims).
-      const onTowerRim = castle.towers.some(
+      // (while guarding against overhanging watchtower rims - unless the tower itself
+      // bulges over that edge: then its rim is the landing beside the steps).
+      const rimTower = castle.towers.find(
         (t) => pointInCircle(x, y, t.x, t.y, t.r - 4) && !pointInCircle(x, y, t.x, t.y, t.r - 7),
       );
-      if (!onTowerRim) {
+      {
         const dx = x - f.cx;
         const dy = y - f.cy;
         const hitsEdge = (ang, sign) => {
           const ca = Math.cos(ang);
           const sa = Math.sin(ang);
+          if (rimTower && distPointToSeg(rimTower.x, rimTower.y, f.cx, f.cy, f.cx + ca * f.r, f.cy + sa * f.r) > rimTower.r) return false;
           const along = dx * ca + dy * sa;
           const side = sign * (-dx * sa + dy * ca);
           if (along < -3 || along > f.r - 1 || side < -9 || side > 2) return false;
@@ -1579,7 +1591,7 @@ export function getStairCorridorAt(castle, x, y) {
         if (f.a1 - f.a0 >= Math.PI - 0.05) {
           const along = dx * Math.cos(f.a0) + dy * Math.sin(f.a0);
           const side = -dx * Math.sin(f.a0) + dy * Math.cos(f.a0);
-          if (Math.abs(along) <= f.r - 4 && side >= -9 && side <= 2) return s;
+          if (!rimTower && Math.abs(along) <= f.r - 4 && side >= -9 && side <= 2) return s;
         } else {
           if (hitsEdge(f.a0, 1) || hitsEdge(f.a1, -1)) return s;
         }

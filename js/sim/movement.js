@@ -1389,6 +1389,8 @@ function findNearestFreeLat(occ, targetLat, w, minLat, maxLat) {
  * proximity-matched stable lateral slots across the gate + flanking curtain piers,
  * promoting Rank-1 straight forward without shuffling. Returns { pt, wait }.
  */
+const LADDER_LANE_HALF = 12; // a ladder's rails (half width 8.5-9.5) plus a hand's breadth
+
 export function hackSpotFor(g, seg, inv) {
   if (!g._hackReg) { g._hackReg = new Map(); g._hackLay = new Map(); g._hackSlots = new Map(); }
   let reg = g._hackReg.get(seg.id);
@@ -1415,8 +1417,20 @@ export function hackSpotFor(g, seg, inv) {
     let prevSlots = g._hackSlots.get(seg.id);
     if (!prevSlots) { prevSlots = new Map(); g._hackSlots.set(seg.id, prevSlots); }
 
-    const occ0 = [];
-    const occ1 = [];
+    // A ladder against this wall (docked, or about to be) owns its strip of the face from
+    // the wall up to its foot: no hacker takes a spot there, and one already on it moves
+    // aside, so only the units going up stand on a ladder.
+    const ladderLanes = [];
+    for (const s of g.sieges) {
+      if (s.kind !== 'ladder' || s.remove || s.state === 'destroyed') continue;
+      if (s.state !== 'docked' && dist(s.x, s.y, s.groundX, s.groundY) > 140) continue;
+      if (Math.abs(wallFaceDist(g, seg, s.groundX, s.groundY)) > 70) continue;
+      const lat = horiz ? s.groundX : s.groundY;
+      if (lat < b.min - LADDER_LANE_HALF || lat > b.max + LADDER_LANE_HALF) continue;
+      ladderLanes.push([lat - LADDER_LANE_HALF, lat + LADDER_LANE_HALF]);
+    }
+    const occ0 = ladderLanes.map((l) => [...l]);
+    const occ1 = ladderLanes.map((l) => [...l]);
     const keptRank1 = [];
     const unassigned = [];
 
