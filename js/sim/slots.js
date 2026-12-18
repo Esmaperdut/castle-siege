@@ -15,6 +15,8 @@ const TAU = Math.PI * 2;
 const STEP = (5 * Math.PI) / 180;
 const GAP = 2; // px between neighbours on the ring
 const STALE = 0.2; // s without renewal and a claim lapses
+const SIDES0 = [0];
+const SIDES = [1, -1];
 
 const angDiff = (a, b) => {
   let d = (a - b) % TAU;
@@ -50,6 +52,25 @@ function freeAt(b, selfId, ang, half, engagedOnly, queue = false, R = 0) {
     if (id === selfId || (engagedOnly && !c.engaged) || !!c.queue !== queue) continue;
     if (queue && R && Math.abs(c.R - R) > 1) continue;
     if (angDiff(ang, c.ang) < half + c.half) return false;
+  }
+  return true;
+}
+
+/** The arcs freeAt would test (same filter), flat [ang, half, ...], for a search of many angles. */
+function arcsOf(b, selfId, engagedOnly, queue = false, R = 0) {
+  const out = [];
+  for (const [id, c] of b) {
+    if (id === selfId || (engagedOnly && !c.engaged) || !!c.queue !== queue) continue;
+    if (queue && R && Math.abs(c.R - R) > 1) continue;
+    out.push(c.ang, c.half);
+  }
+  return out;
+}
+
+/** freeAt over arcs collected by arcsOf. */
+function freeIn(arcs, ang, half) {
+  for (let i = 0; i < arcs.length; i += 2) {
+    if (angDiff(ang, arcs[i]) < half + arcs[i + 1]) return false;
   }
   return true;
 }
@@ -90,12 +111,13 @@ export function claimMeleeSlot(g, inv, tgt, fits = null, maxR = 0) {
   const a0 = Math.atan2(inv.y - tgt.y, inv.x - tgt.x);
   const n = Math.ceil(Math.PI / STEP);
   const R0 = ringRadius(inv, tgt);
+  const arcs = arcsOf(b, inv.id, false);
   for (let R = R0; R === R0 || R <= maxR; R += 4) {
     const half = halfArc(inv, R);
     for (let k = 0; k <= n; k++) {
-      for (const s of k === 0 ? [0] : [1, -1]) {
+      for (const s of k === 0 ? SIDES0 : SIDES) {
         const ang = a0 + s * k * STEP;
-        if (!freeAt(b, inv.id, ang, half, false)) continue;
+        if (!freeIn(arcs, ang, half)) continue;
         const x = tgt.x + Math.cos(ang) * R;
         const y = tgt.y + Math.sin(ang) * R;
         if (!standable(g, inv, tgt, x, y, fits)) continue;
@@ -131,10 +153,11 @@ export function claimQueueSpot(g, inv, tgt, R) {
   for (let rank = 0; rank < 3; rank++) {
     const Rr = R + rank * rankStep;
     const half = halfArc(inv, Rr);
+    const arcs = arcsOf(b, inv.id, false, true, Rr);
     for (let k = 0; k <= n; k++) {
-      for (const s of k === 0 ? [0] : [1, -1]) {
+      for (const s of k === 0 ? SIDES0 : SIDES) {
         const ang = a0 + s * k * STEP;
-        if (!freeAt(b, inv.id, ang, half, false, true, Rr)) continue;
+        if (!freeIn(arcs, ang, half)) continue;
         const x = tgt.x + Math.cos(ang) * Rr;
         const y = tgt.y + Math.sin(ang) * Rr;
         if (!standable(g, inv, tgt, x, y)) continue;

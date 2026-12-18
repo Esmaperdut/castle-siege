@@ -28,33 +28,37 @@ export function respawnCommander(g) {
   sfx(g, 'beacon');
 }
 
+// What the commander's blade goes for: anything in reach, nearest first, except that a ladder
+// or siege tower he stands at wins over the bodies round it. He only reaches one by standing at
+// its top on the wall-walk, which is a choice (a ram, reached from as far as any foe, is not).
 export function findCommanderTarget(g) {
   const c = g.commander;
   const maxR = COMMANDER.range + 8;
   let best = null;
-  let bestD = maxR;
+  let bestD = Infinity;
+  let bestOnWall = false;
+  const take = (cand, d, onWall) => {
+    if (onWall === bestOnWall ? d < bestD : onWall) { best = cand; bestD = d; bestOnWall = onWall; }
+  };
 
   g.invaderGrid.forEachInRadius(c.x, c.y, maxR + 12, (inv) => {
     if (inv.insideTower || inv.layer !== c.layer) return;
     if (c.layer === 0 && !isReachableGroundInvader(g, inv.x, inv.y)) return;
     // (a big body is reached from further off: ranked by the gap to its edge)
     const d = dist(c.x, c.y, inv.x, inv.y) - reachBonus(g, inv);
-    if (d < bestD) { bestD = d; best = { ref: inv, kind: 'unit', x: inv.x, y: inv.y }; }
+    if (d < maxR) take({ ref: inv, kind: 'unit', x: inv.x, y: inv.y }, d, false);
   });
 
   for (const s of g.sieges) {
     if (s.state === 'destroyed' || s.remove) continue;
-    if ((s.kind === 'ladder' || s.kind === 'tower') && s.state !== 'docked') continue;
+    const onWall = s.kind === 'ladder' || s.kind === 'tower';
+    if (onWall && s.state !== 'docked') continue;
     const p = siegeStrikePoint(s);
     // the commander fights hand to hand: only engines on his own level (a ram below the wall
     // is out of reach from the wall-walk)
     if (p.layer !== c.layer) continue;
     const d = dist(c.x, c.y, p.x, p.y);
-    const effR = (s.kind === 'ladder' || s.kind === 'tower') ? 26 : maxR;
-    if (d < effR && d < bestD) {
-      bestD = Math.min(bestD, d);
-      best = { ref: s, kind: 'siege', x: p.x, y: p.y };
-    }
+    if (d < (onWall ? 26 : maxR)) take({ ref: s, kind: 'siege', x: p.x, y: p.y }, d, onWall);
   }
   return best;
 }

@@ -20,9 +20,11 @@ import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
+import { createResScale, RES_LEVELS } from './resScale.js';
 import {
   FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES,
   DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS, realSeconds,
+  GAME_SPEEDS,
 } from './config.js';
 import { fmtClock, fmtGold } from './utils.js';
 
@@ -67,14 +69,14 @@ let gameSpeed = 1;
 // Pause-menu world pace: 1 = 100% = the game's normal speed (config WORLD_SPEED).
 let selectedWorldPace = 1;
 const VALID_PACES = [1.2, 1.15, 1.1, 1.05, 1, 0.95, 0.9, 0.85, 0.8];
-let dprCap = 2;
-let lowFpsStreak = 0;
 let hoverUnitType = null;
 let codexOpen = false;
 let codexPausedMatch = false;
 let activeCodexTab = 'garrison';
 // 0× freezes the battle while still letting you recruit and give orders
-const SPEEDS = [0, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+const SPEEDS = GAME_SPEEDS;
+// ms of each frame the world may take stepping (the rest is drawing): ~50 fps at any speed
+const STEP_BUDGET_MS = 12;
 const thumbs = {};
 let viewScale = 1;
 
@@ -88,7 +90,8 @@ let battleRules = { ...BATTLE_RULES };
 // ---------------------------------------------------------------- canvas sizing
 function resize() {
   const rect = frameEl.getBoundingClientRect();
-  const dpr = Math.min(dprCap, window.devicePixelRatio || 1);
+  // the screen's resolution, times the share the adaptive scaler allows (1 = full)
+  const dpr = (window.devicePixelRatio || 1) * resScale.scale;
   const w = Math.max(320, Math.round(rect.width * dpr));
   const h = Math.max(180, Math.round(rect.height * dpr));
   if (cv.width !== w || cv.height !== h) {
@@ -672,8 +675,7 @@ function startMatch() {
   audio.unlock();
   closeCodex(true);
   gameSpeed = 1;
-  dprCap = 2;
-  lowFpsStreak = 0;
+  resScale.startMatch(gameSpeed);
   resize();
   hoverUnitType = null;
   game = createGame({
@@ -730,8 +732,6 @@ function toTitle() {
   closeCodex(true);
   screen = 'title';
   game = null;
-  dprCap = 2;
-  lowFpsStreak = 0;
   resize();
   hoverUnitType = null;
   setHudVisible(false);
@@ -946,6 +946,7 @@ let last = performance.now();
 let acc = 0;
 let fpsTimer = 0;
 let fpsFrames = 0;
+const resScale = createResScale();
 
 let lastHudSync = 0;
 let hudDirty = true;
@@ -989,42 +990,45 @@ function frame(now) {
   let dt = (now - last) / 1000;
   last = now;
   if (!(dt > 0)) dt = 0;
-  if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
 
-  fpsTimer += dt;
+  // fps over real time (a slow frame counts in full, not cut to MAX_FRAME_DT)
+  fpsTimer += Math.min(dt, 1);
   fpsFrames++;
   if (fpsTimer >= 0.5) {
     const fps = Math.round(fpsFrames / fpsTimer);
     if (game) {
       game.fps = fps;
-      if (screen === 'playing') {
-        if (fps > 0 && fps < 45) {
-          lowFpsStreak++;
-          if (lowFpsStreak >= 3 && dprCap > 1) {
-            dprCap = dprCap > 1.5 ? 1.5 : 1;
-            lowFpsStreak = 0;
-            resize();
-          }
-        } else {
-          lowFpsStreak = 0;
-        }
-      }
+      // only a match actually running says anything about how fast this machine draws it
+      if (screen !== 'playing' || game.phase !== 'playing' || gameSpeed <= 0 || document.hidden) resScale.hold();
+      else if (resScale.sample(fps, fpsTimer, gameSpeed)) resize();
+      game.resPct = Math.round(resScale.scale * 100);
+      game.resMaxPct = Math.round(RES_LEVELS[resScale.limitAt(gameSpeed)] * 100);
     }
     fpsTimer = 0;
     fpsFrames = 0;
   }
+  if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
 
   if (screen === 'playing' && game) {
     syncInput();
     acc += dt * gameSpeed;
     const maxSteps = Math.max(3, Math.ceil(2.5 * gameSpeed));
+    // The world steps until it has caught up, or until this frame's share of time for it is
+    // spent: on a machine that can't run a crowded field at this speed, the game runs as
+    // fast as it can and the picture stays smooth, rather than frames stretching longer and
+    // longer as each one owes more steps than the last.
+    const t0 = performance.now();
+    // (always the same fixed step, at any game speed: the world plays out the same however fast it's watched)
     let steps = 0;
+    let outOfTime = false;
     while (acc >= FIXED_DT && steps < maxSteps) {
       stepGame(game, FIXED_DT);
       matchLog.tick(game);
       acc -= FIXED_DT;
       steps++;
+      if (performance.now() - t0 > STEP_BUDGET_MS) { outOfTime = true; break; }
     }
+    if (outOfTime) acc = Math.min(acc, FIXED_DT);
     if (acc > FIXED_DT * maxSteps) acc = 0;
     if (game.phase !== 'playing' && screen === 'playing') onMatchEnd(game.phase);
   } else {
@@ -1077,7 +1081,7 @@ function installDebugHook() {
       startMatch();
     },
     get speed() { return gameSpeed; },
-    setSpeed: (s) => setGameSpeed(s),
+    setSpeed: (s) => { if (SPEEDS.includes(s)) setGameSpeed(s); else { gameSpeed = s; hudDirty = true; } }, // tests may run any speed
     get worldPace() { return selectedWorldPace; },
     setWorldPace: (p) => setWorldPace(p),
     get hoverUnitType() { return hoverUnitType; },

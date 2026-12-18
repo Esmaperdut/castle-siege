@@ -15,6 +15,7 @@ import {
 } from './terrain.js';
 import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
+import { unitArtHalfWidth } from './woodcutArt.js';
 import { drawProjectile } from './siegeArt.js';
 import { ORK_UNIT_TYPES, drawOrkProjectile } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
@@ -123,7 +124,7 @@ function circleBelow(ctx, cx, cy, r, top) {
 /** Clips `ctx` so a ground unit at (ux, uy) is not painted over the masonry it stands behind. */
 function clipUnitBehindMasonry(ctx, g, u) {
   const BIG = 600;
-  const reach = 130; // the widest unit art (a giant and its club) from its feet
+  const reach = unitArtHalfWidth(u.type, u.state === 'death'); // this unit's art, left and right of its feet
   const below = 12;  // how far unit art reaches below the feet (shields, blades, a stride)
   let clipped = false;
   const cut = (shape) => {
@@ -340,6 +341,9 @@ function drawEngineOccluded(ctx, g, s, opts) {
 const byRenderY = (a, b) => a._ry - b._ry;
 // a hooked ladder's art, around its sim point, at its widest (any faction, any facing)
 const LADDER_ART_HALF = { x: 37, y: 36 };
+// where a docked siege tower's bridge and its sides cover the wall-walk, from its hook point
+// (along the wall: the tower's width and a body; across it: the wall-walk's depth)
+const TOWER_BRIDGE_HALF = { along: 30, across: 40 };
 
 /** The docked ladder a climbing invader is on (towers hide their climbers inside). */
 function climbLadderOf(g, inv) {
@@ -1119,6 +1123,19 @@ export function renderWorld(ctx, g, uiState = null) {
     for (const u of upper) {
       if (u.climbing || u._ry > lad._ry) continue;
       if (Math.abs(u.x - lad.x) <= LADDER_ART_HALF.x && Math.abs(u.y - lad.y) <= LADDER_ART_HALF.y) u._ry = lad._ry + 0.002;
+    }
+  }
+  // the same for a docked siege tower: its bridge lies on the wall-walk, so whoever stands on
+  // the wall-walk where it reaches is on the bridge or the wall beside it, in front of the
+  // tower (sorted by its wheels, a tower docked on a north wall drew over the men on its bridge)
+  for (const tw of g.sieges) {
+    if (tw.kind !== 'tower' || tw.state !== 'docked' || tw.rampartX === undefined) continue;
+    const across = tw.dir === 'up' || tw.dir === 'down';
+    const hx = across ? TOWER_BRIDGE_HALF.along : TOWER_BRIDGE_HALF.across;
+    const hy = across ? TOWER_BRIDGE_HALF.across : TOWER_BRIDGE_HALF.along;
+    for (const u of upper) {
+      if (u.insideTower || u._ry > tw._ry) continue;
+      if (Math.abs(u.x - tw.rampartX) <= hx && Math.abs(u.y - tw.rampartY) <= hy) u._ry = tw._ry + 0.002;
     }
   }
 

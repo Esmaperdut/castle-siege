@@ -1,8 +1,8 @@
 // js/sim/combat.js
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
-import { isOnRampartSurface, getZoneAt, getOuterRects } from '../castles.js';
-import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE, UNIT_WALL_DMG_MUL } from '../config.js';
+import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut } from '../castles.js';
+import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE, UNIT_WALL_DMG_MUL, beastWallMul } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
@@ -12,6 +12,7 @@ import {
   addGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals,
 } from './state.js';
+import { dropIntoBreach } from './movement.js';
 
 const PROJ_SPEED = { arrow: 430, bolt: 540, oil: 250, greenbolt: 300, gravearrow: 400 };
 const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, greenbolt: 0.42, gravearrow: 0.28 };
@@ -357,7 +358,7 @@ function giantTopple(g, inv) {
     const sx = clamp(midX, seg.x, seg.x + seg.w);
     const sy = clamp(y, seg.y, seg.y + seg.h);
     if (inLine(sx, sy) || dist(sx, sy, x1, y) < 18) {
-      damageSegment(g, seg.id, tp.wallDmg * UNIT_WALL_DMG_MUL);
+      damageSegment(g, seg.id, tp.wallDmg * UNIT_WALL_DMG_MUL * beastWallMul(inv.cfg));
       emitPopup(g.fx, sx, sy - 24, 'GIANT FELL ON THE WALL!', '#ff9a7a', 11);
       break;
     }
@@ -520,29 +521,25 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
   if (how === 'fell') sfx(g, 'stoneCrumble');
 }
 
+// where someone standing on a stretch of wall-walk that just came down is put: the nearest
+// wall-walk still standing, on whichever side of the gap (at a corner breach that is beside
+// it, not beyond its ends), or the gap's floor when none is near
 function safeBreachEvacPt(g, seg, x, y) {
-  const horiz = seg.side === 'N' || seg.side === 'S';
-  const rx = seg.rampartPoint ? seg.rampartPoint.x : seg.x + seg.w * 0.5;
-  const ry = seg.rampartPoint ? seg.rampartPoint.y : seg.y + seg.h * 0.5;
-  const candidates = horiz
-    ? [{ x: seg.x - 14, y: ry }, { x: seg.x + seg.w + 14, y: ry }]
-    : [{ x: rx, y: seg.y - 14 }, { x: rx, y: seg.y + seg.h + 14 }];
-
-  let best = null;
-  let bestD = Infinity;
-  for (const pt of candidates) {
-    if (!isOnRampartSurface(g.castle, pt.x, pt.y, g.breached, 8)) continue;
-    const dd = dist(x, y, pt.x, pt.y);
-    if (dd < bestD) { bestD = dd; best = { x: pt.x, y: pt.y, layer: 1 }; }
+  for (let r = 8; r <= 72; r += 4) {
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (isOnRampartSurface(g.castle, px, py, g.breached, 8)) return { x: px, y: py, layer: 1 };
+    }
   }
-  if (best) return best;
-  const ep = seg.entryPoint || { x: rx, y: ry };
+  const ep = seg.entryPoint || seg.rampartPoint || { x: seg.x + seg.w * 0.5, y: seg.y + seg.h * 0.5 };
   return { x: ep.x, y: ep.y, layer: 0 };
 }
 
 function evacuateBreachedRampart(g, seg) {
   const c = g.commander;
-  if (!c.dead && c.layer === 1 && pointInRectPad(c.x, c.y, seg, 4)) {
+  if (!c.dead && c.layer === 1 && inBreachCut(seg, c.x, c.y, 4)) {
     const pt = safeBreachEvacPt(g, seg, c.x, c.y);
     c.x = pt.x;
     c.y = pt.y;
@@ -551,14 +548,14 @@ function evacuateBreachedRampart(g, seg) {
 
   for (const d of g.defenders) {
     if (d.state === 'death' || d.remove) continue;
-    if (d.layer === 1 && pointInRectPad(d.x, d.y, seg, 4)) {
+    if (d.layer === 1 && inBreachCut(seg, d.x, d.y, 4)) {
       const pt = safeBreachEvacPt(g, seg, d.x, d.y);
       d.x = pt.x;
       d.y = pt.y;
       d.layer = pt.layer;
       d.attacking = false;
     }
-    if (d.postLayer === 1 && pointInRectPad(d.postX, d.postY, seg, 4)) {
+    if (d.postLayer === 1 && inBreachCut(seg, d.postX, d.postY, 4)) {
       let pt = safeBreachEvacPt(g, seg, d.postX, d.postY);
       // every post of the breached run lands on the same point beside the gap: give each
       // its own free spot there, or neighbours share a post and shove each other forever
@@ -586,7 +583,9 @@ function evacuateBreachedRampart(g, seg) {
 
   for (const inv of g.invaders) {
     if (inv.state === 'death' || inv.remove || inv.climbing || inv.descending) continue;
-    if (inv.layer === 1 && pointInRectPad(inv.x, inv.y, seg, -2)) {
+    // (the stretch the breach took: the same the wall-walk loses, so no one is left standing on air)
+    if (inv.layer === 1 && inBreachCut(seg, inv.x, inv.y, 2)) {
+      if (dropIntoBreach(g, inv)) continue;
       const pt = safeBreachEvacPt(g, seg, inv.x, inv.y);
       inv.x = pt.x;
       inv.y = pt.y;

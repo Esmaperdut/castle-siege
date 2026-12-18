@@ -1,0 +1,63 @@
+// KEEP & RAMPART - one object shape per kind of unit.
+//
+// A unit is made with a few dozen fields and picks up a hundred more as it plays (a jam, a
+// stair, a chase, its morale...), each unit in its own order: two hundred attackers ended up
+// as over a hundred and sixty different object shapes, and every read of a unit in the crowd
+// loops (neighbours, targets, spacing) was then a slow lookup. Declaring all of them, unset,
+// when the unit is made gives every unit of a kind the same shape. A field declared here and
+// never set reads undefined, exactly as one never added, so nothing plays differently.
+//
+// A field missing from these lists still works (it is only slower to read); one the game
+// starts using is learned from the units as they are removed, for those made afterwards.
+
+function unitShape(fields) {
+  const known = new Set(fields);
+  return {
+    /** Declares every field the unit will use, in one fixed order (call once, when it is made). */
+    shape(u) {
+      for (let i = 0; i < fields.length; i++) {
+        const k = fields[i];
+        if (u[k] === undefined) u[k] = undefined;
+      }
+      return u;
+    },
+    /** A unit leaving play: remember any field it used that isn't declared yet. */
+    learn(u) {
+      for (const k in u) {
+        if (!known.has(k)) { known.add(k); fields.push(k); }
+      }
+    },
+  };
+}
+
+const INVADERS = unitShape([
+  'hackWait', 'breachWait', '_room', '_roomT', '_roomX', '_roomY', '_wantX', '_wantY', '_wedgeX',
+  '_wedgeY', '_wedgeT', '_wedgeAt', '_steerVx', '_steerVy', '_steerAt', '_ri', '_animX',
+  '_animY', '_animV', 'animState', '_jam', '_jamX', '_jamY', '_jamFullT', '_jamT',
+  '_meleeTargetId', 'hackWaitT', '_hackWaitWalk', 'dbg', 'aimPref', '_retargetT',
+  '_shotTargetId', '_holdWalk', '_navTx', '_navTy', '_navT', '_navPath', '_hackClaimT',
+  '_hackSeg', '_hackLineT', '_faceAt', '_bg4', '_bg4T', '_bg4X', '_bg4Y', '_bg4N', 'queueWait',
+  'carrying', 'carrySeat', '_carryLagT', 'ascentId', '_ascentAt', 'stuckT', 'insideTower',
+  'waitClimb', '_queueWalk', 'stairAssaultId', 'descending', 'viaStair', 'mouthDone',
+  'rampartClearCd', '_meleeLockUntil', '_chaseSampleT', '_chaseStall', '_chaseTickT', 'chaseCd',
+  'crowdWait', '_hitBy', '_hitT', '_chaseFails', '_jamHold', '_holdX', '_holdY', '_keepSampleT',
+  '_keepD', '_chaseSpot', '_chaseBest', '_chaseT', '_chaseTick', '_fall', '_chaseCd',
+  '_keepPost', '_postBlockT', '_postBest', '_keepProbeT', '_rerouteCd', '_stallT', '_stallD',
+  'viaBreach', '_navVer', '_navGoal', '_navTime', '_navProgT', '_navBestWpD', '_queueT',
+  'frenzyT', 'fleeT', 'panicCd', 'dazeT', 'burnT', 'stupidT', 'chantT', '_px', '_py', '_runDist',
+  'frenzyRate', 'frenzySpeed', '_mobShown', 'boneT', 'risingT', 'reassembled', 'risen',
+  'routing', '_chaseD', '_chaseX', '_chaseY', '_chaseTargetId', '_stairUpStall',
+  'rampartRaidUntil', '_keepStairId', '_crowdProbeT',
+]);
+
+// ('garrison' first: the garrison's units are made with it, the others get it here)
+const DEFENDERS = unitShape([
+  'garrison', 'routeT', 'stuckT', '_animX', '_animY', '_animV', 'animState', '_combatTargetPt',
+  '_faceAt', 'repairRoute', 'repairWalk', '_hitBy', '_hitT', '_hitFrom', 'activeRepairId',
+  'repairSegId', 'repairNavVer', 'chillT', 'chillMul', '_repairKeepId',
+]);
+
+export const shapeInvader = INVADERS.shape;
+export const learnInvaderFields = INVADERS.learn;
+export const shapeDefender = DEFENDERS.shape;
+export const learnDefenderFields = DEFENDERS.learn;

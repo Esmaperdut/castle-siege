@@ -8,7 +8,7 @@ import { ORK_UNIT_TYPES } from '../orkArt.js';
 import {
   INVADERS, KEEP_ASSAULT, ARCHER_IDLE_ASCENT, SIEGE, INVADER_SPEED_MUL,
   bodyRadius, crowdTraits, getBreachDoctrine, AGILE_FLANKERS, HEAVY_LINEBREAKERS, WIDE_ROAD,
-  UNIT_WALL_DMG_MUL,
+  UNIT_WALL_DMG_MUL, beastWallMul,
 } from '../config.js';
 import { clamp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitPopup } from '../particles.js';
@@ -23,7 +23,9 @@ import {
   layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo, layer1FlowTo, breachDescent,
   nearestStairTop, stepDescent, wallStandPoint, hackSpotFor, wallStrikeReach, nearestSegmentTo,
   wallFaceDist, wallStrikePoint, courtSide, blockingInnerGate, intactInnerGate,
+  onFallenWalk, dropIntoBreach,
 } from './movement.js';
+import { inLineOfFire, unitHigh } from './lineOfFire.js';
 import {
   hasGridLOS, findGridPath, sampleFlow, getKeepFlow, getStairFlow, getSegmentFlow,
 } from './nav.js';
@@ -39,6 +41,7 @@ import { updateBonePile } from './undead.js';
 import { openFor, flowToward } from './flow.js';
 import { claimMeleeSlot, claimQueueSpot, holdMeleeSlot, ringHasRoom, ringRadius } from './slots.js';
 import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
+import { shapeInvader } from './unitShape.js';
 
 /** Orks and the Undead share the horde trait layer (frenzy, cleave, pounce, aggro range…). */
 // the shortest stand once a unit has queued, so a stall isn't undone the very next frame
@@ -197,6 +200,7 @@ export function spawnInvader(g, type, roadId, role = 'assault') {
   inv.holdY = chosenHy;
 
   inv.facing = Math.abs(last.x - sx) > 6 ? (sx < last.x ? 1 : -1) : (ex >= 0 ? 1 : -1);
+  shapeInvader(inv); // (every field it will use, so all attackers share one object shape)
   if (cfg.faction === 'ork' || cfg.faction === 'undead') initOrkFields(g, inv);
   registerInvader(g, inv);
   return inv;
@@ -836,34 +840,7 @@ function archerFiringSpot(g, inv, goal, fx, fy) {
 }
 
 function archerCanShootTarget(g, inv, target) {
-  if (inv.layer === 1 || inv.inCourt) return true;
-  if (target.layer === 1) return true;
-
-  const c = g.castle;
-  const steps = 16;
-
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps;
-    const px = inv.x + (target.x - inv.x) * t;
-    const py = inv.y + (target.y - inv.y) * t;
-
-    if (pointInAnyKeep(c, px, py, 0)) return false;
-
-    const inOuter = isInOuterFootprint(c, px, py, 0);
-    const inCourt = isInCourtyardArea(c, px, py, 0);
-    if (inOuter && !inCourt) {
-      let throughBreach = false;
-      for (const id of g.breached) {
-        const seg = getSegment(g, id);
-        if (seg && px >= seg.x && px <= seg.x + seg.w && py >= seg.y && py <= seg.y + seg.h) {
-          throughBreach = true;
-          break;
-        }
-      }
-      if (!throughBreach) return false;
-    }
-  }
-  return true;
+  return inLineOfFire(g, inv.x, inv.y, inv.layer, target.x, target.y, unitHigh(target));
 }
 
 // Enemy archers do not all shoot the nearest defender (that is always the melee
@@ -896,9 +873,10 @@ function pickArcherTarget(g, inv, dt) {
   let bestS = Infinity;
   let current = null;
   const consider = (ref, isCmd) => {
-    if (!archerCanShootTarget(g, inv, ref)) return;
+    // (in range first: the line-of-fire test is the costly one, and neither has side effects)
     const dd = dist(inv.x, inv.y, ref.x, ref.y);
     if (dd > range) return;
+    if (!archerCanShootTarget(g, inv, ref)) return;
     const cand = { ref, kind: 'unit', x: ref.x, y: ref.y };
     if (ref.id === inv._shotTargetId) current = cand;
     let s = dd;
@@ -1061,13 +1039,14 @@ function updateArcher(g, inv, dt) {
   let gd = 320;
   for (const d of g.defenders) {
     if (d.state === 'death' || d.remove) continue;
-    if (!archerCanShootTarget(g, inv, d)) continue;
+    // (nearer than the best so far first: the line-of-fire test is the costly one)
     const dd = dist(inv.x, inv.y, d.x, d.y);
-    if (dd < gd) { gd = dd; goal = { x: d.x, y: d.y, layer: d.layer }; }
+    if (dd >= gd || !archerCanShootTarget(g, inv, d)) continue;
+    gd = dd; goal = { x: d.x, y: d.y, layer: d.layer };
   }
-  if (!c.dead && archerCanShootTarget(g, inv, c)) {
+  if (!c.dead) {
     const dd = dist(inv.x, inv.y, c.x, c.y);
-    if (dd < gd) { gd = dd; goal = { x: c.x, y: c.y, layer: c.layer }; }
+    if (dd < gd && archerCanShootTarget(g, inv, c)) { gd = dd; goal = { x: c.x, y: c.y, layer: c.layer }; }
   }
 
   // two failed chases in a row (no shot fired since): that target can't be reached from
@@ -1342,6 +1321,9 @@ export function updateInvader(g, inv, dt) {
   }
   if (inv.climbing) return;
   if (inv.descending) { stepDescent(g, inv, dt); return; }
+
+  // still up on wall-walk that has since come down (it got there as the wall fell): down the rubble
+  if (inv.layer === 1 && g.breached.size && onFallenWalk(g, inv.x, inv.y) && dropIntoBreach(g, inv)) return;
 
   if (inv.layer === 0 && !inv.descending && invaderSolidAt(g, inv.x, inv.y)) {
     const seg2 = nearestSegmentTo(g, inv.x, inv.y);
@@ -2094,7 +2076,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
     if (swat) {
       invaderStrikeUnit(g, inv, swat);
     } else if (inv.cfg.chip > 0) {
-      let chipDmg = inv.cfg.chip * g.diff.dmgMul * (inv.cfg.wallBreaker ? 1 : UNIT_WALL_DMG_MUL);
+      let chipDmg = inv.cfg.chip * g.diff.dmgMul * (inv.cfg.wallBreaker ? 1 : UNIT_WALL_DMG_MUL) * beastWallMul(inv.cfg);
       let pounceGate = false;
       if (inv.cfg.pounce && seg.kind === 'gate' && (inv._runDist || 0) >= inv.cfg.pounce.dist) {
         chipDmg *= inv.cfg.pounce.mul;

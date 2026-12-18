@@ -61,29 +61,56 @@ export function inCourtyard(g, x, y) {
 
 export function isInBreachGap(g, x, y, pad = 2) {
   if (!g.breached || g.breached.size === 0) return false;
-  for (const id of g.breached) {
-    const seg = getSegment(g, id);
-    if (seg && pointInRectPad(x, y, seg, pad)) return true;
+  for (const seg of breachedSegs(g)) {
+    if (pointInRectPad(x, y, seg, pad)) return true;
   }
   return false;
+}
+
+/** The breached segments, looked up once per tick (and again whenever the set changes). */
+export function breachedSegs(g) {
+  const c = g._breachSegs;
+  if (c && c.tick === g.tick && c.size === g.breached.size && c.time === g.time) return c.list;
+  const list = [];
+  for (const id of g.breached) { const seg = getSegment(g, id); if (seg) list.push(seg); }
+  g._breachSegs = { tick: g.tick, time: g.time, size: g.breached.size, list };
+  return list;
+}
+
+/** isInBreachGap(g, u.x, u.y, 4) for a unit, remembered while it stands still within a tick. */
+function unitInBreachGap4(g, u) {
+  if (u._bg4T === g.time && u._bg4X === u.x && u._bg4Y === u.y && u._bg4N === (g.breached ? g.breached.size : 0)) return u._bg4;
+  u._bg4 = isInBreachGap(g, u.x, u.y, 4);
+  u._bg4T = g.time; u._bg4X = u.x; u._bg4Y = u.y; u._bg4N = g.breached ? g.breached.size : 0;
+  return u._bg4;
 }
 
 /** Extended breach corridor piercing the padded exterior/interior wall aprons. */
 export function isInBreachPass(g, x, y) {
   if (!g.breached || g.breached.size === 0) return false;
-  for (const id of g.breached) {
-    const seg = getSegment(g, id);
-    if (!seg) continue;
-    const [a, b] = breachInsets(seg); // the opening the art draws, between its two stubs
-    if (seg.approachDir === 'up') {
-      if (x >= seg.x + a && x <= seg.x + seg.w - b && y >= seg.y - 12 && y <= seg.y + seg.h + WALL_FACE_H + 8) return true;
-    } else if (seg.approachDir === 'down') {
-      if (x >= seg.x + a && x <= seg.x + seg.w - b && y >= seg.y - 10 && y <= seg.y + seg.h + innerFaceH(g.castle, seg.x + seg.w / 2, seg.y + seg.h) + 6) return true;
-    } else if (y >= seg.y + a && y <= seg.y + seg.h - b && x >= seg.x - 12 && x <= seg.x + seg.w + 12) {
-      return true;
-    }
+  const segs = breachedSegs(g);
+  for (let i = 0; i < segs.length; i++) {
+    const p = breachPassBox(g, segs[i]);
+    if (x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1) return true;
   }
   return false;
+}
+
+const _passBox = new WeakMap();
+/** A breached segment's pass corridor as a box (fixed by the castle's geometry: worked out once). */
+function breachPassBox(g, seg) {
+  let p = _passBox.get(seg);
+  if (p) return p;
+  const [a, b] = breachInsets(seg); // the opening the art draws, between its two stubs
+  if (seg.approachDir === 'up') {
+    p = { x0: seg.x + a, x1: seg.x + seg.w - b, y0: seg.y - 12, y1: seg.y + seg.h + WALL_FACE_H + 8 };
+  } else if (seg.approachDir === 'down') {
+    p = { x0: seg.x + a, x1: seg.x + seg.w - b, y0: seg.y - 10, y1: seg.y + seg.h + innerFaceH(g.castle, seg.x + seg.w / 2, seg.y + seg.h) + 6 };
+  } else {
+    p = { x0: seg.x - 12, x1: seg.x + seg.w + 12, y0: seg.y + a, y1: seg.y + seg.h - b };
+  }
+  _passBox.set(seg, p);
+  return p;
 }
 
 export function isReachableGroundInvader(g, x, y) {
@@ -260,26 +287,48 @@ export function computeSeparation(g, u, grid, radius = 22, maxForce = 0.65) {
   const isDef = u.type && u.type.indexOf('defender_') === 0;
   const uSpace = isDef ? tr.tight.space
     : (onHackLine(g, u) ? tr.tight.space * tr.breach : spacingFor(g, tr, u).space * lerp(1, JAM_SQUEEZE, u._jam || 0));
-  grid.forEachInRadius(u.x, u.y, radius + 22 + tr.open.pad * 6, (other) => {
-    if (other === u || other.remove || other.state === 'death') return;
-    if (other.layer !== u.layer) return;
-    if (other.climbing || other.descending || other.insideTower) return;
+  // (the grid's cells walked directly, in forEachInRadius's order and with its test)
+  const ux = u.x;
+  const uy = u.y;
+  const layer = u.layer;
+  const R = radius + 22 + tr.open.pad * 6;
+  const R2 = R * R;
+  const { buckets, cols, rows, cellSize } = grid;
+  const minCX = Math.max(0, Math.floor((ux - R) / cellSize));
+  const maxCX = Math.min(cols - 1, Math.floor((ux + R) / cellSize));
+  const minCY = Math.max(0, Math.floor((uy - R) / cellSize));
+  const maxCY = Math.min(rows - 1, Math.floor((uy + R) / cellSize));
+  const r0 = radius * 0.6;
+  const sp = uSpace / 1.1;
+  for (let cy = minCY; cy <= maxCY; cy++) {
+    for (let cx = minCX; cx <= maxCX; cx++) {
+      const bucket = buckets[cy * cols + cx];
+      for (let i = 0; i < bucket.length; i++) {
+        const other = bucket[i];
+        const ex = other.x - ux;
+        const ey = other.y - uy;
+        if (ex * ex + ey * ey > R2) continue;
+        if (other === u || other.remove || other.state === 'death') continue;
+        if (other.layer !== layer) continue;
+        if (other.climbing || other.descending || other.insideTower) continue;
 
-    let dx = u.x - other.x;
-    let dy = u.y - other.y;
-    let d = Math.hypot(dx, dy);
-    if (d < 0.05) {
-      const ang = ((u.id * 1.618 + other.id * 2.718) % (Math.PI * 2));
-      dx = Math.cos(ang);
-      dy = Math.sin(ang);
-      d = 0.05;
+        let dx = ux - other.x;
+        let dy = uy - other.y;
+        let d = Math.hypot(dx, dy);
+        if (d < 0.05) {
+          const ang = ((u.id * 1.618 + other.id * 2.718) % (Math.PI * 2));
+          dx = Math.cos(ang);
+          dy = Math.sin(ang);
+          d = 0.05;
+        }
+        const r = Math.max(r0, (ru + bodyRadius(other)) * 1.4 * sp);
+        if (d >= r) continue;
+        const w = 1 - d / r;
+        sx += (dx / d) * w;
+        sy += (dy / d) * w;
+      }
     }
-    const r = Math.max(radius * 0.6, (ru + bodyRadius(other)) * 1.4 * (uSpace / 1.1));
-    if (d >= r) return;
-    const w = 1 - d / r;
-    sx += (dx / d) * w;
-    sy += (dy / d) * w;
-  });
+  }
 
   const mag = Math.hypot(sx, sy);
   if (mag > maxForce && mag > 0) {
@@ -960,6 +1009,34 @@ function isInRampartBreach(g, x, y) {
   return false;
 }
 
+/** On wall-walk a breach has since taken away (the stretch the art no longer draws). */
+export function onFallenWalk(g, x, y) {
+  return isInRampartBreach(g, x, y);
+}
+
+/**
+ * An attacker left on wall-walk that came down climbs down the rubble to the nearest floor of
+ * the gap (as from a broken end; see breachDescent). False if there is none near.
+ */
+export function dropIntoBreach(g, inv) {
+  // (a few steps away at least, so the climb down the rubble is seen)
+  for (let r = 10; r <= 64; r += 4) {
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const x = inv.x + Math.cos(a) * r;
+      const y = inv.y + Math.sin(a) * r;
+      if (!isInBreachGap(g, x, y, 0) || invaderSolidAt(g, x, y)) continue;
+      inv.dbg = 'rubble-descend';
+      inv.descending = { top: { x: inv.x, y: inv.y }, bot: { x, y }, t: 0 };
+      inv.onRampart = false;
+      inv.attacking = false;
+      inv.state = 'walk';
+      return true;
+    }
+  }
+  return false;
+}
+
 export function layer1Walkable(g, x, y) {
   const c = g.castle;
   if (isInRampartBreach(g, x, y)) return false;
@@ -1070,12 +1147,36 @@ export function nearestStairTop(g, inv) {
   const hasNav = !!(g.nav && g.nav.invL1);
   if (hasNav) g.nav.ensureBuilt(g);
 
-  for (const s of g.castle.stairs) {
+  // whether a path exists depends only on the start cell (when it is walkable: A* searches
+  // the whole grid), so it is remembered per cell until the rampart grid changes
+  let memo = null;
+  let cellKey = -1;
+  if (hasNav) {
+    const grid = g.nav.invL1;
+    memo = g._stairReach;
+    if (!memo || memo.grid !== grid || memo.ver !== g.nav.builtVersion) {
+      memo = g._stairReach = { grid, ver: g.nav.builtVersion, map: new Map() };
+    }
+    const cx = Math.max(0, Math.min(COLS - 1, (inv.x / CELL) | 0));
+    const cy = Math.max(0, Math.min(ROWS - 1, (inv.y / CELL) | 0));
+    if (grid[cy * COLS + cx] === 1) cellKey = (cy * COLS + cx) * 64;
+  }
+  const stairs = g.castle.stairs;
+  for (let si = 0; si < stairs.length; si++) {
+    const s = stairs[si];
     const dd = dist(inv.x, inv.y, s.topPt.x, s.topPt.y);
     if (dd < anyBestD) { anyBestD = dd; anyBest = s; }
     if (hasNav) {
-      const reachable = hasGridLOS(g.nav.invL1, inv.x, inv.y, s.topPt.x, s.topPt.y)
-        || !!findGridPath(g.nav.invL1, inv.x, inv.y, s.topPt.x, s.topPt.y);
+      let path;
+      if (cellKey >= 0) {
+        path = memo.map.get(cellKey + si);
+        if (path === undefined) {
+          path = !!findGridPath(g.nav.invL1, inv.x, inv.y, s.topPt.x, s.topPt.y);
+          memo.map.set(cellKey + si, path);
+        }
+      }
+      const reachable = path || hasGridLOS(g.nav.invL1, inv.x, inv.y, s.topPt.x, s.topPt.y)
+        || (path === undefined && !!findGridPath(g.nav.invL1, inv.x, inv.y, s.topPt.x, s.topPt.y));
       if (!reachable) continue;
     }
     if (dd < bestD) { bestD = dd; best = s; }
@@ -1592,9 +1693,9 @@ function spacingFor(g, tr, a, b = null) {
 
 function pairMinDist(g, a, b, passing = true) {
   const tr = crowdTraits();
-  const sp = spacingFor(g, tr, a, b);
-  let md = (bodyRadius(a) + bodyRadius(b)) * sp.space + sp.pad;
-  if (a.layer === 0 && (isInBreachGap(g, a.x, a.y, 4) || isInBreachGap(g, b.x, b.y, 4))) md *= tr.breach; // squeeze through a breach
+  const f = Math.min(roomOf(g, a), roomOf(g, b));
+  let md = (bodyRadius(a) + bodyRadius(b)) * lerp(tr.tight.space, tr.open.space, f) + lerp(tr.tight.pad, tr.open.pad, f);
+  if (a.layer === 0 && (unitInBreachGap4(g, a) || unitInBreachGap4(g, b))) md *= tr.breach; // squeeze through a breach
   else if (onHackLine(g, a) || onHackLine(g, b)) md *= tr.breach; // shoulder to shoulder at a wall
   else if (a.role === 'archer' && b.role === 'archer') md = Math.max(md, 22);
   md *= lerp(1, JAM_SQUEEZE, Math.max(a._jam || 0, b._jam || 0)); // let a jammed walker squeeze past
@@ -1625,11 +1726,48 @@ export function relaxInvaderCrowds(g, dt) {
   // pairs further apart than this are skipped before the costly spacing checks
   const maxSpace = Math.max(tr.open.space, tr.tight.space);
   const maxPad = Math.max(tr.open.pad, tr.tight.pad);
+  const { buckets, cols: gCols, rows: gRows, cellSize: cs } = g.invaderGrid;
   let maxR = 0; // the bulkiest attacker on the field bounds every unit's search
   for (const u of g.invaders) if (!u.remove && u.state !== 'death') maxR = Math.max(maxR, bodyRadius(u));
 
-  for (const a of g.invaders) {
-    if (a.state === 'death' || a.remove || !a.entered || a.climbing || a.descending || a.insideTower) continue;
+  // Each unit's part of the pair test, copied into flat arrays once per pass (the pass reads
+  // every neighbour of every unit, and the units are objects of many shapes, slow to read
+  // in a tight loop). What the pass changes is kept in step: a unit's position when it
+  // moves, its jam when its own turn updates it; room and breach are looked up on first use.
+  const invs = g.invaders;
+  const n = invs.length;
+  const S = relaxScratch(n, buckets.length);
+  const { X, Y, RAD, LAY, ELIG, MASS, WALK, SVX, SVY, HACK, ARCH, JAM, ROOM, BG, cellStart, cellItems } = S;
+  const breachOpen = !!(g.breached && g.breached.size);
+  for (let i = 0; i < n; i++) {
+    const u = invs[i];
+    u._ri = i;
+    X[i] = u.x; Y[i] = u.y;
+    RAD[i] = bodyRadius(u);
+    LAY[i] = u.layer;
+    ELIG[i] = (u.state === 'death' || u.remove || !u.entered || u.climbing || u.descending || u.insideTower) ? 0 : 1;
+    MASS[i] = unitMass(u);
+    WALK[i] = (!u.attacking && g.time - (u._steerAt ?? -1) <= 0.03) ? 1 : 0;
+    SVX[i] = u._steerVx || 0; SVY[i] = u._steerVy || 0;
+    HACK[i] = onHackLine(g, u) ? 1 : 0;
+    ARCH[i] = u.role === 'archer' ? 1 : 0;
+    JAM[i] = u._jam || 0;
+    ROOM[i] = -1;
+    BG[i] = -1;
+  }
+  let k = 0;
+  for (let c = 0; c < buckets.length; c++) {
+    cellStart[c] = k;
+    const bk = buckets[c];
+    for (let i = 0; i < bk.length; i++) cellItems[k++] = bk[i]._ri;
+  }
+  cellStart[buckets.length] = k;
+  const tightSpace = tr.tight.space, openSpace = tr.open.space, tightPad = tr.tight.pad, openPad = tr.open.pad;
+  const holdMul = MOVE.holdMul;
+
+  for (let ai = 0; ai < n; ai++) {
+    const a = invs[ai];
+    if (!ELIG[ai]) continue;
     // Jam valve: a unit that is trying to walk but makes no progress (narrow
     // rampart, stair, corner) gradually drops to breach spacing until it is through.
     // If it still hasn't got anywhere after JAM_LIMIT seconds of full squeeze it is
@@ -1659,6 +1797,7 @@ export function relaxInvaderCrowds(g, dt) {
       }
       a._jamT = g.time;
     }
+    JAM[ai] = a._jam || 0;
     // a carrier keeps its place on its ladder; the others go round it
     if (a.carrying && a.ladderId) continue;
 
@@ -1670,33 +1809,77 @@ export function relaxInvaderCrowds(g, dt) {
     // the ones moving, so they slide round it instead of shoving it out of its place
     const aStands = a.attacking || (g.time - (a._steerAt || -1)) > 0.03;
     const reachA = Math.min(searchR, Math.max((ra0 + maxR) * maxSpace + maxPad, 22));
-    g.invaderGrid.forEachInRadius(a.x, a.y, reachA, (b) => {
-      if (b === a || b.state === 'death' || b.remove || b.layer !== a.layer || !b.entered) return;
-      if (b.climbing || b.descending || b.insideTower) return;
-
-      let dx = a.x - b.x;
-      let dy = a.y - b.y;
-      const reach = Math.max((ra0 + bodyRadius(b)) * maxSpace + maxPad, 22);
-      if (dx * dx + dy * dy >= reach * reach) return;
-      const minDist = pairMinDist(g, a, b);
-      let d = Math.hypot(dx, dy);
-      if (d >= minDist) return;
-      if (d < 0.05) {
-        const ang = ((a.id * 1.618 + b.id * 2.718) % (Math.PI * 2));
-        dx = Math.cos(ang);
-        dy = Math.sin(ang);
-        d = 0.05;
+    // (the grid's cells walked here directly: forEachInRadius's order and test, without a
+    // call per neighbour; pairMinDist's sums inlined with a's half worked out once)
+    const ax = a.x;
+    const ay = a.y;
+    const aLayer = LAY[ai];
+    let roomA = -1; // (looked up at a's first neighbour, as pairMinDist did: roomOf remembers it for the tick)
+    if (aLayer === 0 && breachOpen && BG[ai] < 0) BG[ai] = isInBreachGap(g, ax, ay, 4) ? 1 : 0;
+    const bgA = aLayer === 0 && breachOpen && BG[ai] === 1;
+    const hackA = HACK[ai] === 1;
+    const archerA = ARCH[ai] === 1;
+    const jamA = JAM[ai];
+    const aW = WALK[ai] === 1;
+    const aSvx = SVX[ai];
+    const aSvy = SVY[ai];
+    const mA = aStands ? MASS[ai] * holdMul : MASS[ai];
+    const minCX = Math.max(0, Math.floor((ax - reachA) / cs));
+    const maxCX = Math.min(gCols - 1, Math.floor((ax + reachA) / cs));
+    const minCY = Math.max(0, Math.floor((ay - reachA) / cs));
+    const maxCY = Math.min(gRows - 1, Math.floor((ay + reachA) / cs));
+    const reachA2 = reachA * reachA;
+    for (let cy = minCY; cy <= maxCY; cy++) {
+      for (let cx = minCX; cx <= maxCX; cx++) {
+        const c = cy * gCols + cx;
+        const end = cellStart[c + 1];
+        for (let bk = cellStart[c]; bk < end; bk++) {
+          const j = cellItems[bk];
+          let dx = ax - X[j];
+          let dy = ay - Y[j];
+          const d2 = dx * dx + dy * dy;
+          if (d2 > reachA2) continue;
+          if (j === ai || !ELIG[j] || LAY[j] !== aLayer) continue;
+          const rb = RAD[j];
+          const reach = Math.max((ra0 + rb) * maxSpace + maxPad, 22);
+          if (d2 >= reach * reach) continue;
+          // pairMinDist(g, a, b)
+          if (roomA < 0) roomA = roomOf(g, a);
+          if (ROOM[j] < 0) ROOM[j] = roomOf(g, invs[j]);
+          const f = Math.min(roomA, ROOM[j]);
+          let minDist = (ra0 + rb) * lerp(tightSpace, openSpace, f) + lerp(tightPad, openPad, f);
+          let bgB = false;
+          if (aLayer === 0 && breachOpen && !bgA) {
+            if (BG[j] < 0) BG[j] = isInBreachGap(g, X[j], Y[j], 4) ? 1 : 0;
+            bgB = BG[j] === 1;
+          }
+          if (aLayer === 0 && (bgA || bgB)) minDist *= tr.breach;
+          else if (hackA || HACK[j]) minDist *= tr.breach;
+          else if (archerA && ARCH[j]) minDist = Math.max(minDist, 22);
+          minDist *= lerp(1, JAM_SQUEEZE, Math.max(jamA, JAM[j]));
+          const bW = WALK[j] === 1;
+          const together = aW === bW && (!aW || aSvx * SVX[j] + aSvy * SVY[j] > 0.5);
+          if (!together) minDist = Math.min(minDist, ra0 + rb + 1);
+          let d = Math.hypot(dx, dy);
+          if (d >= minDist) continue;
+          if (d < 0.05) {
+            const b = invs[j];
+            const ang = ((a.id * 1.618 + b.id * 2.718) % (Math.PI * 2));
+            dx = Math.cos(ang);
+            dy = Math.sin(ang);
+            d = 0.05;
+          }
+          let w = (minDist - d) / minDist;
+          if (w > 0.3) deep = true;
+          // inverse mass: the lighter of the two gives the most way; one standing digs in
+          // (MOVE.holdMul), so a walker slides off it unless it far outweighs it
+          const mB = bW ? MASS[j] : MASS[j] * holdMul;
+          w *= (2 * mB) / (mA + mB);
+          px += (dx / d) * w;
+          py += (dy / d) * w;
+        }
       }
-      let w = (minDist - d) / minDist;
-      if (w > 0.3) deep = true;
-      // inverse mass: the lighter of the two gives the most way; one standing digs in
-      // (MOVE.holdMul), so a walker slides off it unless it far outweighs it
-      const mA = aStands ? unitMass(a) * MOVE.holdMul : unitMass(a);
-      const mB = isWalking(g, b) ? unitMass(b) : unitMass(b) * MOVE.holdMul;
-      w *= (2 * mB) / (mA + mB);
-      px += (dx / d) * w;
-      py += (dy / d) * w;
-    });
+    }
     // solid bodies: attackers also keep out of the defenders they fight
     if (g.defenderGrid) {
       const ra = bodyRadius(a);
@@ -1829,7 +2012,24 @@ export function relaxInvaderCrowds(g, dt) {
     } else if (Math.abs(my) > 0.02 && canPlace(a.x, a.y + my)) {
       a.y += my;
     }
+    if (a.x !== X[ai] || a.y !== Y[ai]) { X[ai] = a.x; Y[ai] = a.y; BG[ai] = -1; }
   }
+}
+
+let _relax = null;
+/** Typed arrays for relaxInvaderCrowds, grown as the horde grows. */
+function relaxScratch(n, cells) {
+  if (_relax && _relax.cap >= n && _relax.cells >= cells) return _relax;
+  const cap = Math.max(n, 64) * 2;
+  const F = () => new Float64Array(cap);
+  const B = () => new Int8Array(cap);
+  _relax = {
+    cap, cells,
+    X: F(), Y: F(), RAD: F(), MASS: F(), SVX: F(), SVY: F(), JAM: F(), ROOM: F(),
+    LAY: B(), ELIG: B(), WALK: B(), HACK: B(), ARCH: B(), BG: B(),
+    cellStart: new Int32Array(cells + 1), cellItems: new Int32Array(cap),
+  };
+  return _relax;
 }
 
 /**

@@ -15,6 +15,7 @@ import { createRng } from './rng.js';
 import { createEventBus } from './events.js';
 import { createSpatialGrid } from './spatial.js';
 import { createNav } from './nav.js';
+import { learnInvaderFields, shapeDefender, learnDefenderFields } from './unitShape.js';
 
 const ROAD_SIDE_HINTS = {
   road_n: 'N',
@@ -129,6 +130,7 @@ export function registerInvader(g, inv) {
 }
 
 export function registerDefender(g, d) {
+  shapeDefender(d); // (every field it will use, so all defenders share one object shape)
   g.defenders.push(d);
   g.defenderById.set(d.id, d);
 }
@@ -140,11 +142,11 @@ export function registerSiege(g, s) {
 
 export function reapEntities(g) {
   g.defenders = g.defenders.filter((d) => {
-    if (d.remove) { g.defenderById.delete(d.id); return false; }
+    if (d.remove) { g.defenderById.delete(d.id); learnDefenderFields(d); return false; }
     return true;
   });
   g.invaders = g.invaders.filter((inv) => {
-    if (inv.remove) { g.invaderById.delete(inv.id); return false; }
+    if (inv.remove) { g.invaderById.delete(inv.id); learnInvaderFields(inv); return false; }
     return true;
   });
   g.sieges = g.sieges.filter((s) => {

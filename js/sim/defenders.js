@@ -16,6 +16,7 @@ import { computeSeparation, wallStandPoint, invaderSolidAt, isReachableGroundInv
 import { findDefenderPath, hasGridLOS, findGridPath, CELL } from './nav.js';
 import { flowToward, openFor } from './flow.js';
 import { claimMeleeSlot, holdMeleeSlot } from './slots.js';
+import { inLineOfFire, unitHigh, siegeHigh } from './lineOfFire.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, fireProjectile, applyDamage,
@@ -795,7 +796,10 @@ export function placeGarrison(g, list = g.castle.garrison || []) {
   return placed;
 }
 
-// how near its repair spot a mason works from (and so counts as arrived when walking there)
+// a mason walks onto its repair spot (within REPAIR_ARRIVE) and works on while jostled up to
+// REPAIR_REACH from it. Arriving at the looser reach stopped it on the side it came from: from
+// the keep, that is the far side of a south wall, which it then worked from twice as far off
+const REPAIR_ARRIVE = 4;
 const REPAIR_REACH = 14;
 
 function finishMarch(g, d) {
@@ -999,12 +1003,14 @@ function acquireTarget(g, d, range) {
   let best = null;
   let bestScore = Infinity;
 
-  const consider = (obj, kind, x, y, bonus, customMaxDist = null) => {
+  const consider = (obj, kind, x, y, bonus, customMaxDist = null, high = false) => {
     const dd = dist(d.x, d.y, x, y);
     const limit = customMaxDist !== null ? customMaxDist : (range + 6);
     if (dd > limit) return;
     const score = dd - bonus;
     if (score < bestScore) {
+      // (a bow or crossbow needs a line of fire; only checked for a would-be best, it is the costly test)
+      if (cfg.ranged && !inLineOfFire(g, d.x, d.y, d.layer, x, y, high)) return;
       bestScore = score;
       best = { ref: obj, kind, x, y };
     }
@@ -1036,7 +1042,7 @@ function acquireTarget(g, d, range) {
     }
     if (cfg.pierce && cfg.pierce[inv.type]) bonus += 30;
     if (inv.climbing) bonus += 14;
-    consider(inv, 'unit', inv.x, inv.y, bonus);
+    consider(inv, 'unit', inv.x, inv.y, bonus, null, unitHigh(inv));
   });
 
   for (const s of g.sieges) {
@@ -1068,7 +1074,7 @@ function acquireTarget(g, d, range) {
     if (cfg.pierce && cfg.pierce[s.kind]) bonus += 70;
     if (cfg.antiSiege && (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower')) bonus += 52;
     if (s.kind === 'ladder' && s.state === 'docked' && s.climberIds.length) bonus += 24;
-    consider(s, 'siege', p.x, p.y, bonus, customMaxDist);
+    consider(s, 'siege', p.x, p.y, bonus, customMaxDist, siegeHigh(s, p));
   }
   return best;
 }
@@ -1180,7 +1186,9 @@ function innerFacePoint(seg, lat = 0, dep = 18) {
   const cx = seg.x + seg.w * 0.5;
   const cy = seg.y + seg.h * 0.5;
   switch (seg.approachDir) {
-    case 'up': return { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: seg.y - dep };
+    // (a south wall is below the feet: the body rises away from it, so the feet come closer,
+    // as they do to any wall below them on the courtyard floor)
+    case 'up': return { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: seg.y - Math.max(dep * 0.5, dep - 9) };
     case 'down': return { x: clamp(cx + lat, seg.x + 8, seg.x + seg.w - 8), y: seg.y + seg.h + dep };
     case 'right': return { x: seg.x + seg.w + dep, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) };
     case 'left': return { x: seg.x - dep, y: clamp(cy + lat, seg.y + 8, seg.y + seg.h - 8) };
@@ -1439,7 +1447,7 @@ export function updateDefender(g, d, dt) {
           d.repairRoute = false;
           d.repairWalk = false;
           d.repairSegId = null;
-        } else if (d.layer === 0 && slotPt && dist(d.x, d.y, slotPt.x, slotPt.y) <= REPAIR_REACH) {
+        } else if (d.layer === 0 && slotPt && dist(d.x, d.y, slotPt.x, slotPt.y) <= REPAIR_ARRIVE) {
           d.route.length = 0;
           d.repairRoute = false;
           d.repairWalk = false;

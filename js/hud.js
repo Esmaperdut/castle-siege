@@ -5,7 +5,7 @@
 // controls, tooltips, surge banner, toast, and debug telemetry panel.
 
 import { drawAnyPortrait } from './artStyle.js';
-import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE, realSeconds } from './config.js';
+import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE, realSeconds, GAME_SPEEDS } from './config.js';
 import { fmtClock, fmtGold, clamp } from './utils.js';
 
 const ROLE_SHORT = {
@@ -156,7 +156,7 @@ export function initHud(callbacks = {}) {
   const divider = el('div', 'hud-divider');
   const controls = el('div', 'hud-controls');
   const speedGroup = el('div', 'speed-group');
-  const speedBtns = [0, 0.5, 0.75, 1, 1.25, 1.5, 2, 3].map((spd) => {
+  const speedBtns = GAME_SPEEDS.map((spd) => {
     const b = el('button', 'spd-btn', `${spd}×`);
     b.type = 'button';
     b.dataset.speed = String(spd);
@@ -636,7 +636,7 @@ export function updateHud(g, uiState = {}) {
       `defenders ${g.defenders.length} · invaders ${g.invaders.length} · sieges ${g.sieges.length} · shots ${g.projectiles.length}`,
       `keep ${Math.ceil(g.keepHp)}/${g.keepMaxHp} · breaches [${[...g.breached].join(', ')}]`,
       `surges ${g.director.launchedCount}/4 · trickle ${g.director.trickleCount} · pending ${g.director.pending.length}`,
-      `fps ${g.fps || 0} · pace ${Math.round((g.worldPace ?? 1) * 100)}% · particles ${g.fx.particles.length} · popups ${g.fx.popups.length}`,
+      `fps ${g.fps || 0} · res ${g.resPct ?? 100}% (max ${g.resMaxPct ?? 100}%) · pace ${Math.round((g.worldPace ?? 1) * 100)}% · particles ${g.fx.particles.length} · popups ${g.fx.popups.length}`,
     ].join('\n');
     if (prev.dbgShow !== true) {
       prev.dbgShow = true;

@@ -151,56 +151,74 @@ const HEAP_CAP = FN * 8;
 const heapId = new Int32Array(HEAP_CAP);
 const heapPri = new Float32Array(HEAP_CAP);
 const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+const NBX = NB.map((d) => d[0]);
+const NBY = NB.map((d) => d[1]);
+const NBW = NB.map((d) => d[2]);
 
 function buildField(F, c, seeds, goal = null) {
   const dist = new Float32Array(FN).fill(INF);
   const parent = new Int32Array(FN).fill(-1);
+  // (Dijkstra over the whole grid, the hottest loop of a crowded siege: the heap and the
+  // passability test are written out inline; same order, same sums as the plain version)
+  const clear = F.clear;
+  const need = MOVE.classClear[c];
+  const step = FCELL;
   let n = 0;
-  const push = (id, p) => {
-    if (n >= HEAP_CAP) return;
+  for (const s0 of seeds) {
+    if (dist[s0] === 0) continue;
+    dist[s0] = 0;
+    if (n >= HEAP_CAP) continue;
     let i = n++;
     while (i > 0) {
       const up = (i - 1) >> 1;
-      if (heapPri[up] <= p) break;
+      if (heapPri[up] <= 0) break;
       heapId[i] = heapId[up]; heapPri[i] = heapPri[up]; i = up;
     }
-    heapId[i] = id; heapPri[i] = p;
-  };
-  const pop = () => {
-    const top = heapId[0];
-    const lastId = heapId[--n];
-    const lastP = heapPri[n];
-    let i = 0;
-    for (;;) {
-      let ch = i * 2 + 1;
-      if (ch >= n) break;
-      if (ch + 1 < n && heapPri[ch + 1] < heapPri[ch]) ch++;
-      if (heapPri[ch] >= lastP) break;
-      heapId[i] = heapId[ch]; heapPri[i] = heapPri[ch]; i = ch;
-    }
-    heapId[i] = lastId; heapPri[i] = lastP;
-    return top;
-  };
-  for (const s of seeds) {
-    if (dist[s] === 0) continue;
-    dist[s] = 0;
-    push(s, 0);
+    heapId[i] = s0; heapPri[i] = 0;
   }
   while (n > 0) {
     const p = heapPri[0];
-    const u = pop();
+    // pop
+    const u = heapId[0];
+    {
+      const lastId = heapId[--n];
+      const lastP = heapPri[n];
+      let i = 0;
+      for (;;) {
+        let ch = i * 2 + 1;
+        if (ch >= n) break;
+        if (ch + 1 < n && heapPri[ch + 1] < heapPri[ch]) ch++;
+        if (heapPri[ch] >= lastP) break;
+        heapId[i] = heapId[ch]; heapPri[i] = heapPri[ch]; i = ch;
+      }
+      heapId[i] = lastId; heapPri[i] = lastP;
+    }
     if (p > dist[u]) continue;
-    const ux = cxOf(u);
-    const uy = cyOf(u);
-    for (const [ox, oy, w] of NB) {
+    const ux = u % FCOLS;
+    const uy = (u / FCOLS) | 0;
+    const du = dist[u];
+    for (let k = 0; k < 8; k++) {
+      const ox = NBX[k];
+      const oy = NBY[k];
       const vx = ux + ox;
       const vy = uy + oy;
       if (vx < 0 || vy < 0 || vx >= FCOLS || vy >= FROWS) continue;
       const v = vy * FCOLS + vx;
-      if (!passable(F, c, v)) continue;
-      if (ox && oy && (!passable(F, c, uy * FCOLS + vx) || !passable(F, c, vy * FCOLS + ux))) continue;
-      const nd = dist[u] + w * FCELL;
-      if (nd < dist[v]) { dist[v] = nd; parent[v] = u; push(v, nd); }
+      if (!(clear[v] >= need)) continue;
+      if (ox && oy && (!(clear[uy * FCOLS + vx] >= need) || !(clear[vy * FCOLS + ux] >= need))) continue;
+      const nd = du + NBW[k] * step;
+      if (nd < dist[v]) {
+        dist[v] = nd; parent[v] = u;
+        // push
+        if (n >= HEAP_CAP) continue;
+        let i = n++;
+        while (i > 0) {
+          const up = (i - 1) >> 1;
+          if (heapPri[up] <= nd) break;
+          heapId[i] = heapId[up]; heapPri[i] = heapPri[up]; i = up;
+        }
+        heapId[i] = v; heapPri[i] = nd;
+      }
     }
   }
   return { F, c, dist, parent, aim: new Float32Array(FN * 2), aimDone: new Uint8Array(FN), goal };

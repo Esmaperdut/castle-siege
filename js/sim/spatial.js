@@ -14,6 +14,9 @@ export function createSpatialGrid(width, height, cellSize = 64) {
   }
 
   return {
+    // read-only views for hot loops that walk the cells themselves (same order as forEachInRadius)
+    buckets, cols, rows, cellSize,
+
     clear() {
       for (let i = 0; i < buckets.length; i++) buckets[i].length = 0;
     },

@@ -13,6 +13,9 @@ export const MAX_FRAME_DT = 0.05;
 export const WORLD_SPEED = 0.7;
 /** Game seconds → the real seconds they last at normal speed. */
 export const realSeconds = (gameSec) => gameSec / WORLD_SPEED;
+
+/** The game speeds the player can pick (the HUD's buttons, keys [ and ]); 0 freezes the battle. */
+export const GAME_SPEEDS = [0, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5, 10];
 export const FINAL_WAVE_SECONDS = 210;     // game s of the final enemy reinforcement wave: 5:00 on the clock
 export const MATCH_SECONDS = 240;          // legacy reference duration (match ends on wave clear)
 export const START_GOLD = 150;
@@ -23,9 +26,14 @@ export const GOLD_PER_SEC = 10;
 // wooden gate, a giant toppling onto them): units do 2/3 of their damage; rams do it all.
 // So do the great beasts marked `wallBreaker` (Troll, Giant, Charnel Hulk): their blows land
 // on a wall as hard as a ram's.
+// On top of that, everything those great beasts do to a wall or gate (blows, the weight of one
+// waiting at a gate, a giant toppling onto one) is half as much again: BEAST_WALL_MUL.
 // `towering` units (Giant, Charnel Hulk) stand taller than the deepest wall-walk (56-72 px):
 // masonry hides only their legs, up to the wall's height. (A Troll, 45 px, does not.)
 export const UNIT_WALL_DMG_MUL = 2 / 3;
+export const BEAST_WALL_MUL = 1.5;
+/** The great beasts' extra on walls and gates (1 for every other unit). */
+export const beastWallMul = (cfg) => (cfg && cfg.wallBreaker ? BEAST_WALL_MUL : 1);
 export const CROWD_PRESSURE = 0.1;            // passive treasury income
 
 // ---------------------------------------------------------------- commander

@@ -1547,6 +1547,28 @@ const WIDE_SPRITES = new Set([
   'ork_black', 'ork_savage', 'ork_boyz', 'ork_troll', 'ork_giant',
 ]);
 const _spriteCache = new Map();
+
+/** A cached sprite's box around the feet; a fallen body lies along the ground, so it is wider. */
+function spriteBox(type, dead = false) {
+  const wide = WIDE_SPRITES.has(type);
+  const ay = wide ? 74 : 60;
+  if (dead) return { w: 2 * ay + 24, h: wide ? 96 : 76, ax: ay + 12, ay };
+  return { w: wide ? 104 : 80, h: wide ? 96 : 76, ax: wide ? 48 : 38, ay };
+}
+
+const _halfW = new Map();
+/** How far a unit's art reaches left or right of its feet, in world px (for clipping it). */
+export function unitArtHalfWidth(type, dead = false) {
+  const key = dead ? type + '|d' : type;
+  let r = _halfW.get(key);
+  if (r === undefined) {
+    const meta = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta) || UNIT_TYPES[type];
+    const b = spriteBox(type, dead);
+    r = meta ? Math.max(b.ax, b.w - b.ax) * meta.baseScale * 1.05 + 4 : 130;
+    _halfW.set(key, r);
+  }
+  return r;
+}
 let _flashStamp = null;
 
 function getFlashStamp() {
@@ -1586,10 +1608,17 @@ function spriteSeedVariant(type, seed) {
   return 0;
 }
 
+// a fall is drawn in this many frames (death is cached like every other pose)
+const DEATH_FRAMES = 16;
+
 function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork) {
   const v = spriteSeedVariant(type, seed);
   let q, qPhase, qTime;
-  if (state === 'walk') {
+  if (state === 'death') {
+    q = Math.min(DEATH_FRAMES - 1, Math.floor(Math.max(0, Math.min(1, phase)) * DEATH_FRAMES));
+    qPhase = (q + 0.5) / DEATH_FRAMES;
+    qTime = 0;
+  } else if (state === 'walk') {
     q = Math.floor((((phase % 1) + 1) % 1) * 16) % 16;
     qPhase = q / 16;
     qTime = Math.sin(qPhase * TAU) * 0.25;
@@ -1611,11 +1640,8 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork)
   if (_spriteCache.size >= 1400) {
     _spriteCache.delete(_spriteCache.keys().next().value);
   }
-  const wide = WIDE_SPRITES.has(type);
-  const w = wide ? 104 : 80;
-  const h = wide ? 96 : 76;
-  const ax = wide ? 48 : 38;
-  const ay = wide ? 74 : 60;
+  const box = spriteBox(type, state === 'death');
+  const { w, h, ax, ay } = box;
   const res = s > 1.6 ? 3 : (s > 1.1 ? 2.5 : 2);
 
   const canvas = document.createElement('canvas');
@@ -1625,6 +1651,22 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork)
   octx.save();
   octx.scale(res, res);
   octx.translate(ax, ay);
+
+  // the unit's ground shadow is part of its sprite (one image per unit, not an image and a shape)
+  const extra = EXTRA[type];
+  const [shx, shy] = ork ? (ORK_SHADOW[type] || [8, 4]) : [8.5, 4.2];
+  if (state === 'death') {
+    if (extra && extra.customDeath) shadowAt(octx, shx, shy, 0.24);
+    else deathFx(octx, type, qPhase, shx, shy);
+    const k = { state, phase: qPhase, time: qTime, seed: v, fx: true, isWalk: false, isAtk: false };
+    if (ork) ORK_PAINTERS[type](octx, k);
+    else paintHuman(octx, type, k);
+    octx.restore();
+    entry = { canvas, w, h, ax, ay };
+    _spriteCache.set(key, entry);
+    return entry;
+  }
+  shadowAt(octx, shx, shy, 0.3);
 
   if (state === 'walk' && HEAVY.has(type)) {
     const f = ((qPhase - 0.25) * 2 + 2) % 1;
@@ -1684,9 +1726,9 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
   // ork swings (swingCurve) land a beat after hitPhase; human swings land on it
   const impactAt = Math.min(0.9, meta.hitPhase + (ork ? 0.07 : 0));
 
-  if (fx && state !== 'death' && scale === 1 && type !== 'defender_commander') {
-    shadowAt(ctx, shx, shy, 0.3);
-    if (buffed && ork) {
+  if (fx && scale === 1 && type !== 'defender_commander') {
+    const dead = state === 'death';
+    if (buffed && ork && !dead) {
       const bp = Math.sin(time * 8 + seed);
       ctx.scale(1 - 0.014 * bp, 1 + 0.022 * bp);
     }
@@ -1696,6 +1738,7 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
       ctx.rotate(-0.16 * f);
     }
     const entry = getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork);
+    if (dead && phase > 0.85) ctx.globalAlpha = Math.max(0.25, 1 - (Math.min(1, phase) - 0.85) * 4);
     ctx.drawImage(entry.canvas, -entry.ax, -entry.ay, entry.w, entry.h);
     drawFlashOverlay(ctx, flash);
     ctx.restore();
