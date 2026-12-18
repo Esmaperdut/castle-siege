@@ -262,7 +262,6 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.state === 'destroyed') opts.wreckT = s.wreckT || 0;
   if (s.kind === 'ladder') {
     opts.raise = s.state === 'docked' ? clamp((s.dockT || 0) / 0.45, 0, 1) : 1;
-    opts.load = s.state === 'docked' && s.climberIds ? Math.min(3, s.climberIds.length) : 0;
   } else if (s.kind === 'tower') {
     opts.reach = s.state === 'docked' && s.rampartX !== undefined
       ? clamp(Math.hypot(s.rampartX - s.x, s.rampartY - s.y) - 22, 14, 48) : 26;

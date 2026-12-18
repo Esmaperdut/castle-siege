@@ -5,7 +5,15 @@
 // ---------------------------------------------------------------- loop / match
 export const FIXED_DT = 1 / 60;
 export const MAX_FRAME_DT = 0.05;
-export const FINAL_WAVE_SECONDS = 210;     // 3:30 final enemy reinforcement wave
+// World speed. Every duration, speed and rate in this file is in GAME seconds, and at the
+// game's normal speed (100% world pace in the pause menu, 1x game speed) the world runs
+// WORLD_SPEED game-seconds per real second: one game-second lasts 1 / 0.7 ≈ 1.43 real seconds.
+// That IS normal speed (the numbers were tuned for a faster world, then slowed as a whole);
+// nothing runs "at 70%". The commander, the HUD and the match clock run in real seconds.
+export const WORLD_SPEED = 0.7;
+/** Game seconds → the real seconds they last at normal speed. */
+export const realSeconds = (gameSec) => gameSec / WORLD_SPEED;
+export const FINAL_WAVE_SECONDS = 210;     // game s of the final enemy reinforcement wave: 5:00 on the clock
 export const MATCH_SECONDS = 240;          // legacy reference duration (match ends on wave clear)
 export const START_GOLD = 150;
 export const GOLD_PER_SEC = 10;
@@ -602,7 +610,7 @@ export const SURGE_BADGE_TIME = 9.0;  // seconds the "ACTIVE SURGE" badge stays 
 
 // ---------------------------------------------------------------- trickle spawn pacing
 export const TRICKLE = {
-  firstAt: 6.5,
+  firstAt: 1.5,          // ~2.1 real s, + the walk in from off the map: on screen at ~4 s
   baseInterval: 6.0,
   minInterval: 1.9,
   rampSeconds: 150,     // interval shrinks linearly to minInterval over this long

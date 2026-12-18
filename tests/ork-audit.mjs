@@ -67,7 +67,7 @@ const report = await page.evaluate(({ DIRS, CASTLES, SECS, HOLD }) => {
     g.events.on('sfx', (e) => { if (e.name === 'orkRoar' && e.args && e.args[0]) bellows++; });
     for (let t = 0; t < seconds; t += DT) {
       if (HOLD) g.keepHp = Math.max(g.keepHp, 1000); // observe the full 4:00 script
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       let alive = 0;
       for (const inv of g.invaders) {
         if (!seenI.has(inv.id)) { seenI.add(inv.id); types[inv.type] = (types[inv.type] || 0) + 1; }
@@ -118,7 +118,7 @@ const report = await page.evaluate(({ DIRS, CASTLES, SECS, HOLD }) => {
     const seg = g.segmentById.get(giant.segId);
     const hp0 = g.segmentHp[seg.id];
     let t = 0;
-    for (; t < 60 && giant.state !== 'death'; t += DT) A.stepGame(g, DT);
+    for (; t < 60 && giant.state !== 'death'; t += DT) A.stepGameSeconds(g, DT);
     const wallLoss = hp0 - g.segmentHp[seg.id];
     // now kill it and see what the fall crushes
     const near = A.spawnInvader(g, 'ork_night_goblin', 'road_n', 'assault');
@@ -143,11 +143,11 @@ const report = await page.evaluate(({ DIRS, CASTLES, SECS, HOLD }) => {
     for (const s of g.director.surges) { s.telegraphed = true; s.launched = true; }
     const tr = A.spawnInvader(g, 'ork_troll', 'road_s', 'assault');
     tr.hp = 200;
-    for (let t = 0; t < 2; t += DT) A.stepGame(g, DT);
+    for (let t = 0; t < 2; t += DT) A.stepGameSeconds(g, DT);
     const regen = tr.hp - 200;
     tr.burnT = 5;
     const hpB = tr.hp;
-    for (let t = 0; t < 2; t += DT) A.stepGame(g, DT);
+    for (let t = 0; t < 2; t += DT) A.stepGameSeconds(g, DT);
     out.scenarios.troll = { regen2s: Math.round(regen), burnedGain: Math.round(tr.hp - hpB) };
   } catch (e) { out.scenarios.troll = { error: String(e.stack || e) }; }
 

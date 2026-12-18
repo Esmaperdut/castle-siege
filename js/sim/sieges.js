@@ -24,6 +24,10 @@ import { spawnInvader, startClimb } from './invaders.js';
 function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) {
   const enclosed = !!opts.enclosed;
   const capacity = opts.capacity || 2;
+  // on an open ladder each climber keeps a body's length below the one ahead: the carriers
+  // started up together when it docked and climbed as one, a man drawn on top of a man
+  const gap = enclosed ? 0 : 1 / capacity;
+  let aheadT = Infinity;
   for (const id of s.climberIds.slice()) {
     const c = getInvader(g, id);
     if (!c || c.state === 'death' || c.remove) {
@@ -32,13 +36,32 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
     }
     c.climbing = true;
     c.insideTower = enclosed;
-    c.climbT += dt / dur;
+    const footD = dist(c.x, c.y, gp.x, gp.y);
+    if (gap > 0 && !(c.climbT > 0) && footD > 1) {
+      // not on the ladder yet: it stands where it is till the foot is clear, then steps to it
+      const go = aheadT - gap > 0;
+      if (go) {
+        const k = Math.min(1, (c.speed || 40) * dt / footD);
+        c.x += (gp.x - c.x) * k;
+        c.y += (gp.y - c.y) * k;
+        if (gp.x < c.x - 1) c.facing = -1; else if (gp.x > c.x + 1) c.facing = 1;
+        c.animT += dt * 2.2;
+      }
+      c.state = go ? 'walk' : 'idle';
+      c.phase = c.animT % 1;
+      aheadT = 0;
+      continue;
+    }
+    const prevT = c.climbT || 0;
+    c.climbT = Math.max(prevT, Math.min(prevT + dt / dur, aheadT - gap));
+    aheadT = c.climbT;
     const t = clamp(c.climbT, 0, 1);
     c.x = lerp(gp.x, rp.x, t);
     c.y = lerp(gp.y, rp.y, t);
     c.layer = t < 0.5 ? 0 : 1;
-    c.state = 'walk';
-    c.animT += dt * 2.2;
+    const moving = c.climbT > prevT;
+    c.state = moving ? 'walk' : 'idle';
+    if (moving) c.animT += dt * 2.2;
     c.phase = c.animT % 1;
     if (t >= 1) {
       c.climbing = false;

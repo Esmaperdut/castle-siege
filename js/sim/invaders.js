@@ -743,6 +743,34 @@ function nearAnyBreach(g, x, y) {
  * or the Keep. They can shoot exposed Layer-1 rampart/tower defenders, or shoot
  * into the courtyard only through an open breached gap.
  */
+/**
+ * Open ground an archer can walk to (down the flow field) and shoot `goal` from: the spot
+ * beside the target (fx, fy) when that is open, else the reachable ground within 85% of its
+ * range of the target that is nearest the archer (rings round the target; an archer outside
+ * the walls skips the castle's footprint). Null: none.
+ */
+function archerFiringSpot(g, inv, goal, fx, fy) {
+  const outside = !inv.inCourt && inv.layer === 0;
+  const open = (x, y) => !invaderSolidAt(g, x, y) && isOnBattlefield(x, y, 12)
+    && !(outside && isInOuterFootprint(g.castle, x, y, 0) && !isInBreachGap(g, x, y));
+  if (open(fx, fy) && flowToward(g, inv, fx, fy).ok) return { x: fx, y: fy };
+  const R = inv.cfg.range * 0.85;
+  const cands = [];
+  for (const r of [R * 0.5, R * 0.75, R]) {
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const x = goal.x + Math.cos(a) * r;
+      const y = goal.y + Math.sin(a) * r;
+      if (open(x, y)) cands.push({ x, y, d: dist(inv.x, inv.y, x, y) });
+    }
+  }
+  cands.sort((p, q) => p.d - q.d);
+  for (let n = 0; n < Math.min(4, cands.length); n++) {
+    if (flowToward(g, inv, cands[n].x, cands[n].y).ok) return { x: cands[n].x, y: cands[n].y };
+  }
+  return null;
+}
+
 function archerCanShootTarget(g, inv, target) {
   if (inv.layer === 1 || inv.inCourt) return true;
   if (target.layer === 1) return true;
@@ -979,7 +1007,9 @@ function updateArcher(g, inv, dt) {
   }
 
   // two failed chases in a row (no shot fired since): that target can't be reached from
-  // out here, so stop trying and let the idle timer send it in through a breach
+  // out here, so stop trying and let the idle timer send it in through a breach. Ten
+  // seconds on, the field has changed (a target moved, a breach opened): it tries again
+  if ((inv._chaseFails || 0) >= 2 && g.time > (inv._chaseCd || 0) + 10) inv._chaseFails = 0;
   if (goal && gd > inv.cfg.range * 0.85 && g.time >= (inv._chaseCd || 0) && (inv._chaseFails || 0) < 2) {
     const gx = goal.x - inv.x;
     const gy = goal.y - inv.y;
@@ -987,12 +1017,17 @@ function updateArcher(g, inv, dt) {
     const lat = ((inv.id % 7) - 3) * 16;
     const fx = goal.x + (-gy / gLen) * lat;
     const fy = goal.y + (gx / gLen) * lat;
-    const tx = (!invaderSolidAt(g, fx, fy) && isOnBattlefield(fx, fy, 12)) ? fx : goal.x;
-    const ty = (!invaderSolidAt(g, fx, fy) && isOnBattlefield(fx, fy, 12)) ? fy : goal.y;
-    // only down the flow field: a defender it has no way toward (up on a wall-walk with no
-    // ground beneath in reach) isn't walked at along the coarse route, whose plan flipped
-    // back and forth; it stands, and the chase lapses
-    const canWalk = flowToward(g, inv, tx, ty).ok;
+    // walk to open ground within bowshot of the target, down the flow field. A defender up
+    // on a wall-walk or a tower stands in a wall cell the field never reaches, so the spot
+    // is the first reachable ground on the line from the target back toward the archer
+    // (re-picked every half second as the target moves; a tenth when none was found, as
+    // the flow fields build a few per tick)
+    if (!inv._chaseSpot || g.time - inv._chaseSpot.t > (Number.isFinite(inv._chaseSpot.x) ? 0.5 : 0.1)) {
+      inv._chaseSpot = { t: g.time, ...(archerFiringSpot(g, inv, goal, fx, fy) || { x: NaN, y: NaN }) };
+    }
+    const tx = inv._chaseSpot.x;
+    const ty = inv._chaseSpot.y;
+    const canWalk = Number.isFinite(tx);
     if (canWalk) invaderNavigateTo(g, inv, tx, ty, inv.speed, dt, 0.85, ARCHER_QUEUE);
     // chase while it gets closer; no progress for 1.2 s (a wall between, or jostling in a
     // crowd) means it can't get there from here: drop the chase for a few seconds

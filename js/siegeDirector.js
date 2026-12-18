@@ -511,7 +511,7 @@ export function createSiegeDirector(g) {
       }
     },
 
-    /** True once the 3:30 trickle cutoff passed, every surge launched, and all queued spawns entered. */
+    /** True once the final-wave trickle cutoff passed, every surge launched, and all queued spawns entered. */
     spawningComplete() {
       return director.elapsed >= FINAL_WAVE_SECONDS
         && director.surges.every((s) => s.launched)

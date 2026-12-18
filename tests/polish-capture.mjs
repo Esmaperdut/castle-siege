@@ -91,7 +91,7 @@ async function battle(page, { castle, director, diff = 'siege', secs = 60, breac
       }
       if (g.keeps) for (const k of g.keeps) k.hp = Math.max(k.hp, k.maxHp * 0.5);
       g.keepHp = Math.max(g.keepHp, g.keepMaxHp * 0.5);
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (g.phase !== 'playing') break;
     }
   }, { castle, director, diff, secs, breach });

@@ -82,7 +82,7 @@ async function worker() {
         // keep the hold standing so the whole script gets played
         if (g.keeps) for (const k of g.keeps) k.hp = Math.max(k.hp, k.maxHp * 0.4);
         g.keepHp = Math.max(g.keepHp, 1);
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (g.phase !== 'playing') break;
         if (tick % 6 !== 0) continue;
         const watch = [];

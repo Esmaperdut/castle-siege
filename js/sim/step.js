@@ -1,7 +1,7 @@
 // js/sim/step.js
 // Main fixed-timestep simulation step, safety post-passes, and dev test helpers.
 
-import { FINAL_WAVE_SECONDS, GOLD_PER_SEC, ROUT_THRESHOLD } from '../config.js';
+import { FINAL_WAVE_SECONDS, GOLD_PER_SEC, ROUT_THRESHOLD, WORLD_SPEED } from '../config.js';
 import { getOuterRects, isInTowerFootprint, setClosedGates } from '../castles.js';
 import { updateFx, emitBurst, emitPopup } from '../particles.js';
 import { reapEntities, endMatch, toast, sfx } from './state.js';
@@ -62,15 +62,25 @@ function tickPoison(g, u, dt, isCmd) {
   if (u.poisonT <= 0) { u.poisonT = 0; u.poisonAcc = 0; }
 }
 
+/**
+ * Advance the match by `gameSec` game-seconds: the real time they take at normal speed.
+ * Headless tools count in game seconds.
+ */
+export function stepGameSeconds(g, gameSec) {
+  stepGame(g, gameSec / WORLD_SPEED);
+}
+
 export function stepGame(g, dt) {
   if (g.phase !== 'playing') {
     updateFx(g.fx, dt);
     return;
   }
 
-  const pace = Math.max(0.3, Math.min(1.0, g.worldPace ?? 1));
+  // dt is real time. The commander lives in it; the world runs WORLD_SPEED game-seconds per
+  // real second at normal speed, times the pause menu's world pace (1 = 100%)
+  const pace = Math.max(0.5, Math.min(1.5, g.worldPace ?? 1));
   const cmdDt = dt;
-  const simDt = dt * pace;
+  const simDt = dt * WORLD_SPEED * pace;
 
   // Keep particles and red-flash fading smoothly even during brief impact hitstop.
   if (g.hitstop > 0) {

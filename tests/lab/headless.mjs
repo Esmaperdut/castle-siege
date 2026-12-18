@@ -28,4 +28,4 @@ export const DEF = await import(ROOT + 'sim/defenders.js');
 export const INV = await import(ROOT + 'sim/invaders.js');
 export const CASTLES = await import(ROOT + 'castles.js');
 export const CONFIG = await import(ROOT + 'config.js');
-export const DT = 1 / 60;
+export const DT = 1 / 60; // game seconds per step (STEP.stepGameSeconds)

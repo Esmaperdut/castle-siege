@@ -104,7 +104,7 @@ export function platform(job) {
       const g0 = g.gold;
       if (DEF.tryStation(g, list[bi % 2])) { spent += g0 - g.gold; bi++; }
     }
-    STEP.stepGame(g, DT);
+    STEP.stepGameSeconds(g, DT);
     tr.tick();
     if (f % 15 === 0) for (const u of g.invaders) if (alive(u) && u.layer === 1 && onPlat(u.x, u.y) && !up.has(u.id)) { up.add(u.id); viaStair[u._keepStairId || '?'] = (viaStair[u._keepStairId || '?'] || 0) + 1; }
     if (g.phase !== 'playing') break;
@@ -137,7 +137,7 @@ export function control(job) {
       c.x = sp.x; c.y = sp.y; c.layer = 1;
       if (DEF.tryStation(g, list[bi % 4])) bi++;
     }
-    STEP.stepGame(g, DT);
+    STEP.stepGameSeconds(g, DT);
     tr.tick();
     if (g.phase !== 'playing') break;
   }
@@ -189,7 +189,7 @@ export function columns(job) {
   const maxT = job.maxT || 150;
   for (let t = 0; t < maxT; t += DT) {
     for (const k of g.keeps || []) k.hp = k.maxHp;
-    STEP.stepGame(g, DT);
+    STEP.stepGameSeconds(g, DT);
     if (Math.round(t / DT) % 60 !== 0) continue;
     for (const gr of groups.values()) {
       const m = gr.members.filter((u) => alive(u) && !u.entered && !u.inCourt && u.layer === 0 && u.wpIdx != null && !u.attacking);
@@ -246,7 +246,7 @@ export function stuck(job) {
     }
     if (g.keeps) for (const k of g.keeps) k.hp = Math.max(k.hp, k.maxHp * 0.4);
     g.keepHp = Math.max(g.keepHp, 1);
-    STEP.stepGame(g, DT);
+    STEP.stepGameSeconds(g, DT);
     if (g.phase !== 'playing') break;
     if (job.trace != null && tick % 6 === 0) {
       const u = g.invaders.find((q) => q.id === job.trace) || g.defenders.find((q) => q.id === job.trace);

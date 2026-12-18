@@ -8,7 +8,7 @@ import {
   getZoneAt, getZoneById, isPointInZone,
 } from './castles.js';
 import {
-  createGame, stepGame, tryStation, buildSnapshot, devDamageSegment, spawnSiege, devDestroySiege, damageInvader,
+  createGame, stepGame, stepGameSeconds, tryStation, buildSnapshot, devDamageSegment, spawnSiege, devDestroySiege, damageInvader,
   spawnInvader, invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, attachAudio, layer1Walkable, setBattleRule,
 } from './game.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
@@ -21,7 +21,7 @@ import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import {
   FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES,
-  DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS,
+  DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS, realSeconds,
 } from './config.js';
 import { fmtClock, fmtGold } from './utils.js';
 
@@ -60,8 +60,7 @@ let selectedCastle = 'stonekeep';
 let selectedDiff = 'siege';
 let selectedDirector = 'random';
 let gameSpeed = 1;
-// Pause-menu pace is relative: 100% is the old 70% world speed (PACE_BASE).
-const PACE_BASE = 0.7;
+// Pause-menu world pace: 1 = 100% = the game's normal speed (config WORLD_SPEED).
 let selectedWorldPace = 1;
 const VALID_PACES = [1.2, 1.15, 1.1, 1.05, 1, 0.95, 0.9, 0.85, 0.8];
 let dprCap = 2;
@@ -78,7 +77,7 @@ let viewScale = 1;
 const LS_CASTLE = 'kr_castle';
 const LS_DIFF = 'kr_difficulty';
 const LS_DIRECTOR = 'kr_director';
-const LS_PACE = 'kr_world_pace_v2'; // v2: relative to PACE_BASE
+const LS_PACE = 'kr_world_pace_v2'; // v2: 1 = 100% = normal speed
 const LS_RULES = 'kr_battle_rules';
 let battleRules = { ...BATTLE_RULES };
 
@@ -538,7 +537,7 @@ function setWorldPace(pace) {
   for (const b of document.querySelectorAll('.pace-btn[data-pace]')) {
     b.classList.toggle('selected', Math.abs(Number(b.dataset.pace) - selectedWorldPace) < 0.01);
   }
-  if (game) game.worldPace = selectedWorldPace * PACE_BASE;
+  if (game) game.worldPace = selectedWorldPace;
   hudDirty = true;
   try { localStorage.setItem(LS_PACE, String(selectedWorldPace)); } catch (e) { /* private mode */ }
 }
@@ -677,7 +676,7 @@ function startMatch() {
     castleId: selectedCastle,
     difficultyId: selectedDiff,
     directorId: selectedDirector,
-    worldPace: selectedWorldPace * PACE_BASE,
+    worldPace: selectedWorldPace,
     rules: { ...battleRules },
     seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
   });
@@ -755,8 +754,8 @@ function onMatchEnd(result) {
   endTitle.classList.toggle('defeat', !win);
   const warlord = g.directorMeta ? ` vs. ${g.directorMeta.name}` : '';
   endSub.textContent = win
-    ? `${g.castleName} endures${warlord} — all invaders defeated in ${fmtClock(g.time)}.`
-    : `${g.castleName} burns after ${fmtClock(g.time)}${warlord}. The invaders sack the courtyard.`;
+    ? `${g.castleName} endures${warlord} — all invaders defeated in ${fmtClock(realSeconds(g.time))}.`
+    : `${g.castleName} burns after ${fmtClock(realSeconds(g.time))}${warlord}. The invaders sack the courtyard.`;
 
   if (endMeta) {
     endMeta.innerHTML = '';
@@ -789,7 +788,7 @@ function onMatchEnd(result) {
     : `${bt.invader_raider || 0}R · ${bt.invader_knight || 0}K · ${bt.invader_archer || 0}A`;
   endStats.innerHTML = '';
   endStats.append(
-    statCell(fmtClock(g.time), 'Time Held'),
+    statCell(fmtClock(realSeconds(g.time)), 'Time Held'),
     statCell(`${g.stats.slain}`, g.faction === 'ork' ? 'Greenskins Slain' : g.faction === 'undead' ? 'Dead Laid to Rest' : 'Invaders Slain', slainSub),
     statCell(`${g.stats.engines}`, 'Engines Destroyed'),
     statCell(`${fmtGold(g.stats.damageDealt)}`, 'Damage Dealt'),
@@ -1068,6 +1067,7 @@ function installDebugHook() {
   window.__KR_AUDIT_API__ = {
     createGame,
     stepGame,
+    stepGameSeconds, // (g, gameSec): the audits count in game seconds
     buildSnapshot,
     violations: geometryViolations,
     idleTracker: createIdleTracker,

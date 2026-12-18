@@ -5,7 +5,7 @@
 // controls, tooltips, surge banner, toast, and debug telemetry panel.
 
 import { drawAnyPortrait } from './artStyle.js';
-import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE } from './config.js';
+import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE, realSeconds } from './config.js';
 import { fmtClock, fmtGold, clamp } from './utils.js';
 
 const ROLE_SHORT = {
@@ -93,7 +93,7 @@ export function initHud(callbacks = {}) {
   // Top-center: Countdown clock + 4:00 surge timeline
   const topCenter = el('div', 'hud-top-center');
   const clockBlock = el('div', 'clock-block');
-  const clockVal = el('div', 'clock', '3:30');
+  const clockVal = el('div', 'clock', fmtClock(realSeconds(FINAL_WAVE_SECONDS)));
   const clockSub = el('div', 'clock-sub', 'FINAL WAVE');
   clockBlock.append(clockVal, clockSub);
 
@@ -436,11 +436,11 @@ export function updateHud(g, uiState = {}) {
     }
   }
 
-  // Countdown clock (to 3:30 final wave) -> Clear Field attacker counter
+  // Countdown clock to the final wave (real time at normal speed: 5:00) -> Clear Field attacker counter
   const inClearPhase = g.time >= FINAL_WAVE_SECONDS;
-  setText('clock', refs.clockVal, g.routing ? 'ROUTING!' : inClearPhase ? `${g.remainingAttackers || 0} LEFT` : fmtClock(g.timeLeft));
+  setText('clock', refs.clockVal, g.routing ? 'ROUTING!' : inClearPhase ? `${g.remainingAttackers || 0} LEFT` : fmtClock(realSeconds(g.timeLeft))); // real time at normal speed
   setText('clockSub', refs.clockSub, g.routing ? 'VICTORY' : inClearPhase ? `ROUT AT ≤${ROUT_THRESHOLD}` : 'FINAL WAVE');
-  const urgent = inClearPhase || g.timeLeft <= 30;
+  const urgent = inClearPhase || realSeconds(g.timeLeft) <= 30;
   if (prev.urgent !== urgent) {
     prev.urgent = urgent;
     refs.clockVal.classList.toggle('urgent', urgent);
@@ -455,7 +455,7 @@ export function updateHud(g, uiState = {}) {
     if (!s) continue;
     const leftPct = `${((s.at / FINAL_WAVE_SECONDS) * 100).toFixed(1)}%`;
     setStyle(`tlLeft${i}`, node, 'left', leftPct);
-    const title = `${s.name} (${fmtClock(s.at)} elapsed)`;
+    const title = `${s.name} (${fmtClock(realSeconds(s.at))} elapsed)`;
     if (prev[`tlTitle${i}`] !== title) {
       prev[`tlTitle${i}`] = title;
       node.title = title;
@@ -468,7 +468,7 @@ export function updateHud(g, uiState = {}) {
     if (!s.launched && !nextSurge) nextSurge = s;
   }
 
-  let nextTxt = 'HOLD UNTIL FINAL WAVE AT 3:30';
+  let nextTxt = 'HOLD UNTIL THE FINAL WAVE';
   if (g.routing) {
     nextTxt = 'ENEMY ARMY ROUTING!';
   } else if (inClearPhase) {
@@ -479,7 +479,7 @@ export function updateHud(g, uiState = {}) {
     nextTxt = `INBOUND · ${warn.name.toUpperCase()}`;
   } else if (nextSurge) {
     const rem = Math.max(0, nextSurge.at - g.time);
-    nextTxt = `${nextSurge.name.toUpperCase()} · ${fmtClock(rem)}`;
+    nextTxt = `${nextSurge.name.toUpperCase()} · ${fmtClock(realSeconds(rem))}`;
   }
   setText('tlNext', refs.timelineNext, nextTxt);
 
@@ -636,7 +636,7 @@ export function updateHud(g, uiState = {}) {
       `defenders ${g.defenders.length} · invaders ${g.invaders.length} · sieges ${g.sieges.length} · shots ${g.projectiles.length}`,
       `keep ${Math.ceil(g.keepHp)}/${g.keepMaxHp} · breaches [${[...g.breached].join(', ')}]`,
       `surges ${g.director.launchedCount}/4 · trickle ${g.director.trickleCount} · pending ${g.director.pending.length}`,
-      `fps ${g.fps || 0} · pace ${Math.round(((g.worldPace ?? 0.7) / 0.7) * 100)}% · particles ${g.fx.particles.length} · popups ${g.fx.popups.length}`,
+      `fps ${g.fps || 0} · pace ${Math.round((g.worldPace ?? 1) * 100)}% · particles ${g.fx.particles.length} · popups ${g.fx.popups.length}`,
     ].join('\n');
     if (prev.dbgShow !== true) {
       prev.dbgShow = true;

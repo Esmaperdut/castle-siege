@@ -291,7 +291,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     phase: 'playing',           // playing | victory | defeat
     time: 0,
     tick: 0,
-    worldPace: Math.max(0.3, Math.min(1.0, Number(worldPace) || 1)),
+    worldPace: Math.max(0.5, Math.min(1.5, Number(worldPace) || 1)), // pause menu's world pace: 1 = 100% (normal)
     timeLeft: FINAL_WAVE_SECONDS,
     finalStand: false,
     routing: false,

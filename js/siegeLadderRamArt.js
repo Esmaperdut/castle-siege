@@ -119,12 +119,12 @@ function gobHead(ctx, x, y, r, helm) {
 /**
  * drawWoodcutLadder(ctx, x, y, opts)
  *   faction 'human'|'ork', dir (toward the wall), state 'approach' (carried) | 'docked' | 'destroyed',
- *   raise 0..1 (swing-up after docking; in game = min(1, dockT / 0.45)), load 0..3 (climbers on it),
+ *   raise 0..1 (swing-up after docking; in game = min(1, dockT / 0.45)),
  *   edge: local distance from the ladder's centre to the wall's outer edge (sim: 24 for 'up', 20 otherwise),
  *   hpPct, time, seed
  */
 export function drawWoodcutLadder(ctx, x, y, opts = {}) {
-  const { faction = 'human', dir = 'up', state = 'docked', raise = 1, load = 0, hpPct = 1, time = 0, seed = 1 } = opts;
+  const { faction = 'human', dir = 'up', state = 'docked', raise = 1, hpPct = 1, time = 0, seed = 1 } = opts;
   const ork = faction === 'ork';
   ctx.save();
   ctx.translate(x, y);
@@ -139,13 +139,10 @@ export function drawWoodcutLadder(ctx, x, y, opts = {}) {
   const R = rng(seed * 17 + 3);
   // geometry samples along the ladder, u: 0 foot → 1 top
   const N = 14;
-  // lateral wobble: human ladders tremble under load; orc ladders never stop swaying
-  const wob = (u) => {
-    let w = Math.sin(time * 24 + seed) * load * 0.35 * Math.sin(Math.PI * u);
-    if (ork) w += (Math.sin(time * 2.7 + seed) * 2 + Math.sin(time * 7.3) * 0.7) * Math.pow(u, 1.6) * (carried ? 0.3 : 1) + Math.sin(time * 19) * load * 0.35 * u;
-    return w;
-  };
-  const sag = ork ? 3 + Math.sin(time * 9 + seed) * 1.4 : 0.8;
+  // lateral wobble while carried (an orc ladder sways on its bearers' shoulders); once hooked
+  // to the wall it stands still
+  const wob = (u) => (carried && ork ? (Math.sin(time * 2.7 + seed) * 2 + Math.sin(time * 7.3) * 0.7) * Math.pow(u, 1.6) * 0.3 : 0);
+  const sag = ork ? 3 + (carried ? Math.sin(time * 9 + seed) * 1.4 : 0) : 0.8;
   const step = carried ? Math.abs(Math.sin(time * 5 + seed)) * 1.2 : 0;
   // lift (screen offset of something held up) and z (true height, for the shadow)
   const lift = (u) => (8 + step - sag * Math.sin(Math.PI * u)) * (1 - k);

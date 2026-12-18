@@ -94,7 +94,7 @@ try {
     const idle = A.idleTracker(3), combat = A.combatTracker(6);
     const viol = [];
     for (let t = 0; t < 60; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
     }
     const damaged = Object.keys(hp0).filter((k) => hp0[k] !== g.segmentHp[k]).length;
@@ -107,19 +107,19 @@ try {
     const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege' });
     let lad = null;
     for (let t = 0; t < 40 && !lad; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       lad = g.sieges.find((s) => s.kind === 'ladder');
       if (!lad && t > 2) A.spawnSiege(g, 'ladder', 'road_w');
     }
     for (let t = 0; t < 12; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       const c = g.invaders.find((i) => i.climbing);
       if (c) { A.destroySiege(g, c.ladderId); break; }
     }
     const idle = A.idleTracker(3), combat = A.combatTracker(6);
     const viol = [];
     for (let t = 0; t < 20; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (Math.round(t / DT) % 10 === 0) sweep(g, idle, combat, viol, t);
     }
     out.ladderLoss = { viol: census(viol), sample: viol.slice(0, 3) };
@@ -136,7 +136,7 @@ try {
     const idle = A.idleTracker(3), combat = A.combatTracker(6);
     const viol = [];
     for (let t = 0; t < 40; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
     }
     out.breachEntry = { viol: census(viol) };
@@ -150,7 +150,7 @@ try {
     const viol = [];
     let peak = 0;
     for (let t = 0; t < 240; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       peak = Math.max(peak, g.invaders.filter((i) => i.state !== 'death' && !i.remove).length);
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
       if (g.phase !== 'playing') break;
@@ -168,7 +168,7 @@ try {
     const idle = A.idleTracker(3), combat = A.combatTracker(6);
     const viol = [];
     for (let t = 0; t < 150; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
       if (g.phase !== 'playing') break;
     }
@@ -180,14 +180,14 @@ try {
     const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege' });
     let topOut = false;
     for (let t = 0; t < 90 && !topOut; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (!g.sieges.some((s) => s.kind === 'ladder' && !s.remove)) A.spawnSiege(g, 'ladder', 'road_n');
       topOut = g.invaders.some((i) => i.layer === 1 && !i.climbing && !i.remove && i.state !== 'death');
     }
     const idle = A.idleTracker(3), combat = A.combatTracker(6);
     const viol = [];
     for (let t = 0; t < 45; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
     }
     const stillOnWall = g.invaders.filter((i) => i.layer === 1 && !i.remove && i.state !== 'death').length;
@@ -200,7 +200,7 @@ try {
     const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege' });
     let docked = null;
     for (let t = 0; t < 60 && !docked; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (!g.sieges.some((s) => s.kind === 'ladder' && !s.remove)) A.spawnSiege(g, 'ladder', 'road_s');
       docked = g.sieges.find((s) => s.kind === 'ladder' && s.state === 'docked' && !s.remove);
     }
@@ -209,7 +209,7 @@ try {
     const idle = A.idleTracker(3), combat = A.combatTracker(6);
     const viol = [];
     for (let t = 0; t < 40; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
     }
     const ladderOnBreach = g.sieges.filter((s) => s.kind === 'ladder' && !s.remove && s.state !== 'destroyed' && A.engineOnBreach(g, s)).length;
@@ -229,7 +229,7 @@ try {
     const viol = [];
     let sawLivePress = false;
     for (let t = 0; t < 100; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       const r = g.sieges.find((s) => s.id === ramId && !s.remove && s.state !== 'destroyed');
       if (r && r.state === 'attack' && !g.breached.has(r.segId)) sawLivePress = true;
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
@@ -256,12 +256,12 @@ try {
     const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege' });
     g.director.nextTrickle = 1e9; g.director.pending.length = 0;
     const lad = A.spawnSiege(g, 'ladder', 'road_e');
-    for (let t = 0; t < 30 && !(lad && lad.state === 'docked'); t += DT) A.stepGame(g, DT);
+    for (let t = 0; t < 30 && !(lad && lad.state === 'docked'); t += DT) A.stepGameSeconds(g, DT);
     const arch = A.spawnInvader(g, 'invader_archer', 'road_e', 'archer');
     if (arch) { arch.x = 1050; arch.y = 360; }
     let sawClimb = false;
     for (let t = 0; t < 45; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (arch && !arch.remove && (arch.climbing || arch.layer === 1)) sawClimb = true;
       if (g.phase !== 'playing') break;
     }
@@ -291,10 +291,10 @@ try {
     };
     const g10 = mk(10);
     const keepA = g10.keepHp;
-    for (let t = 0; t < 15; t += DT) { A.stepGame(g10, DT); if (g10.phase !== 'playing') break; }
+    for (let t = 0; t < 15; t += DT) { A.stepGameSeconds(g10, DT); if (g10.phase !== 'playing') break; }
     const g16 = mk(16);
     const keepB = g16.keepHp;
-    for (let t = 0; t < 15; t += DT) { A.stepGame(g16, DT); if (g16.phase !== 'playing') break; }
+    for (let t = 0; t < 15; t += DT) { A.stepGameSeconds(g16, DT); if (g16.phase !== 'playing') break; }
     out.L_gate11 = {
       inside10_keepTouched: g10.keepHp < keepA,
       inside16_keepTouched: g16.keepHp < keepB,
@@ -314,7 +314,7 @@ try {
     let docked = false;
     let knights = 0;
     for (let t = 0; t < 50; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (tow && tow.state === 'docked' && !tow.remove) {
         docked = true;
         knights = Math.max(knights, g.invaders.filter((i) => i.layer === 1 && !i.climbing && i.state !== 'death' && !i.remove).length);
@@ -324,7 +324,7 @@ try {
     }
     if (tow && !tow.remove && tow.state !== 'destroyed') A.damageSegment(g, tow.segId, 9999);
     for (let t = 0; t < 20; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
       if (g.phase !== 'playing') break;
     }
@@ -351,7 +351,7 @@ try {
     const climb = new Set(), queue = new Set(), released = new Set(), stair = new Set();
     const crestWest = new Set(), crestEast = new Set();
     for (let t = 0; t < 120; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       for (const inv of g.invaders) {
         if (inv.remove || inv.state === 'death') continue;
         if (inv.climbing) climb.add(inv.id);
@@ -412,7 +412,7 @@ try {
           inv.x = 606 + i * 22; inv.y = 524; // occupy the breach rect until the rebuild lands
         }
       } else if (rebuiltAt === null) rebuiltAt = +t.toFixed(1);
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       if (Math.round(t / DT) % 6 === 0) sweepGeo(g, t);
       if (rebuiltAt !== null && t > rebuiltAt + 2) break;
     }
@@ -448,7 +448,7 @@ try {
     const viol = [];
     let leftTower = false;
     for (let t = 0; t < 20; t += DT) {
-      A.stepGame(g, DT);
+      A.stepGameSeconds(g, DT);
       for (const d of [sb, lb]) {
         if (Math.hypot(d.x - tower.x, d.y - tower.y) > tower.r + 2) leftTower = true;
       }
@@ -490,7 +490,7 @@ try {
     const hRam = A.spawnSiege(gh, 'ram', 'road_s');
     hRam.x = 640; hRam.y = 598; hRam.state = 'attack'; hRam.wpIdx = hRam.waypoints.length;
     const ramHp0 = hRam.hp;
-    for (let t = 0; t < 4; t += DT) A.stepGame(gh, DT);
+    for (let t = 0; t < 4; t += DT) A.stepGameSeconds(gh, DT);
     const halbNoRamFromWall = hRam.hp >= ramHp0;
 
     // 4. Mason stationed on Layer 1 descends interior stairs to repair a damaged wall
@@ -504,7 +504,7 @@ try {
     mas.postX = 526; mas.postY = 176; mas.postLayer = 1;
     A.damageSegment(gm, 'north_gate', 200);
     const ngHp0 = gm.segmentHp.north_gate;
-    for (let t = 0; t < 15; t += DT) A.stepGame(gm, DT);
+    for (let t = 0; t < 15; t += DT) A.stepGameSeconds(gm, DT);
     const masonRepaired = gm.segmentHp.north_gate > ngHp0;
 
     // 5. Ironcrag cliffs are solid for invaders and siege engines
@@ -513,7 +513,7 @@ try {
     // 6. Seeded determinism: two identical seeds yield identical state after 25s
     const gd1 = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 7777 });
     const gd2 = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 7777 });
-    for (let t = 0; t < 25; t += DT) { A.stepGame(gd1, DT); A.stepGame(gd2, DT); }
+    for (let t = 0; t < 25; t += DT) { A.stepGameSeconds(gd1, DT); A.stepGameSeconds(gd2, DT); }
     const detOk = gd1.invaders.length === gd2.invaders.length
       && Math.round(gd1.gold) === Math.round(gd2.gold)
       && gd1.keepHp === gd2.keepHp
@@ -555,7 +555,7 @@ try {
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       let sawLivePress = false;
       for (let t = 0; t < 90; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         const r = g.sieges.find((s) => s.id === ramId && !s.remove && s.state !== 'destroyed');
         if (r && r.state === 'attack' && !g.breached.has(r.segId)) sawLivePress = true;
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol1, t);
@@ -586,7 +586,7 @@ try {
       let sbLocked = false;
       let invDescended = false;
       for (let t = 0; t < 40; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (sb && sb.layer === 1 && !onL1Surface(g.castle, sb.x, sb.y)) l1FlyBug = true;
         if (sb && (!sb.route || sb.route.length === 0) && sb.layer === 1) sbLocked = true;
         if (inv && inv.viaStair && inv.layer === 0) invDescended = true;
@@ -619,7 +619,7 @@ try {
       let keepTouchedWhileSbAlive = false;
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       for (let t = 0; t < 25; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (sb.state !== 'death' && g.keepHp < keepHp0) keepTouchedWhileSbAlive = true;
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol3, t);
         if (sb.hp < sbHp0 || g.phase !== 'playing') break;
@@ -641,7 +641,7 @@ try {
       const wwHp0 = g.segmentHp.west_wall;
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       for (let t = 0; t < 18; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol4, t);
         if (g.phase !== 'playing') break;
       }
@@ -675,7 +675,7 @@ try {
       const eg0 = g.segmentHp.east_gate;
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       for (let t = 0; t < 35; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol5, t);
         if (g.phase !== 'playing') break;
       }
@@ -740,7 +740,7 @@ try {
         g.input.up = g.commander.y > 218;
         g.input.down = g.commander.y < 208;
         g.input.left = false;
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, violB, t);
         if (g.commander.layer === 1 && A.getTowerBonusAt(g.castle, g.commander.x, g.commander.y).towerId === 'tower_bastion' && g.commander.x >= 635) {
           reachedBastion = true;
@@ -750,7 +750,7 @@ try {
       // Phase B: press South onto the overhanging southern edge of tower_bastion
       g.input.right = false; g.input.left = false; g.input.up = false; g.input.down = true;
       for (let t = 0; t < 1.2; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (g.commander.layer !== 1) droppedOnSouthernLip = true;
         if (g.commander.y >= 242) reachedSouthLip = true;
       }
@@ -760,7 +760,7 @@ try {
         g.input.down = g.commander.x >= 678 && g.commander.y < 258;
         g.input.right = g.commander.x < 782;
         g.input.left = false;
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, violB, 3 + t);
         if (g.commander.layer === 0 && g.commander.x > 760 && g.commander.y >= 250) {
           returnedToCourt = true;
@@ -793,7 +793,7 @@ try {
         const sbOnStair = !!(sb.route && sb.route.length && sb.route[0].stair);
         const invPx = inv.x, invPy = inv.y;
         const invOnStair = !!inv.descending;
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (sbOnStair && sb.route && sb.route.length && sb.route[0].stair) {
           defDist += Math.hypot(sb.x - sbPx, sb.y - sbPy);
           defFrames++;
@@ -826,7 +826,7 @@ try {
       const cStartY = g.commander.y;
       g.input.up = true;
       for (let t = 0; t < 1.5; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) {
           for (const v of A.violations(g)) violE.push(v);
         }
@@ -877,10 +877,10 @@ try {
       const arch = A.spawnInvader(g, 'invader_archer', 'road_w', 'archer');
       arch.x = 320; arch.y = 360; arch.holdX = 320; arch.holdY = 360;
       const hp0 = sb.hp;
-      for (let t = 0; t < 10; t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 10; t += DT) A.stepGameSeconds(g, DT);
       const blockedIntact = sb.hp === hp0;
       A.damageSegment(g, 'west_wall', 9999);
-      for (let t = 0; t < 6; t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 6; t += DT) A.stepGameSeconds(g, DT);
       const shotThroughBreach = sb.hp < hp0;
       archerWallOcclusion = blockedIntact && shotThroughBreach;
     }
@@ -891,17 +891,17 @@ try {
       const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 302 });
       g.director.nextTrickle = 1e9; g.director.pending.length = 0;
       const lad = A.spawnSiege(g, 'ladder', 'road_e');
-      for (let t = 0; t < 30 && !(lad && lad.state === 'docked'); t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 30 && !(lad && lad.state === 'docked'); t += DT) A.stepGameSeconds(g, DT);
       const arch = A.spawnInvader(g, 'invader_archer', 'road_e', 'archer');
       arch.x = 1050; arch.y = 360; arch.holdX = 1050; arch.holdY = 360;
       let climbedBefore12s = false;
       for (let t = 0; t < 12; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (arch.climbing || arch.layer === 1) climbedBefore12s = true;
       }
       let climbedAfter15s = false;
       for (let t = 0; t < 20; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (arch.climbing || arch.layer === 1) climbedAfter15s = true;
       }
       archerIdleAscent15s = !climbedBefore12s && climbedAfter15s;
@@ -925,7 +925,7 @@ try {
         const inv = g2.invaders.find((u) => u.id === id);
         if (inv) { inv.hp = 0; inv.state = 'death'; inv.remove = true; }
       }
-      for (let t = 0; t < 1.5; t += DT) { A.stepGame(g1, DT); A.stepGame(g2, DT); }
+      for (let t = 0; t < 1.5; t += DT) { A.stepGameSeconds(g1, DT); A.stepGameSeconds(g2, DT); }
       const d1 = Math.hypot(r1.x - r1x0, r1.y - r1y0);
       const d2 = Math.hypot(r2.x - r2x0, r2.y - r2y0);
       ramCrewSlowdown = d1 > 55 && d2 < d1 * 0.68 && g1.ejectCount === 0 && g2.ejectCount === 0;
@@ -938,7 +938,7 @@ try {
       g.director.nextTrickle = 1e9; g.director.pending.length = 0;
       const tow = A.spawnSiege(g, 'tower', 'road_n');
       for (let t = 0; t < 40 && !(tow.state === 'docked' && tow.phase >= 1 && tow.squadLeft === 0); t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
       }
       const raiders = [];
       for (let i = 0; i < 3; i++) {
@@ -948,7 +948,7 @@ try {
       }
       const crossed = new Set();
       for (let t = 0; t < 25; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         for (const r of raiders) if (!r.remove && r.layer === 1) crossed.add(r.id);
       }
       towerPersistentBridge = crossed.size >= 2 && g.ejectCount === 0;
@@ -969,7 +969,7 @@ try {
       const kFar = A.spawnInvader(gx, 'invader_knight', 'road_s', 'assault');
       kFar.x = 760; kFar.y = 446; kFar.inCourt = true; kFar.chaseCd = 999;
       const rHp0 = rClose.hp, kHp0 = kFar.hp;
-      for (let t = 0; t < 2.2; t += DT) A.stepGame(gx, DT);
+      for (let t = 0; t < 2.2; t += DT) A.stepGameSeconds(gx, DT);
       const xbowPriority = kFar.hp < kHp0 && rClose.hp === rHp0;
 
       // (b) Shieldbearer takes less arrow damage than Halberdier
@@ -988,7 +988,7 @@ try {
       const a2 = A.spawnInvader(gs, 'invader_archer', 'road_w', 'archer');
       a2.x = 320; a2.y = 390; a2.holdX = 320; a2.holdY = 390;
       const sbHp0 = sb.hp, hbHp0 = hb.hp;
-      for (let t = 0; t < 4; t += DT) A.stepGame(gs, DT);
+      for (let t = 0; t < 4; t += DT) A.stepGameSeconds(gs, DT);
       const sbTaken = sbHp0 - sb.hp, hbTaken = hbHp0 - hb.hp;
       const shieldResistOk = sbTaken > 0 && hbTaken > sbTaken;
 
@@ -1002,7 +1002,7 @@ try {
       oh.oilCd = 0.05;
       const oRam = A.spawnSiege(go, 'ram', 'road_s', { noCrew: true });
       oRam.x = 640; oRam.y = 598; oRam.state = 'attack'; oRam.wpIdx = oRam.waypoints.length;
-      for (let t = 0; t < 2.5; t += DT) A.stepGame(go, DT);
+      for (let t = 0; t < 2.5; t += DT) A.stepGameSeconds(go, DT);
       const oilHitRam = go.puddles.length > 0 && oRam.hp < oRam.maxHp;
 
       // (d) Mason prioritizes critical 25% HP wall over lightly damaged 95% HP wall
@@ -1015,7 +1015,7 @@ try {
       A.damageSegment(gm, 'south_gate', 45);   // ~95% HP, close
       A.damageSegment(gm, 'north_gate', 520);  // ~24% HP, critical
       const ng0 = gm.segmentHp.north_gate, sg0 = gm.segmentHp.south_gate;
-      for (let t = 0; t < 10; t += DT) A.stepGame(gm, DT);
+      for (let t = 0; t < 10; t += DT) A.stepGameSeconds(gm, DT);
       const masonTriage = gm.segmentHp.north_gate > ng0 && gm.segmentHp.south_gate === sg0;
 
       counterPriorities = xbowPriority && shieldResistOk && oilHitRam && masonTriage;
@@ -1031,7 +1031,7 @@ try {
         let knights = 0, ladders = 0, rams = 0;
         const seenInv = new Set(), seenSiege = new Set();
         for (let t = 0; t < 120; t += DT) {
-          A.stepGame(g, DT);
+          A.stepGameSeconds(g, DT);
           for (const inv of g.invaders) {
             if (!seenInv.has(inv.id)) {
               seenInv.add(inv.id);
@@ -1086,7 +1086,7 @@ try {
     const r2 = A.spawnInvader(g, 'invader_raider', 'road_s', 'assault');
     r1.x = 640; r1.y = 582; r1.hp = 5;
     r2.x = 645; r2.y = 584; r2.hp = 5;
-    for (let t = 0; t < 4; t += DT) A.stepGame(g, DT);
+    for (let t = 0; t < 4; t += DT) A.stepGameSeconds(g, DT);
 
     // Telemetry + deepFreeze safety check
     const snap = A.buildSnapshot(g);
@@ -1094,7 +1094,7 @@ try {
     const slainBefore = g.stats.slainByType.invader_raider;
     const r3 = A.spawnInvader(g, 'invader_raider', 'road_s', 'assault');
     r3.x = 640; r3.y = 582; r3.hp = 5;
-    for (let t = 0; t < 3; t += DT) A.stepGame(g, DT);
+    for (let t = 0; t < 3; t += DT) A.stepGameSeconds(g, DT);
     const telemetryOk = dmgBefore > 0 && slainBefore >= 1 && snap.stats.damageDealt > 0
       && g.stats.slainByType.invader_raider > slainBefore
       && g.stats.damageDealt > dmgBefore;
@@ -1126,7 +1126,7 @@ try {
     const extHp0 = ext.map((r) => r.hp);
     let walkFrames = 0;
     for (let t = 0; t < 6; t += DT) {
-      A.stepGame(g1, DT);
+      A.stepGameSeconds(g1, DT);
       if (sb.state === 'walk') walkFrames++;
     }
     const outsideDamaged = ext.some((r, i) => r.hp < extHp0[i]);
@@ -1146,7 +1146,7 @@ try {
     let sealedAt100 = false;
     let probe = null;
     for (let t = 0; t < 45; t += DT) {
-      A.stepGame(g2, DT);
+      A.stepGameSeconds(g2, DT);
       const prog = g2.rebuildProgress.south_gate || 0;
       if (prog > 0 && prog < sg.maxHp) {
         if (g2.breached.has('south_gate') && g2.segmentHp.south_gate === 0) sawPartialOpen = true;
@@ -1223,7 +1223,7 @@ try {
       const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 501 });
       g.director.nextTrickle = 1e9; g.director.pending.length = 0;
       const lad = A.spawnSiege(g, 'ladder', 'road_w');
-      for (let t = 0; t < 25 && !(lad && lad.state === 'docked'); t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 25 && !(lad && lad.state === 'docked'); t += DT) A.stepGameSeconds(g, DT);
       for (const inv of g.invaders) { inv.hp = 0; inv.state = 'death'; inv.remove = true; }
       g.gold = 300;
       A.station(g, 'defender_shieldbearer');
@@ -1232,7 +1232,7 @@ try {
       sb.x = 423; sb.y = 365; sb.layer = 1;
       sb.postX = 423; sb.postY = 365; sb.postLayer = 1;
       const hp0 = lad.hp;
-      for (let t = 0; t < 8; t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 8; t += DT) A.stepGameSeconds(g, DT);
       meleeHuntsDockedLadder = lad.hp < hp0 || lad.state === 'destroyed';
     }
 
@@ -1251,7 +1251,7 @@ try {
       const r = A.spawnInvader(g, 'invader_raider', 'road_s', 'assault');
       r.x = 610; r.y = 465; r.inCourt = true; r.chaseCd = 999;
       const rHp0 = r.hp;
-      for (let t = 0; t < 4; t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 4; t += DT) A.stepGameSeconds(g, DT);
       const ignoredRaiderForRepair = r.hp === rHp0 && (g.rebuildProgress.south_gate || 0) > 0;
 
       // Now seal walls and damage Keep: Mason should mend Keep
@@ -1264,7 +1264,7 @@ try {
       // damage the hold itself (g.keepHp is only the HUD total of the holds)
       gk.keeps[0].hp -= 100;
       const k0 = gk.keeps[0].hp;
-      for (let t = 0; t < 3; t += DT) A.stepGame(gk, DT);
+      for (let t = 0; t < 3; t += DT) A.stepGameSeconds(gk, DT);
       masonRepairDiscipline = ignoredRaiderForRepair && gk.keeps[0].hp > k0;
     }
 
@@ -1302,7 +1302,7 @@ try {
       const tX = A.spawnSiege(gX, 'tower', 'road_w');
       tX.x = 320; tX.y = 330; tX.wpIdx = tX.waypoints.length; tX.rollSpeed = 0;
 
-      for (let t = 0; t < 6; t += DT) { A.stepGame(gL, DT); A.stepGame(gX, DT); }
+      for (let t = 0; t < 6; t += DT) { A.stepGameSeconds(gL, DT); A.stepGameSeconds(gX, DT); }
       const towerDmgL = tL.maxHp - tL.hp;
       const towerDmgX = tX.maxHp - tX.hp;
       crossbowVsLongbowBalance = baseLower && towerDmgX > towerDmgL * 2;
@@ -1319,7 +1319,7 @@ try {
       s2.x = 640; s2.y = 48; s2.wpIdx = 1;
       let minD = Infinity;
       for (let t = 0; t < 8; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (!s1.remove && !s2.remove && s1.state === 'approach' && s2.state === 'approach') {
           minD = Math.min(minD, Math.hypot(s1.x - s2.x, s1.y - s2.y));
         }
@@ -1333,7 +1333,7 @@ try {
       const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 507 });
       g.director.nextTrickle = 1e9; g.director.pending.length = 0;
       const tow = A.spawnSiege(g, 'tower', 'road_n');
-      for (let t = 0; t < 35 && tow.state !== 'docked'; t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 35 && tow.state !== 'docked'; t += DT) A.stepGameSeconds(g, DT);
       const seenL1 = new Set();
       const recordL1 = () => {
         for (const i of g.invaders) {
@@ -1342,21 +1342,21 @@ try {
           }
         }
       };
-      for (let t = 0; t < 1.35; t += DT) { A.stepGame(g, DT); recordL1(); }
+      for (let t = 0; t < 1.35; t += DT) { A.stepGameSeconds(g, DT); recordL1(); }
       const batch1Count = seenL1.size; // expect 2 immediately when bridge drops
-      for (let t = 0; t < 2.7; t += DT) { A.stepGame(g, DT); recordL1(); }
+      for (let t = 0; t < 2.7; t += DT) { A.stepGameSeconds(g, DT); recordL1(); }
       const batch2Count = seenL1.size; // expect 4 after 2.5s
 
       // Board enclosed internal climbers, then destroy tower -> all inside die instantly
       // (first let escorts already climbing inside finish, so both test raiders fit)
-      for (let t = 0; t < 4 && tow.climberIds.length > 0; t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 4 && tow.climberIds.length > 0; t += DT) A.stepGameSeconds(g, DT);
       const rA = A.spawnInvader(g, 'invader_raider', 'road_n', 'assault');
       const rB = A.spawnInvader(g, 'invader_raider', 'road_n', 'assault');
       rA.x = tow.groundX; rA.y = tow.groundY;
       rB.x = tow.groundX + 6; rB.y = tow.groundY;
       let sawEnclosed = false;
       for (let t = 0; t < 1.2; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (rA.insideTower && rB.insideTower) sawEnclosed = true;
       }
       const slainBefore = g.stats.slain;
@@ -1382,7 +1382,7 @@ try {
         let lads = 0;
         const seen = new Set();
         for (let t = 0; t < 120; t += DT) {
-          A.stepGame(g, DT);
+          A.stepGameSeconds(g, DT);
           for (const s of g.sieges) {
             if (!seen.has(s.id)) {
               seen.add(s.id);
@@ -1450,12 +1450,12 @@ try {
       sb.postX = 460; sb.postY = 176; sb.postLayer = 1; sb.zoneId = 'wall_n';
 
       const lad = A.spawnSiege(g, 'ladder', 'road_ne');
-      for (let t = 0; t < 25 && !(lad && lad.state === 'docked'); t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 25 && !(lad && lad.state === 'docked'); t += DT) A.stepGameSeconds(g, DT);
       for (const inv of g.invaders) { inv.hp = 0; inv.state = 'death'; inv.remove = true; }
       const ladHp0 = lad.hp;
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       for (let t = 0; t < 10; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, violZ, t);
       }
       fullWallZoneDefense = (lad.hp < ladHp0 || lad.state === 'destroyed') && g.ejectCount === 0 && violZ.length === 0;
@@ -1480,7 +1480,7 @@ try {
       const rR = A.spawnInvader(gw, 'invader_raider', 'road_n', 'assault');
       rR.x = 750; rR.y = 176; rR.layer = 1; rR.onRampart = true; rR.chaseCd = 999;
       const rL0 = rL.hp, rR0 = rR.hp;
-      for (let t = 0; t < 4.5; t += DT) A.stepGame(gw, DT);
+      for (let t = 0; t < 4.5; t += DT) A.stepGameSeconds(gw, DT);
       const wallSplit = rL.hp < rL0 && rR.hp < rR0;
 
       // Courtyard split around Keep / opposite gates
@@ -1499,7 +1499,7 @@ try {
       const rE = A.spawnInvader(gc, 'invader_raider', 'road_e', 'assault');
       rE.x = 790; rE.y = 360; rE.inCourt = true; rE.chaseCd = 999;
       const rW0 = rW.hp, rE0 = rE.hp;
-      for (let t = 0; t < 5.5; t += DT) A.stepGame(gc, DT);
+      for (let t = 0; t < 5.5; t += DT) A.stepGameSeconds(gc, DT);
       const courtSplit = rW.hp < rW0 && rE.hp < rE0;
 
       antiClumpSplit = wallSplit && courtSplit;
@@ -1644,7 +1644,7 @@ try {
       let rwRamPressedSouthOrEast = false;
       const idleRw = A.idleTracker(3), combatRw = A.combatTracker(6);
       for (let t = 0; t < 110; t += DT) {
-        A.stepGame(gRw, DT);
+        A.stepGameSeconds(gRw, DT);
         const r = gRw.sieges.find((s) => s.id === rwRamId && !s.remove && s.state !== 'destroyed');
         if (r && r.state === 'attack' && (r.segId === 'south_gate' || r.segId === 'east_gate')) rwRamPressedSouthOrEast = true;
         if (Math.round(t / DT) % 6 === 0) sweep(gRw, idleRw, combatRw, violRw, t);
@@ -1662,7 +1662,7 @@ try {
       A.station(gEh, 'defender_mason');
       const idleEh = A.idleTracker(3), combatEh = A.combatTracker(6);
       for (let t = 0; t < 110; t += DT) {
-        A.stepGame(gEh, DT);
+        A.stepGameSeconds(gEh, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(gEh, idleEh, combatEh, violEh, t);
         if (gEh.phase !== 'playing') break;
       }
@@ -1679,7 +1679,7 @@ try {
       const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 704 });
       g.director.nextTrickle = 1e9; g.director.pending.length = 0;
       const lad = A.spawnSiege(g, 'ladder', 'road_w');
-      for (let t = 0; t < 25 && !(lad && lad.state === 'docked'); t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 25 && !(lad && lad.state === 'docked'); t += DT) A.stepGameSeconds(g, DT);
       for (const inv of g.invaders) { inv.hp = 0; inv.state = 'death'; inv.remove = true; }
 
       g.gold = 300;
@@ -1694,7 +1694,7 @@ try {
       let hitFromAfar = false;
       let hitAtCloseRange = false;
       for (let t = 0; t < 10; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (lad.hp < prevHp || lad.state === 'destroyed') {
           const dHook = Math.hypot(sb.x - lad.rampartX, sb.y - lad.rampartY);
           if (dHook > 22) hitFromAfar = true;
@@ -1720,7 +1720,7 @@ try {
       const csb = g2.defenders[0];
       csb.route = []; csb.x = 464; csb.y = 360; csb.layer = 0; csb.postX = 464; csb.postY = 360; csb.postLayer = 0; csb.zoneId = 'courtyard';
       const appHp0 = app.hp;
-      for (let t = 0; t < 3; t += DT) A.stepGame(g2, DT);
+      for (let t = 0; t < 3; t += DT) A.stepGameSeconds(g2, DT);
       const undockedSafeThroughWall = app.hp === appHp0;
 
       ladderCloseMeleeFix = !hitFromAfar && hitAtCloseRange && undockedSafeThroughWall;
@@ -1800,14 +1800,14 @@ try {
       const hpOff0 = rOff.hp;
       for (let t = 0; t < 2; t += DT) {
         rOff.x = 418; rOff.y = -24; rOff.entered = false;
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
       }
       const noOffScreenDamage = rOff.hp === hpOff0;
 
       const rIn = A.spawnInvader(g, 'invader_raider', 'road_n', 'assault');
       rIn.x = 418; rIn.y = 60; rIn.entered = true;
       const hpIn0 = rIn.hp;
-      for (let t = 0; t < 3; t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 3; t += DT) A.stepGameSeconds(g, DT);
       const hitOnceEntered = rIn.hp < hpIn0;
       offScreenTargetingBlocked = noOffScreenDamage && hitOnceEntered;
     }
@@ -1831,7 +1831,7 @@ try {
       for (let i = 0; i < 8; i++) archers.push(A.spawnInvader(g, 'invader_archer', 'road_w', 'archer'));
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       for (let t = 0; t < 18; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, violA, t);
         if (g.phase !== 'playing') break;
       }
@@ -1853,7 +1853,7 @@ try {
       for (let i = 0; i < 10; i++) wRaiders.push(A.spawnInvader(gw, 'invader_raider', 'road_w', 'assault'));
       const idleW = A.idleTracker(3), combatW = A.combatTracker(6);
       for (let t = 0; t < 22; t += DT) {
-        A.stepGame(gw, DT);
+        A.stepGameSeconds(gw, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(gw, idleW, combatW, violF, t);
         if (gw.phase !== 'playing') break;
       }
@@ -1881,7 +1881,7 @@ try {
       }
       const idleM = A.idleTracker(3), combatM = A.combatTracker(6);
       for (let t = 0; t < 8; t += DT) {
-        A.stepGame(gm, DT);
+        A.stepGameSeconds(gm, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(gm, idleM, combatM, violF, t);
         if (gm.phase !== 'playing') break;
       }
@@ -1898,7 +1898,7 @@ try {
       let sawMultiQueue = false;
       const climbedIds = new Set();
       for (let t = 0; t < 45; t += DT) {
-        A.stepGame(gl, DT);
+        A.stepGameSeconds(gl, DT);
         for (const u of gl.invaders) if (u.climbing) climbedIds.add(u.id);
         const queued = gl.invaders.filter((u) => !u.remove && u.state !== 'death' && u.waitClimb);
         if (queued.length >= 2) {
@@ -1960,7 +1960,7 @@ try {
       A.station(gFm, 'defender_mason');
       const idleFm = A.idleTracker(3), combatFm = A.combatTracker(6);
       for (let t = 0; t < 110; t += DT) {
-        A.stepGame(gFm, DT);
+        A.stepGameSeconds(gFm, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(gFm, idleFm, combatFm, violFm, t);
         if (gFm.phase !== 'playing') break;
       }
@@ -1991,7 +1991,7 @@ try {
       const viol = [];
       for (let t = 0; t < 110; t += DT) {
         if (Math.abs(t - 40) < DT * 0.5) A.damageSegment(g, g.castle.segments[0].id, 9999);
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
         if (g.phase !== 'playing') break;
       }
@@ -2049,7 +2049,7 @@ try {
       const combat = A.combatTracker(6);
       const viol = [];
       for (let t = 0; t < 48; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, t);
         if (g.phase !== 'playing') break;
       }
@@ -2062,7 +2062,7 @@ try {
       }
       let enteredAfterBreach = false;
       for (let t = 0; t < 28; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(g, idle, combat, viol, 48 + t);
         if (g.invaders.some((inv) => !inv.remove && inv.state !== 'death' && inv.layer === 0 && inv.inCourt)) {
           enteredAfterBreach = true;
@@ -2145,7 +2145,7 @@ try {
           gc.input.right = gc.commander.x < targetX - 3;
           gc.input.up = gc.commander.y > targetY + 3;
           gc.input.down = gc.commander.y < targetY - 3;
-          A.stepGame(gc, DT);
+          A.stepGameSeconds(gc, DT);
           if (gc.commander.layer === 1) return true;
         }
         return false;
@@ -2186,7 +2186,7 @@ try {
 
     const twrViol = [];
     for (let t = 0; t < 12; t += DT) {
-      A.stepGame(gTwr, DT);
+      A.stepGameSeconds(gTwr, DT);
       if (Math.round(t / DT) % 6 === 0) {
         for (const v of A.violations(gTwr)) twrViol.push(v);
       }
@@ -2219,7 +2219,7 @@ try {
     const prevDir = new Map();
     const flips = new Map();
     for (let t = 0; t < 18; t += DT) {
-      A.stepGame(gStab, DT);
+      A.stepGameSeconds(gStab, DT);
       if (Math.round(t / DT) % 15 === 0) {
         for (const u of [...gStab.defenders, ...gStab.invaders]) {
           if (u.state === 'death' || u.remove) continue;
@@ -2268,7 +2268,7 @@ try {
       const stationed = g.defenders.length;
       let elapsed = 0;
       for (let t = 0; t < 45; t += DT) {
-        A.stepGame(g, DT);
+        A.stepGameSeconds(g, DT);
         elapsed = t;
         if (!g.breached.has(seg.id)) break;
       }
@@ -2286,7 +2286,7 @@ try {
       ratio12 >= 2.60 && ratio12 <= 3.20 &&
       Math.abs(m8.time - m12.time) <= 0.35;
 
-    // World/units pace check: at worldPace=0.4, world timer & units slow to ~40% while Commander stays at 100%
+    // World/units pace check: at world pace 50%, world timer & units slow to half while the Commander stays at 100%
     const runPaceSample = (pace) => {
       const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 112, worldPace: pace });
       silenceDirector(g);
@@ -2295,7 +2295,7 @@ try {
       inv.x = 240; inv.y = 360; inv.entered = true;
       const inv0x = inv.x;
       g.input.right = true;
-      for (let t = 0; t < 1.2; t += DT) A.stepGame(g, DT);
+      for (let t = 0; t < 1.2; t += DT) A.stepGameSeconds(g, DT);
       g.input.right = false;
       return {
         cmdDx: +(g.commander.x - cmd0x).toFixed(2),
@@ -2305,13 +2305,13 @@ try {
       };
     };
     const pFull = runPaceSample(1.0);
-    const pSlow = runPaceSample(0.4);
+    const pSlow = runPaceSample(0.5);
     const cmdRatio = pFull.cmdDx > 0 ? +(pSlow.cmdDx / pFull.cmdDx).toFixed(2) : 0;
     const invRatio = pFull.invDx > 0 ? +(pSlow.invDx / pFull.invDx).toFixed(2) : 0;
     const timeRatio = pFull.gTime > 0 ? +(pSlow.gTime / pFull.gTime).toFixed(2) : 0;
     const worldPaceOk = cmdRatio >= 0.98 && cmdRatio <= 1.02 &&
-      invRatio >= 0.36 && invRatio <= 0.44 &&
-      timeRatio >= 0.38 && timeRatio <= 0.42;
+      invRatio >= 0.46 && invRatio <= 0.54 &&
+      timeRatio >= 0.48 && timeRatio <= 0.52;
 
     // Post-210s final wave + >12 holds, <=12 routes & triggers victory + Keep destruction defeat
     const gWave = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 99 });
@@ -2327,17 +2327,17 @@ try {
       u.hp = 5000; u.maxHp = 5000;
       survivors.push(u);
     }
-    for (let t = 0; t < 35; t += DT) A.stepGame(gWave, DT);
+    for (let t = 0; t < 35; t += DT) A.stepGameSeconds(gWave, DT);
     const stillPlayingPast240 = gWave.time > 240 && gWave.phase === 'playing' && !gWave.routing && gWave.director.spawningComplete();
     A.damageInvader(gWave, survivors[0], 9999);
     A.damageInvader(gWave, survivors[1], 9999);
-    for (let t = 0; t < 3; t += DT) A.stepGame(gWave, DT);
+    for (let t = 0; t < 3; t += DT) A.stepGameSeconds(gWave, DT);
     const routedAt12 = !!gWave.routing;
     const victoryAfterClear = routedAt12 && gWave.phase === 'victory';
 
     const gKeep = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 101 });
     gKeep.keepHp = 0;
-    A.stepGame(gKeep, DT);
+    A.stepGameSeconds(gKeep, DT);
     const defeatOnKeepFall = gKeep.phase === 'defeat';
 
     const waveClearOk = stillPlayingPast240 && victoryAfterClear && defeatOnKeepFall;
@@ -2358,7 +2358,7 @@ try {
       gA.rebuildProgress.north_gate = 120;
       A.damageSegment(gA, 'south_gate', 675); // intact ~25% HP right next to mA
       const sg0 = gA.segmentHp.south_gate;
-      for (let t = 0; t < 5; t += DT) A.stepGame(gA, DT);
+      for (let t = 0; t < 5; t += DT) A.stepGameSeconds(gA, DT);
       const unattendedRebuildFirst = (gA.rebuildProgress.north_gate || 0) > 120 && gA.segmentHp.south_gate === sg0;
 
       // (b) 2nd Mason spreads to unattended damaged wall instead of piling onto an attended breach
@@ -2375,7 +2375,7 @@ try {
       gB.rebuildProgress.north_gate = 100;
       A.damageSegment(gB, 'south_gate', 450); // intact ~50% HP
       const bSg0 = gB.segmentHp.south_gate;
-      for (let t = 0; t < 7; t += DT) A.stepGame(gB, DT);
+      for (let t = 0; t < 7; t += DT) A.stepGameSeconds(gB, DT);
       const spreadToDamaged = (gB.rebuildProgress.north_gate || 0) > 100 && gB.segmentHp.south_gate > bSg0;
 
       // (c) Mason summoned on walls/towers homes in the courtyard and stays on courtyard when idle
@@ -2386,7 +2386,7 @@ try {
       A.station(gC, 'defender_mason');
       gC.commander.x = gC.castle.towers[0].x; gC.commander.y = gC.castle.towers[0].y; gC.commander.layer = 1; // NW tower
       A.station(gC, 'defender_mason');
-      for (let t = 0; t < 4; t += DT) A.stepGame(gC, DT);
+      for (let t = 0; t < 4; t += DT) A.stepGameSeconds(gC, DT);
       const courtZ = A.getZoneById(gC.castle, 'courtyard');
       const courtyardHomeOk = gC.defenders.length === 2 && gC.defenders.every(
         (d) => d.zoneId === 'courtyard' && d.postLayer === 0 && d.layer === 0 && A.isPointInZone(gC.castle, courtZ, d.x, d.y, 2),
@@ -2426,7 +2426,7 @@ try {
       A.damageSegment(gSp, 'south_gate', 99999);
       gSp.commander.x = 640; gSp.commander.y = 440; gSp.commander.layer = 0;
       for (let i = 0; i < 3; i++) A.station(gSp, 'defender_mason');
-      for (let i = 0; i < 7 * 60; i++) A.stepGame(gSp, DT);
+      for (let i = 0; i < 7 * 60; i++) A.stepGameSeconds(gSp, DT);
       const ms = gSp.defenders.filter((d) => !d.dead && d.type === 'defender_mason');
       const allTargeting = ms.length === 3 && ms.every((m) => m.activeRepairId === 'south_gate');
       let minDist = Infinity;
@@ -2453,7 +2453,7 @@ try {
       let cmdKillGold = 0;
       for (let i = 0; i < 120 && rCmd.state !== 'death'; i++) {
         const before = gPop.gold;
-        A.stepGame(gPop, DT);
+        A.stepGameSeconds(gPop, DT);
         if (rCmd.state === 'death') cmdKillGold = Math.round(gPop.gold - before);
       }
       const cmdPopupShown = gPop.fx.popups.some((p) => p.text === '+8g');
@@ -2462,42 +2462,42 @@ try {
       gPop.commander.x = ng.rampartPoint.x; gPop.commander.y = ng.rampartPoint.y; gPop.commander.layer = 1;
       A.station(gPop, 'defender_longbowman');
       gPop.commander.x = 640; gPop.commander.y = 470; gPop.commander.layer = 0;
-      for (let i = 0; i < 10 * 60 && gPop.defenders[0].layer !== 1; i++) A.stepGame(gPop, DT);
+      for (let i = 0; i < 10 * 60 && gPop.defenders[0].layer !== 1; i++) A.stepGameSeconds(gPop, DT);
       const rArc = A.spawnInvader(gPop, 'invader_raider', 'road_n');
       rArc.entered = true; rArc.hp = 6; rArc.x = ng.dockPoint.x; rArc.y = ng.dockPoint.y; rArc.layer = 0;
       gPop.fx.popups.length = 0;
       let arcKillGold = 0;
       for (let i = 0; i < 240 && rArc.state !== 'death'; i++) {
         const before = gPop.gold;
-        A.stepGame(gPop, DT);
+        A.stepGameSeconds(gPop, DT);
         if (rArc.state === 'death') arcKillGold = Math.round(gPop.gold - before);
       }
       const arcPopupSuppressed = !gPop.fx.popups.some((p) => /^\+\d+g$/.test(p.text));
 
       // Move Commander within aura radius on rampart so archer is buffed (+20% rounded-up kill bounty & popup)
       gPop.commander.x = ng.rampartPoint.x + 50; gPop.commander.y = ng.rampartPoint.y; gPop.commander.layer = 1;
-      for (let i = 0; i < 4; i++) A.stepGame(gPop, DT);
+      for (let i = 0; i < 4; i++) A.stepGameSeconds(gPop, DT);
       const rAuraArc = A.spawnInvader(gPop, 'invader_raider', 'road_n');
       rAuraArc.entered = true; rAuraArc.hp = 6; rAuraArc.x = ng.dockPoint.x; rAuraArc.y = ng.dockPoint.y; rAuraArc.layer = 0;
       gPop.fx.popups.length = 0;
       let auraArcKillGold = 0;
       for (let i = 0; i < 240 && rAuraArc.state !== 'death'; i++) {
         const before = gPop.gold;
-        A.stepGame(gPop, DT);
+        A.stepGameSeconds(gPop, DT);
         if (rAuraArc.state === 'death') auraArcKillGold = Math.round(gPop.gold - before);
       }
       const auraArcPopupShown = gPop.fx.popups.some((p) => p.text === '+8g');
 
       // Move Commander away again and verify unbuffed >=20g ram kill popup
       gPop.commander.x = 640; gPop.commander.y = 470; gPop.commander.layer = 0;
-      for (let i = 0; i < 4; i++) A.stepGame(gPop, DT);
+      for (let i = 0; i < 4; i++) A.stepGameSeconds(gPop, DT);
       const ram = A.spawnSiege(gPop, 'ram', 'road_n');
       ram.entered = true; ram.hp = 5; ram.x = ng.dockPoint.x; ram.y = ng.dockPoint.y;
       gPop.fx.popups.length = 0;
       let ramKillGold = 0;
       for (let i = 0; i < 240 && ram.state !== 'destroyed'; i++) {
         const before = gPop.gold;
-        A.stepGame(gPop, DT);
+        A.stepGameSeconds(gPop, DT);
         if (ram.state === 'destroyed') ramKillGold = Math.round(gPop.gold - before);
       }
       const ramPopupShown = ramKillGold >= 20 && gPop.fx.popups.some((p) => p.text === `+${ramKillGold}g`);
@@ -2514,7 +2514,7 @@ try {
       const riders = [];
       for (let i = 0; i < 18; i++) riders.push(A.spawnInvader(gW, 'ork_wolf_rider', 'road_n'));
       const chipOk = riders[0]?.cfg?.chip === 6;
-      for (let i = 0; i < 12 * 60; i++) A.stepGame(gW, DT);
+      for (let i = 0; i < 12 * 60; i++) A.stepGameSeconds(gW, DT);
       const reroutedCount = riders.filter((r) => !r.dead && r.segId && r.segId !== 'north_gate').length;
       wolfOverflowRerouteOk = chipOk && reroutedCount >= 2;
       wolfDiag = { chipOk, chip: riders[0]?.cfg?.chip, reroutedCount };
@@ -2553,7 +2553,7 @@ try {
       let noClimbStayedGround = true;
       const caViol = [];
       for (let i = 0; i < 20 * 60; i++) {
-        A.stepGame(gCa, DT);
+        A.stepGameSeconds(gCa, DT);
         if (raiders.some((r) => !r.remove && r.state !== 'death' && r.layer === 1 && !r.descending)) sawAscendToL1 = true;
         if (troll && !troll.remove && troll.layer !== 0) noClimbStayedGround = false;
         if (i % 6 === 0) {
@@ -2597,7 +2597,7 @@ try {
       const flipCounts = new Map();
       for (let i = 0; i < 12 * 60; i++) {
         const prevF = boys.map((b) => b.facing);
-        A.stepGame(gBr, DT);
+        A.stepGameSeconds(gBr, DT);
         for (let k = 0; k < boys.length; k++) {
           const b = boys[k];
           if (b.remove || b.state === 'death') continue;
@@ -2637,7 +2637,7 @@ try {
         foe.entered = true; foe.hp = 500; foe.maxHp = 500; foe.speed = 0;
         if (mode === 'court') { foe.inCourt = true; foe.viaBreach = true; }
         foe.x = shooterPt.x - targetDist; foe.y = shooterPt.y;
-        for (let i = 0; i < 240 && foe.hp === 500; i++) A.stepGame(gR, DT);
+        for (let i = 0; i < 240 && foe.hp === 500; i++) A.stepGameSeconds(gR, DT);
         return +(500 - foe.hp).toFixed(2);
       };
       const closeDmg = shotProbe('court', 35);
@@ -2667,7 +2667,7 @@ try {
       a1.entered = true; a1.hp = 500; a1.speed = 0; a1.x = tNw.x - 120; a1.y = tNw.y; a1.holdX = a1.x; a1.holdY = a1.y;
       const a2 = A.spawnInvader(gCov, 'invader_archer', 'road_s', 'archer');
       a2.entered = true; a2.hp = 500; a2.speed = 0; a2.x = sg.rampartPoint.x; a2.y = sg.rampartPoint.y + 120; a2.holdX = a2.x; a2.holdY = a2.y;
-      for (let i = 0; i < 3.6 * 60; i++) A.stepGame(gCov, DT);
+      for (let i = 0; i < 3.6 * 60; i++) A.stepGameSeconds(gCov, DT);
       const towerArrowTaken = +(dTow.maxHp - dTow.hp).toFixed(2);
       const wallArrowTaken = +(dWall.maxHp - dWall.hp).toFixed(2);
 
@@ -2677,7 +2677,7 @@ try {
       m1.entered = true; m1.hp = 500; m1.layer = 1; m1.onRampart = true; m1.x = tNw.x - 16; m1.y = tNw.y;
       const m2 = A.spawnInvader(gCov, 'invader_raider', 'road_s');
       m2.entered = true; m2.hp = 500; m2.layer = 1; m2.onRampart = true; m2.x = sg.rampartPoint.x - 16; m2.y = sg.rampartPoint.y;
-      for (let i = 0; i < 2.2 * 60; i++) A.stepGame(gCov, DT);
+      for (let i = 0; i < 2.2 * 60; i++) A.stepGameSeconds(gCov, DT);
       const towerMeleeTaken = +(dTow.maxHp - dTow.hp).toFixed(2);
       const wallMeleeTaken = +(dWall.maxHp - dWall.hp).toFixed(2);
 
@@ -2702,7 +2702,7 @@ try {
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       const v = [];
       for (let t = 0; t < 18; t += DT) {
-        A.stepGame(gp, DT);
+        A.stepGameSeconds(gp, DT);
         if (Math.round(t / DT) % 6 === 0) sweep(gp, idle, combat, v, t);
       }
       const opt = { viol: v.length, eject: gp.ejectCount, slain: gp.stats.slain, roomL0Built: !!(gp.nav && gp.nav.roomGridL0) };
@@ -2732,11 +2732,11 @@ try {
       for (const [u, x, y] of [[b1, 566, 536], [b2, 582, 514]]) {
         u.x = x; u.y = y; u.layer = 1; u.onRampart = true; u.entered = true; u.hp = 9999;
       }
-      for (let t = 0; t < 3; t += DT) A.stepGame(gc, DT);
+      for (let t = 0; t < 3; t += DT) A.stepGameSeconds(gc, DT);
       for (const u of front) A.damageInvader(gc, u, 99999);
       const b1x0 = b1.x;
       const b2x0 = b2.x;
-      for (let t = 0; t < 6; t += DT) A.stepGame(gc, DT);
+      for (let t = 0; t < 6; t += DT) A.stepGameSeconds(gc, DT);
       const resumed = [b1, b2].every((o, i) => !o.crowdWait && (o.attacking || (i === 0 ? b1x0 : b2x0) - o.x > 25));
 
       // (b) Rebuild completion must never teleport Layer-1 defenders/invaders outside wall
@@ -2750,7 +2750,7 @@ try {
       const m = gr.defenders[0];
       m.route = []; m.x = 640; m.y = 492; m.layer = 0;
       gr.rebuildProgress.south_gate = 899;
-      for (let t = 0; t < 1.5; t += DT) A.stepGame(gr, DT);
+      for (let t = 0; t < 1.5; t += DT) A.stepGameSeconds(gr, DT);
       const stayedOnL1 = gr.breached.size === 0 && oTop.layer === 1 && A.layer1Walkable(gr, oTop.x, oTop.y);
 
       layer1NoStuckOrTeleportOk = resumed && stayedOnL1;
@@ -2780,7 +2780,7 @@ try {
       const v = [];
       let maxHackers = 0;
       for (let t = 0; t < 10; t += DT) {
-        A.stepGame(gg, DT);
+        A.stepGameSeconds(gg, DT);
         let curHackers = 0;
         for (const u of gg.invaders) if (u.dbg === 'hack') curHackers++;
         if (curHackers > maxHackers) maxHackers = curHackers;
@@ -2835,7 +2835,7 @@ try {
       const idleA = A.idleTracker(3);
       let stuckViolA = 0;
       for (let t = 0; t < 18; t += DT) {
-        A.stepGame(gA, DT);
+        A.stepGameSeconds(gA, DT);
         if (ladA.state === 'approach' && ladA.dir !== prevDirA) { flipsA++; prevDirA = ladA.dir; }
         minDistA = Math.min(minDistA, Math.hypot(ladA.x - twrA.x, ladA.y - twrA.y));
         if (Math.round(t / DT) % 6 === 0) {
@@ -2858,7 +2858,7 @@ try {
       const idleB = A.idleTracker(3);
       let stuckViolB = 0, engFootViolB = 0;
       for (let t = 0; t < 24; t += DT) {
-        A.stepGame(gB, DT);
+        A.stepGameSeconds(gB, DT);
         if (ladB.state === 'approach' && ladB.dir !== ladPrevDirB) { ladFlipsB++; ladPrevDirB = ladB.dir; }
         if (ramB.state === 'approach' && ramB.dir !== ramPrevDirB) { ramFlipsB++; ramPrevDirB = ramB.dir; }
         ladMinDistB = Math.min(ladMinDistB, Math.hypot(ladB.x - twrB.x, ladB.y - twrB.y));
@@ -2881,7 +2881,7 @@ try {
       const idleC = A.idleTracker(3);
       let stuckViolC = 0, engFootViolC = 0;
       for (let t = 0; t < 20; t += DT) {
-        A.stepGame(gC, DT);
+        A.stepGameSeconds(gC, DT);
         if (ladC.state === 'approach' && ladC.dir !== ladPrevDirC) { ladFlipsC++; ladPrevDirC = ladC.dir; }
         ladMinDistC = Math.min(ladMinDistC, Math.hypot(ladC.x - twrC.x, ladC.y - twrC.y));
         if (Math.round(t / DT) % 6 === 0) {
@@ -2942,7 +2942,7 @@ try {
       const idleDb = A.idleTracker(3);
       let defStackedViols = 0, geomViols = 0;
       for (let t = 0; t < 6; t += DT) {
-        A.stepGame(gb, DT);
+        A.stepGameSeconds(gb, DT);
         for (const inv of gb.invaders) {
           if (!inv.remove && inv.state !== 'death' && inv.layer === 0 && inv.y > 236 && inv.x > 700) inv.y = 228;
         }
@@ -3008,7 +3008,7 @@ try {
           if (uniformRoll) u.rampartRoll = (i + 0.5) / count;
           list.push(u);
         }
-        A.stepGame(gg, DT);
+        A.stepGameSeconds(gg, DT);
         return list;
       };
 
@@ -3054,13 +3054,13 @@ try {
       if (rampRaider) {
         rampRaider.hp = 9999; rampRaider.maxHp = 9999;
         for (let t = 0; t < 20; t += DT) {
-          A.stepGame(gLock, DT);
+          A.stepGameSeconds(gLock, DT);
           if (rampRaider.breachOrder !== 'ramparts') orderStayedLockedOnSurge = false;
         }
         stayedOnL1Past18s = !rampRaider.remove && rampRaider.state !== 'death' && rampRaider.layer === 1 && rampRaider.breachOrder === 'ramparts';
         towerBow.hp = 0; towerBow.state = 'death'; towerBow.remove = true;
         for (let t = 0; t < 12; t += DT) {
-          A.stepGame(gLock, DT);
+          A.stepGameSeconds(gLock, DT);
           if (rampRaider.breachOrder === 'court' && rampRaider.layer === 0) {
             descendedAfterClear = true;
             break;
@@ -3322,9 +3322,9 @@ try {
   await page.waitForTimeout(80);
   const paceToggleOk = titleCheck.perfToggleGone && titleCheck.artToggleGone && titleCheck.optBtns === 0 &&
     titleCheck.flickerBtns === 0 && titleCheck.gateBtns === 0 && titleCheck.paceBtns === 9 && noPauseScroll &&
-    Math.abs(pace50.ui - 1.2) < 0.01 && Math.abs(pace50.game - 0.84) < 0.01 &&
-    Math.abs(pace30.ui - 0.8) < 0.01 && Math.abs(pace30.game - 0.56) < 0.01 &&
-    Math.abs(pace100.ui - 1) < 0.01 && Math.abs(pace100.game - 0.7) < 0.01;
+    Math.abs(pace50.ui - 1.2) < 0.01 && Math.abs(pace50.game - 1.2) < 0.01 &&
+    Math.abs(pace30.ui - 0.8) < 0.01 && Math.abs(pace30.game - 0.8) < 0.01 &&
+    Math.abs(pace100.ui - 1) < 0.01 && Math.abs(pace100.game - 1) < 0.01;
 
   report.P4 = {
     titleCheck,

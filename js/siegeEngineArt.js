@@ -10,7 +10,7 @@ import { drawUndeadLadder, drawUndeadRam, drawUndeadTower } from './undeadSiegeA
  * @param {CanvasRenderingContext2D} ctx
  * @param {'ladder'|'tower'|'ram'} kind
  * @param {object} opts { faction: 'human'|'ork'|'undead', dir, state, phase, hpPct, time, flash, seed,
- *                        ladder: raise, load · tower: reach, faceClip, crew · ram: reach }
+ *                        ladder: raise · tower: reach, faceClip, crew · ram: reach }
  */
 export function drawSiegeEngine(ctx, kind, x, y, opts = {}) {
   if (opts.faction === 'undead') {

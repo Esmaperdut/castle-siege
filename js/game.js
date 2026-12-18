@@ -7,7 +7,7 @@ import { createGameState, buildSnapshot } from './sim/state.js';
 import { spawnInvader } from './sim/invaders.js';
 import { spawnSiege } from './sim/sieges.js';
 import { tryStation, findPostSpot, placeGarrison } from './sim/defenders.js';
-import { stepGame, devDamageSegment, devDestroySiege } from './sim/step.js';
+import { stepGame, stepGameSeconds, devDamageSegment, devDestroySiege } from './sim/step.js';
 import { damageInvader } from './sim/combat.js';
 import {
   invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, pointInCliffs, layer1Walkable, isInBreachPass,
@@ -35,6 +35,7 @@ export function createGame(opts) {
 
 export {
   stepGame,
+  stepGameSeconds,
   tryStation,
   findPostSpot,
   buildSnapshot,

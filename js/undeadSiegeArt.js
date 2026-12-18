@@ -132,12 +132,12 @@ const lerp2 = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
 // ================================================================== BONE LADDER
 /**
  * drawUndeadLadder(ctx, x, y, opts) — same contract as drawWoodcutLadder:
- *   dir, state 'approach' | 'docked' | 'destroyed', raise 0..1, load 0..3, hpPct, time, seed
+ *   dir, state 'approach' | 'docked' | 'destroyed', raise 0..1, hpPct, time, seed
  * Rails of long bones knuckled end to end and bound with sinew, rib rungs, two skeletal hands
  * that grip the parapet, a green light running up the rails (the magic holding it together).
  */
 export function drawUndeadLadder(ctx, x, y, opts = {}) {
-  const { dir = 'up', state = 'docked', raise = 1, load = 0, hpPct = 1, time = 0, seed = 1 } = opts;
+  const { dir = 'up', state = 'docked', raise = 1, hpPct = 1, time = 0, seed = 1 } = opts;
   ctx.save();
   ctx.translate(x, y);
   if (state === 'destroyed' || hpPct <= 0) { ladderWreck(ctx, dir, time, seed); ctx.restore(); return; }
@@ -147,8 +147,8 @@ export function drawUndeadLadder(ctx, x, y, opts = {}) {
   const carried = state === 'approach';
   const k = carried ? 0 : easeOutCubic(clamp01(raise));
   const N = 14;
-  // the bones never sit quite still: a slow creak, a shiver under load
-  const wob = (u) => (Math.sin(time * 1.9 + seed) * 0.9 + Math.sin(time * 26 + seed) * load * 0.3) * Math.sin(Math.PI * u);
+  // a slow creak while carried; hooked to the wall it stands still
+  const wob = (u) => (carried ? Math.sin(time * 1.9 + seed) * 0.9 * Math.sin(Math.PI * u) : 0);
   const step = carried ? Math.abs(Math.sin(time * 5 + seed)) * 1.2 : 0;
   const lift = (u) => (8 + step - 1.2 * Math.sin(Math.PI * u)) * (1 - k);
   const zOf = (u) => (8 + step) * (1 - k) + 16 * u * k;
