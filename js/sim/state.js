@@ -5,7 +5,7 @@
 import { WORLD_W, WORLD_H, getCastle, getZoneAt, getKeeps, setClosedGates, inBreachCut } from '../castles.js';
 import { bakeAnyCastleBase } from '../artStyle.js';
 import {
-  FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS,
+  FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS, SIEGE,
   BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
   getDifficulty, getDirector, DIRECTORS, INVADERS, BATTLE_RULES, bodyRadius,
 } from '../config.js';
@@ -268,6 +268,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
 
   const slotById = new Map();
   for (const slot of castle.dockSlots) slotById.set(slot.id, slot);
+  for (const spot of castle.ladderSpots || []) slotById.set(spot.id, spot); // two per slot
 
   const roadById = new Map();
   for (const road of castle.approachRoads) roadById.set(road.id, road);
@@ -380,7 +381,17 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
   };
 
   g.spawnInvader = (type, roadId, role, opts) => spawnInvaderFn(g, type, roadId, role, opts);
-  g.spawnSiege = (kind, roadId, opts) => spawnSiegeFn(g, kind, roadId, opts);
+  g.spawnSiege = (kind, roadId, opts = {}) => {
+    const s = spawnSiegeFn(g, kind, roadId, opts);
+    // a warlord's ladders come in pairs: the twin follows on the same road a moment later
+    // and takes the slot's other ladder spot (the nearest free one when that's taken)
+    if (kind === 'ladder' && !opts.twin && g.director) {
+      for (let i = 1; i < (SIEGE.ladder.twins || 1); i++) {
+        g.director.at(SIEGE.ladder.twinDelay * i, () => spawnSiegeFn(g, 'ladder', roadId, { ...opts, twin: true }));
+      }
+    }
+    return s;
+  };
 
   g.director = createSiegeDirector(g);
   g.nav = createNav(g);

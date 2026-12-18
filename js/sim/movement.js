@@ -3,7 +3,7 @@
 // local boids crowd separation, flow-field / A* steering, and siege engine routing.
 
 import {
-  WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H,
+  WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, NORTH_FOOT_INSET,
   isInOuterFootprintAsym, isInTowerFootprint, isInCourtyardArea,
   isOnCourtyardFloor, isOnRampartSurface, resolveDefenderMovement, isPointInZone, getZoneById, pointInAnyKeep, waterSpeedMul, inCausewayWall, inWallStep,
   inWallFoot, innerFaceH,
@@ -142,7 +142,12 @@ export function invaderSolidAt(g, x, y) {
   }
   if (inBreach) return false;
   if (isInTowerFootprint(c, x, y, 5, 15)) return true;
-  return isInOuterFootprintAsym(c, x, y, 6, 18, 7, 7);
+  return outerWallGroundSolid(c, x, y);
+}
+
+/** The outer walls' ground, as a ground unit's centre meets it (north walls: their hidden foot). */
+function outerWallGroundSolid(c, x, y) {
+  return isInOuterFootprintAsym(c, x, y, -NORTH_FOOT_INSET, 18, 7, 7);
 }
 
 // ---------------------------------------------------------------------
@@ -1119,14 +1124,80 @@ export function stepDescent(g, inv, dt) {
   }
 }
 
-function hackLane(inv) {
-  const tr = crowdTraits();
-  return Math.max(19, 2 * bodyRadius(inv) * tr.tight.space * tr.breach + 4);
+// ---------------------------------------------------------------------
+//  The wall contact line: the one place that says where a body standing against an outer
+//  wall or gate is, and what it can strike from there. The attack spots, the strike check
+//  and the crowd's relax pass all read it. (Each used to keep its own idea of the wall's
+//  edge: the spots asked for ground nobody could reach, a generous strike check hid it, and
+//  an honest one left whole crowds standing a pace off the stone.)
+//  Depths are measured as wallFaceDist measures them: from the wall's footprint line. A south
+//  wall's stone face hangs WALL_FACE_H below that line, so its bodies stand that much further out.
+// ---------------------------------------------------------------------
+const CONTACT_GAP = 1;   // px of air between a body and the stone at the contact line
+const STRIKE_GAP = 4;    // the least any melee unit reaches past its own body (a goblin's knife)
+const NOMINAL_R = 8;     // a front-row body, as the second row sees it
+const FIST_R = 8;        // a melee range runs centre to centre: the target's half of it
+
+/**
+ * Where the wall's foot is, in wallFaceDist terms: a south wall's face hangs WALL_FACE_H below
+ * its line; a north wall's foot lies hidden that far inside its drawn top edge.
+ */
+function wallFaceOffset(seg) { return seg.approachDir === 'up' ? WALL_FACE_H : seg.approachDir === 'down' ? -WALL_FACE_H : 0; }
+
+/** The nearest collision lets a body's centre come to this wall (cached per segment). */
+function wallCollisionContact(g, seg) {
+  if (!g._wallContact) g._wallContact = new Map();
+  let c = g._wallContact.get(seg.id);
+  if (c !== undefined) return c;
+  const horiz = seg.approachDir === 'down' || seg.approachDir === 'up';
+  const dv = dirVec(seg.approachDir);
+  const face = horiz ? (seg.approachDir === 'down' ? seg.y : seg.y + seg.h) : (seg.approachDir === 'right' ? seg.x : seg.x + seg.w);
+  const lo = horiz ? seg.x : seg.y;
+  const len = horiz ? seg.w : seg.h;
+  const found = [];
+  for (let k = 0; k < 5; k++) {
+    const lat = lo + len * (0.1 + 0.2 * k);
+    for (let d = -24; d <= 40; d += 0.5) {
+      const px = horiz ? lat : face - dv.x * d;
+      const py = horiz ? face - dv.y * d : lat;
+      if (!invaderSolidAt(g, px, py)) { found.push(d); break; }
+    }
+  }
+  found.sort((a, b) => a - b);
+  c = found.length ? found[Math.floor(found.length / 2)] + 0.5 : wallFaceOffset(seg) + 8;
+  g._wallContact.set(seg.id, c);
+  return c;
 }
 
+/** The depth at which `u` stands with its body against the stone: the front row's line. */
+export function wallContactDepth(g, seg, u) {
+  return Math.max(wallCollisionContact(g, seg), wallFaceOffset(seg) + bodyRadius(u) + CONTACT_GAP);
+}
+
+/** The second row's line for `u`: one front-row body further out than the contact line. */
+function wallSecondRowDepth(g, seg, u) {
+  return Math.max(wallCollisionContact(g, seg), wallFaceOffset(seg) + CONTACT_GAP) + 2 * NOMINAL_R + 2 + bodyRadius(u);
+}
+
+/**
+ * How far out (in wallFaceDist terms) `u` can strike this wall: its melee range less the
+ * target's half of it, never less than its own body plus a knife's length, so the contact
+ * line is always within reach. A spear or a giant's club reaches past the front row's shoulders.
+ */
+export function wallStrikeReach(seg, u) {
+  const r = bodyRadius(u);
+  return wallFaceOffset(seg) + Math.max(r + STRIKE_GAP, (u.cfg && u.cfg.range ? u.cfg.range : 24) - FIST_R);
+}
+
+/** Lateral room one body takes at the wall: shoulder to shoulder, the wall front being a tight spot. */
+function hackLane(inv) {
+  return 2 * bodyRadius(inv) + 2;
+}
+
+/** Nominal depths for a wall's frontage and fallbacks (bounds probing, unclaimed spots). */
 function wallDepths(seg) {
-  const up = seg.approachDir === 'up';
-  return { d0: up ? 22 : 11, d1: up ? 34 : 24, df1: up ? 24 : 14, df2: up ? 30 : 20 };
+  const f = wallFaceOffset(seg);
+  return { d0: f + NOMINAL_R + CONTACT_GAP, d1: f + 3 * NOMINAL_R + 2 + CONTACT_GAP, df1: f + 12, df2: f + 18 };
 }
 
 function staticExtFree(castle, px, py) {
@@ -1134,7 +1205,7 @@ function staticExtFree(castle, px, py) {
   if (pointInCliffs(castle, px, py, 0)) return false;
   if (castle.causeway && inCausewayWall(castle, px, py, 2)) return false;
   if (isInTowerFootprint(castle, px, py, 5, 15)) return false;
-  return !isInOuterFootprintAsym(castle, px, py, 6, 18, 7, 7);
+  return !outerWallGroundSolid(castle, px, py);
 }
 
 /** Lateral [min, max] bounds along a wall/gate segment for wide assault frontage (G1/G4). */
@@ -1216,8 +1287,20 @@ export function assaultFaceRect(g, seg) {
     : { x: seg.x, y: b.min, w: seg.w, h: Math.max(16, b.max - b.min) };
 }
 
+/**
+ * Distance from (x, y) out to the wall's face line, along its approach; negative past the
+ * drawn edge (where ground units stand at a north wall's hidden foot).
+ */
 export function wallFaceDist(g, seg, x, y) {
-  return rectDist(x, y, assaultFaceRect(g, seg));
+  const r = assaultFaceRect(g, seg);
+  const d = rectDist(x, y, r);
+  if (d > 0) return d;
+  switch (seg.approachDir) {
+    case 'down': return -(y - r.y);
+    case 'up': return -(r.y + r.h - y);
+    case 'right': return -(x - r.x);
+    default: return -(r.x + r.w - x);
+  }
 }
 
 export function wallStrikePoint(g, seg, x, y) {
@@ -1267,8 +1350,7 @@ export function wallStandPoint(g, seg, inv) {
     -span * 0.5,
     span * 0.5,
   );
-  const { d0, d1 } = wallDepths(seg);
-  const depth = rank === 0 ? d0 : d1 + (lane - 19) * 0.5; // big units' back rank stands a bit further out
+  const depth = rank === 0 ? wallContactDepth(g, seg, inv) : wallSecondRowDepth(g, seg, inv);
   return wallPoint(g, seg, spread, depth);
 }
 
@@ -1327,7 +1409,6 @@ export function hackSpotFor(g, seg, inv) {
       const u = g._invById.get(reg[i]);
       if (!u || u.remove || u.state === 'death' || u._hackSeg !== seg.id || g.time - (u._hackClaimT ?? -9) > 0.3) reg.splice(i, 1);
     }
-    const { d0, d1 } = wallDepths(seg);
     const spots = new Map();
     const wait = new Set();
 
@@ -1350,7 +1431,7 @@ export function hackSpotFor(g, seg, inv) {
           const lat = findNearestFreeLat(occ0, held.lat, w, b.min, b.max);
           if (lat !== null && Math.abs(lat - held.lat) <= 12) {
             occ0.push([lat - w * 0.5, lat + w * 0.5]);
-            spots.set(id, { spread: lat - centerLat, lat, rank: 0, w, depth: d0 });
+            spots.set(id, { spread: lat - centerLat, lat, rank: 0, w, depth: wallContactDepth(g, seg, u) });
             continue;
           }
         }
@@ -1366,12 +1447,12 @@ export function hackSpotFor(g, seg, inv) {
       const frontLat = findNearestFreeLat(occ0, k.held.lat, k.w, b.min, b.max);
       if (frontLat !== null && Math.abs(frontLat - k.held.lat) <= 26) {
         occ0.push([frontLat - k.w * 0.5, frontLat + k.w * 0.5]);
-        spots.set(k.id, { spread: frontLat - centerLat, lat: frontLat, rank: 0, w: k.w, depth: d0 });
+        spots.set(k.id, { spread: frontLat - centerLat, lat: frontLat, rank: 0, w: k.w, depth: wallContactDepth(g, seg, k.u) });
       } else {
         const backLat = findNearestFreeLat(occ1, k.held.lat, k.w, b.min, b.max);
         if (backLat !== null && Math.abs(backLat - k.held.lat) <= 14) {
           occ1.push([backLat - k.w * 0.5, backLat + k.w * 0.5]);
-          spots.set(k.id, { spread: backLat - centerLat, lat: backLat, rank: 1, w: k.w, depth: d1 + (k.w - 19) * 0.5 });
+          spots.set(k.id, { spread: backLat - centerLat, lat: backLat, rank: 1, w: k.w, depth: wallSecondRowDepth(g, seg, k.u) });
         } else {
           stillRank1.push(k);
         }
@@ -1386,13 +1467,13 @@ export function hackSpotFor(g, seg, inv) {
       const fLat = findNearestFreeLat(occ0, uLat, item.w, b.min, b.max);
       if (fLat !== null) {
         occ0.push([fLat - item.w * 0.5, fLat + item.w * 0.5]);
-        spots.set(item.id, { spread: fLat - centerLat, lat: fLat, rank: 0, w: item.w, depth: d0 });
+        spots.set(item.id, { spread: fLat - centerLat, lat: fLat, rank: 0, w: item.w, depth: wallContactDepth(g, seg, item.u) });
         continue;
       }
       const bLat = findNearestFreeLat(occ1, uLat, item.w, b.min, b.max);
       if (bLat !== null) {
         occ1.push([bLat - item.w * 0.5, bLat + item.w * 0.5]);
-        spots.set(item.id, { spread: bLat - centerLat, lat: bLat, rank: 1, w: item.w, depth: d1 + (item.w - 19) * 0.5 });
+        spots.set(item.id, { spread: bLat - centerLat, lat: bLat, rank: 1, w: item.w, depth: wallSecondRowDepth(g, seg, item.u) });
       } else {
         wait.add(item.id);
       }
@@ -1400,7 +1481,7 @@ export function hackSpotFor(g, seg, inv) {
 
     prevSlots.clear();
     for (const [id, sp] of spots.entries()) prevSlots.set(id, sp);
-    lay = { t: g.time, b, spots, wait, back: d1 + 10 };
+    lay = { t: g.time, b, spots, wait, back: wallDepths(seg).d1 + 10 };
     g._hackLay.set(seg.id, lay);
   }
   const spot = lay.spots.get(inv.id);
@@ -1425,7 +1506,7 @@ export function hackSpotFor(g, seg, inv) {
         }
       }
     }
-    return { pt, wait: false };
+    return { pt, wait: false, rank: spot.rank };
   }
   const uLat = horiz ? inv.x : inv.y;
   const clampedLat = clamp(uLat, lay.b.min, lay.b.max) - centerLat;
@@ -1693,7 +1774,7 @@ export function relaxInvaderCrowds(g, dt) {
         }
       } else if (anc.kind === 'seg') {
         const seg = getSegment(g, anc.segId);
-        const segMaxR = seg && seg.approachDir === 'up' ? 44 : 32;
+        const segMaxR = seg ? wallStrikeReach(seg, a) + 2 : 0;
         const segD = seg ? wallFaceDist(g, seg, a.x + mx, a.y + my) : 0;
         if (seg && (segD > segMaxR || dist(a.x + mx, a.y + my, anc.standX, anc.standY) > 28)) {
           const dv = dirVec(seg.approachDir);
@@ -1719,7 +1800,7 @@ export function relaxInvaderCrowds(g, dt) {
         if (anc.kind === 'keep' && rectDist(nx, ny, anc.rect || g.castle.keep) > a.cfg.range + 3.5) return false;
         if (anc.kind === 'seg') {
           const seg = getSegment(g, anc.segId);
-          const segMaxR = seg && seg.approachDir === 'up' ? 44 : 32;
+          const segMaxR = seg ? wallStrikeReach(seg, a) + 2.5 : 0;
           const segD = seg ? wallFaceDist(g, seg, nx, ny) : 0;
           if (seg && (segD > segMaxR || dist(nx, ny, anc.standX, anc.standY) > 30)) return false;
         }

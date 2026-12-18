@@ -19,6 +19,9 @@ export const START_GOLD = 150;
 export const GOLD_PER_SEC = 10;
 // share of its blow an attacker adds to an objective it has reached but can't strike
 // (a gate it waits its turn at, a hold it is massed around) — see sim/pressure.js
+// Walls and gates are half again as resistant to units (blades, crowds pressing, arrows in a
+// wooden gate, a giant toppling onto them): units do 2/3 of their damage; rams do it all.
+export const UNIT_WALL_DMG_MUL = 2 / 3;
 export const CROWD_PRESSURE = 0.1;            // passive treasury income
 
 // ---------------------------------------------------------------- commander
@@ -264,9 +267,9 @@ export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].fact
 
 // Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
 export const UNDEAD_SIEGE = {
-  ladder: { hp: 210, bounty: 7, carrySpeed: 58, climbDur: 2.2, capacity: 3, carriers: 2, carrierType: 'undead_skeleton' },
+  ladder: { hp: 210, bounty: 7, carrySpeed: 58, climbDur: 4.4, capacity: 3, carriers: 2, carrierType: 'undead_skeleton' },
   tower: {
-    hp: 880, bounty: 46, rollSpeed: 40, arrowResist: 0.45,
+    hp: 968, bounty: 46, rollSpeed: 32, arrowResist: 0.45,
     escortType: 'undead_swordsman', escortHeavyType: 'undead_wraith',
   },
   ram: {
@@ -277,9 +280,9 @@ export const UNDEAD_SIEGE = {
 
 // Ork engines are built from the same rules as the human ones, with these overrides.
 export const ORK_SIEGE = {
-  ladder: { hp: 175, bounty: 6, carrySpeed: 70, climbDur: 1.9, capacity: 3, carriers: 3, carrierType: 'ork_night_goblin' },
+  ladder: { hp: 175, bounty: 6, carrySpeed: 70, climbDur: 3.8, capacity: 3, carriers: 3, carrierType: 'ork_night_goblin' },
   tower: {
-    hp: 740, bounty: 42, rollSpeed: 44, arrowResist: 0.3,
+    hp: 814, bounty: 42, rollSpeed: 35.2, arrowResist: 0.3,
     escortType: 'ork_savage', escortHeavyType: 'ork_black',
   },
   ram: {
@@ -292,12 +295,21 @@ export const ORK_SIEGE = {
 export const ARCHER_IDLE_ASCENT = 15.0; // seconds of outside inactivity before archers seek a ladder/bridge
 
 // ---------------------------------------------------------------- siege engines
+// Siege rebalance (2026-12-18): ladder climbs at half speed (climbDur x2), towers roll 20%
+// slower and have 10% more life, hooked ladders keep a fifth of their life, and warlords
+// send every ladder in pairs. Applies to the human, ork and undead engines alike.
 export const SIEGE = {
   ladder: {
-    id: 'ladder', hp: 230, bounty: 8, carrySpeed: 62, climbDur: 2.5, radius: 18,
+    id: 'ladder', hp: 230, bounty: 8, carrySpeed: 62, climbDur: 5.0, radius: 18,
+    // a ladder hooked on the wall keeps a fifth of its life: easy to push off once up
+    dockedHpMul: 1 / 5,
+    // every ladder a warlord sends comes with a second one (a slot's other ladder spot),
+    // 1.8 s behind: ~105-125 px at carrying pace, so the two read as two ladders (a carried
+    // ladder is ~52 px long with its carriers beside and behind it)
+    twins: 2, twinDelay: 1.8,
   },
   tower: {
-    id: 'tower', hp: 830, bounty: 45, rollSpeed: 46, bridgeDur: 0.5,
+    id: 'tower', hp: 913, bounty: 45, rollSpeed: 36.8, bridgeDur: 0.5,
     squad: 4, unloadBatch: 2, unloadInterval: 2.0, bridgeTransit: 3.2, capacity: 3,
     arrowResist: 0.50, oneEscortSpeedMul: 0.82, noEscortSpeedMul: 0.65, radius: 34,
     squadWeights: {

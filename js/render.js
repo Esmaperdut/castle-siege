@@ -9,7 +9,7 @@
 
 import { drawInnerGateLeaves } from './gorgeTerrain.js';
 import { drawRebuildTag } from './breachArt.js';
-import { WORLD_W, WORLD_H, WALL_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH } from './castles.js';
+import { WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
 import {
   drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
@@ -18,7 +18,7 @@ import { drawAnyUnit } from './artStyle.js';
 import { drawProjectile } from './siegeArt.js';
 import { ORK_UNIT_TYPES, drawOrkProjectile } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
-import { drawSiegeEngine } from './siegeEngineArt.js';
+import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
 import { drawParticles, drawPopups } from './particles.js';
 import { POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
 import { clamp } from './utils.js';
@@ -62,8 +62,106 @@ function drawFootMarkers(ctx, g, list) {
   ctx.restore();
 }
 
+// ---------------------------------------------------------------------
+//  Masonry in front of ground units. The castle is baked under every unit, so a man standing
+//  against a wall had his spear and shoulder painted across its top. A ground unit beside or
+//  behind a wall or tower is hidden wherever the masonry is drawn: the walls read as tall.
+//  (A giant towers over them: only its lower body, up to the wall's height, is hidden, so the
+//  club it swings at the men on the wall-walk shows. A unit in front of a wall's visible face
+//  is not behind it at all.)
+// ---------------------------------------------------------------------
+
+/** The wall bands and towers that can hide ground units, with breached stretches cut out (per frame). */
+function unitOccluders(g) {
+  const key = `${g.breached ? g.breached.size : 0}`;
+  if (g._unitOcc && g._unitOcc.key === key && g._unitOcc.castle === g.castle) return g._unitOcc.list;
+  const c = g.castle;
+  const list = [];
+  const gaps = c.segments.filter((sg) => g.breached && g.breached.has(sg.id));
+  for (const r of c.ramparts || []) {
+    const horiz = r.w >= r.h;
+    // its visible south face: the inner north wall's is shorter
+    const faceH = isInCourtyardArea(c, r.x + r.w * 0.5, r.y + r.h + 2, 0) ? INNER_NORTH_FACE_H : WALL_FACE_H;
+    let spans = [[horiz ? r.x : r.y, horiz ? r.x + r.w : r.y + r.h]];
+    for (const sg of gaps) {
+      const inBand = sg.x < r.x + r.w && sg.x + sg.w > r.x && sg.y < r.y + r.h && sg.y + sg.h > r.y;
+      if (!inBand) continue;
+      const g0 = horiz ? sg.x : sg.y;
+      const g1 = horiz ? sg.x + sg.w : sg.y + sg.h;
+      spans = spans.flatMap(([a, b]) => [[a, Math.min(b, g0)], [Math.max(a, g1), b]]).filter(([a, b]) => b - a > 1);
+    }
+    for (const [a, b] of spans) {
+      const x = horiz ? a : r.x;
+      const y = horiz ? r.y : a;
+      const w = horiz ? b - a : r.w;
+      const h = (horiz ? r.h : b - a) + faceH;
+      list.push({ kind: 'rect', x, y, w, h, frontY: y + h, height: WALL_FACE_H });
+    }
+  }
+  for (const tw of c.towers) {
+    const drum = towerDrumH(c, tw);
+    list.push({ kind: 'tower', x: tw.x, y: tw.y, r: tw.r, drum, frontY: tw.y + drum, height: Math.max(drum, WALL_FACE_H) });
+  }
+  g._unitOcc = { key, castle: c, list };
+  return list;
+}
+
+/** Adds to the path the part of a circle at or below `top` (a closed circular segment). */
+function circleBelow(ctx, cx, cy, r, top) {
+  const s0 = Math.max(-1, Math.min(1, (top - cy) / r));
+  const a0 = Math.asin(s0);
+  ctx.moveTo(cx + r * Math.cos(a0), cy + r * s0);
+  ctx.arc(cx, cy, r, a0, Math.PI - a0);
+  ctx.closePath();
+}
+
+/** Clips `ctx` so a ground unit at (ux, uy) is not painted over the masonry it stands behind. */
+function clipUnitBehindMasonry(ctx, g, u) {
+  const BIG = 600;
+  const reach = 130; // the widest unit art (a giant and its club) from its feet
+  let clipped = false;
+  const cut = (shape) => {
+    if (!clipped) { ctx.save(); clipped = true; }
+    ctx.beginPath();
+    ctx.rect(u.x - BIG, u.y - BIG, BIG * 2, BIG * 2);
+    shape();
+    ctx.clip('evenodd');
+  };
+  const tall = !!(u.cfg && u.cfg.reachUp);
+  for (const o of unitOccluders(g)) {
+    if (u.y >= o.frontY) continue; // in front of it
+    const top = tall ? u.y - o.height : -Infinity; // a giant clears the masonry above its height
+    if (o.kind === 'rect') {
+      const y0 = Math.max(o.y, top);
+      const y1 = o.y + o.h;
+      if (y1 <= y0 || o.x > u.x + reach || o.x + o.w < u.x - reach || y0 > u.y + 4) continue;
+      cut(() => ctx.rect(o.x, y0, o.w, y1 - y0));
+    } else {
+      if (Math.abs(o.x - u.x) > o.r + reach || o.y - o.r > u.y + 4 || o.y + o.drum + o.r <= top) continue;
+      // its round top, its drum and its round foot, each cut at `top` (each its own clip: an
+      // even-odd path of overlapping parts would leave holes where they overlap)
+      if (o.y + o.r > top) cut(() => circleBelow(ctx, o.x, o.y, o.r, top));
+      if (o.drum > 0) {
+        const y0 = Math.max(o.y, top);
+        if (o.y + o.drum > y0) cut(() => ctx.rect(o.x - o.r, y0, o.r * 2, o.y + o.drum - y0));
+        if (o.y + o.drum + o.r > top) cut(() => circleBelow(ctx, o.x, o.y + o.drum, o.r, top));
+      }
+    }
+  }
+  return clipped;
+}
+
 function drawUnitEntity(ctx, g, u, t) {
   if (u.insideTower) return;
+  // a ground unit is hidden where the masonry it stands behind or beside is in front of it
+  if (u.layer === 0 && !u.climbing && !u.descending && clipUnitBehindMasonry(ctx, g, u)) {
+    try { drawUnitBody(ctx, g, u, t); } finally { ctx.restore(); }
+    return;
+  }
+  drawUnitBody(ctx, g, u, t);
+}
+
+function drawUnitBody(ctx, g, u, t) {
   if (u.state !== 'death' && u.cfg && u.cfg.ranged && u.onTower) {
     ctx.save();
     ctx.strokeStyle = 'rgba(130, 215, 255, 0.72)';
@@ -233,6 +331,8 @@ function drawEngineOccluded(ctx, g, s, opts) {
 }
 
 const byRenderY = (a, b) => a._ry - b._ry;
+// a hooked ladder's art, around its sim point, at its widest (any faction, any facing)
+const LADDER_ART_HALF = { x: 37, y: 36 };
 
 /** The docked ladder a climbing invader is on (towers hide their climbers inside). */
 function climbLadderOf(g, inv) {
@@ -269,6 +369,8 @@ function drawSiegeEntity(ctx, g, s, t) {
     opts.crew = Math.min(4, (s.squadLeft || 0) + 1);
   } else if (s.kind === 'ram') {
     opts.reach = ramReach(g, s);
+    // a ram waiting for a rebuilt wall rolls back out (wheels turning), then stands
+    if (s.state === 'parked') opts.state = s._backing ? 'approach' : 'idle';
     opts.faceH = s.dir === 'up' ? WALL_FACE_H : 0;
     if (s._probe) opts.probe = s._probe; // validation hook (tests/siege-validate.html)
   }
@@ -978,7 +1080,8 @@ export function renderWorld(ctx, g, uiState = null) {
   };
 
   for (const s of g.sieges) {
-    s._ry = s.y;
+    // sorted where its art meets the ground (a tower's wheels hang ~50 px below its deck)
+    s._ry = s.y + engineGroundOffset(s.kind, s.faction === 'ork' || s.faction === 'undead' ? s.faction : 'human', s.dir);
     ground.push(s);
   }
   for (const d of g.defenders) pushUnit(d);
@@ -987,7 +1090,7 @@ export function renderWorld(ctx, g, uiState = null) {
     if (inv.insideTower) {
       // inside a siege tower: just behind it
       const tw = g.sieges.find((s) => s.id === inv.ladderId);
-      if (tw) inv._ry = tw.y - 0.001;
+      if (tw) inv._ry = tw._ry - 0.001;
     } else if (inv.climbing && inv.layer !== 1) {
       // a climber is on the ladder's face: always in front of it, whichever way the ladder points
       const lad = climbLadderOf(g, inv);
@@ -999,6 +1102,17 @@ export function renderWorld(ctx, g, uiState = null) {
     c._ry = c.y;
     if (c.layer === 1) upper.push(c);
     else ground.push(c);
+  }
+  // a hooked ladder lies against the wall's face, its top over the parapet: whoever stands
+  // on the wall-walk where it is drawn stands on top of the wall, in front of it. (Sorted by
+  // its foot on the ground, a ladder lying sideways on an east or west wall drew over the
+  // men at its top whose feet were higher on screen than its foot.)
+  for (const lad of g.sieges) {
+    if (lad.kind !== 'ladder' || lad.state !== 'docked') continue;
+    for (const u of upper) {
+      if (u.climbing || u._ry > lad._ry) continue;
+      if (Math.abs(u.x - lad.x) <= LADDER_ART_HALF.x && Math.abs(u.y - lad.y) <= LADDER_ART_HALF.y) u._ry = lad._ry + 0.002;
+    }
   }
 
   // ---- 3. every unit and engine, ground and wall-walk alike, in one pass: whoever stands

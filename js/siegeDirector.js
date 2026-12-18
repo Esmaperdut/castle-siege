@@ -167,9 +167,18 @@ export function createSiegeDirector(g) {
       return n;
     },
 
+    /**
+     * A dock slot holds one siege tower or two ladders (its ladder spots): a tower on the
+     * slot blocks both spots, a ladder on either spot blocks the slot for towers.
+     */
     slotBusy(slotId) {
+      const asked = g.slotById.get(slotId);
       for (const s of g.sieges) {
-        if (s.slotId === slotId && s.state !== 'destroyed' && !s.remove) return true;
+        if (s.state === 'destroyed' || s.remove || !s.slotId) continue;
+        if (s.slotId === slotId) return true;
+        const held = g.slotById.get(s.slotId);
+        if (!held || !asked) continue;
+        if (asked.parentId ? held.id === asked.parentId : held.parentId === slotId) return true;
       }
       return false;
     },
@@ -201,7 +210,9 @@ export function createSiegeDirector(g) {
     },
 
     pickFreeSlot(types, side, nearPt) {
-      const free = castle.dockSlots.filter(
+      // ladders take a slot's ladder spots, towers the whole slot
+      const pool = types.length === 1 && types[0] === 'ladder' ? (castle.ladderSpots || castle.dockSlots) : castle.dockSlots;
+      const free = pool.filter(
         (s) => s.types.some((t) => types.includes(t)) && !director.slotBusy(s.id) && !g.breached.has(s.segmentId),
       );
       if (!free.length) return null;

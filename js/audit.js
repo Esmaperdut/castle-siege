@@ -8,7 +8,7 @@
 import { dist } from './utils.js';
 import { AURA_RADIUS, bodyRadius } from './config.js';
 import {
-  getZoneById, isPointInZone, isInOuterFootprint, isInOuterFootprintAsym,
+  getZoneById, isPointInZone, isInOuterFootprint, isInOuterFootprintAsym, NORTH_FOOT_INSET,
   isInTowerFootprint, isInCourtyardArea, getStairCorridorAt, WALL_FACE_H,
 } from './castles.js';
 import { engineSolidAt, pointInCliffs, isInBreachPass } from './game.js';
@@ -41,7 +41,8 @@ function inBreachOpening(g, x, y) {
 
 /** True when the point lies in the solid wall ring (outer minus courtyard). */
 function inWallRing(castle, x, y) {
-  if (!isInOuterFootprint(castle, x, y, 0)) return false;
+  // (a north wall's hidden foot, past its drawn top edge, is open ground)
+  if (!isInOuterFootprintAsym(castle, x, y, -NORTH_FOOT_INSET, 0, 0, 0)) return false;
   // exact courtyard bounds, matching invaderSolidAt in the sim: units standing
   // on the inner wall-face line are on the floor, not in masonry
   return !isInCourtyardArea(castle, x, y, 0);
@@ -81,7 +82,8 @@ export function geometryViolations(g) {
     const ring = inWallRing(c, inv.x, inv.y);
     // interior staircases bridge both layers by design; a unit on (or walking
     // down) a stair is not clipping masonry
-    const onStair = onStairRect(c, inv.x, inv.y) || !!inv.descending;
+    // (and one dropping off a broken ladder passes the wall's face on its way down)
+    const onStair = onStairRect(c, inv.x, inv.y) || !!inv.descending || !!inv._fall;
     const inBreachP = isInBreachPass(g, inv.x, inv.y);
 
     // 2. ground invaders may never stand in intact masonry or highland cliffs
@@ -198,6 +200,11 @@ export function geometryViolations(g) {
     const drift = Math.hypot(d.x - d.postX, d.y - d.postY);
     if (drift <= (zone ? 24 : AURA_RADIUS + 24)) continue;
     let threat = assistingAcrossSeam;
+    // one still taken up with the enemy it went for has something to fight: an attacker on a
+    // courtyard stair (just outside the courtyard's rectangle), or one that fell this very
+    // tick (it turns for home on the next)
+    const zt = d.zoneTarget && d.zoneTarget.ref;
+    if (zt && !zt.remove && !zt.insideTower && zt.layer === d.layer) threat = true;
     if (!threat) {
       for (const inv of g.invaders) {
         if (inv.insideTower || inv.state === 'death' || inv.remove) continue;

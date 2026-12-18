@@ -162,7 +162,7 @@ export function stepGame(g, dt) {
 
   // Hard-rule safety post-pass for ground invaders.
   for (const inv of g.invaders) {
-    if (inv.state === 'death' || inv.remove || inv.climbing || inv.descending) continue;
+    if (inv.state === 'death' || inv.remove || inv.climbing || inv.descending || inv._fall) continue; // (a faller drops past the wall's face)
     if (inv.layer !== 0 || !invaderSolidAt(g, inv.x, inv.y)) continue;
     const seg2 = nearestSegmentTo(g, inv.x, inv.y);
     if (!seg2) continue;
@@ -225,9 +225,10 @@ export function stepGame(g, dt) {
     const inv = g.invaders[i];
     if (inv.state !== 'death' && !inv.remove) rem++;
   }
+  // a ram parked for want of an intact wall is harmless: it doesn't hold the match open
   for (let i = 0; i < g.sieges.length; i++) {
     const s = g.sieges[i];
-    if (!s.remove && s.state !== 'destroyed' && (s.kind === 'ram' || (s.kind === 'tower' && (s.state === 'approach' || (s.squadLeft || 0) > 0)))) {
+    if (!s.remove && s.state !== 'destroyed' && ((s.kind === 'ram' && s.state !== 'parked') || (s.kind === 'tower' && (s.state === 'approach' || (s.squadLeft || 0) > 0)))) {
       rem++;
     }
   }

@@ -2,7 +2,7 @@
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
 import { isOnRampartSurface, getZoneAt, getOuterRects } from '../castles.js';
-import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE } from '../config.js';
+import { COMMANDER, BUFF_ATK_SPEED, BUFF_DMG_REDUCTION, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE, UNIT_WALL_DMG_MUL } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
@@ -168,7 +168,7 @@ export function projectileImpact(g, p) {
   // arrows loosed at a wooden gate thud into its timbers
   if (p.segId) {
     if (!g.breached.has(p.segId)) {
-      damageSegment(g, p.segId, p.dmg * WOOD_ARROW_MUL);
+      damageSegment(g, p.segId, p.dmg * WOOD_ARROW_MUL * UNIT_WALL_DMG_MUL);
       (g.gateAttackT || (g.gateAttackT = {}))[p.segId] = g.time;
       emitBurst(g.fx, p.ex, p.ey, { count: 3, kind: 'debris', color: '#8a6a44', speed: 50, life: 0.35, size: 1.8, gravity: 160 });
     }
@@ -265,6 +265,32 @@ export function damageInvader(g, inv, amount, sourceType = null, auraBonus = fal
   }
 }
 
+const FALL_DUR = 0.3; // s: a climber's drop from a broken ladder to the foot of the wall
+
+/**
+ * A climber whose ladder broke under it drops to the foot of the wall: it is moved down over
+ * FALL_DUR (accelerating), does nothing else meanwhile, and takes its fall damage on landing.
+ * Returns true while it is falling.
+ */
+export function stepFall(g, inv, dt) {
+  const f = inv._fall;
+  if (!f) return false;
+  f.t += dt;
+  const k = Math.min(1, f.t / f.dur);
+  const e = k * k;
+  inv.x = f.x0 + (f.x1 - f.x0) * e;
+  inv.y = f.y0 + (f.y1 - f.y0) * e;
+  inv.attacking = false;
+  inv.animState = 'idle';
+  if (k >= 1) {
+    inv._fall = null;
+    inv.hp -= f.dmg;
+    inv.flash = 1;
+    if (inv.hp <= 0) damageInvader(g, inv, 1);
+  }
+  return true;
+}
+
 /** A real invader death: bounty, stats, the death event (also used when a bone pile is scattered). */
 export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false) {
   {
@@ -331,7 +357,7 @@ function giantTopple(g, inv) {
     const sx = clamp(midX, seg.x, seg.x + seg.w);
     const sy = clamp(y, seg.y, seg.y + seg.h);
     if (inLine(sx, sy) || dist(sx, sy, x1, y) < 18) {
-      damageSegment(g, seg.id, tp.wallDmg);
+      damageSegment(g, seg.id, tp.wallDmg * UNIT_WALL_DMG_MUL);
       emitPopup(g.fx, sx, sy - 24, 'GIANT FELL ON THE WALL!', '#ff9a7a', 11);
       break;
     }
@@ -471,13 +497,14 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
           ) || g.castle.outerRect;
           const dv = dirVec(s.dir || (slot ? slot.approachDir : 'down'));
           const jitter = (g.rng.next() - 0.5) * 10;
-          if (dv.y > 0.5) { inv.x = gp.x + jitter; inv.y = Math.min(inv.y, o.y - 10); }
-          else if (dv.y < -0.5) { inv.x = gp.x + jitter; inv.y = Math.max(inv.y, o.y + o.h + 22); }
-          else if (dv.x > 0.5) { inv.x = Math.min(inv.x, o.x - 10); inv.y = gp.y + jitter; }
-          else { inv.x = Math.max(inv.x, o.x + o.w + 10); inv.y = gp.y + jitter; }
-          inv.hp -= 26;
+          let lx = inv.x, ly = inv.y;
+          if (dv.y > 0.5) { lx = gp.x + jitter; ly = Math.min(inv.y, o.y - 10); }
+          else if (dv.y < -0.5) { lx = gp.x + jitter; ly = Math.max(inv.y, o.y + o.h + 22); }
+          else if (dv.x > 0.5) { lx = Math.min(inv.x, o.x - 10); ly = gp.y + jitter; }
+          else { lx = Math.max(inv.x, o.x + o.w + 10); ly = gp.y + jitter; }
+          // it falls to the foot of the wall (a short drop, not a jump cut): see stepFall
+          inv._fall = { x0: inv.x, y0: inv.y, x1: lx, y1: ly, t: 0, dur: FALL_DUR, dmg: 26 };
           inv.flash = 1;
-          if (inv.hp <= 0) damageInvader(g, inv, 1);
         }
       }
     }

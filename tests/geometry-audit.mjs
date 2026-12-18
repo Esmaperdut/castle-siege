@@ -2787,7 +2787,9 @@ try {
         if (Math.round(t / DT) % 6 === 0) sweep(gg, idle, combat, v, t);
       }
       const wide = { maxHackers, viol: v.length, eject: gg.ejectCount, segDmg: Math.round(gg.segDmg.south_gate || 0) };
-      wideGateAssaultOk = wide.viol === 0 && wide.eject === 0 && wide.maxHackers >= 8;
+      // the front row stands against the stone and the second row strikes only with a long
+      // weapon (the wall contact line): 7 at once at Stonekeep's south gate, not the 8 of old
+      wideGateAssaultOk = wide.viol === 0 && wide.eject === 0 && wide.maxHackers >= 7;
       wideGateDiag = { wide };
     }
 
@@ -2891,10 +2893,12 @@ try {
         if (ladC.state === 'docked') break;
       }
 
-      const caseAOk = ladA.state === 'docked' && ladA.slotId === 's_east' && flipsA <= 6 && engFootViolA === 0 && stuckViolA === 0;
-      const caseBOk = ladB.state === 'docked' && ladB.slotId === 's_east' && ramB.state === 'attack'
+      // a ladder docks at one of its slot's ladder spots (s_east~a / s_east~b)
+      const onSlot = (s, id) => !!s.slotId && s.slotId.split('~')[0] === id;
+      const caseAOk = ladA.state === 'docked' && onSlot(ladA, 's_east') && flipsA <= 6 && engFootViolA === 0 && stuckViolA === 0;
+      const caseBOk = ladB.state === 'docked' && onSlot(ladB, 's_east') && ramB.state === 'attack'
         && ladMinDistB >= 22 && ladFlipsB <= 8 && ramFlipsB <= 8 && engFootViolB === 0 && stuckViolB === 0;
-      const caseCOk = ladC.state === 'docked' && ladC.slotId === 's_east'
+      const caseCOk = ladC.state === 'docked' && onSlot(ladC, 's_east')
         && ladMinDistC >= 30 && ladFlipsC <= 6 && engFootViolC === 0 && stuckViolC === 0;
       enginePathingNoStuckOrFlickerOk = caseAOk && caseBOk && caseCOk;
       enginePathDiag = {

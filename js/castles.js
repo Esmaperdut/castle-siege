@@ -8,6 +8,11 @@ export const WORLD_H = 720;
 export const WALL_FACE_H = 16;
 export const TOWER_FACE_H = 12;
 export const INNER_NORTH_FACE_H = 10;
+// A wall's top is drawn WALL_FACE_H above its foot: on the south it hangs a face down to the
+// foot, but a north wall faces away and its foot lies hidden that far inside the drawn top
+// edge. Ground units outside a north wall stand on that hidden foot, NORTH_FOOT_INSET px
+// past the drawn edge (their legs behind the wall's top), a body's clearance short of it.
+export const NORTH_FOOT_INSET = WALL_FACE_H - 7;
 
 export const CASTLES = {
   stonekeep: {
@@ -94,8 +99,8 @@ export const CASTLES = {
       { id: 'e_bot',   side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 918, y: 436 }, rampartPt: { x: 870, y: 436 }, segmentId: 'east_wall' },
       { id: 'w_top',   side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 362, y: 284 }, rampartPt: { x: 410, y: 284 }, segmentId: 'west_wall' },
       { id: 'w_bot',   side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 362, y: 436 }, rampartPt: { x: 410, y: 436 }, segmentId: 'west_wall' },
-      { id: 's_left',  side: 'S', approachDir: 'up',    types: ['ladder'],          groundPt: { x: 522, y: 592 }, rampartPt: { x: 522, y: 544 }, segmentId: 'south_gate' },
-      { id: 's_right', side: 'S', approachDir: 'up',    types: ['ladder'],          groundPt: { x: 758, y: 592 }, rampartPt: { x: 758, y: 544 }, segmentId: 'south_gate' },
+      { id: 's_left',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 522, y: 592 }, rampartPt: { x: 522, y: 544 }, segmentId: 'south_gate' },
+      { id: 's_right', side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 758, y: 592 }, rampartPt: { x: 758, y: 544 }, segmentId: 'south_gate' },
     ],
     // Enemy spawn lanes (roads from outside screen edge toward fortress)
     approachRoads: [
@@ -200,12 +205,12 @@ export const CASTLES = {
       },
     ],
     dockSlots: [
-      { id: 'nw_wall', side: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 492, y: 148 }, rampartPt: { x: 492, y: 194 }, segmentId: 'north_wall_w' },
-      { id: 'ne_wall', side: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 788, y: 148 }, rampartPt: { x: 788, y: 194 }, segmentId: 'north_wall_e' },
+      { id: 'nw_wall', side: 'N', approachDir: 'down',  types: ['ladder'], groundPt: { x: 492, y: 148 }, rampartPt: { x: 492, y: 194 }, segmentId: 'north_wall_w' },
+      { id: 'ne_wall', side: 'N', approachDir: 'down',  types: ['ladder'], groundPt: { x: 788, y: 148 }, rampartPt: { x: 788, y: 194 }, segmentId: 'north_wall_e' },
       { id: 's_west',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 520, y: 572 }, rampartPt: { x: 520, y: 526 }, segmentId: 'south_wall' },
       { id: 's_east',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 760, y: 572 }, rampartPt: { x: 760, y: 526 }, segmentId: 'south_wall' },
-      { id: 'w_north', side: 'W', approachDir: 'right', types: ['ladder'],          groundPt: { x: 300, y: 270 }, rampartPt: { x: 346, y: 270 }, segmentId: 'west_gate' },
-      { id: 'w_south', side: 'W', approachDir: 'right', types: ['ladder'],          groundPt: { x: 300, y: 450 }, rampartPt: { x: 346, y: 450 }, segmentId: 'west_gate' },
+      { id: 'w_north', side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 300, y: 270 }, rampartPt: { x: 346, y: 270 }, segmentId: 'west_gate' },
+      { id: 'w_south', side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 300, y: 450 }, rampartPt: { x: 346, y: 450 }, segmentId: 'west_gate' },
       { id: 'e_north', side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 980, y: 270 }, rampartPt: { x: 934, y: 270 }, segmentId: 'east_gate' },
       { id: 'e_south', side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 980, y: 450 }, rampartPt: { x: 934, y: 450 }, segmentId: 'east_gate' },
     ],
@@ -323,8 +328,8 @@ export const CASTLES = {
     dockSlots: [
       { id: 'w_north', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 314, y: 196 }, rampartPt: { x: 376, y: 196 }, segmentId: 'west_gate' },
       { id: 'e_north', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 966, y: 196 }, rampartPt: { x: 904, y: 196 }, segmentId: 'east_gate' },
-      { id: 'sw_wing', side: 'W', zoneGroup: 'W', approachDir: 'up',    types: ['ladder'],          groundPt: { x: 434, y: 438 }, rampartPt: { x: 434, y: 376 }, segmentId: 'west_gate' },
-      { id: 'se_wing', side: 'E', zoneGroup: 'E', approachDir: 'up',    types: ['ladder'],          groundPt: { x: 846, y: 438 }, rampartPt: { x: 846, y: 376 }, segmentId: 'east_gate' },
+      { id: 'sw_wing', side: 'W', zoneGroup: 'W', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 434, y: 438 }, rampartPt: { x: 434, y: 376 }, segmentId: 'west_gate' },
+      { id: 'se_wing', side: 'E', zoneGroup: 'E', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 846, y: 438 }, rampartPt: { x: 846, y: 376 }, segmentId: 'east_gate' },
       { id: 'barb_w',  side: 'S', zoneGroup: 'S', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 462, y: 486 }, rampartPt: { x: 524, y: 486 }, segmentId: 'south_gate' },
       { id: 'barb_e',  side: 'S', zoneGroup: 'S', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 818, y: 486 }, rampartPt: { x: 756, y: 486 }, segmentId: 'south_gate' },
     ],
@@ -462,10 +467,10 @@ export const CASTLES = {
       { id: 'n_right', side: 'N', zoneGroup: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 754, y: 82 },  rampartPt: { x: 754, y: 148 }, segmentId: 'north_gate' },
       { id: 's_left',  side: 'S', zoneGroup: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 526, y: 638 }, rampartPt: { x: 526, y: 572 }, segmentId: 'south_gate' },
       { id: 's_right', side: 'S', zoneGroup: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 754, y: 638 }, rampartPt: { x: 754, y: 572 }, segmentId: 'south_gate' },
-      { id: 'w_north', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 282, y: 264 }, rampartPt: { x: 348, y: 264 }, segmentId: 'west_wall' },
-      { id: 'w_south', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder'],          groundPt: { x: 282, y: 456 }, rampartPt: { x: 348, y: 456 }, segmentId: 'south_gate' },
-      { id: 'e_north', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder'],          groundPt: { x: 998, y: 264 }, rampartPt: { x: 932, y: 264 }, segmentId: 'north_gate' },
-      { id: 'e_south', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 998, y: 456 }, rampartPt: { x: 932, y: 456 }, segmentId: 'east_wall' },
+      { id: 'w_north', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder'], groundPt: { x: 282, y: 264 }, rampartPt: { x: 348, y: 264 }, segmentId: 'west_wall' },
+      { id: 'w_south', side: 'W', zoneGroup: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 282, y: 456 }, rampartPt: { x: 348, y: 456 }, segmentId: 'south_gate' },
+      { id: 'e_north', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 998, y: 264 }, rampartPt: { x: 932, y: 264 }, segmentId: 'north_gate' },
+      { id: 'e_south', side: 'E', zoneGroup: 'E', approachDir: 'left',  types: ['ladder'], groundPt: { x: 998, y: 456 }, rampartPt: { x: 932, y: 456 }, segmentId: 'east_wall' },
     ],
     approachRoads: [
       { id: 'road_n',  side: 'N', spawnPt: { x: 640,  y: -44 }, targetSegment: 'north_gate', waypoints: [{ x: 640, y: -44 },  { x: 640, y: 54 },   { x: 640, y: 78 }] },
@@ -780,7 +785,7 @@ export const CASTLES = {
       { id: 'cit_1', side: 'N', zoneGroup: 'W', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 168,  y: 250 }, rampartPt: { x: 168,  y: 298 }, segmentId: 'citadel_gate' },
       { id: 'lw_2',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 680,  y: 264 }, rampartPt: { x: 680,  y: 312 }, segmentId: 'culvert' },
       { id: 'lw_4',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 960,  y: 264 }, rampartPt: { x: 960,  y: 312 }, segmentId: 'culvert' },
-      { id: 'lw_5',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder'],          groundPt: { x: 1150, y: 292 }, rampartPt: { x: 1150, y: 340 }, segmentId: 'wall_east' },
+      { id: 'lw_5',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder'], groundPt: { x: 1150, y: 292 }, rampartPt: { x: 1150, y: 340 }, segmentId: 'wall_east' },
     ],
     approachRoads: [
       // the stone causeway starts where the track bends towards the gate (causewayFrom = waypoint index)
@@ -1207,6 +1212,84 @@ function buildCastleZones(castle) {
 }
 
 for (const c of CASTLE_LIST) buildCastleZones(c);
+
+// ---------------------------------------------------------------- ladder spots
+// Every dock slot takes one siege tower OR two ladders: a ladder is narrow, so the slot
+// holds two ladder spots along the wall (LADDER_GAP apart, centred on the slot when
+// they fit). A spot must keep its foot on open ground outside the walls, its top on a
+// rampart, clear of the corner towers and of the ram's spot at the wall's door; where a
+// pair won't fit even squeezed, the slot keeps a single ladder spot at its centre.
+const LADDER_GAP = 44;     // between a pair's two ladders
+const LADDER_MIN_GAP = 30; // squeezed
+const LADDER_SEARCH = 70;  // how far along the wall from the slot's centre a spot may sit
+const LADDER_CLEAR = { tower: 18, ram: 44, edge: 10, other: 32 };
+
+function ladderSpotFits(castle, slot, gp, rp) {
+  const ramp = (castle.ramparts || []).find((r) => rp.x >= r.x + LADDER_CLEAR.edge && rp.x <= r.x + r.w - LADDER_CLEAR.edge
+    && rp.y >= r.y && rp.y <= r.y + r.h)
+    || (castle.ramparts || []).find((r) => rp.x >= r.x && rp.x <= r.x + r.w && rp.y >= r.y + LADDER_CLEAR.edge && rp.y <= r.y + r.h - LADDER_CLEAR.edge);
+  if (!ramp) return false;
+  if (isInOuterFootprint(castle, gp.x, gp.y, 0)) return false;
+  for (const t of castle.towers || []) {
+    if (Math.hypot(gp.x - t.x, gp.y - t.y) < t.r + LADDER_CLEAR.tower) return false;
+    if (Math.hypot(rp.x - t.x, rp.y - t.y) < t.r + 4) return false;
+  }
+  for (const seg of castle.segments || []) {
+    if (seg.inner || !seg.dockPoint) continue;
+    if (Math.hypot(gp.x - seg.dockPoint.x, gp.y - seg.dockPoint.y) < LADDER_CLEAR.ram) return false;
+  }
+  return true;
+}
+
+function buildLadderSpots(castle) {
+  const spots = [];
+  for (const slot of castle.dockSlots) {
+    if (!slot.types.includes('ladder')) continue;
+    // along the wall: perpendicular to the way the engine faces it
+    const along = slot.approachDir === 'up' || slot.approachDir === 'down' ? { x: 1, y: 0 } : { x: 0, y: 1 };
+    const at = (o) => ({
+      gp: { x: slot.groundPt.x + along.x * o, y: slot.groundPt.y + along.y * o },
+      rp: { x: slot.rampartPt.x + along.x * o, y: slot.rampartPt.y + along.y * o },
+    });
+    const clearOfOthers = (gp) => spots.every((sp) => sp.parentId === slot.id
+      || Math.hypot(sp.groundPt.x - gp.x, sp.groundPt.y - gp.y) >= LADDER_CLEAR.other);
+    const fits = (p) => ladderSpotFits(castle, slot, p.gp, p.rp) && clearOfOthers(p.gp);
+    // every spot along the slot's stretch of wall that fits; the pair is the two nearest
+    // the slot's centre that stand at least LADDER_MIN_GAP apart (preferring the full gap)
+    // on one clear stretch. A slot with no room for two (on a ram's door, between towers)
+    // takes a single ladder
+    const ok = [];
+    for (let o = -LADDER_SEARCH; o <= LADDER_SEARCH; o += 2) if (fits(at(o))) ok.push(o);
+    const okSet = new Set(ok);
+    let pair = null;
+    let best = Infinity;
+    for (const a of ok) {
+      for (const b of ok) {
+        if (b - a < LADDER_MIN_GAP) continue;
+        // side by side on one clear stretch: never one each side of a ram's door or a tower
+        let gapOk = true;
+        for (let o = a; o <= b; o += 2) if (!okSet.has(o)) { gapOk = false; break; }
+        if (!gapOk) continue;
+        const cost = Math.abs(a + b) + Math.max(0, LADDER_GAP - (b - a)) * 2 + Math.max(0, b - a - LADDER_GAP) * 0.5;
+        if (cost < best) { best = cost; pair = [at(a), at(b)]; }
+      }
+    }
+    const single = ok.length ? at(ok.reduce((m, o) => (Math.abs(o) < Math.abs(m) ? o : m))) : null;
+    const list = pair || [single || at(0)];
+    list.forEach((p, i) => spots.push({
+      ...slot, id: `${slot.id}~${pair ? 'ab'[i] : 'c'}`, parentId: slot.id, types: ['ladder'],
+      groundPt: p.gp, rampartPt: p.rp,
+    }));
+  }
+  castle.ladderSpots = spots;
+  // a zone that owns a slot owns its ladder spots too
+  for (const z of castle.zones || []) {
+    if (!z.dockSlotIds) continue;
+    for (const sp of spots) if (z.dockSlotIds.includes(sp.parentId)) z.dockSlotIds.push(sp.id);
+  }
+}
+
+for (const c of CASTLE_LIST) buildLadderSpots(c);
 
 /** True when the castle splits its ground floor into several zones (Greyhorn Deep). */
 export function hasSplitGround(castle) {

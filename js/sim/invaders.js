@@ -8,6 +8,7 @@ import { ORK_UNIT_TYPES } from '../orkArt.js';
 import {
   INVADERS, KEEP_ASSAULT, ARCHER_IDLE_ASCENT, SIEGE, INVADER_SPEED_MUL,
   bodyRadius, crowdTraits, getBreachDoctrine, AGILE_FLANKERS, HEAVY_LINEBREAKERS, WIDE_ROAD,
+  UNIT_WALL_DMG_MUL,
 } from '../config.js';
 import { clamp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitPopup } from '../particles.js';
@@ -20,7 +21,7 @@ import {
   inCourtyard, isInBreachGap, isOnBattlefield, isInsideNavBounds,
   invaderSolidAt, invaderToward, invaderSteer, roomAhead,
   layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo, layer1FlowTo, breachDescent,
-  nearestStairTop, stepDescent, wallStandPoint, hackSpotFor, nearestSegmentTo,
+  nearestStairTop, stepDescent, wallStandPoint, hackSpotFor, wallStrikeReach, nearestSegmentTo,
   wallFaceDist, wallStrikePoint, courtSide, blockingInnerGate, intactInnerGate,
 } from './movement.js';
 import {
@@ -28,7 +29,7 @@ import {
 } from './nav.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
-  fireProjectile, applyDamage, damageSegment, damageKeep, finishInvaderDeath,
+  fireProjectile, applyDamage, damageSegment, damageKeep, finishInvaderDeath, stepFall,
 } from './combat.js';
 import {
   isOrk, initOrkFields, updateOrkTraits, orkDamageMul, orkMeleeExtras,
@@ -1178,6 +1179,8 @@ export function updateInvader(g, inv, dt) {
     return;
   }
 
+  if (stepFall(g, inv, dt)) return; // dropping from a broken ladder
+
   if (inv.routing) {
     endAttack(inv);
     inv.ramId = null;
@@ -1862,6 +1865,17 @@ function meleeViaSlot(g, inv, melee, dd, dt) {
   tickLocomotion(inv, dt, false, 0);
 }
 
+/** Open ground all along the straight line from (x0, y0) to (x1, y1), by the fine masonry test. */
+function fineGroundClear(g, x0, y0, x1, y1) {
+  const d = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.max(1, Math.ceil(d / 3));
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    if (invaderSolidAt(g, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
+  }
+  return true;
+}
+
 /** Walk to a hack spot on `seg` and chop at it (outer walls, or an inner gate from the inside). */
 function hackWall(g, inv, seg, dt, allowReroute) {
   // bowmen don't queue for an axe slot at a wooden gate: they shoot it from range
@@ -1936,16 +1950,33 @@ function hackWall(g, inv, seg, dt, allowReroute) {
   }
   inv.hackWaitT = 0;
   inv._hackWaitWalk = false;
-  const segReach = seg.approachDir === 'up' ? 42 : 30;
-  const hackHold = inv.attacking ? 6 : 0;
-  const atHackSpot = dd <= (14 + hackHold) || (faceDistNow <= (segReach + hackHold) && dd <= (25 + hackHold));
+  // it strikes the wall only from within its own weapon's reach (see the wall contact line in
+  // movement.js): the front row, standing against the stone, always reaches; the second row
+  // only with a long weapon (a spear, a giant's club) over the front row's shoulders
+  const segReach = wallStrikeReach(seg, inv);
+  const hackHold = inv.attacking ? 3 : 0;
+  const inReach = faceDistNow <= segReach + hackHold;
+  // it closes up to its spot on the contact line before it swings (not from the edge of its
+  // reach); one it cannot get to (a body in the way) it strikes from as near as it can, below
+  const atHackSpot = inReach && dd <= 2.5 + hackHold * 2;
+  if (!atHackSpot && !inReach && dd <= 10 && inv.layer === 0 && claim && claim.rank === 1) {
+    // its spot is in the second row and its weapon is short: it waits its turn there, facing
+    // the wall, till a front-row spot opens (it is then promoted straight forward)
+    inv.dbg = 'hack-backrow';
+    inv.queueWait = g.time;
+    endAttack(inv);
+    const np = wallStrikePoint(g, seg, inv.x, inv.y);
+    if (np.x < inv.x - 2) setFacing(g, inv, -1);
+    else if (np.x > inv.x + 2) setFacing(g, inv, 1);
+    tickLocomotion(inv, dt, false, 0);
+    return;
+  }
   // the hack line in front of a wall is a tight space: shoulder-to-shoulder spacing
   if (dd <= 70) inv._hackLineT = g.time;
   // a spot it cannot get any nearer to (a hacker of its own already stands
   // there, or it lies in the masonry of a slanted wall) while it is within reach of the wall
   // face: it hacks from where it stands instead of shouldering forward for ever
-  const nearAsCan = !atHackSpot && inv.layer === 0 && dd <= 48 && (inv._jam || 0) >= 1
-    && faceDistNow <= segReach + 6;
+  const nearAsCan = !atHackSpot && inv.layer === 0 && dd <= 48 && (inv._jam || 0) >= 1 && inReach;
   if (!atHackSpot && !nearAsCan && inv.layer === 0 && dd <= 48
       && !openFor(g, inv, stand.x, stand.y) && hackerAhead(g, inv, stand)) {
     // its spot lies in the masonry of a slanted wall, past a hacker already at work shoulder
@@ -1965,7 +1996,10 @@ function hackWall(g, inv, seg, dt, allowReroute) {
     g.nav.ensureBuilt(g);
     // straight at the spot only when the nav grid sees it (a point-sampled line slips past
     // wall corners the grid knows about); otherwise follow the wall's flow
-    const directWalk = dd <= 115 && hasGridLOS(g.nav.invGround, inv.x, inv.y, stand.x, stand.y);
+    // The grid's cells are coarser than the masonry: the row against a wall counts as blocked,
+    // though a body stands there. The last pace to the contact line goes by the fine collision.
+    const directWalk = dd <= 115 && (hasGridLOS(g.nav.invGround, inv.x, inv.y, stand.x, stand.y)
+      || (dd <= 40 && fineGroundClear(g, inv.x, inv.y, stand.x, stand.y)));
     if (directWalk) {
       invaderSteer(g, inv, (stand.x - inv.x) / dd, (stand.y - inv.y) / dd, inv.speed, dt, dd < 8 ? 0 : 0.65);
     } else {
@@ -1997,7 +2031,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
     if (swat) {
       invaderStrikeUnit(g, inv, swat);
     } else if (inv.cfg.chip > 0) {
-      let chipDmg = inv.cfg.chip * g.diff.dmgMul;
+      let chipDmg = inv.cfg.chip * g.diff.dmgMul * UNIT_WALL_DMG_MUL;
       let pounceGate = false;
       if (inv.cfg.pounce && seg.kind === 'gate' && (inv._runDist || 0) >= inv.cfg.pounce.dist) {
         chipDmg *= inv.cfg.pounce.mul;

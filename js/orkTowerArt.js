@@ -9,6 +9,7 @@ import { drawTowerWreckKit } from './siegeTowerArt.js';
 const { TAU, A_INK, A_OR, A_GULES, A_AZURE, trace, seg, aFill, aHatch, aXHatch, easeInCubic } = WOODCUT_KIT;
 
 const H = 38;               // body height: taller than the Belfry, and it shows
+export const ORK_TOWER_H = H;
 const DEPTH = 44, WIDTH = 40;
 const ALL = 9999;
 const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };

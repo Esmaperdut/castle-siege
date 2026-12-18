@@ -16,7 +16,7 @@ import {
 } from './state.js';
 import {
   isInsideNavBounds, layer1Walkable, invaderSolidAt, invaderToward,
-  engineSolidAt, engineAdvance, invaderNavigateTo,
+  engineSolidAt, engineAdvance, invaderNavigateTo, isOnBattlefield, ENGINE_RADIUS,
 } from './movement.js';
 import { tickAttack, destroySiege, damageSegment } from './combat.js';
 import { spawnInvader, startClimb } from './invaders.js';
@@ -338,6 +338,10 @@ export function updateSiege(g, s, dt) {
         s.state = 'docked';
         s.dockT = 0;
         s.dir = slot.approachDir;
+        // hooked on the wall it keeps a fifth of its life (the same share of it it had)
+        const mul = SIEGE.ladder.dockedHpMul ?? 1;
+        s.maxHp = Math.max(1, Math.round(s.maxHp * mul));
+        s.hp = Math.min(s.maxHp, Math.max(1, s.hp * mul));
         s.path = null;
         const hookPt = computeDockHookPoint(g.castle, slot, 10);
         s.rampartX = hookPt.x;
@@ -468,15 +472,29 @@ export function updateSiege(g, s, dt) {
   }
 
   if (s.kind === 'ram') {
+    const road = getRoad(g, s.roadId);
+    if (s.state === 'parked') {
+      // every outer wall and gate is down: it waits back from the wall till one is rebuilt
+      const next = g.director.pickRamTarget(road ? road.side : null, { x: s.x, y: s.y });
+      if (!next) { parkRam(g, s, dt); return; }
+      s.segId = next.id; // a rebuilt piece: back to work
+    }
     let seg = getSegment(g, s.segId);
     if (!seg) { s.remove = true; return; }
-    if (g.breached.has(seg.id) || g.segmentHp[seg.id] <= 0) {
-      const road = getRoad(g, s.roadId);
-      const next = g.director.pickRamTarget(road ? road.side : null, { x: s.x, y: s.y });
+    if (s.state === 'parked' || g.breached.has(seg.id) || g.segmentHp[seg.id] <= 0) {
+      const next = s.state === 'parked' ? seg : g.director.pickRamTarget(road ? road.side : null, { x: s.x, y: s.y });
       if (!next) {
-        s.remove = true;
+        // nothing left to batter: roll back out of the breach's way and wait (not vanish)
+        s.state = 'parked';
+        s.parkPt = ramParkPoint(g, s, seg);
+        s.segId = null;
+        s.atkT = 0;
+        s.hitFired = false;
+        parkRam(g, s, dt);
         return;
       }
+      s.parkPt = null;
+      s._backing = false;
       s.segId = next.id;
       s.state = 'approach';
       s.atkT = 0;
@@ -582,3 +600,37 @@ export function updateSiege(g, s, dt) {
     }
   }
 }
+
+/**
+ * Where a ram with nothing left to batter waits: backed straight out from the wall it was
+ * working, clear of the breach, other engines and the castle (first open spot tried).
+ */
+function ramParkPoint(g, s, seg) {
+  const dv = dirVec(seg.approachDir); // toward the wall
+  const pv = perpVec(seg.approachDir);
+  const base = seg.dockPoint;
+  for (const back of [90, 70, 115, 140]) {
+    for (const side of [0, 1, -1, 2, -2]) {
+      const x = base.x - dv.x * back + pv.x * side * 36;
+      const y = base.y - dv.y * back + pv.y * side * 36;
+      if (!isOnBattlefield(x, y, 24) || engineSolidAt(g, x, y)) continue;
+      const crowded = g.sieges.some((o) => o !== s && !o.remove && o.state !== 'destroyed'
+        && dist(o.x, o.y, x, y) < (ENGINE_RADIUS[o.kind] || 24) + (ENGINE_RADIUS.ram || 28));
+      if (!crowded) return { x, y };
+    }
+  }
+  return { x: s.x, y: s.y };
+}
+
+/** A parked ram rolls back to its waiting spot, still facing the wall, then stands. */
+function parkRam(g, s, dt) {
+  if (!s.parkPt) { s._backing = false; return; }
+  const faceDir = s.dir;
+  s.wpIdx = s.waypoints ? s.waypoints.length : 0;
+  s.rollSpeed = (s.baseRoll || SIEGE.ram.rollSpeed) * SIEGE.ram.noCrewSpeedMul;
+  const arrived = dist(s.x, s.y, s.parkPt.x, s.parkPt.y) < 4 || engineAdvance(g, s, s.parkPt, dt);
+  s.dir = faceDir; // backs out, the head still toward the wall
+  s._backing = !arrived;
+  if (arrived) s.parkPt = null;
+}
+
