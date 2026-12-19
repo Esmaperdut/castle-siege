@@ -134,7 +134,18 @@ function findRampartForSlot(castle, slot) {
   return list.find((r) => r.side === slot.side) || null;
 }
 
+/** Where a ladder against a round tower meets its rim, straight in from the ladder's foot. */
+function towerRimFor(castle, slot) {
+  const t = (castle.towers || []).find((q) => q.id === slot.tower);
+  if (!t) return null;
+  const u = dirVec(slot.approachDir);
+  const o = u.y !== 0 ? slot.rampartPt.x - t.x : slot.rampartPt.y - t.y;
+  const back = Math.sqrt(Math.max(0, t.r * t.r - o * o));
+  return u.y !== 0 ? { x: slot.rampartPt.x, y: t.y - u.y * back } : { x: t.x - u.x * back, y: slot.rampartPt.y };
+}
+
 function computeDockHookPoint(castle, slot, inset = 10) {
+  if (slot.tower) return { x: slot.rampartPt.x, y: slot.rampartPt.y }; // on the tower's top
   const band = findRampartForSlot(castle, slot);
   if (!band) return { x: slot.rampartPt.x, y: slot.rampartPt.y };
   if (slot.approachDir === 'down') return { x: slot.groundPt.x, y: band.y + inset };
@@ -436,9 +447,15 @@ export function updateSiege(g, s, dt) {
         const hookPt = computeDockHookPoint(g.castle, slot, 10);
         s.rampartX = hookPt.x;
         s.rampartY = hookPt.y;
-        const band = findRampartForSlot(g.castle, slot);
+        const band = slot.tower ? null : findRampartForSlot(g.castle, slot);
         const u = dirVec(slot.approachDir);
-        if (band) {
+        const rim = slot.tower ? towerRimFor(g.castle, slot) : null;
+        if (rim) {
+          // against a tower: its top rests on the rim, as on a wall's parapet
+          const dockDist = slot.approachDir === 'up' ? 24 : 20;
+          s.ax = u.y !== 0 ? slot.groundPt.x : rim.x - u.x * dockDist;
+          s.ay = u.y !== 0 ? rim.y - u.y * dockDist : slot.groundPt.y;
+        } else if (band) {
           if (slot.approachDir === 'down' || slot.approachDir === 'up') {
             const edge = slot.approachDir === 'down' ? band.y : band.y + band.h;
             const dockDist = slot.approachDir === 'up' ? 24 : 20;

@@ -789,12 +789,17 @@ export const CASTLES = {
     ],
     dockSlots: [
       { id: 'cit_1', side: 'N', zoneGroup: 'W', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 168,  y: 250 }, rampartPt: { x: 168,  y: 298 }, segmentId: 'citadel_gate' },
+      { id: 'lw_1',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder'], single: true, groundPt: { x: 500,  y: 292 }, rampartPt: { x: 500,  y: 340 }, segmentId: 'wall_west' },
       { id: 'lw_2',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 680,  y: 264 }, rampartPt: { x: 680,  y: 312 }, segmentId: 'culvert' },
       { id: 'lw_4',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 960,  y: 264 }, rampartPt: { x: 960,  y: 312 }, segmentId: 'culvert' },
       { id: 'lw_5',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder'], groundPt: { x: 1150, y: 292 }, rampartPt: { x: 1150, y: 340 }, segmentId: 'wall_east' },
       // inside: the citadel's east wall over the Deep, beside the inner gate. Ladders only, carried
       // in through a breach in the Long Wall (none is offered while the Long Wall stands)
       { id: 'cit_e', side: 'N', zoneGroup: 'W', approachDir: 'left', inner: true, types: ['ladder'], groundPt: { x: 494, y: 427 }, rampartPt: { x: 442, y: 427 }, segmentId: 'inner_gate' },
+      // against the towers' fronts, onto their tops (each linked to the nearest wall that falls)
+      { id: 'tw_cnw', side: 'N', zoneGroup: 'W', approachDir: 'down', types: ['ladder'], tower: 'tower_cit_nw', single: true, segmentId: 'citadel_gate' },
+      { id: 'tw_gw',  side: 'N', zoneGroup: 'W', approachDir: 'down', types: ['ladder'], tower: 'tower_gate_w', segmentId: 'citadel_gate' },
+      { id: 'tw_cne', side: 'N', zoneGroup: 'W', approachDir: 'down', types: ['ladder'], tower: 'tower_cit_ne', segmentId: 'citadel_gate' },
     ],
     approachRoads: [
       // the stone causeway starts where the track bends towards the gate (causewayFrom = waypoint index)
@@ -1270,6 +1275,11 @@ function absorbStubs(castle) {
     if (horiz) { seg.x = n0; seg.w = n1 - n0; } else { seg.y = n0; seg.h = n1 - n0; }
   }
 }
+// (a ladder against a round tower, see towerLadderAt)
+const LADDER_RISE = 48;   // ground point to rampart point, as on a wall
+const TOWER_LIP = 12;     // rampart point inside the tower's face
+const TOWER_PAIR_R = 36;  // a tower this wide (radius) takes a pair of ladders
+for (const c of CASTLE_LIST) placeTowerSlots(c);
 for (const c of CASTLE_LIST) absorbStubs(c);
 
 for (const c of CASTLE_LIST) buildCastleZones(c);
@@ -1285,7 +1295,33 @@ const LADDER_MIN_GAP = 30; // squeezed
 const LADDER_SEARCH = 70;  // how far along the wall from the slot's centre a spot may sit
 const LADDER_CLEAR = { tower: 18, ram: 44, edge: 10, other: 32 };
 
+// a ladder against a round tower: its top a little inside the parapet, its foot the usual
+// length out from the curved face, both at `o` px along the front
+function towerLadderAt(t, slot, o) {
+  const dv = { down: { x: 0, y: 1 }, up: { x: 0, y: -1 }, right: { x: 1, y: 0 }, left: { x: -1, y: 0 } }[slot.approachDir];
+  const along = { x: Math.abs(dv.y), y: Math.abs(dv.x) };
+  const back = Math.sqrt(Math.max(0, t.r * t.r - o * o));
+  const rp = { x: t.x + along.x * o - dv.x * (back - TOWER_LIP), y: t.y + along.y * o - dv.y * (back - TOWER_LIP) };
+  return { rp, gp: { x: rp.x - dv.x * LADDER_RISE, y: rp.y - dv.y * LADDER_RISE } };
+}
+
+/** Is (x, y) on or by a walled causeway (`pad` px past its parapets)? */
+function nearCauseway(castle, x, y, pad) {
+  const cw = castle.causeway;
+  if (!cw) return false;
+  for (let i = 0; i + 1 < cw.pts.length; i++) {
+    const a = cw.pts[i];
+    const b = cw.pts[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    if (Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t)) < cw.halfWidth + pad) return true;
+  }
+  return false;
+}
+
 function ladderSpotFits(castle, slot, gp, rp) {
+  if (slot.tower) return towerSpotFits(castle, slot, gp, rp);
   const ramp = (castle.ramparts || []).find((r) => rp.x >= r.x + LADDER_CLEAR.edge && rp.x <= r.x + r.w - LADDER_CLEAR.edge
     && rp.y >= r.y && rp.y <= r.y + r.h)
     || (castle.ramparts || []).find((r) => rp.x >= r.x && rp.x <= r.x + r.w && rp.y >= r.y + LADDER_CLEAR.edge && rp.y <= r.y + r.h - LADDER_CLEAR.edge);
@@ -1303,13 +1339,37 @@ function ladderSpotFits(castle, slot, gp, rp) {
   return true;
 }
 
+function towerSpotFits(castle, slot, gp, rp) {
+  const own = castle.towers.find((t) => t.id === slot.tower);
+  if (!own || Math.hypot(rp.x - own.x, rp.y - own.y) > own.r - 8) return false;
+  if (isInOuterFootprint(castle, gp.x, gp.y, 0) || nearCauseway(castle, gp.x, gp.y, 8)) return false;
+  for (const t of castle.towers) if (Math.hypot(gp.x - t.x, gp.y - t.y) < t.r + LADDER_CLEAR.tower) return false;
+  for (const seg of castle.segments || []) {
+    if (seg.inner || !seg.dockPoint) continue;
+    if (Math.hypot(gp.x - seg.dockPoint.x, gp.y - seg.dockPoint.y) < LADDER_CLEAR.ram) return false;
+  }
+  return true;
+}
+
+/** A tower slot's centre ground and rampart points (the rest of the game reads them off the slot). */
+function placeTowerSlots(castle) {
+  for (const slot of castle.dockSlots || []) {
+    if (!slot.tower) continue;
+    const t = castle.towers.find((q) => q.id === slot.tower);
+    const { gp, rp } = towerLadderAt(t, slot, 0);
+    slot.groundPt = gp;
+    slot.rampartPt = rp;
+  }
+}
+
 function buildLadderSpots(castle) {
   const spots = [];
   for (const slot of castle.dockSlots) {
     if (!slot.types.includes('ladder')) continue;
     // along the wall: perpendicular to the way the engine faces it
     const along = slot.approachDir === 'up' || slot.approachDir === 'down' ? { x: 1, y: 0 } : { x: 0, y: 1 };
-    const at = (o) => ({
+    const tw = slot.tower ? castle.towers.find((t) => t.id === slot.tower) : null;
+    const at = (o) => (tw ? towerLadderAt(tw, slot, o) : {
       gp: { x: slot.groundPt.x + along.x * o, y: slot.groundPt.y + along.y * o },
       rp: { x: slot.rampartPt.x + along.x * o, y: slot.rampartPt.y + along.y * o },
     });
@@ -1337,6 +1397,9 @@ function buildLadderSpots(castle) {
       }
     }
     const single = ok.length ? at(ok.reduce((m, o) => (Math.abs(o) < Math.abs(m) ? o : m))) : null;
+    // (a tower narrower than a pair of ladders takes one, on its front)
+    // (and so does a slot marked single)
+    if ((tw && tw.r < TOWER_PAIR_R) || slot.single) pair = null;
     const list = pair || [single || at(0)];
     list.forEach((p, i) => spots.push({
       ...slot, id: `${slot.id}~${pair ? 'ab'[i] : 'c'}`, parentId: slot.id, types: ['ladder'],
