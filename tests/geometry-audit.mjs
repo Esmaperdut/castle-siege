@@ -40,7 +40,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 
 const server = createServer(async (req, res) => {
   // the game's local match recorder (js/matchLog.js): accept and drop, audits are not logged
-  if (req.method === 'POST' && req.url.startsWith('/__matchlog/')) { req.resume(); res.writeHead(204); res.end(); return; }
+  if (req.method === 'POST' && (req.url.startsWith('/__matchlog/') || req.url === '/__code')) { req.resume(); res.writeHead(204); res.end(); return; }
   try {
     const path = normalize(decodeURIComponent(req.url.split('?')[0])).replace(/^([.][.][/\\])+/, '');
     // on win32 normalize('/') is '\' — treat both as the site root
@@ -1077,8 +1077,9 @@ try {
     xb.route = []; xb.x = 640; xb.y = 480; xb.layer = 0; xb.postX = 640; xb.postY = 480; xb.postLayer = 0;
     const r1 = A.spawnInvader(g, 'invader_raider', 'road_s', 'assault');
     const r2 = A.spawnInvader(g, 'invader_raider', 'road_s', 'assault');
-    r1.x = 640; r1.y = 582; r1.hp = 5;
-    r2.x = 645; r2.y = 584; r2.hp = 5;
+    // inside the walls: a crossbowman on the courtyard floor has no line of fire through the gate
+    r1.x = 600; r1.y = 470; r1.hp = 5;
+    r2.x = 680; r2.y = 470; r2.hp = 5;
     for (let t = 0; t < 4; t += DT) A.stepGameSeconds(g, DT);
 
     // Telemetry + deepFreeze safety check
@@ -1086,7 +1087,7 @@ try {
     const dmgBefore = g.stats.damageDealt;
     const slainBefore = g.stats.slainByType.invader_raider;
     const r3 = A.spawnInvader(g, 'invader_raider', 'road_s', 'assault');
-    r3.x = 640; r3.y = 582; r3.hp = 5;
+    r3.x = 600; r3.y = 470; r3.hp = 5;
     for (let t = 0; t < 3; t += DT) A.stepGameSeconds(g, DT);
     const telemetryOk = dmgBefore > 0 && slainBefore >= 1 && snap.stats.damageDealt > 0
       && g.stats.slainByType.invader_raider > slainBefore
@@ -1140,12 +1141,15 @@ try {
     let probe = null;
     for (let t = 0; t < 45; t += DT) {
       A.stepGameSeconds(g2, DT);
+      // the probe only proves the way open: the mason it brushes past must live to finish
+      for (const m of g2.defenders) if (m.type === 'defender_mason') m.hp = m.maxHp;
       const prog = g2.rebuildProgress.south_gate || 0;
       if (prog > 0 && prog < sg.maxHp) {
         if (g2.breached.has('south_gate') && g2.segmentHp.south_gate === 0) sawPartialOpen = true;
         if (!probe) {
           probe = A.spawnInvader(g2, 'invader_raider', 'road_s', 'assault');
-          probe.x = 640; probe.y = 582; probe.chaseCd = 1e9;
+          // beside the mason at work in the gap, not straight into it (it would stop to fight him)
+          probe.x = 604; probe.y = 582; probe.chaseCd = 1e9;
         }
       }
       if (probe && !probe.remove && probe.inCourt && g2.breached.has('south_gate')) {
@@ -3253,7 +3257,7 @@ try {
     const topCenter = document.querySelector('.hud-top-center').getBoundingClientRect();
     const topRight = document.querySelector('.hud-top-right').getBoundingClientRect();
     const speedBtnCount = document.querySelectorAll('.spd-btn').length;
-    const topHudFits = speedBtnCount === 8 && topRight.left >= topCenter.right - 1 && topRight.right <= frameRect.right - 1;
+    const topHudFits = speedBtnCount === 10 && topRight.left >= topCenter.right - 1 && topRight.right <= frameRect.right - 1;
 
     return { hudVisible, warlordText, hasVesperNodes, cardCount: cards.length, cardsOverlap, auraFits, speedBtnCount, topHudFits };
   });

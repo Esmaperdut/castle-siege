@@ -5,7 +5,7 @@
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
   isOnCourtyardFloor, isOnRampartSurface, pointInRect,
-  getZoneAt, getZoneById, isPointInZone, waterSpeedMul, hasSplitGround,
+  getZoneAt, getZoneById, isPointInZone, waterSpeedMul, hasSplitGround, groundZoneBelow,
   musterPointOf,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
@@ -667,13 +667,15 @@ export function tryStation(g, typeKey) {
   const zoneMode = !cfg.ranged;
   const homeDoor = nearestLiveKeep(g, c.x, c.y).def.door;
   // a mason works the whole castle, or, where the ground is split into courtyards, the
-  // courtyard nearest the commander (from a wall, the one below it)
+  // commander's courtyard (from a wall, the one that wall guards, whichever side he stands on)
   const splitGround = hasSplitGround(g.castle);
   const masonNear = splitGround || c.layer === 0;
   const zone = !zoneMode
     ? null
     : isMason
-      ? getZoneAt(g.castle, masonNear ? c.x : homeDoor.x, masonNear ? c.y : homeDoor.y, 0)
+      ? (splitGround && c.layer === 1
+        ? (groundZoneBelow(g.castle, getZoneAt(g.castle, c.x, c.y, 1, c.zoneId)) || getZoneAt(g.castle, c.x, c.y, 0))
+        : getZoneAt(g.castle, masonNear ? c.x : homeDoor.x, masonNear ? c.y : homeDoor.y, 0))
       : getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
   const nearX = isMason ? (masonNear ? c.x : homeDoor.x) : c.x;
   const nearY = isMason ? (masonNear ? c.y : homeDoor.y) : c.y;
@@ -1452,6 +1454,7 @@ export function updateDefender(g, d, dt) {
           d.repairWalk = false;
           d.repairSegId = null;
         } else if (d.layer === 0 && slotPt && dist(d.x, d.y, slotPt.x, slotPt.y) <= REPAIR_ARRIVE) {
+          d._repairPt = slotPt;
           d.route.length = 0;
           d.repairRoute = false;
           d.repairWalk = false;
@@ -1528,7 +1531,11 @@ export function updateDefender(g, d, dt) {
     if (seg) {
       d.activeRepairId = seg.id;
       const ap = repairStandPoint(g, seg, d);
-      if (d.layer !== 0 || dist(d.x, d.y, ap.x, ap.y) > REPAIR_REACH) {
+      // its spot moved (another mason joined or left the work): walk over, even if within reach
+      const slotMoved = d._repairPt && dist(d._repairPt.x, d._repairPt.y, ap.x, ap.y) > 6;
+      if (!d._repairPt) d._repairPt = ap;
+      if (d.layer !== 0 || dist(d.x, d.y, ap.x, ap.y) > REPAIR_REACH || slotMoved) {
+        d._repairPt = ap;
         d.activeRepairId = null;
         d.repairWalk = true;
         d.repairRoute = true;

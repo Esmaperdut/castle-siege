@@ -178,7 +178,7 @@ export function stepGame(g, dt) {
   // Hard-rule safety post-pass for siege engines.
   for (const s of g.sieges) {
     if (s.remove || s.state === 'destroyed') continue;
-    if (!engineSolidAt(g, s.x, s.y)) continue;
+    if (!engineSolidAt(g, s.x, s.y, s)) continue;
     if (isInTowerFootprint(g.castle, s.x, s.y, 6, 16)) {
       let bestT = null;
       let bestD = Infinity;
@@ -194,7 +194,7 @@ export function stepGame(g, dt) {
         s.y = bestT.y + (dy / d) * (bestT.r + 18) + (dy > 0 ? 12 : 0);
       }
     }
-    if (engineSolidAt(g, s.x, s.y)) {
+    if (engineSolidAt(g, s.x, s.y, s)) {
       const o = getOuterRects(g.castle).find((r) =>
         s.x >= r.x - 8 && s.x <= r.x + r.w + 8 && s.y >= r.y - 8 && s.y <= r.y + r.h + 18,
       ) || g.castle.outerRect;

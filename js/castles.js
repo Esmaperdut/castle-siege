@@ -30,7 +30,7 @@ export const CASTLES = {
     // Walkable courtyard (layer 0) - inner floor rectangle
     courtyard: { x: 454, y: 220, w: 372, h: 280 },
     // Central Keep (solid obstacle on courtyard; spawns defenders at keepDoor)
-    keep: { x: 586, y: 310, w: 108, h: 92, bannerX: 640, bannerY: 344, maxHp: 2500 },
+    keep: { x: 586, y: 310, w: 108, h: 92, bannerX: 640, bannerY: 344, maxHp: 1125 },
     keepDoor: { x: 640, y: 414 },
     commanderStart: { x: 640, y: 446, layer: 0 },
     // Walkable rampart rectangles (layer 1)
@@ -136,7 +136,7 @@ export const CASTLES = {
     wallThickness: 60,
     courtyard: { x: 390, y: 238, w: 500, h: 244 },
     // Off-center Eastern Keep!
-    keep: { x: 708, y: 314, w: 106, h: 92, bannerX: 761, bannerY: 348, maxHp: 2600 },
+    keep: { x: 708, y: 314, w: 106, h: 92, bannerX: 761, bannerY: 348, maxHp: 1170 },
     keepDoor: { x: 761, y: 418 },
     commanderStart: { x: 640, y: 366, layer: 0 },
     ramparts: [
@@ -256,7 +256,7 @@ export const CASTLES = {
       { x: 408, y: 208, w: 464, h: 136 },
       { x: 556, y: 312, w: 168, h: 212 },
     ],
-    keep: { x: 588, y: 244, w: 104, h: 82, bannerX: 640, bannerY: 274, maxHp: 2550 },
+    keep: { x: 588, y: 244, w: 104, h: 82, bannerX: 640, bannerY: 274, maxHp: 1150 },
     keepDoor: { x: 640, y: 338 },
     commanderStart: { x: 640, y: 374, layer: 0 },
     zoneNames: {
@@ -379,7 +379,7 @@ export const CASTLES = {
       { x: 524, y: 184, w: 232, h: 352 },
       { x: 384, y: 280, w: 512, h: 160 },
     ],
-    keep: { x: 588, y: 314, w: 104, h: 90, bannerX: 640, bannerY: 348, maxHp: 2700 },
+    keep: { x: 588, y: 314, w: 104, h: 90, bannerX: 640, bannerY: 348, maxHp: 1215 },
     keepDoor: { x: 640, y: 416 },
     commanderStart: { x: 640, y: 448, layer: 0 },
     zoneNames: {
@@ -519,7 +519,7 @@ export const CASTLES = {
       { x: 808, y: 192, w: 80,  h: 336 },
       { x: 392, y: 272, w: 496, h: 176 },
     ],
-    keep: { x: 584, y: 318, w: 112, h: 84, bannerX: 640, bannerY: 350, maxHp: 2650 },
+    keep: { x: 584, y: 318, w: 112, h: 84, bannerX: 640, bannerY: 350, maxHp: 1190 },
     keepDoor: { x: 640, y: 416 },
     commanderStart: { x: 640, y: 428, layer: 0 },
     zoneNames: {
@@ -672,7 +672,7 @@ export const CASTLES = {
     // the hold: the slender Horn Tower, standing on a square walled platform in the middle of
     // the citadel yard. The platform's wall-walk is reached only by its stairs (keepStairs); the
     // tower can only be struck from up there.
-    keep: { id: 'horn', name: 'Horn Tower', shortName: 'HORN TOWER', style: 'horn', x: 225, y: 466, w: 44, h: 44, bannerX: 262, bannerY: 474, maxHp: 2500 },
+    keep: { id: 'horn', name: 'Horn Tower', shortName: 'HORN TOWER', style: 'horn', x: 225, y: 466, w: 44, h: 44, bannerX: 262, bannerY: 474, maxHp: 1125 },
     keepDoor: { x: 247, y: 606 },
     // its troops step out of the tower's own door, up on the platform, and take its stairs down
     keepMuster: { x: 247, y: 522, layer: 1 },
@@ -684,7 +684,7 @@ export const CASTLES = {
     // the stone causeway: a walled ramp up to the Citadel Gate, entered only at its foot
     causeway: {
       pts: [{ x: 378, y: 104 }, { x: 366, y: 150 }, { x: 330, y: 196 }, { x: 296, y: 228 }, { x: 290, y: 258 }, { x: 290, y: 300 }],
-      halfWidth: 34,
+      halfWidth: 38, // its parapets line up with the Citadel Gate (76 px wide)
       wall: 8,
     },
     commanderStart: { x: 700, y: 440, layer: 0 },
@@ -792,6 +792,9 @@ export const CASTLES = {
       { id: 'lw_2',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 680,  y: 264 }, rampartPt: { x: 680,  y: 312 }, segmentId: 'culvert' },
       { id: 'lw_4',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 960,  y: 264 }, rampartPt: { x: 960,  y: 312 }, segmentId: 'culvert' },
       { id: 'lw_5',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder'], groundPt: { x: 1150, y: 292 }, rampartPt: { x: 1150, y: 340 }, segmentId: 'wall_east' },
+      // inside: the citadel's east wall over the Deep, beside the inner gate. Ladders only, carried
+      // in through a breach in the Long Wall (none is offered while the Long Wall stands)
+      { id: 'cit_e', side: 'N', zoneGroup: 'W', approachDir: 'left', inner: true, types: ['ladder'], groundPt: { x: 494, y: 427 }, rampartPt: { x: 442, y: 427 }, segmentId: 'inner_gate' },
     ],
     approachRoads: [
       // the stone causeway starts where the track bends towards the gate (causewayFrom = waypoint index)
@@ -1226,6 +1229,49 @@ function buildCastleZones(castle) {
   castle.zoneById = new Map(zones.map((z) => [z.id, z]));
 }
 
+// ---------------------------------------------------------------- short strips fall with their wall
+// A breakable stretch of wall reaches right to the next tower, wall end or other stretch when
+// what would stand between is too short to hold anything (a ladder needs ~24 px): it comes
+// down with it, rather than leaving a stub of wall-walk beside the breach.
+const STUB_MAX = 32;
+function absorbStubs(castle) {
+  for (const seg of castle.segments) {
+    if (seg.kind !== 'wall' || seg.inner) continue;
+    const horiz = seg.approachDir === 'down' || seg.approachDir === 'up';
+    const a0 = horiz ? seg.x : seg.y;
+    const a1 = horiz ? seg.x + seg.w : seg.y + seg.h;
+    const host = (castle.ramparts || []).filter((r) => (horiz ? r.w > r.h : r.h > r.w)
+      && (horiz ? r.x < a1 && r.x + r.w > a0 && r.y <= seg.y + seg.h && r.y + r.h >= seg.y
+        : r.y < a1 && r.y + r.h > a0 && r.x <= seg.x + seg.w && r.x + r.w >= seg.x));
+    if (!host.length) continue;
+    let lo = Math.min(...host.map((r) => (horiz ? r.x : r.y)));
+    let hi = Math.max(...host.map((r) => (horiz ? r.x + r.w : r.y + r.h)));
+    const line = horiz ? host[0].y + host[0].h / 2 : host[0].x + host[0].w / 2;
+    const halfBand = (horiz ? host[0].h : host[0].w) / 2;
+    for (const t of castle.towers) {
+      // a tower standing over any of the wall's depth (a bastion on its corner, too)
+      const d = Math.max(0, Math.abs((horiz ? t.y : t.x) - line) - halfBand);
+      if (d >= t.r) continue;
+      const half = Math.sqrt(t.r * t.r - d * d);
+      const tc = horiz ? t.x : t.y;
+      if (tc + half <= a0) lo = Math.max(lo, tc + half);
+      if (tc - half >= a1) hi = Math.min(hi, tc - half);
+    }
+    for (const o of castle.segments) {
+      if (o === seg || o.inner || o.approachDir !== seg.approachDir) continue;
+      if (Math.abs((horiz ? o.y : o.x) - (horiz ? seg.y : seg.x)) > 40) continue;
+      const o0 = horiz ? o.x : o.y;
+      const o1 = horiz ? o.x + o.w : o.y + o.h;
+      if (o1 <= a0) lo = Math.max(lo, o1);
+      if (o0 >= a1) hi = Math.min(hi, o0);
+    }
+    const n0 = a0 - lo > 0 && a0 - lo < STUB_MAX ? Math.floor(lo) : a0;
+    const n1 = hi - a1 > 0 && hi - a1 < STUB_MAX ? Math.ceil(hi) : a1;
+    if (horiz) { seg.x = n0; seg.w = n1 - n0; } else { seg.y = n0; seg.h = n1 - n0; }
+  }
+}
+for (const c of CASTLE_LIST) absorbStubs(c);
+
 for (const c of CASTLE_LIST) buildCastleZones(c);
 
 // ---------------------------------------------------------------- ladder spots
@@ -1244,7 +1290,8 @@ function ladderSpotFits(castle, slot, gp, rp) {
     && rp.y >= r.y && rp.y <= r.y + r.h)
     || (castle.ramparts || []).find((r) => rp.x >= r.x && rp.x <= r.x + r.w && rp.y >= r.y + LADDER_CLEAR.edge && rp.y <= r.y + r.h - LADDER_CLEAR.edge);
   if (!ramp) return false;
-  if (isInOuterFootprint(castle, gp.x, gp.y, 0)) return false;
+  // an outer slot's ladders stand outside the walls, an inner slot's in the courtyard
+  if (slot.inner ? !isInCourtyardArea(castle, gp.x, gp.y, -LADDER_CLEAR.edge) : isInOuterFootprint(castle, gp.x, gp.y, 0)) return false;
   for (const t of castle.towers || []) {
     if (Math.hypot(gp.x - t.x, gp.y - t.y) < t.r + LADDER_CLEAR.tower) return false;
     if (Math.hypot(rp.x - t.x, rp.y - t.y) < t.r + 4) return false;
@@ -1307,6 +1354,32 @@ function buildLadderSpots(castle) {
 for (const c of CASTLE_LIST) buildLadderSpots(c);
 
 /** True when the castle splits its ground floor into several zones (Greyhorn Deep). */
+/**
+ * The ground zone a wall zone guards: the one on the inner side of its ramparts (on a map split
+ * into courtyards, a wall between two of them belongs to the one inside it). Decided by a show
+ * of hands of points along its walls, each looking past its rampart's inner face.
+ */
+export function groundZoneBelow(castle, wallZone) {
+  if (!wallZone || wallZone.layer === 0) return wallZone;
+  if (wallZone._ground !== undefined) return wallZone._ground;
+  const votes = new Map();
+  const IN = 20; // past the wall's inner face
+  for (const r of castle.ramparts || []) {
+    if (!wallZone.rects.some((q) => q.x < r.x + r.w && r.x < q.x + q.w && q.y < r.y + r.h && r.y < q.y + q.h)) continue;
+    const horiz = r.side === 'N' || r.side === 'S';
+    for (let f = 0.1; f < 1; f += 0.2) {
+      const x = horiz ? r.x + r.w * f : (r.side === 'E' ? r.x - IN : r.x + r.w + IN);
+      const y = horiz ? (r.side === 'N' ? r.y + r.h + IN : r.y - IN) : r.y + r.h * f;
+      const z = getZoneAt(castle, x, y, 0);
+      if (z) votes.set(z, (votes.get(z) || 0) + 1);
+    }
+  }
+  let best = null;
+  for (const [z, n] of votes) if (!best || n > votes.get(best)) best = z;
+  wallZone._ground = best;
+  return best;
+}
+
 export function hasSplitGround(castle) {
   return !!castle && !!castle.zones && castle.zones.filter((z) => z.layer === 0).length > 1;
 }

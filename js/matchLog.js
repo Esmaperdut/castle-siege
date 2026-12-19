@@ -4,22 +4,46 @@
 // and engine 5 times per game second, plus marks (pause, end). The pause panel shows the
 // match id so a moment can be handed over for investigation: `node tests/matchlog.mjs <id>`.
 // Anywhere else (a real host, a file:// page, a server without the endpoint) it stays off.
+//
+// It also holds all it takes to play the match again exactly (`node tests/replay.mjs <id>`):
+// the code the page loaded (the server keeps a copy of its js/ by content hash), how the match
+// was created, every player action with the fixed step it came before, and a fingerprint of the
+// whole state every second to check the replay against.
+
+import { stateDigest } from './sim/digest.js';
 
 const SNAP_DT = 0.2;          // game seconds between snapshots
+const SUM_STEPS = 60;         // fixed steps between state fingerprints
 const FLUSH_MS = 2000;        // wall time between uploads
 const LOCAL = typeof location !== 'undefined'
   && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
-let cur = null;               // { id, nextT, lines, timer, dead }
+let cur = null;               // { id, nextT, n, lines, timer, dead }
+
+// the code this page runs, as the server saw it when the page loaded
+let code = null;
+if (LOCAL) {
+  fetch('/__code', { method: 'POST' })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((c) => { code = c; if (cur && !cur.code) pushCode(); })
+    .catch(() => {});
+}
+function pushCode() {
+  if (!cur || !code) return;
+  cur.code = true;
+  cur.lines.push(JSON.stringify({ kind: 'code', ...code }));
+}
 
 function newId(game) {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   const tag = Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
-  return `${game.castle.id}-${stamp}-${tag}`;
+  // the port says which server (which checkout of the code) the match was played on
+  const port = location.port || (location.protocol === 'https:' ? '443' : '80');
+  return `${game.castle.id}-${port}-${stamp}-${tag}`;
 }
 
 function send(rec, body, beacon = false) {
@@ -76,15 +100,19 @@ function snapshot(game) {
 export const matchLog = {
   enabled: LOCAL,
 
-  start(game) {
+  /** `opts`: what createGame was given; `fixedDt`: the step every stepGame call takes. */
+  start(game, opts, fixedDt) {
     this.end(null);
     if (!LOCAL || !game) return null;
-    cur = { id: newId(game), nextT: 0, lines: [], timer: null, dead: false };
+    cur = { id: newId(game), nextT: 0, n: 0, lines: [], timer: null, dead: false, code: false };
     cur.lines.push(JSON.stringify({
       kind: 'header', id: cur.id, page: location.href, startedAt: new Date().toISOString(),
       castle: game.castle.id, director: game.directorId, directorChoice: game.directorChoice,
       difficulty: game.difficultyId, seed: game.seed,
       worldPace: game.worldPace, rules: game.rules,
+      opts, fixedDt, sumSteps: SUM_STEPS,
+      // the JS engine: a replay keeps to the last bit only in the same one (its Math functions)
+      engine: (navigator.userAgent.match(/Chrome\/[\d.]+/) || [navigator.userAgent])[0],
       cols: {
         d: 'id type x y layer state hp postX postY postLayer zone zoneTarget targetId routeLen route0 attacking dbg',
         i: 'id type x y layer state hp dbg targetId segId ladderId climb(1)/descend(2) attacking',
@@ -92,17 +120,29 @@ export const matchLog = {
         cmd: 'x y layer hp dead',
       },
     }));
+    pushCode();
     cur.timer = setInterval(() => flush(), FLUSH_MS);
     flush();
     return cur.id;
   },
 
-  // after each fixed step
+  // after each fixed step (each stepGame call)
   tick(game) {
     if (!cur || cur.dead || !game) return;
+    cur.n++;
+    if (cur.n % SUM_STEPS === 0) cur.lines.push(JSON.stringify({ kind: 'sum', n: cur.n, t: r1(game.time), h: stateDigest(game) }));
     if (game.time + 1e-6 < cur.nextT) return;
     cur.nextT = game.time + SNAP_DT;
     cur.lines.push(JSON.stringify(snapshot(game)));
+  },
+
+  /**
+   * A player action that changes the match (`k` names it: move, station, pace, rule, dev),
+   * done before the next fixed step.
+   */
+  act(k, data) {
+    if (!cur || cur.dead) return;
+    cur.lines.push(JSON.stringify({ kind: 'in', n: cur.n, k, ...data }));
   },
 
   mark(game, what) {

@@ -78,7 +78,7 @@ export function createSiegeDirector(g) {
         }
 
         const freeSlots = castle.dockSlots.filter(
-          (sl) => sl.side === side && !director.slotBusy(sl.id) && !g.breached.has(sl.segmentId),
+          (sl) => sl.side === side && !director.slotBusy(sl.id) && !g.breached.has(sl.segmentId) && (!sl.inner || director.wayIn()),
         ).length;
 
         let defPower = 0;
@@ -183,6 +183,11 @@ export function createSiegeDirector(g) {
       return false;
     },
 
+    /** A way into the castle on foot: a breach in its outer walls (an inner slot needs one). */
+    wayIn() {
+      return castle.segments.some((s) => !s.inner && g.breached.has(s.id));
+    },
+
     segmentBusy(segId) {
       for (const s of g.sieges) {
         if (s.segId === segId && s.kind === 'ram' && s.state !== 'destroyed' && !s.remove) return true;
@@ -213,7 +218,8 @@ export function createSiegeDirector(g) {
       // ladders take a slot's ladder spots, towers the whole slot
       const pool = types.length === 1 && types[0] === 'ladder' ? (castle.ladderSpots || castle.dockSlots) : castle.dockSlots;
       const free = pool.filter(
-        (s) => s.types.some((t) => types.includes(t)) && !director.slotBusy(s.id) && !g.breached.has(s.segmentId),
+        (s) => s.types.some((t) => types.includes(t)) && !director.slotBusy(s.id) && !g.breached.has(s.segmentId)
+          && (!s.inner || director.wayIn()),
       );
       if (!free.length) return null;
       let best = null;

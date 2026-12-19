@@ -36,7 +36,10 @@ const obj = (cols, row) => Object.fromEntries(cols.map((c, k) => [c, row[k]]));
 const short = (t) => t.replace(/^(defender|ork|undead|invader)_/, '');
 
 console.log(`${meta.id}  ${meta.castle}  ${meta.director}  ${meta.difficulty}  seed ${meta.seed}  pace ${meta.worldPace}`);
-console.log(`code: ${meta.branch}@${meta.commit}${meta.dirty && meta.dirty.length ? ` + ${meta.dirty.length} uncommitted files` : ''}  port ${meta.port}`);
+// the code the page loaded (`code`, kept for replays) or, in older logs, what was on disk at the first upload
+const code = lines.find((l) => l.kind === 'code') || meta;
+console.log(`code: ${code.branch}@${code.commit}${code.dirty && code.dirty.length ? ` + ${code.dirty.length} uncommitted files` : ''}`
+  + `${code.hash ? `  (js ${code.hash}: node tests/replay.mjs ${id})` : '  (no replay: recorded before code snapshots)'}  port ${meta.port}`);
 console.log(`${snaps.length} snapshots, ${snaps.length ? snaps[0].t : 0}-${snaps.length ? snaps[snaps.length - 1].t : 0} s; marks: ${marks.map((m) => `${m.what || m.kind + ':' + m.result}@${m.t}`).join(', ') || 'none'}`);
 
 // per-unit track: [t, x, y, layer, row]

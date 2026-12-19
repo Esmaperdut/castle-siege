@@ -20,6 +20,7 @@ import {
 } from './movement.js';
 import { tickAttack, destroySiege, damageSegment } from './combat.js';
 import { spawnInvader, startClimb } from './invaders.js';
+import { findInvaderPath } from './nav.js';
 
 function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) {
   const enclosed = !!opts.enclosed;
@@ -204,6 +205,7 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   const towerSquad = kind === 'tower' ? rollTowerSquad(g) : [];
   const s = {
     id: nid(g), kind, segId: slot.segmentId, slotId: slot.id, roadId: road.id,
+    inward: !!slot.inner, // carried into the castle: goes where its carriers walk
     faction: g.faction || 'human',
     bounty: okCfg ? okCfg.bounty : undefined,
     capacity: kind === 'ladder' ? (okCfg ? okCfg.capacity : 2) : undefined,
@@ -212,7 +214,7 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
     baseRoll: kind === 'tower' ? (okCfg ? okCfg.rollSpeed : SIEGE.tower.rollSpeed) : undefined,
     dir: entry.dir,
     x: startPt.x, y: startPt.y,
-    waypoints: road.waypoints, wpIdx: startWpIdx,
+    waypoints: offCauseway(g.castle, road.waypoints), wpIdx: startWpIdx,
     entered: startedIn,
     groundX: slot.groundPt.x, groundY: slot.groundPt.y,
     rampartX: slot.rampartPt.x, rampartY: slot.rampartPt.y,
@@ -314,6 +316,58 @@ function trailPoint(s, back) {
   return { x: px - dv.x * left, y: py - dv.y * left };
 }
 
+/** Can a ladder bound for an inner wall still be carried there on foot? (asked again when the walls change) */
+function inwardReachable(g, s, slot) {
+  if (!slot) return false;
+  g.nav.ensureBuilt(g);
+  if (s._reachVer !== g.nav.version || s._reachSlot !== slot.id) {
+    s._reachVer = g.nav.version;
+    s._reachSlot = slot.id;
+    s._reachOk = !!findInvaderPath(g, s.x, s.y, slot.groundPt.x, slot.groundPt.y);
+  }
+  return s._reachOk;
+}
+
+/**
+ * A ladder whose way to its wall has closed goes to the nearest free ladder spot (looked for
+ * every 2 s). With none free for 10 s its carriers drop it and join the assault on foot.
+ * True while it stays put.
+ */
+const RESLOT_GIVE_UP = 10;
+function reslotLadder(g, s) {
+  if (g.time < (s._reslotT || 0)) return true;
+  s._reslotT = g.time + 2;
+  const next = g.director.pickFreeSlot(['ladder'], null, { x: s.x, y: s.y });
+  if (!next || next.id === s.slotId) {
+    s._strandT = s._strandT ?? g.time;
+    if (g.time - s._strandT >= RESLOT_GIVE_UP) {
+      for (const id of s.carrierIds) { const c = getInvader(g, id); if (c && c.ladderId === s.id) { c.carrying = false; c.ladderId = null; } }
+    }
+    return true;
+  }
+  s._strandT = null;
+  s.slotId = next.id;
+  s.segId = next.segmentId;
+  s.inward = !!next.inner;
+  s.groundX = next.groundPt.x; s.groundY = next.groundPt.y;
+  s.rampartX = next.rampartPt.x; s.rampartY = next.rampartPt.y;
+  s.path = null;
+  s.wpIdx = s.waypoints ? s.waypoints.length : 0;
+  return false;
+}
+
+/**
+ * A road's waypoints up to where it goes onto a walled causeway: only rams go up one (it leads
+ * to a gate and nothing else); a ladder or tower leaves the road at its foot.
+ */
+function offCauseway(castle, wps) {
+  const cw = castle.causeway;
+  if (!cw) return wps;
+  const foot = cw.pts[0];
+  const i = wps.findIndex((p) => Math.hypot(p.x - foot.x, p.y - foot.y) < cw.halfWidth);
+  return i >= 0 ? wps.slice(0, i) : wps;
+}
+
 export function updateSiege(g, s, dt) {
   s.flash = Math.max(0, s.flash - dt * 4);
   if (g.routing && s.kind === 'ram' && s.state === 'attack') return;
@@ -337,6 +391,8 @@ export function updateSiege(g, s, dt) {
         destroySiege(g, s, 'fell');
         return;
       }
+      // bound for an inner wall and the way in has closed (its breach rebuilt): another wall
+      if (s.inward && !inwardReachable(g, s, slot) && reslotLadder(g, s)) return;
       const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
       const lagging = carriers.some((c) => { const p = carryPlace(g, s, c); return dist(c.x, c.y, p.x, p.y) > CARRY_SLACK; });
       const arrived = !lagging && engineAdvance(g, s, gp, dt);

@@ -621,8 +621,11 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7, queu
 // =====================================================================
 //  siege engine movement with castle-footprint + cliff A* routing
 // =====================================================================
-export function engineSolidAt(g, x, y) {
+export function engineSolidAt(g, x, y, s = null) {
   const c = g.castle;
+  // a ladder carried in through a breach goes where its carriers walk (the causeway's thin
+  // parapet padded as for any engine, or a straight look across it slips through)
+  if (s && s.inward) return invaderSolidAt(g, x, y) || !!(c.causeway && inCausewayWall(c, x, y, 6));
   if (pointInCliffs(c, x, y, 0)) return true;
   if (c.causeway && inCausewayWall(c, x, y, 6)) return true;
   if (isInTowerFootprint(c, x, y, 6, 16)) return true;
@@ -637,7 +640,7 @@ export function engineToward(g, e, tx, ty, speed, dt) {
   const step = Math.min(d, speed * dt);
   const nx = e.x + (dx / d) * step;
   const ny = e.y + (dy / d) * step;
-  const free = (px, py) => !engineSolidAt(g, px, py);
+  const free = (px, py) => !engineSolidAt(g, px, py, e);
   const p = free(nx, ny) ? { x: nx, y: ny } : free(nx, e.y) ? { x: nx, y: e.y } : free(e.x, ny) ? { x: e.x, y: ny } : null;
   if (p) {
     e.x = p.x;
@@ -665,13 +668,13 @@ export function firstWaypointAhead(p, wps) {
   return bestSeg + 1;
 }
 
-function hasDirectEngineLOS(g, x1, y1, x2, y2) {
+function hasDirectEngineLOS(g, x1, y1, x2, y2, s = null) {
   const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 10));
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const px = x1 + (x2 - x1) * t;
     const py = y1 + (y2 - y1) * t;
-    if (!isOnBattlefield(px, py, 10) || engineSolidAt(g, px, py)) return false;
+    if (!isOnBattlefield(px, py, 10) || engineSolidAt(g, px, py, s)) return false;
   }
   return true;
 }
@@ -742,7 +745,7 @@ export function engineAdvance(g, s, targetPt, dt) {
       }
       if (
         dist(s.x, s.y, targetPt.x, targetPt.y) + 8 < dist(p.x, p.y, targetPt.x, targetPt.y)
-        || !hasDirectEngineLOS(g, s.x, s.y, p.x, p.y)
+        || !hasDirectEngineLOS(g, s.x, s.y, p.x, p.y, s)
       ) {
         s.wpIdx = wps.length;
         break;
@@ -764,8 +767,9 @@ export function engineAdvance(g, s, targetPt, dt) {
   } else {
     g.nav.ensureBuilt(g);
     const avoidActive = (s._avoidUntil || 0) > g.time;
-    const directClear = hasGridLOS(g.nav.engineGrid, s.x, s.y, targetPt.x, targetPt.y)
-      || hasDirectEngineLOS(g, s.x, s.y, targetPt.x, targetPt.y);
+    const grid = s.inward ? g.nav.invGround : g.nav.engineGrid;
+    const directClear = hasGridLOS(grid, s.x, s.y, targetPt.x, targetPt.y)
+      || hasDirectEngineLOS(g, s.x, s.y, targetPt.x, targetPt.y, s);
 
     if (!avoidActive && directClear) {
       s.path = null;
@@ -775,9 +779,9 @@ export function engineAdvance(g, s, targetPt, dt) {
         || !s.pathGoal
         || dist(s.pathGoal.x, s.pathGoal.y, targetPt.x, targetPt.y) > 4;
       if (needPath) {
-        s.path = avoidActive
+        s.path = avoidActive && !s.inward
           ? findEnginePathAvoiding(g, s.x, s.y, targetPt.x, targetPt.y, s.id, rSelf)
-          : findEnginePath(g, s.x, s.y, targetPt.x, targetPt.y);
+          : (s.inward ? findInvaderPath : findEnginePath)(g, s.x, s.y, targetPt.x, targetPt.y);
         s.pathVer = g.nav.version;
         s.pathGoal = { x: targetPt.x, y: targetPt.y };
       }
@@ -789,8 +793,8 @@ export function engineAdvance(g, s, targetPt, dt) {
         if (avoidActive) break;
         if (
           s.path.length > 1
-          && (hasGridLOS(g.nav.engineGrid, s.x, s.y, s.path[1].x, s.path[1].y)
-            || hasDirectEngineLOS(g, s.x, s.y, s.path[1].x, s.path[1].y))
+          && (hasGridLOS(grid, s.x, s.y, s.path[1].x, s.path[1].y)
+            || hasDirectEngineLOS(g, s.x, s.y, s.path[1].x, s.path[1].y, s))
         ) {
           s.path.shift();
           continue;
@@ -863,7 +867,7 @@ export function engineAdvance(g, s, targetPt, dt) {
           const probeD = minSep * 0.85;
           const lpx = other.x + perpX * s._passSide * probeD;
           const lpy = other.y + perpY * s._passSide * probeD;
-          if (isOnBattlefield(lpx, lpy, 10) && !engineSolidAt(g, lpx, lpy)) {
+          if (isOnBattlefield(lpx, lpy, 10) && !engineSolidAt(g, lpx, lpy, s)) {
             sgn = s._passSide;
           }
         }
@@ -873,8 +877,8 @@ export function engineAdvance(g, s, targetPt, dt) {
             const p1y = other.y + perpY * sign * minSep;
             const p2x = other.x + perpX * sign * (minSep * 0.72);
             const p2y = other.y + perpY * sign * (minSep * 0.72);
-            return isOnBattlefield(p1x, p1y, 10) && !engineSolidAt(g, p1x, p1y)
-              && isOnBattlefield(p2x, p2y, 10) && !engineSolidAt(g, p2x, p2y);
+            return isOnBattlefield(p1x, p1y, 10) && !engineSolidAt(g, p1x, p1y, s)
+              && isOnBattlefield(p2x, p2y, 10) && !engineSolidAt(g, p2x, p2y, s);
           };
           const posOk = canPassSide(1);
           const negOk = canPassSide(-1);
@@ -947,7 +951,7 @@ export function engineAdvance(g, s, targetPt, dt) {
         for (const off of [0.55, -0.55, 1.05, -1.05, 1.45, -1.45]) {
           const cx = s.x + Math.cos(baseAng + off) * step;
           const cy = s.y + Math.sin(baseAng + off) * step;
-          if (isOnBattlefield(cx, cy, 10) && !engineSolidAt(g, cx, cy)) {
+          if (isOnBattlefield(cx, cy, 10) && !engineSolidAt(g, cx, cy, s)) {
             s.x = cx;
             s.y = cy;
             break;
@@ -967,7 +971,8 @@ export function engineAdvance(g, s, targetPt, dt) {
     s._engProgY = s.y;
   } else if (!offScreenEntry && g.time - s._engProgT >= 1.8) {
     s.wpIdx = wps ? wps.length : 0;
-    s.path = findEnginePathAvoiding(g, s.x, s.y, targetPt.x, targetPt.y, s.id, rSelf);
+    s.path = s.inward ? findInvaderPath(g, s.x, s.y, targetPt.x, targetPt.y)
+      : findEnginePathAvoiding(g, s.x, s.y, targetPt.x, targetPt.y, s.id, rSelf);
     s.pathVer = g.nav.version;
     s.pathGoal = { x: targetPt.x, y: targetPt.y };
     s._avoidUntil = g.time + 4.0;
@@ -1373,6 +1378,12 @@ export function wideAssaultBounds(g, seg) {
   for (let p = baseMax + 6; p <= baseMax + maxExpand; p += 6) {
     if (!canStandAt(p)) break;
     maxLat = p;
+  }
+  // a gate boxed in by masonry on a side (flanking towers, a causeway's parapets) is still
+  // struck right up to its jamb there
+  if (seg.kind === 'gate') {
+    if (minLat === baseMin) minLat = baseMin - 6;
+    if (maxLat === baseMax) maxLat = baseMax + 6;
   }
   const res = { min: minLat, max: maxLat };
   g._wideBoundsCache.set(seg.id, res);

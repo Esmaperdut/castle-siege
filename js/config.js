@@ -29,11 +29,11 @@ export const GOLD_PER_SEC = 10;
 // waiting at a gate, a giant toppling onto it: BEAST_WALL_MUL.
 // `towering` units (Giant, Charnel Hulk) stand taller than the deepest wall-walk (56-72 px):
 // masonry hides only their legs, up to the wall's height. (A Troll, 45 px, does not.)
-export const UNIT_WALL_DMG_MUL = 0.53;
+export const UNIT_WALL_DMG_MUL = 0.5;
 export const BEAST_WALL_MUL = 2;
 /** The share of a unit's damage a wall or gate takes from it. */
 export const wallDmgMul = (cfg) => (cfg && cfg.wallBreaker ? BEAST_WALL_MUL : UNIT_WALL_DMG_MUL);
-export const CROWD_PRESSURE = 0.1;            // passive treasury income
+export const CROWD_PRESSURE = 0.2;            // share of a blow each attacker waiting at a wall adds to it
 
 // ---------------------------------------------------------------- commander
 export const COMMANDER = {

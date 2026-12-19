@@ -1707,7 +1707,7 @@ export function updateInvader(g, inv, dt) {
         else if (np.x > inv.x + 2) setFacing(g, inv, 1);
         beginAttack(inv);
         if (tickAttack(inv, dt, hitPhaseOf(inv.type))) {
-          damageKeep(g, inv.dmg * (inv.type === 'ork_giant' ? 1.6 : 1), k);
+          damageKeep(g, inv.dmg * wallDmgMul(inv.cfg), k); // masonry: as a wall takes it
           emitBurst(g.fx, inv.x, inv.y - 10, { count: 5, kind: 'debris', color: '#9a9484', speed: 70, life: 0.4, size: 2, gravity: 180 });
         }
         return;
@@ -1819,7 +1819,7 @@ function keepPlatformAssault(g, inv, dt) {
     else if (np.x > inv.x + 2) setFacing(g, inv, 1);
     beginAttack(inv);
     if (tickAttack(inv, dt, hitPhaseOf(inv.type))) {
-      damageKeep(g, inv.dmg * (inv.type === 'ork_giant' ? 1.6 : 1), k);
+      damageKeep(g, inv.dmg * wallDmgMul(inv.cfg), k); // masonry: as a wall takes it
       emitBurst(g.fx, inv.x, inv.y - 10, { count: 5, kind: 'debris', color: '#9a9484', speed: 70, life: 0.4, size: 2, gravity: 180 });
     }
     return;

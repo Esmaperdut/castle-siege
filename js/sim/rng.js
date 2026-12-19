@@ -15,6 +15,8 @@ export function createRng(seed = 1) {
 
   return {
     next,
+    /** Its whole state (a match's fingerprint includes it). */
+    state() { return a; },
     range(min, max) {
       return min + next() * (max - min);
     },

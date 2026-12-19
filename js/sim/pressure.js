@@ -8,7 +8,10 @@ import { getSegment } from './state.js';
 import { damageSegment, damageKeep } from './combat.js';
 import { invaderIsKeepRush } from './invaders.js';
 
-const REACH = 80; // px from the objective's base that counts as "at it"
+const REACH = 80; // px from the hold's base that counts as "at it"
+// px from a wall or gate: its whole waiting crowd (a narrow gate's queue runs well back). Only
+// those waiting for that wall count, so this only guards against stragglers flagged as waiting
+const SEG_REACH = 140;
 const PULSE = 0.5; // s between applications (keeps hit effects sparse)
 
 // a hold on a walled platform is pressed at the platform's foot, any other at its walls
@@ -56,9 +59,10 @@ export function applyCrowdPressure(g, dt) {
     const per = share * dt / (inv.cfg.atkDur || 1);
     // the wall or gate it is waiting at (an inner gate, past the outer wall it was sent to)
     const waitSeg = inv._hackSeg || inv.segId;
-    if (inv.hackWait && waitSeg && !g.breached.has(waitSeg)) {
+    // waiting its turn: queued behind the line, or in the second row with a short weapon
+    if ((inv.hackWait || inv.dbg === 'hack-backrow') && waitSeg && !g.breached.has(waitSeg)) {
       const seg = getSegment(g, waitSeg);
-      if (seg && rectDist(inv.x, inv.y, seg) <= REACH) {
+      if (seg && rectDist(inv.x, inv.y, seg) <= SEG_REACH) {
         acc.seg[seg.id] = (acc.seg[seg.id] || 0) + per * (inv.cfg.chip || 0) * g.diff.dmgMul * wallDmgMul(inv.cfg);
         continue;
       }
@@ -69,7 +73,7 @@ export function applyCrowdPressure(g, dt) {
     for (const ks of g.keeps) {
       if (ks.fallen) continue;
       if (rectDist(inv.x, inv.y, holdBase(g, ks)) > REACH) continue;
-      acc.keep.set(ks, (acc.keep.get(ks) || 0) + per * inv.dmg);
+      acc.keep.set(ks, (acc.keep.get(ks) || 0) + per * inv.dmg * wallDmgMul(inv.cfg));
       break;
     }
   }

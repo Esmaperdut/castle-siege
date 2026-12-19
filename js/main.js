@@ -544,7 +544,7 @@ function setWorldPace(pace) {
   for (const b of document.querySelectorAll('.pace-btn[data-pace]')) {
     b.classList.toggle('selected', Math.abs(Number(b.dataset.pace) - selectedWorldPace) < 0.01);
   }
-  if (game) game.worldPace = selectedWorldPace;
+  if (game) { game.worldPace = selectedWorldPace; matchLog.act('pace', { v: selectedWorldPace }); }
   hudDirty = true;
   try { localStorage.setItem(LS_PACE, String(selectedWorldPace)); } catch (e) { /* private mode */ }
 }
@@ -573,7 +573,7 @@ function setBattleRuleUi(key, value) {
     if (b.dataset.rule !== key) continue;
     b.classList.toggle('selected', JSON.parse(b.dataset.val) === value);
   }
-  if (game) setBattleRule(game, key, value);
+  if (game) { setBattleRule(game, key, value); matchLog.act('rule', { key, value }); }
   hudDirty = true;
   try { localStorage.setItem(LS_RULES, JSON.stringify(battleRules)); } catch (e) { /* private mode */ }
 }
@@ -678,15 +678,17 @@ function startMatch() {
   resScale.startMatch(gameSpeed);
   resize();
   hoverUnitType = null;
-  game = createGame({
+  const opts = {
     castleId: selectedCastle,
     difficultyId: selectedDiff,
     directorId: selectedDirector,
     worldPace: selectedWorldPace,
     rules: { ...battleRules },
     seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
-  });
-  matchLog.start(game);
+  };
+  game = createGame(opts);
+  moveBits = 0;
+  matchLog.start(game, opts, FIXED_DT);
   attachAudio(game, audio);
   game.muted = audio.isMuted();
   game.onEnd = () => { /* resolved in the loop */ };
@@ -907,11 +909,18 @@ function handlePress(code) {
   }
   const slot = DIGIT_MAP[code];
   if (slot !== undefined) {
-    tryStation(game, DEFENDER_ORDER[slot]);
+    station(DEFENDER_ORDER[slot]);
     hudDirty = true;
   }
 }
 
+// every player action that changes the match goes through here or syncInput, recorded for its replay
+function station(type) {
+  matchLog.act('station', { type });
+  tryStation(game, type);
+}
+
+let moveBits = 0; // the commander's movement keys, as last recorded
 function syncInput() {
   if (!game) return;
   const i = game.input;
@@ -919,6 +928,8 @@ function syncInput() {
   i.down = keys.has('KeyS') || keys.has('ArrowDown');
   i.left = keys.has('KeyA') || keys.has('ArrowLeft');
   i.right = keys.has('KeyD') || keys.has('ArrowRight');
+  const bits = (i.up ? 1 : 0) | (i.down ? 2 : 0) | (i.left ? 4 : 0) | (i.right ? 8 : 0);
+  if (bits !== moveBits) { moveBits = bits; matchLog.act('move', { v: bits }); }
   game.muted = audio.isMuted();
 }
 
@@ -1065,15 +1076,17 @@ function installDebugHook() {
   window.__KR_TEST__ = {
     get game() { return game; },
     get screen() { return screen; },
-    setGold: (n) => { if (game) game.gold = n; },
-    damageSegment: (id, amt) => { if (game) devDamageSegment(game, id, amt); },
+    // (recorded like player actions, so a match they touched still replays)
+    setGold: (n) => { if (game) { matchLog.act('dev', { fn: 'setGold', args: [n] }); game.gold = n; } },
+    damageSegment: (id, amt) => { if (game) { matchLog.act('dev', { fn: 'damageSegment', args: [id, amt] }); devDamageSegment(game, id, amt); } },
     skip: (sec) => {
       if (!game) return;
+      matchLog.act('dev', { fn: 'skip', args: [sec] });
       game.time += sec;
       game.director.elapsed += sec;
     },
-    spawnSiege: (kind, roadId) => (game ? spawnSiege(game, kind, roadId) : null),
-    killSiege: (id) => { if (game) devDestroySiege(game, id); },
+    spawnSiege: (kind, roadId) => { if (!game) return null; matchLog.act('dev', { fn: 'spawnSiege', args: [kind, roadId] }); return spawnSiege(game, kind, roadId); },
+    killSiege: (id) => { if (game) { matchLog.act('dev', { fn: 'killSiege', args: [id] }); devDestroySiege(game, id); } },
     start: (castleId, diffId, directorId) => {
       if (castleId) selectCastle(castleId);
       if (diffId) selectDiff(diffId);
@@ -1142,7 +1155,7 @@ function boot() {
   } catch (e) { /* private mode or bad JSON */ }
 
   initHud({
-    onStation: (type) => { if (game && screen === 'playing') { tryStation(game, type); hudDirty = true; } },
+    onStation: (type) => { if (game && screen === 'playing') { station(type); hudDirty = true; } },
     onSetSpeed: (spd) => setGameSpeed(spd),
     onToggleMute: () => {
       const muted = audio.toggleMute();
