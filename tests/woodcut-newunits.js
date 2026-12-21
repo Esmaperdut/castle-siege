@@ -1,8 +1,12 @@
 // tests/woodcut-newunits.js
 // Review-page data for the three newer Ork Horde units. The painters live in
-// js/woodcutNewUnits.js (importing it registers them with the woodcut renderer).
+// js/orkWarriorArt.js (importing it registers them with the woodcut renderer).
 
-import { CAVE_META, WOLF_META, BOYZ_META } from '../js/woodcutNewUnits.js';
+import '../js/goblinArt.js';
+import '../js/orkWarriorArt.js';
+import { ORK_UNIT_TYPES } from '../js/orkArt.js';
+
+const { ork_cave_goblin: CAVE_META, ork_wolf_rider: WOLF_META, ork_boyz: BOYZ_META } = ORK_UNIT_TYPES;
 
 export const NEW_UNITS = [
   {

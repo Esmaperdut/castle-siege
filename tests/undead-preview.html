@@ -95,11 +95,11 @@
 
 <script type="module">
 import { drawWoodcutUnit } from '../js/woodcutArt.js';
-import { drawWoodcutLadder, drawWoodcutRam } from '../js/siegeLadderRamArt.js';
-import { drawWoodcutSiegeTower } from '../js/siegeTowerArt.js';
+import { drawSiegeEngine } from '../js/siegeEngineArt.js';
 import { UNDEAD_UNITS, UNDEAD_UNIT_TYPES, drawBareSkeletonStudy } from '../js/undeadArt.js';
 import { drawUndeadLadder, drawUndeadRam, drawUndeadTower, UNDEAD_SIEGE_NOTES } from '../js/undeadSiegeArt.js';
-import '../js/woodcutNewUnits.js';
+import '../js/orkWarriorArt.js';
+import '../js/trollGiantArt.js';
 
 let fx = true, speed = 1;
 const bind = (id, attr, fn) => document.getElementById(id).addEventListener('click', (e) => {
@@ -275,9 +275,9 @@ function wallStub(ctx, cx, cy, dir, dist, s, gate) {
   ctx.restore();
 }
 function scaled(ctx, x, y, s, fn) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(); ctx.restore(); }
-const LADDER = { human: (c, o) => drawWoodcutLadder(c, 0, 0, { ...o, faction: 'human' }), ork: (c, o) => drawWoodcutLadder(c, 0, 0, { ...o, faction: 'ork' }), undead: (c, o) => drawUndeadLadder(c, 0, 0, o) };
-const RAM = { human: (c, o) => drawWoodcutRam(c, 0, 0, { ...o, faction: 'human' }), ork: (c, o) => drawWoodcutRam(c, 0, 0, { ...o, faction: 'ork' }), undead: (c, o) => drawUndeadRam(c, 0, 0, o) };
-const TOWER = { human: (c, o) => drawWoodcutSiegeTower(c, 0, 0, { ...o, faction: 'human' }), ork: (c, o) => drawWoodcutSiegeTower(c, 0, 0, { ...o, faction: 'ork' }), undead: (c, o) => drawUndeadTower(c, 0, 0, o) };
+const LADDER = { human: (c, o) => drawSiegeEngine(c, 'ladder', 0, 0, { ...o, faction: 'human' }), ork: (c, o) => drawSiegeEngine(c, 'ladder', 0, 0, { ...o, faction: 'ork' }), undead: (c, o) => drawUndeadLadder(c, 0, 0, o) };
+const RAM = { human: (c, o) => drawSiegeEngine(c, 'ram', 0, 0, { ...o, faction: 'human' }), ork: (c, o) => drawSiegeEngine(c, 'ram', 0, 0, { ...o, faction: 'ork' }), undead: (c, o) => drawUndeadRam(c, 0, 0, o) };
+const TOWER = { human: (c, o) => drawSiegeEngine(c, 'tower', 0, 0, { ...o, faction: 'human' }), ork: (c, o) => drawSiegeEngine(c, 'tower', 0, 0, { ...o, faction: 'ork' }), undead: (c, o) => drawUndeadTower(c, 0, 0, o) };
 const ROWS = [['human', 'Human'], ['ork', 'Orc Horde'], ['undead', 'Undead']];
 
 const ENGINES = [

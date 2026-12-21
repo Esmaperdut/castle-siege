@@ -1,17 +1,17 @@
 // js/siegeEngineArt.js
-// One entry point for drawing siege engines (ladders, towers, rams) of both factions,
+// One entry point for drawing siege engines (ladders, towers, rams) of every faction,
 // in every art style. Engines draw with +dir pointing at the wall, from the sim's state.
 
 import { drawWoodcutSiegeTower, TOWER_H } from './siegeTowerArt.js';
 import { drawWoodcutLadder, drawWoodcutRam } from './siegeLadderRamArt.js';
 import { drawUndeadLadder, drawUndeadRam, drawUndeadTower, UNDEAD_TOWER_H } from './undeadSiegeArt.js';
-import { ORK_TOWER_H } from './orkTowerArt.js';
+import { drawOrkLadder, drawOrkRam, drawOrkTower, ORK_TOWER_H } from './orkSiegeArt.js';
 
 // A ram's lowest wheel, px below the point it is drawn at (measured off the art, by
 // faction and facing): the long axis of a ram rolling up or down the screen reaches lower.
 const RAM_GROUND = {
   human: { up: 25, down: 22, left: 17, right: 17 },
-  ork: { up: 29, down: 39, left: 16, right: 16 },
+  ork: { up: 36, down: 23, left: 15, right: 15 },
   undead: { up: 26, down: 22, left: 18, right: 18 },
 };
 
@@ -42,6 +42,10 @@ export function drawSiegeEngine(ctx, kind, x, y, opts = {}) {
     if (kind === 'ladder') drawUndeadLadder(ctx, x, y, opts);
     else if (kind === 'tower') drawUndeadTower(ctx, x, y, opts);
     else if (kind === 'ram') drawUndeadRam(ctx, x, y, opts);
+  } else if (opts.faction === 'ork') {
+    if (kind === 'ladder') drawOrkLadder(ctx, x, y, opts);
+    else if (kind === 'tower') drawOrkTower(ctx, x, y, opts);
+    else if (kind === 'ram') drawOrkRam(ctx, x, y, opts);
   } else if (kind === 'ladder') drawWoodcutLadder(ctx, x, y, opts);
   else if (kind === 'tower') drawWoodcutSiegeTower(ctx, x, y, opts);
   else if (kind === 'ram') drawWoodcutRam(ctx, x, y, opts);

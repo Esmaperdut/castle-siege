@@ -311,19 +311,19 @@ function renderCodexTab(tabId) {
         name: 'Gobbo Ladder',
         badge: `${ORK_SIEGE.ladder.hp} HP · ${ORK_SIEGE.ladder.bounty}g`,
         stats: `3 Night Goblin carriers · ${ORK_SIEGE.ladder.capacity} climbers at once · fast climb`,
-        desc: 'Lashed from planks and bones. Flimsier than human ladders, but goblins scurry up three at a time.',
+        desc: 'Planks and big bones, with two tusks that bite over the parapet. Flimsier than human ladders, but goblins scurry up three at a time.',
       },
       {
         name: 'Jaw Tower',
         badge: `${ORK_SIEGE.tower.hp} HP · ${ORK_SIEGE.tower.bounty}g`,
         stats: '-30% arrow resist · Savage/Black Ork escorts · drawbridge-jaw',
-        desc: 'A spiked, hide-plated tower whose drawbridge is a painted maw. Gorgrak fills it with Black Orks; Skabnatch packs it with goblins.',
+        desc: 'A giant wooden ork idol on wheels whose drawbridge is a toothed maw. Gorgrak fills it with Black Orks; Skabnatch packs it with goblins.',
       },
       {
         name: 'Boar-Head Ram',
         badge: `${ORK_SIEGE.ram.hp} HP · ${ORK_SIEGE.ram.bounty}g`,
         stats: `3 goblin crew · ${ORK_SIEGE.ram.segDmg} wall dmg · Troll-pushed: faster roll & swing`,
-        desc: 'Iron boar skull on a log under stitched hides. When a Troll shoves it, kill the Troll first — or scald it with oil.',
+        desc: 'A great boar of stitched hides on log wheels, with an iron head that butts the wall. When a Troll shoves it, kill the Troll first — or scald it with oil.',
       },
     ];
     for (const e of undead ? undeadEngines : orkEngines) {

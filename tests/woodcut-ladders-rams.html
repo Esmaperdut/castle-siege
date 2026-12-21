@@ -47,7 +47,8 @@
 <script type="module">
 import { getCastle, CASTLE_LIST } from '../js/castles.js';
 import { bakeWoodcutBase } from '../js/woodcutTerrain.js';
-import { drawWoodcutLadder, drawWoodcutRam, LADDER_RAM_NOTES } from '../js/siegeLadderRamArt.js';
+import { drawSiegeEngine } from '../js/siegeEngineArt.js';
+import { LADDER_RAM_NOTES } from '../js/siegeLadderRamArt.js';
 
 const q = new URLSearchParams(location.search);
 let mapId = q.get('map') || 'stonekeep';
@@ -114,12 +115,12 @@ const RS = setup('rams', 1180, 400);
 
 function drawLadder(ctx, x, y, faction, o) {
   ctx.save(); ctx.translate(x, y); ctx.scale(o.scale || 1, o.scale || 1);
-  drawWoodcutLadder(ctx, 0, 0, { ...o, faction });
+  drawSiegeEngine(ctx, 'ladder', 0, 0, { ...o, faction });
   ctx.restore();
 }
 function drawRam(ctx, x, y, faction, o) {
   ctx.save(); ctx.translate(x, y); ctx.scale(o.scale || 1, o.scale || 1);
-  drawWoodcutRam(ctx, 0, 0, { ...o, faction });
+  drawSiegeEngine(ctx, 'ram', 0, 0, { ...o, faction });
   ctx.restore();
 }
 

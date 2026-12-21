@@ -1,9 +1,11 @@
 // js/artStyle.js
 // Single art style module for Keep & Rampart: Ironwood Woodcut + animations
-// (formerly "woodcut (A) + animations"), including custom units in js/woodcutNewUnits.js.
+// (formerly "woodcut (A) + animations"), with unit families in their own files.
 
 import { drawWoodcutUnit, drawWoodcutPortrait } from './woodcutArt.js';
-import './woodcutNewUnits.js'; // registers Cave Goblin, Wolf Rider and Orc Boyz
+import './goblinArt.js'; // registers the four goblins
+import './orkWarriorArt.js'; // registers the four orks
+import './trollGiantArt.js'; // registers the Troll and the Giant
 import './undeadArt.js'; // registers the Undead Host
 import { bakeWoodcutBase } from './woodcutTerrain.js';
 import { bakeGorgeBase } from './gorgeTerrain.js';

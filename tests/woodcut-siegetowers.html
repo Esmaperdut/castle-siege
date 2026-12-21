@@ -42,7 +42,8 @@
 <script type="module">
 import { getCastle, CASTLE_LIST } from '../js/castles.js';
 import { bakeWoodcutBase } from '../js/woodcutTerrain.js';
-import { drawWoodcutSiegeTower, TOWER_NOTES } from '../js/siegeTowerArt.js';
+import { drawSiegeEngine } from '../js/siegeEngineArt.js';
+import { TOWER_NOTES } from '../js/siegeTowerArt.js';
 
 const q = new URLSearchParams(location.search);
 let mapId = q.get('map') || 'stonekeep';
@@ -105,7 +106,7 @@ function drawTower(ctx, t, opts) {
   ctx.save();
   ctx.translate(t.x, t.y);
   ctx.scale(s, s);
-  drawWoodcutSiegeTower(ctx, 0, 0, { ...opts, faction: t.faction });
+  drawSiegeEngine(ctx, 'tower', 0, 0, { ...opts, faction: t.faction });
   ctx.restore();
 }
 

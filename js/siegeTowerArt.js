@@ -1,5 +1,5 @@
 // js/siegeTowerArt.js
-// Siege towers (human "Belfry"; the orc Junk Tower lives in orkTowerArt.js), drawn to read as TALL.
+// Siege towers (human "Belfry"; the ork Jaw Tower lives in orkSiegeArt.js), drawn to read as TALL.
 // They follow the woodcut castle's height convention: the top surface (the fighting
 // deck) sits on the engine's true map position, like a rampart top, and the timber
 // face hangs BELOW it down to the ground, like the castle's stone wall faces. So:
@@ -12,7 +12,6 @@
 // Used by every art style (js/siegeEngineArt.js).
 
 import { WOODCUT_KIT } from './woodcutArt.js';
-import { drawOrkJunkTower } from './orkTowerArt.js';
 
 const { TAU, A_INK, A_OR, A_GULES, A_AZURE, trace, seg, aFill, aHatch, aXHatch, easeOutCubic } = WOODCUT_KIT;
 
@@ -73,7 +72,6 @@ export function drawWoodcutSiegeTower(ctx, x, y, opts = {}) {
     faction = 'human', dir = 'up', state = 'approach', phase = 0, hpPct = 1, time = 0,
     reach = 30, faceClip = Infinity, crew = 3, seed = 1, wreckT = Infinity,
   } = opts;
-  if (faction === 'ork') { drawOrkJunkTower(ctx, x, y, opts); return; }
   const pal = PAL[faction] || PAL.human;
   const ork = faction === 'ork';
   ctx.save();
@@ -714,9 +712,6 @@ export const TOWER_NOTES = [
   'Height cues: a long south-east shadow, a 26px pennant pole (skull totem for orks), top-heavy sway while rolling, wheels that turn as discs or show edge-on depending on travel direction.',
   'The drawbridge stands upright above the deck while rolling, then swings down flat onto the rampart, its length fitted to the gap.',
   'Seen from behind (towers attacking the south wall) the back is open: you see the inner ladder and soldiers climbing it.',
-  'Orc Junk Tower: built the way orks would: mismatched junk stacked on a cart bed (log cage, patched hides with a looted human shield nailed on upside-down, crooked planks). It pinches in the middle and is top-heavy, with an overhanging deck and a ragged stake parapet.',
-  'It is unstable on purpose: it wobbles hard while rolling (the top sways most), sheds planks, and lists on a big spoked wheel paired with a small log slice. A shoring pole and two goblins hauling on guy ropes keep it up, and one goblin hangs off the edge kicking.',
-  'Its bridge is two unequal planks lashed together that flail on ropes, then slam down with a bounce and a dust puff that jolts the whole tower. Hurt, it tears open, catches fire and leans further; destroyed, it comes apart into a wide burning sprawl.',
   'Belfry damage: hides tear away at 65% HP, the frame leans and smokes at 35%. Destroyed, it collapses: the tower shudders, the upper storeys tip over away from the wall and smash flat into two broken chunks (hides, iron bands and arrow slits still on them) with a dust burst and flying planks, the deck, bridge and flag thrown past them. The bottom storey stays standing as a charred stump with snapped corner posts, one wheel knocked off, and everything burns.',
   'Parked right behind a wall (attacking a north wall), only the part of the face above the wall shows; its wheels and shadow are hidden.',
 ];
