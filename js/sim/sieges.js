@@ -23,10 +23,11 @@ import { spawnInvader, startClimb } from './invaders.js';
 import { findInvaderPath } from './nav.js';
 import { deckSpot } from '../towerDeck.js';
 
-// a siege tower's stair: hidden on it for the first part of the climb, then up through the
-// trapdoor, then over the bridge on foot
-const STAIR_TOP = 0.45;
-const STAIR_OUT = 0.55;
+// a siege tower's stair, as shares of the whole climb: hidden on it, then (the last third of a
+// second) up through the trapdoor onto the deck, then over the bridge on foot
+const TOWER_CLIMB = SIEGE.tower.stairClimb + SIEGE.tower.bridgeWalk;
+const STAIR_OUT = SIEGE.tower.stairClimb / TOWER_CLIMB;
+const STAIR_TOP = (SIEGE.tower.stairClimb - 0.32) / TOWER_CLIMB;
 const DECK_PACE = 70; // px/s the squad runs off at
 
 /** One trooper of a siege tower: up its stair (unless it rode on the deck) and over the bridge. */
@@ -581,7 +582,7 @@ export function updateSiege(g, s, dt) {
         // and climb its inner stair
         const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
         const rp = slot ? slot.rampartPt : { x: s.rampartX, y: s.rampartY };
-        stepBridgeClimbers(g, s, gp, rp, SIEGE.tower.bridgeTransit, dt, 30, {
+        stepBridgeClimbers(g, s, gp, rp, TOWER_CLIMB, dt, 30, {
           enclosed: true,
           capacity: s.squadLeft > 0 ? 0 : SIEGE.tower.capacity || 3,
         });

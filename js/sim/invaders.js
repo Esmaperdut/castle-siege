@@ -413,7 +413,7 @@ export function invaderIsKeepRush(g, inv) {
 const ASCENT_WINDOW = 10;
 function ascentCap(s) {
   const lift = s.kind === 'tower' ? (SIEGE.tower.capacity || 3) : (s.capacity || 2);
-  const dur = s.kind === 'tower' ? SIEGE.tower.bridgeTransit : (s.climbDur || SIEGE.ladder.climbDur);
+  const dur = s.kind === 'tower' ? SIEGE.tower.stairClimb + SIEGE.tower.bridgeWalk : (s.climbDur || SIEGE.ladder.climbDur);
   return Math.ceil(lift * ASCENT_WINDOW / dur);
 }
 const ASCENT_RADIUS = 260; // how far a wall attacker looks for a docked ladder or tower

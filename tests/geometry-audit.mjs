@@ -1347,7 +1347,7 @@ try {
 
       // Board enclosed internal climbers, then destroy tower -> all inside die instantly
       // (first let escorts already climbing inside finish, so both test raiders fit)
-      for (let t = 0; t < 4 && tow.climberIds.length > 0; t += DT) A.stepGameSeconds(g, DT);
+      for (let t = 0; t < 8 && tow.climberIds.length > 0; t += DT) A.stepGameSeconds(g, DT);
       const rA = A.spawnInvader(g, 'invader_raider', 'road_n', 'assault');
       const rB = A.spawnInvader(g, 'invader_raider', 'road_n', 'assault');
       rA.x = tow.groundX; rA.y = tow.groundY;
