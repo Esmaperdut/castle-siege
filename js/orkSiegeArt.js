@@ -142,6 +142,7 @@ export function drawOrkTower(ctx, x, y, opts = {}) {
   aFill(ctx, D, C.deck, 2);
   for (let i = 1; i < 6; i++) { const py = y0 + (fh / 6) * i; seg(ctx, x0 - 2, py, x1 + 2, py + (i % 2 ? 0.8 : -0.8), 0.8, 'rgba(23, 17, 10, 0.4)', 'butt'); }
   const back = { up: [0, 1], down: [0, -1], left: [1, 0], right: [-1, 0] }[dir];
+  aFill(ctx, [back[0] * 9 - 5, back[1] * 9 - 5, back[0] * 9 + 5, back[1] * 9 - 4.4, back[0] * 9 + 4.6, back[1] * 9 + 4.6, back[0] * 9 - 5, back[1] * 9 + 4.4], C.dark, 1.2); // the hole the stair comes up through
   // the banner: one red fang-toothed sheet on the back corner
   const bx = back[0] ? back[0] * (fw / 2 - 3) : x0 + 3, by = back[1] === 1 ? y1 - 6 : y0 + 5;
   const banner = () => {

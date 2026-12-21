@@ -5,6 +5,7 @@
 import { drawWoodcutSiegeTower, TOWER_H } from './siegeTowerArt.js';
 import { drawWoodcutLadder, drawWoodcutRam } from './siegeLadderRamArt.js';
 import { drawUndeadLadder, drawUndeadRam, drawUndeadTower, UNDEAD_TOWER_H } from './undeadSiegeArt.js';
+import { ENGINE_SIZE } from './towerDeck.js';
 import { drawOrkLadder, drawOrkRam, drawOrkTower, ORK_TOWER_H } from './orkSiegeArt.js';
 
 // A ram's lowest wheel, px below the point it is drawn at (measured off the art, by
@@ -25,19 +26,46 @@ export function engineGroundOffset(kind, faction, dir) {
   const vertical = dir === 'up' || dir === 'down';
   if (kind === 'tower') {
     const halfFoot = (vertical ? 44 : 40) / 2; // the footprint's depth on screen (art DEPTH/WIDTH)
-    return halfFoot + (faction === 'ork' ? ORK_TOWER_H : faction === 'undead' ? UNDEAD_TOWER_H : TOWER_H);
+    return (halfFoot + (faction === 'ork' ? ORK_TOWER_H : faction === 'undead' ? UNDEAD_TOWER_H : TOWER_H)) * ENGINE_SIZE.tower;
   }
-  if (kind === 'ram') return (RAM_GROUND[faction] || RAM_GROUND.human)[dir] ?? 18;
+  if (kind === 'ram') return ((RAM_GROUND[faction] || RAM_GROUND.human)[dir] ?? 18) * ENGINE_SIZE.ram;
   return 0;
+}
+
+/**
+ * The same engine drawn k times bigger, still touching the wall where the sim says it does:
+ * a tower grows around its deck with the bridge refitted to the gap, a ram's head still lands on
+ * the wall line, a ladder keeps its hooks on the parapet and its foot reaches further out.
+ */
+function drawSized(ctx, kind, x, y, opts, k) {
+  const o = { ...opts, size: 1 };
+  const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[opts.dir || 'up'];
+  let ox = x, oy = y;
+  if (kind === 'tower') {
+    const half = dy ? 22 : 20;
+    if (o.reach !== undefined) o.reach = (22 + o.reach) / k - 22;
+    if (o.faceClip !== undefined && o.faceClip < Infinity) o.faceClip = (half + o.faceClip) / k - half;
+  } else if (kind === 'ram') {
+    o.reach = (o.reach ?? 20) / k;
+    o.faceH = (o.faceH ?? (opts.dir === 'down' || dx ? 0 : 16)) / k;
+    if (o.probe) o.probe = {};
+  } else if (opts.state === 'docked') { ox -= dx * 27 * (k - 1); oy -= dy * 27 * (k - 1); }
+  ctx.save();
+  ctx.translate(ox, oy); ctx.scale(k, k);
+  drawSiegeEngine(ctx, kind, 0, 0, o);
+  ctx.restore();
+  if (opts.probe && o.probe && o.probe.front) { opts.probe.front = [ox + o.probe.front[0] * k, oy + o.probe.front[1] * k]; opts.probe.z = o.probe.z * k; }
 }
 
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {'ladder'|'tower'|'ram'} kind
  * @param {object} opts { faction: 'human'|'ork'|'undead', dir, state, phase, hpPct, time, flash, seed,
- *                        ladder: raise · tower: reach, faceClip, crew · ram: reach }
+ *                        ladder: raise · tower: reach, faceClip, crew (0: the renderer draws the real squad), inside (someone on the stair) · ram: reach; size: drawn scale (default 1) }
  */
 export function drawSiegeEngine(ctx, kind, x, y, opts = {}) {
+  const k = opts.size || 1;
+  if (k !== 1) { drawSized(ctx, kind, x, y, opts, k); return; }
   if (opts.faction === 'undead') {
     if (kind === 'ladder') drawUndeadLadder(ctx, x, y, opts);
     else if (kind === 'tower') drawUndeadTower(ctx, x, y, opts);

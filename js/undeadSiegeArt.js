@@ -541,7 +541,7 @@ export function drawUndeadTower(ctx, x, y, opts = {}) {
     ctx.strokeStyle = U.boneD; ctx.lineWidth = 0.9; ctx.beginPath();
     for (let ry = fy0 + 5; ry < fy1 - 3; ry += 3.6) { ctx.moveTo(lx - 4.3, ry); ctx.lineTo(lx + 4.3, ry); }
     ctx.stroke();
-    if (crew > 0) {
+    if (opts.inside ?? crew > 0) { // someone on the inner stair
       const cy = fy0 + 6 + ((time * 9) % Math.max(4, H - 10));
       skullFace(ctx, lx, cy, 2.3, 0.6);
     }

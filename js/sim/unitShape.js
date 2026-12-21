@@ -38,6 +38,7 @@ const INVADERS = unitShape([
   '_shotTargetId', '_holdWalk', '_navTx', '_navTy', '_navT', '_navPath', '_hackClaimT',
   '_hackSeg', '_hackLineT', '_faceAt', '_bg4', '_bg4T', '_bg4X', '_bg4Y', '_bg4N', 'queueWait',
   'carrying', 'carrySeat', '_carryLagT', 'ascentId', '_ascentAt', 'stuckT', 'insideTower',
+  'bridgeOf', 'crossX', 'crossY', 'crossToX', 'crossToY', 'crossDur', 'rise',
   'waitClimb', '_queueWalk', 'stairAssaultId', 'descending', 'viaStair', 'mouthDone',
   'rampartClearCd', '_meleeLockUntil', '_chaseSampleT', '_chaseStall', '_chaseTickT', 'chaseCd',
   'crowdWait', '_hitBy', '_hitT', '_chaseFails', '_jamHold', '_holdX', '_holdY', '_keepSampleT',

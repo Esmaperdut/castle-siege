@@ -1112,7 +1112,7 @@ function defenderStrike(g, d, target, range) {
   if (cfg.cleave > 1) {
     g.invaderGrid.forEachInRadius(d.x, d.y, range + 4, (inv) => {
       if (victims.length >= cfg.cleave) return;
-      if (inv.layer !== d.layer || inv === primary.ref) return;
+      if (inv.insideTower || inv.layer !== d.layer || inv === primary.ref) return;
       victims.push({ ref: inv, kind: 'unit' });
     });
   }
@@ -1388,7 +1388,7 @@ function findOilCluster(g, d, oilCfg) {
   let nearestD = oilCfg.beneathRange;
 
   g.invaderGrid.forEachInRadius(d.x, d.y, oilCfg.triggerRange, (inv) => {
-    if (n >= 6) return;
+    if (n >= 6 || inv.insideTower) return;
     if (d.layer === 0 && inv.layer !== 0) return;
     const dd = dist(d.x, d.y, inv.x, inv.y);
     n++;

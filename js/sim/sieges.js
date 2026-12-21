@@ -21,13 +21,45 @@ import {
 import { tickAttack, destroySiege, damageSegment } from './combat.js';
 import { spawnInvader, startClimb } from './invaders.js';
 import { findInvaderPath } from './nav.js';
+import { deckSpot } from '../towerDeck.js';
+
+// a siege tower's stair: hidden on it for the first part of the climb, then up through the
+// trapdoor, then over the bridge on foot
+const STAIR_TOP = 0.45;
+const STAIR_OUT = 0.55;
+const DECK_PACE = 50; // px/s the squad walks off at
+
+/** One trooper of a siege tower: up its stair (unless it rode on the deck) and over the bridge. */
+function stepTowerClimber(s, c, rp, dur, dt) {
+  const rode = c.crossDur > 0;
+  c.climbT = Math.min(1, (c.climbT || 0) + dt / (rode ? c.crossDur : dur));
+  c.animT += dt * 2.2;
+  c.phase = c.animT % 1;
+  c.state = 'walk';
+  // nobody can aim at or hurt it until it steps onto the wall: defenders fight the tower itself
+  c.insideTower = true;
+  if (!rode && c.climbT < STAIR_TOP) { c.x = s.x; c.y = s.y; c.layer = 0; return false; }
+  if (!rode && c.bridgeOf !== s.id) {
+    const h = deckSpot(s.dir, -1);
+    c.bridgeOf = s.id;
+    c.crossX = s.x + h.x; c.crossY = s.y + h.y;
+    c.crossToX = rp.x; c.crossToY = rp.y;
+  }
+  c.rise = rode ? 1 : clamp((c.climbT - STAIR_TOP) / (STAIR_OUT - STAIR_TOP), 0, 1);
+  const t = rode ? c.climbT : clamp((c.climbT - STAIR_OUT) / (1 - STAIR_OUT), 0, 1);
+  c.x = lerp(c.crossX, c.crossToX, t);
+  c.y = lerp(c.crossY, c.crossToY, t);
+  c.layer = t < 0.5 ? 0 : 1;
+  if (c.crossToX < c.crossX - 4) c.facing = -1; else if (c.crossToX > c.crossX + 4) c.facing = 1;
+  return c.climbT >= 1;
+}
 
 function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) {
   const enclosed = !!opts.enclosed;
-  const capacity = opts.capacity || 2;
+  const capacity = opts.capacity ?? 2;
   // on an open ladder each climber keeps a body's length below the one ahead: the carriers
   // started up together when it docked and climbed as one, a man drawn on top of a man
-  const gap = enclosed ? 0 : 1 / capacity;
+  const gap = 1 / capacity;
   let aheadT = Infinity;
   for (const id of s.climberIds.slice()) {
     const c = getInvader(g, id);
@@ -36,9 +68,21 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       continue;
     }
     c.climbing = true;
-    c.insideTower = enclosed;
+    if (enclosed) {
+      if (!stepTowerClimber(s, c, rp, dur, dt)) continue;
+      c.climbing = false;
+      c.insideTower = false;
+      c.ladderId = null;
+      c.bridgeOf = null;
+      c.crossDur = 0;
+      c.layer = 1;
+      c.onRampart = true;
+      c.state = 'idle';
+      s.climberIds.splice(s.climberIds.indexOf(id), 1);
+      continue;
+    }
     const footD = dist(c.x, c.y, gp.x, gp.y);
-    if (gap > 0 && !(c.climbT > 0) && footD > 1) {
+    if (!(c.climbT > 0) && footD > 1) {
       // not on the ladder yet: it stands where it is till the foot is clear, then steps to it
       const go = aheadT - gap > 0;
       if (go) {
@@ -66,7 +110,6 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
     c.phase = c.animT % 1;
     if (t >= 1) {
       c.climbing = false;
-      c.insideTower = false;
       c.ladderId = null;
       c.layer = 1;
       c.onRampart = true;
@@ -534,6 +577,14 @@ export function updateSiege(g, s, dt) {
       s.bridgeT += dt;
       s.phase = clamp(s.bridgeT / SIEGE.tower.bridgeDur, 0, 1);
       if (s.phase >= 1) {
+        // those on the bridge walk on; once the squad is off, others go in at the tower's foot
+        // and climb its inner stair
+        const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
+        const rp = slot ? slot.rampartPt : { x: s.rampartX, y: s.rampartY };
+        stepBridgeClimbers(g, s, gp, rp, SIEGE.tower.bridgeTransit, dt, 30, {
+          enclosed: true,
+          capacity: s.squadLeft > 0 ? 0 : SIEGE.tower.capacity || 3,
+        });
         if (s.squadLeft > 0) {
           s.unloadT -= dt;
           if (s.unloadT <= 0 && slot) {
@@ -553,26 +604,28 @@ export function updateSiege(g, s, dt) {
                 let kx = slot.rampartPt.x + (horiz ? spread : 0);
                 let ky = slot.rampartPt.y + (horiz ? 0 : spread);
                 if (!layer1Walkable(g, kx, ky)) { kx = slot.rampartPt.x; ky = slot.rampartPt.y; }
-                inv.x = kx;
-                inv.y = ky;
-                inv.layer = 1;
-                inv.onRampart = true;
+                // from its place on the deck, over the bridge
+                const from = deckSpot(s.dir, bi);
+                inv.crossX = inv.x = s.x + from.x;
+                inv.crossY = inv.y = s.y + from.y;
+                inv.crossToX = kx;
+                inv.crossToY = ky;
+                inv.crossDur = dist(inv.x, inv.y, kx, ky) / DECK_PACE;
+                inv.bridgeOf = s.id;
+                inv.rise = 1;
+                inv.climbing = true;
+                inv.insideTower = true;
+                inv.climbT = 0;
+                inv.ladderId = s.id;
                 inv.entered = true;
                 inv.segId = s.segId;
+                s.climberIds.push(inv.id);
               }
             }
             s.squadLeft = s.squadQueue ? s.squadQueue.length : Math.max(0, s.squadLeft - batch);
             s.unloadT = SIEGE.tower.unloadInterval;
             sfx(g, 'clang', true);
           }
-        } else {
-          // Enclosed internal staircase climb: attackers enter tower base & ascend hidden inside.
-          const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
-          const rp = slot ? slot.rampartPt : { x: s.rampartX, y: s.rampartY };
-          stepBridgeClimbers(g, s, gp, rp, SIEGE.tower.bridgeTransit, dt, 30, {
-            enclosed: true,
-            capacity: SIEGE.tower.capacity || 3,
-          });
         }
       }
       return;

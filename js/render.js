@@ -20,8 +20,9 @@ import { drawProjectile } from './siegeArt.js';
 import { ORK_UNIT_TYPES, drawOrkProjectile } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
+import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
 import { drawParticles, drawPopups } from './particles.js';
-import { POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
+import { SIEGE, POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
 import { clamp } from './utils.js';
 
 function hpColor(pct) {
@@ -160,10 +161,20 @@ function clipUnitBehindMasonry(ctx, g, u) {
 }
 
 function drawUnitEntity(ctx, g, u, t) {
-  if (u.insideTower) return;
+  if (u.insideTower && !u.bridgeOf) return; // on the inner stair (those on the deck and bridge show)
+  if (u.bridgeOf && u.rise < 1) { // coming up through a siege tower's trapdoor
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(u.x - 40, u.y - 80, 80, 83);
+    ctx.clip();
+    ctx.translate(0, (1 - u.rise) * 30);
+    drawUnitBody(ctx, g, u, t);
+    ctx.restore();
+    return;
+  }
   // a ground unit is hidden where the masonry it stands behind or beside is in front of it
   // (one on a stair is on the masonry, not behind it)
-  if (u.layer === 0 && !u.climbing && !u.descending && !isOnStair(g.castle, u.x, u.y, 0) && clipUnitBehindMasonry(ctx, g, u)) {
+  if (u.layer === 0 && !u.climbing && !u.bridgeOf && !u.descending && !isOnStair(g.castle, u.x, u.y, 0) && clipUnitBehindMasonry(ctx, g, u)) {
     try { drawUnitBody(ctx, g, u, t); } finally { ctx.restore(); }
     return;
   }
@@ -281,8 +292,8 @@ function towerFaceClip(g, s) {
  * Adds the shapes to the current path; returns false when nothing is in front.
  */
 function traceEngineOccluders(ctx, g, s) {
-  const reachX = 70;   // widest engine body (ork junk tower) plus margin
-  const reachY = 120;  // deck-to-ground drop plus shadow
+  const reachX = 84;   // widest engine body (ork junk tower) plus margin
+  const reachY = 144;  // deck-to-ground drop plus shadow
   let any = false;
   for (const r of getOuterRects(g.castle)) {
     if (r.y < s.y || r.y > s.y + reachY) continue;
@@ -304,7 +315,7 @@ function traceEngineOccluders(ctx, g, s) {
   return any;
 }
 
-const ENGINE_BUF = 280; // px: room for the largest engine sprite, its bridge and shadow
+const ENGINE_BUF = 340; // px: room for the largest engine sprite, its bridge and shadow
 let _engBuf = null;
 /**
  * Draws a siege engine, hiding the parts that are behind masonry. Engines that are rolling or
@@ -341,10 +352,33 @@ function drawEngineOccluded(ctx, g, s, opts) {
 
 const byRenderY = (a, b) => a._ry - b._ry;
 // a hooked ladder's art, around its sim point, at its widest (any faction, any facing)
-const LADDER_ART_HALF = { x: 37, y: 36 };
+const LADDER_ART_HALF = { x: 48, y: 47 };
 // where a docked siege tower's bridge and its sides cover the wall-walk, from its hook point
 // (along the wall: the tower's width and a body; across it: the wall-walk's depth)
-const TOWER_BRIDGE_HALF = { along: 30, across: 40 };
+const TOWER_BRIDGE_HALF = { along: 36, across: 40 };
+
+const DECK_SHUFFLE = 0.6; // s the next pair takes to step up to the bridge
+/** The squad still aboard a siege tower, as units to draw: the next pair to leave stands in front. */
+function towerCrew(s, t, out) {
+  if (s.kind !== 'tower' || s.state === 'destroyed' || !s.squadQueue) return;
+  const rolling = s.state === 'approach';
+  // just after a pair has left, the others are still stepping up into its place
+  const step = !rolling && s.unloadT > 0 ? clamp((s.unloadT - (SIEGE.tower.unloadInterval - DECK_SHUFFLE)) / DECK_SHUFFLE, 0, 1) : 0;
+  const seed = engineSeed(s);
+  const sway = rolling ? Math.sin(t * (s.faction === 'ork' ? 2.3 : 3.1) + seed) * 1.6 : 0;
+  for (let i = 0; i < Math.min(4, s.squadQueue.length); i++) {
+    const a = deckSpot(s.dir, i);
+    const b = deckSpot(s.dir, i + 2);
+    const y = s.y + a.y + (b.y - a.y) * step;
+    out.push({
+      type: s.squadQueue[i], x: s.x + a.x + (b.x - a.x) * step + sway, y,
+      facing: s.dir === 'left' ? -1 : s.dir === 'right' ? 1 : i % 2 ? -1 : 1,
+      state: step > 0 ? 'walk' : 'idle', phase: (t * 2.2 + i * 0.3) % 1, id: seed * 7 + i, hp: 1, maxHp: 1,
+      bridgeOf: s.id, rise: i >= 2 ? 1 - step : 1, layer: 1, climbing: true,
+      _ry: s._ry + 0.002 + (y - s.y + 200) * 1e-5,
+    });
+  }
+}
 
 /** The docked ladder a climbing invader is on (towers hide their climbers inside). */
 function climbLadderOf(g, inv) {
@@ -370,6 +404,7 @@ function drawSiegeEntity(ctx, g, s, t) {
     time: t,
     flash: s.flash,
     seed: engineSeed(s),
+    size: ENGINE_SIZE[s.kind],
   };
   if (s.state === 'destroyed') opts.wreckT = s.wreckT || 0;
   if (s.kind === 'ladder') {
@@ -378,7 +413,8 @@ function drawSiegeEntity(ctx, g, s, t) {
     opts.reach = s.state === 'docked' && s.rampartX !== undefined
       ? clamp(Math.hypot(s.rampartX - s.x, s.rampartY - s.y) - 22, 14, 48) : 26;
     opts.faceClip = towerFaceClip(g, s);
-    opts.crew = Math.min(4, (s.squadLeft || 0) + 1);
+    opts.crew = 0; // the squad itself is drawn on the deck (towerCrew)
+    opts.inside = g.invaders.some((c) => c.insideTower && !c.bridgeOf && c.ladderId === s.id);
   } else if (s.kind === 'ram') {
     opts.reach = ramReach(g, s);
     // a ram waiting for a rebuilt wall rolls back out (wheels turning), then stands
@@ -391,7 +427,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
   // towers stand tall (deck, poles, a raised bridge): keep their bar and squad above all that
-  const barY = s.kind === 'tower' ? s.y - 62 : s.kind === 'ram' ? s.y - 38 : s.y - 34;
+  const barY = s.y - (s.kind === 'tower' ? 62 : s.kind === 'ram' ? 38 : 34) * ENGINE_SIZE[s.kind];
   if (pct < 0.999) drawBar(ctx, s.x, barY, 30, 4, pct, hpColor(pct), 0.95);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
@@ -1095,15 +1131,20 @@ export function renderWorld(ctx, g, uiState = null) {
     // sorted where its art meets the ground (a tower's wheels hang ~50 px below its deck)
     s._ry = s.y + engineGroundOffset(s.kind, s.faction === 'ork' || s.faction === 'undead' ? s.faction : 'human', s.dir);
     ground.push(s);
+    towerCrew(s, t, upper);
   }
   for (const d of g.defenders) pushUnit(d);
   for (const inv of g.invaders) {
     pushUnit(inv);
-    if (inv.insideTower) {
+    if (inv.insideTower && !inv.bridgeOf) {
       // inside a siege tower: just behind it
       const tw = g.sieges.find((s) => s.id === inv.ladderId);
       if (tw) inv._ry = tw._ry - 0.001;
-    } else if (inv.climbing && inv.layer !== 1) {
+    } else if (inv.bridgeOf) {
+      // on a siege tower's deck or bridge: in front of the tower, sorted among themselves
+      const tw = g.sieges.find((s) => s.id === inv.bridgeOf);
+      if (tw) inv._ry = Math.max(inv.y, tw._ry + 0.002 + (inv.y - tw.y + 200) * 1e-5);
+    } else if (inv.climbing) {
       // a climber is on the ladder's face: always in front of it, whichever way the ladder points
       const lad = climbLadderOf(g, inv);
       // (several climbers past the ladder's centre keep their own order: lower on screen = in front)
@@ -1135,7 +1176,7 @@ export function renderWorld(ctx, g, uiState = null) {
     const hx = across ? TOWER_BRIDGE_HALF.along : TOWER_BRIDGE_HALF.across;
     const hy = across ? TOWER_BRIDGE_HALF.across : TOWER_BRIDGE_HALF.along;
     for (const u of upper) {
-      if (u.insideTower || u._ry > tw._ry) continue;
+      if (u.insideTower || u.bridgeOf || u._ry > tw._ry) continue;
       if (Math.abs(u.x - tw.rampartX) <= hx && Math.abs(u.y - tw.rampartY) <= hy) u._ry = tw._ry + 0.002;
     }
   }

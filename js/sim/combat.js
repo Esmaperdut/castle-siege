@@ -251,6 +251,7 @@ function armorMul(cfg, sourceType) {
 
 export function damageInvader(g, inv, amount, sourceType = null, auraBonus = false) {
   if (inv.state === 'death' || inv.remove) return;
+  if (inv.insideTower) return; // on a siege tower: only the tower can be hit
   if (inv.cfg) {
     amount *= armorMul(inv.cfg, sourceType);
     if (sourceType === 'oil' && inv.cfg.burnStops) {
@@ -454,6 +455,12 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
       inv.climbing = false;
       inv.insideTower = false;
       inv.ladderId = null;
+      if (inv.bridgeOf && inv.layer === 1 && isOnRampartSurface(g.castle, inv.x, inv.y, g.breached, 5)) {
+        inv.onRampart = true; // already over the parapet
+        inv.bridgeOf = null;
+        inv.crossDur = 0;
+        continue;
+      }
       damageInvader(g, inv, inv.hp + 999);
       trappedDeaths++;
     }
