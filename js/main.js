@@ -231,7 +231,7 @@ function renderCodexTab(tabId) {
         name: 'Siege Tower',
         badge: `${SIEGE.tower.hp} HP · ${SIEGE.tower.bounty}g`,
         stats: '-50% arrow resist · Dynamic Raiders & 0–4 Knights · Internal climb',
-        desc: 'Carries mostly Raiders plus 0–4 Heavy Knights (scaling by Warlord & Difficulty; gold vs crimson pips). Drop in 2+2 waves, then shield climbers inside!',
+        desc: 'Carries mostly Raiders plus 0–4 Heavy Knights (scaling by Warlord & Difficulty; gold vs crimson pips). They run off one after another, then shield climbers inside!',
       },
     ];
     for (const s of siegeCards) {

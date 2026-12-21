@@ -1325,7 +1325,7 @@ try {
       siegeNoEngineClipping = minD >= 36 && g.ejectCount === 0;
     }
 
-    // 5. Siege Tower: 2+2 vanguard troops, enclosed internal staircase climb, & lethal collapse
+    // 5. Siege Tower: squad runs off one after another, enclosed internal staircase climb, & lethal collapse
     let tower2Plus2AndLethalCollapse = false;
     {
       const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 507 });
@@ -1341,9 +1341,9 @@ try {
         }
       };
       for (let t = 0; t < 1.35; t += DT) { A.stepGameSeconds(g, DT); recordL1(); }
-      const batch1Count = seenL1.size; // expect 2 immediately when bridge drops
-      for (let t = 0; t < 2.7; t += DT) { A.stepGameSeconds(g, DT); recordL1(); }
-      const batch2Count = seenL1.size; // expect 4 after 2.5s
+      const batch1Count = seenL1.size; // the first is over as soon as the bridge drops
+      for (let t = 0; t < 1.5; t += DT) { A.stepGameSeconds(g, DT); recordL1(); }
+      const batch2Count = seenL1.size; // all 4 over within 2.9s, no wait between them
 
       // Board enclosed internal climbers, then destroy tower -> all inside die instantly
       // (first let escorts already climbing inside finish, so both test raiders fit)
@@ -1369,7 +1369,7 @@ try {
       A.destroySiege(g2, tow2.id);
       const unloadedCredited = g2.stats.slain >= slain0 + 4;
 
-      tower2Plus2AndLethalCollapse = batch1Count === 2 && batch2Count >= 4 && sawEnclosed && climbersKilled && unloadedCredited;
+      tower2Plus2AndLethalCollapse = batch1Count >= 1 && batch2Count >= 4 && sawEnclosed && climbersKilled && unloadedCredited;
     }
 
     // 6. Increased ladder count (~1.5x) & Vesper > Ironmaw ladder ratio preserved
@@ -1408,7 +1408,7 @@ try {
     else if (!masonRepairDiscipline) out.P5_FAIL = 'Castle Mason failed repair-first or Keep-repair discipline';
     else if (!crossbowVsLongbowBalance) out.P5_FAIL = 'Crossbowman vs Longbowman base/multiplier balance check failed';
     else if (!siegeNoEngineClipping) out.P5_FAIL = 'Siege engines clipped into each other on approach';
-    else if (!tower2Plus2AndLethalCollapse) out.P5_FAIL = 'Siege Tower 2+2 unload, enclosed stairs, or lethal collapse failed';
+    else if (!tower2Plus2AndLethalCollapse) out.P5_FAIL = 'Siege Tower squad unload, enclosed stairs, or lethal collapse failed';
     else if (!moreLaddersAndWarlords) out.P5_FAIL = 'Increased ladder cadence or Vesper > Ironmaw check failed';
   }
 

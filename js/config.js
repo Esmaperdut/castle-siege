@@ -317,7 +317,7 @@ export const SIEGE = {
   },
   tower: {
     id: 'tower', hp: 913, bounty: 45, rollSpeed: 36.8, bridgeDur: 0.5,
-    squad: 4, unloadBatch: 2, unloadInterval: 2.0, bridgeTransit: 3.2, capacity: 3,
+    squad: 4, unloadInterval: 0.35, bridgeTransit: 3.2, capacity: 3,
     arrowResist: 0.50, oneEscortSpeedMul: 0.82, noEscortSpeedMul: 0.65, radius: 34,
     squadWeights: {
       skirmish:  { vesper: [90, 10,  0,  0,  0], ironmaw: [65, 25, 10,  0,  0] },

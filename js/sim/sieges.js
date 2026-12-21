@@ -27,13 +27,13 @@ import { deckSpot } from '../towerDeck.js';
 // trapdoor, then over the bridge on foot
 const STAIR_TOP = 0.45;
 const STAIR_OUT = 0.55;
-const DECK_PACE = 50; // px/s the squad walks off at
+const DECK_PACE = 70; // px/s the squad runs off at
 
 /** One trooper of a siege tower: up its stair (unless it rode on the deck) and over the bridge. */
 function stepTowerClimber(s, c, rp, dur, dt) {
   const rode = c.crossDur > 0;
   c.climbT = Math.min(1, (c.climbT || 0) + dt / (rode ? c.crossDur : dur));
-  c.animT += dt * 2.2;
+  c.animT += dt * (rode ? 3 : 2.2);
   c.phase = c.animT % 1;
   c.state = 'walk';
   // nobody can aim at or hurt it until it steps onto the wall: defenders fight the tower itself
@@ -45,7 +45,7 @@ function stepTowerClimber(s, c, rp, dur, dt) {
     c.crossX = s.x + h.x; c.crossY = s.y + h.y;
     c.crossToX = rp.x; c.crossToY = rp.y;
   }
-  c.rise = rode ? 1 : clamp((c.climbT - STAIR_TOP) / (STAIR_OUT - STAIR_TOP), 0, 1);
+  c.rise = rode ? (c.fromStair ? clamp(c.climbT / 0.25, 0, 1) : 1) : clamp((c.climbT - STAIR_TOP) / (STAIR_OUT - STAIR_TOP), 0, 1);
   const t = rode ? c.climbT : clamp((c.climbT - STAIR_OUT) / (1 - STAIR_OUT), 0, 1);
   c.x = lerp(c.crossX, c.crossToX, t);
   c.y = lerp(c.crossY, c.crossToY, t);
@@ -588,41 +588,37 @@ export function updateSiege(g, s, dt) {
         if (s.squadLeft > 0) {
           s.unloadT -= dt;
           if (s.unloadT <= 0 && slot) {
-            const avail = (s.squadQueue && s.squadQueue.length) ? s.squadQueue.length : s.squadLeft;
-            const batch = Math.min(SIEGE.tower.unloadBatch || 2, avail);
+            // one after another, each from its own place on the deck (a fifth and later: up
+            // through the trapdoor), alternating sides of the bridge
+            const nth = s.squadOut || 0;
+            s.squadOut = nth + 1;
             const horiz = slot.approachDir === 'down' || slot.approachDir === 'up';
-            let kCount = 0;
-            let rCount = 0;
-            for (let bi = 0; bi < batch; bi++) {
-              const fallback = s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : 'invader_raider';
-              const uType = (s.squadQueue && s.squadQueue.length) ? s.squadQueue.shift() : fallback;
-              if (uType === 'invader_knight' || uType === 'ork_black' || uType === 'undead_wraith') kCount++;
-              else rCount++;
-              const inv = spawnInvader(g, uType, s.roadId, 'assault');
-              if (inv) {
-                const spread = (bi - (batch - 1) * 0.5) * 16;
-                let kx = slot.rampartPt.x + (horiz ? spread : 0);
-                let ky = slot.rampartPt.y + (horiz ? 0 : spread);
-                if (!layer1Walkable(g, kx, ky)) { kx = slot.rampartPt.x; ky = slot.rampartPt.y; }
-                // from its place on the deck, over the bridge
-                const from = deckSpot(s.dir, bi);
-                inv.crossX = inv.x = s.x + from.x;
-                inv.crossY = inv.y = s.y + from.y;
-                inv.crossToX = kx;
-                inv.crossToY = ky;
-                inv.crossDur = dist(inv.x, inv.y, kx, ky) / DECK_PACE;
-                inv.bridgeOf = s.id;
-                inv.rise = 1;
-                inv.climbing = true;
-                inv.insideTower = true;
-                inv.climbT = 0;
-                inv.ladderId = s.id;
-                inv.entered = true;
-                inv.segId = s.segId;
-                s.climberIds.push(inv.id);
-              }
+            const fallback = s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : 'invader_raider';
+            const uType = (s.squadQueue && s.squadQueue.length) ? s.squadQueue.shift() : fallback;
+            const inv = spawnInvader(g, uType, s.roadId, 'assault');
+            if (inv) {
+              const spread = nth % 2 ? 8 : -8;
+              let kx = slot.rampartPt.x + (horiz ? spread : 0);
+              let ky = slot.rampartPt.y + (horiz ? 0 : spread);
+              if (!layer1Walkable(g, kx, ky)) { kx = slot.rampartPt.x; ky = slot.rampartPt.y; }
+              const from = deckSpot(s.dir, nth);
+              inv.crossX = inv.x = s.x + from.x;
+              inv.crossY = inv.y = s.y + from.y;
+              inv.crossToX = kx;
+              inv.crossToY = ky;
+              inv.crossDur = dist(inv.x, inv.y, kx, ky) / DECK_PACE;
+              inv.bridgeOf = s.id;
+              inv.fromStair = nth > 3;
+              inv.rise = nth > 3 ? 0 : 1;
+              inv.climbing = true;
+              inv.insideTower = true;
+              inv.climbT = 0;
+              inv.ladderId = s.id;
+              inv.entered = true;
+              inv.segId = s.segId;
+              s.climberIds.push(inv.id);
             }
-            s.squadLeft = s.squadQueue ? s.squadQueue.length : Math.max(0, s.squadLeft - batch);
+            s.squadLeft = s.squadQueue ? s.squadQueue.length : Math.max(0, s.squadLeft - 1);
             s.unloadT = SIEGE.tower.unloadInterval;
             sfx(g, 'clang', true);
           }

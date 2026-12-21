@@ -6,8 +6,8 @@
 export const ENGINE_SIZE = { ladder: 1.2, tower: 1.2, ram: 1.2 };
 
 const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-// [toward the wall, along the wall] from the deck's centre, at size 1: the pair about to step
-// off, the pair behind them, then the trapdoor its stair comes up through
+// [toward the wall, along the wall] from the deck's centre, at size 1, in the order they run
+// off: the front pair, the pair behind them; then the trapdoor its stair comes up through
 const SPOTS = [[11, -10], [9, 10], [-12, -10], [-14, 10]];
 const HATCH = [-9, 0];
 

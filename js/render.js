@@ -22,7 +22,7 @@ import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
 import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
 import { drawParticles, drawPopups } from './particles.js';
-import { SIEGE, POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
+import { POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
 import { clamp } from './utils.js';
 
 function hpColor(pct) {
@@ -357,25 +357,20 @@ const LADDER_ART_HALF = { x: 48, y: 47 };
 // (along the wall: the tower's width and a body; across it: the wall-walk's depth)
 const TOWER_BRIDGE_HALF = { along: 36, across: 40 };
 
-const DECK_SHUFFLE = 0.6; // s the next pair takes to step up to the bridge
-/** The squad still aboard a siege tower, as units to draw: the next pair to leave stands in front. */
+/** The squad still aboard a siege tower, as units to draw: each keeps its place till it runs off. */
 function towerCrew(s, t, out) {
   if (s.kind !== 'tower' || s.state === 'destroyed' || !s.squadQueue) return;
-  const rolling = s.state === 'approach';
-  // just after a pair has left, the others are still stepping up into its place
-  const step = !rolling && s.unloadT > 0 ? clamp((s.unloadT - (SIEGE.tower.unloadInterval - DECK_SHUFFLE)) / DECK_SHUFFLE, 0, 1) : 0;
+  const gone = s.squadOut || 0;
   const seed = engineSeed(s);
-  const sway = rolling ? Math.sin(t * (s.faction === 'ork' ? 2.3 : 3.1) + seed) * 1.6 : 0;
-  for (let i = 0; i < Math.min(4, s.squadQueue.length); i++) {
+  const sway = s.state === 'approach' ? Math.sin(t * (s.faction === 'ork' ? 2.3 : 3.1) + seed) * 1.6 : 0;
+  for (let i = gone; i < Math.min(4, gone + s.squadQueue.length); i++) {
     const a = deckSpot(s.dir, i);
-    const b = deckSpot(s.dir, i + 2);
-    const y = s.y + a.y + (b.y - a.y) * step;
     out.push({
-      type: s.squadQueue[i], x: s.x + a.x + (b.x - a.x) * step + sway, y,
+      type: s.squadQueue[i - gone], x: s.x + a.x + sway, y: s.y + a.y,
       facing: s.dir === 'left' ? -1 : s.dir === 'right' ? 1 : i % 2 ? -1 : 1,
-      state: step > 0 ? 'walk' : 'idle', phase: (t * 2.2 + i * 0.3) % 1, id: seed * 7 + i, hp: 1, maxHp: 1,
-      bridgeOf: s.id, rise: i >= 2 ? 1 - step : 1, layer: 1, climbing: true,
-      _ry: s._ry + 0.002 + (y - s.y + 200) * 1e-5,
+      state: 'idle', phase: 0, id: seed * 7 + i, hp: 1, maxHp: 1,
+      bridgeOf: s.id, rise: 1, layer: 1, climbing: true,
+      _ry: s._ry + 0.002 + (a.y + 200) * 1e-5,
     });
   }
 }
