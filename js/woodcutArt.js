@@ -799,6 +799,9 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
 /** Round HUD / codex portrait, framed the same way as the classic portraits. */
 // per-unit portrait framing for tall or long silhouettes (shrink s, shift dx/dy in portrait sizes)
 const PORTRAIT_FRAME = {
+  undead_skeleton: { s: 0.74, dx: 0.06, dy: 0.02 },
+  undead_swordsman: { s: 0.76, dx: -0.02, dy: 0.02 },
+  undead_archer: { s: 0.76, dx: 0.06, dy: 0.02 },
   defender_shieldbearer: { s: 0.76, dx: 0.02, dy: 0.02 },
   defender_longbowman: { s: 0.76, dx: 0.04, dy: 0.02 },
   defender_crossbowman: { s: 0.78, dx: 0.04, dy: 0.02 },
@@ -815,10 +818,10 @@ const PORTRAIT_FRAME = {
   ork_shaman: { s: 0.74, dx: 0, dy: 0.06 },
   ork_troll: { s: 0.6, dx: 0, dy: 0.06 },
   ork_giant: { s: 0.42, dx: 0.02, dy: 0.08 },
-  undead_zombie: { s: 0.74, dx: 0.02, dy: 0.04 },
-  undead_rider: { s: 0.52, dx: 0.08, dy: 0.06 },
-  undead_wraith: { s: 0.6, dx: 0.02, dy: 0.1 },
-  undead_hulk: { s: 0.58, dx: 0.04, dy: 0.06 },
+  undead_zombie: { s: 0.86, dx: 0.04, dy: 0.02 },
+  undead_rider: { s: 0.54, dx: 0.04, dy: 0.06 },
+  undead_wraith: { s: 0.68, dx: 0.06, dy: 0.04 },
+  undead_hulk: { s: 0.62, dx: 0.02, dy: 0.06 },
 };
 export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);

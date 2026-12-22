@@ -13,7 +13,7 @@ import { drawOrkLadder, drawOrkRam, drawOrkTower, ORK_TOWER_H } from './orkSiege
 const RAM_GROUND = {
   human: { up: 25, down: 22, left: 17, right: 17 },
   ork: { up: 36, down: 23, left: 15, right: 15 },
-  undead: { up: 26, down: 22, left: 18, right: 18 },
+  undead: { up: 25, down: 21, left: 15, right: 15 },
 };
 
 /**

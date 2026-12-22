@@ -291,19 +291,19 @@ function renderCodexTab(tabId) {
         name: 'Bone Ladder',
         badge: `${UNDEAD_SIEGE.ladder.hp} HP · ${UNDEAD_SIEGE.ladder.bounty}g`,
         stats: `2 skeleton carriers · ${UNDEAD_SIEGE.ladder.capacity} climbers at once`,
-        desc: 'Long bones knuckled end to end, rib rungs, two skeletal hands that grip the parapet. Kill the carriers with blades: shot ones get back up.',
+        desc: 'Dark poles, thick bone rungs, two skeletal hands that grip the parapet. Kill the carriers with blades: shot ones get back up.',
       },
       {
         name: 'Charnel Spire',
         badge: `${UNDEAD_SIEGE.tower.hp} HP · ${UNDEAD_SIEGE.tower.bounty}g`,
-        stats: `-${Math.round(UNDEAD_SIEGE.tower.arrowResist * 100)}% arrow resist · Swordsman/Reaper escorts · coffin-lid bridge`,
-        desc: 'Black timber clad in skulls and crossed bones, lit green from inside. Carries skeletons and Shroud Reapers; burns green when it falls.',
+        stats: `-${Math.round(UNDEAD_SIEGE.tower.arrowResist * 100)}% arrow resist · Swordsman/Reaper escorts · bone-railed bridge`,
+        desc: 'A dark timber tower inside a giant\'s ribcage, lit green from within. Carries skeletons and Shroud Reapers; burns green when it falls.',
       },
       {
         name: 'Ossuary Ram',
         badge: `${UNDEAD_SIEGE.ram.hp} HP · ${UNDEAD_SIEGE.ram.bounty}g`,
         stats: `3 zombie crew · ${UNDEAD_SIEGE.ram.segDmg} wall dmg`,
-        desc: 'A horned skull on a log, swinging inside the ribcage of some huge dead beast. Its crew are zombies: keep your men out of their reach.',
+        desc: 'A coffin on wheels, glowing under its lid, that butts walls with a huge horned skull. Its crew are zombies: keep your men out of their reach.',
       },
     ];
     const orkEngines = [
