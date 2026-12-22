@@ -413,7 +413,7 @@ function paintHuman(ctx, type, k) {
 // impact bursts, heavy footfall dust, hit recoil, frenzy tremble and a staged death.
 // =====================================================================================
 const ORK_PAINTERS = {
-  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js)
+  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js)
 };
 const ORK_SHADOW = {};
 const RANGED = new Set(['invader_archer']);
@@ -560,6 +560,8 @@ const _spriteCache = new Map();
 
 /** A cached sprite's box around the feet; a fallen body lies along the ground, so it is wider. */
 function spriteBox(type, dead = false) {
+  const own = EXTRA[type] && EXTRA[type].box;
+  if (own) return own;
   const wide = WIDE_SPRITES.has(type);
   const ay = wide ? 74 : 60;
   if (dead) return { w: 2 * ay + 24, h: wide ? 96 : 76, ax: ay + 12, ay };
@@ -822,6 +824,14 @@ const PORTRAIT_FRAME = {
   undead_rider: { s: 0.54, dx: 0.04, dy: 0.06 },
   undead_wraith: { s: 0.68, dx: 0.06, dy: 0.04 },
   undead_hulk: { s: 0.62, dx: 0.02, dy: 0.06 },
+  lily_peasant: { s: 0.76, dx: 0.02, dy: 0.02 },
+  lily_footman: { s: 0.8, dx: 0, dy: 0.02 },
+  lily_bowman: { s: 0.76, dx: 0.04, dy: 0.02 },
+  lily_knight: { s: 0.72, dx: 0, dy: 0.04 },
+  lily_maiden: { s: 0.72, dx: 0.02, dy: 0.04 },
+  lily_tourney: { s: 0.52, dx: 0.02, dy: 0.06 },
+  lily_pegasus: { s: 0.5, dx: 0.04, dy: 0.06 },
+  lily_griffin: { s: 0.46, dx: 0.14, dy: 0.04 },
 };
 export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);
@@ -847,8 +857,9 @@ export const WOODCUT_ORK_PAINTERS = ORK_PAINTERS;
 // Lets new unit designs plug into the same wrapper (shadow, fx layer, hit-stop, death).
 const EXTRA = {};
 /**
- * registerWoodcutUnit(type, { meta, paint, shadow, reach, heavy, ranged, customDeath, wide, variants })
+ * registerWoodcutUnit(type, { meta, paint, shadow, reach, heavy, ranged, customDeath, wide, box, variants })
  * wide: use the larger cached-sprite box (long weapons, mounts, big bodies);
+ * box: its own cached-sprite box { w, h, ax, ay } (feet at ax, ay), for bodies wider than that;
  * variants: how many looks the painter draws (k.seed is 0..variants-1 in the cached path).
  * meta follows ORK_UNIT_TYPES ({ name, hitPhase, baseScale, barY, barW }); paint(ctx, k) uses
  * the painter contract (feet at the origin, facing +X).

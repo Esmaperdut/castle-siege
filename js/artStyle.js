@@ -8,6 +8,7 @@ import './goblinArt.js'; // registers the four goblins
 import './orkWarriorArt.js'; // registers the four orks
 import './trollGiantArt.js'; // registers the Troll and the Giant
 import './undeadArt.js'; // registers the Undead Host
+import './lilyArt.js'; // registers the Lily Kingdom
 import { bakeWoodcutBase } from './woodcutTerrain.js';
 import { bakeGorgeBase } from './gorgeTerrain.js';
 

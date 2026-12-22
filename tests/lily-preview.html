@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keep &amp; Rampart - the Lily Kingdom</title>
+<style>
+  body { margin: 0; background: #1a1712; color: #e8dcc0; font: 14px/1.5 Georgia, serif; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 10px 50px; }
+  header { padding: 22px 0 6px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: 0.08em; color: #f0ca72; }
+  header p { margin: 6px 0 0; color: #b9aa88; }
+  h2 { margin: 30px 0 4px; font-size: 18px; letter-spacing: 0.08em; color: #c9a227; text-transform: uppercase; }
+  .sub { margin: 0 0 10px; color: #b9aa88; font-style: italic; }
+  .num { display: inline-block; min-width: 26px; padding: 0 6px; margin-right: 6px; border-radius: 3px; background: #c9a227; color: #1a1712; font-style: normal; text-align: center; }
+  canvas { display: block; border-radius: 4px; image-rendering: auto; }
+  .cap { margin: 14px 0 4px; color: #f1e2b8; font-weight: bold; letter-spacing: 0.04em; }
+  .card { margin: 14px 0 22px; padding: 10px 10px 4px; background: #231f18; border: 1px solid #4a3f2a; border-radius: 6px; }
+  .card h3 { margin: 0 0 8px; color: #f1e2b8; letter-spacing: 0.05em; }
+  .card h3 span { color: #b9aa88; font-weight: normal; font-style: italic; font-size: 13px; margin-left: 8px; }
+  .card p { margin: 8px 2px; color: #d8cbaa; }
+  ul { margin: 6px 0 0 18px; padding: 0; color: #d8cbaa; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .grid .card { margin: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>THE LILY KINGDOM</h1>
+  <p>Knights and peasants in crimson, cream and gold, drawn by the game's own art. No warlord fields them yet.</p>
+</header>
+<h2>Units</h2>
+<div id="units"></div>
+<h2>How they fly</h2>
+<div id="fly"></div>
+<h2>Siege engines</h2>
+<p class="sub">Rolling in, at the wall, badly damaged, destroyed; facing right, down, left and up.</p>
+<div id="eng"></div>
+<h2>In battle</h2>
+<p class="sub">Real proportions, twice the game size.</p>
+<div id="battle"></div>
+</div>
+<script type="module" src="./lily-preview.js"></script>
+</body>
+</html>

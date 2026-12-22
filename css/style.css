@@ -255,6 +255,9 @@ h2 {
 .diff-card.undead.selected .diff-tag { background: #8fd8ac; }
 .codex-card.undead { border-color: rgba(120, 200, 160, 0.4); }
 .codex-card.undead .codex-card-title { color: #9fe0bc; }
+.codex-card.lily { border-color: rgba(214, 90, 76, 0.45); }
+.codex-card.lily .codex-card-title { color: #f0a596; }
+.codex-note { margin: 0 0 0.8em; }
 .codex-lore { margin: 0.3em 0 0; padding-left: 1.1em; font-size: 0.64em; line-height: 1.35; color: #d8ccb0; }
 .codex-lore li { margin-bottom: 0.15em; }
 

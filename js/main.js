@@ -17,6 +17,8 @@ import { renderWorld, renderTitleBackdrop } from './render.js';
 import { initHud, setHudVisible, updateHud } from './hud.js';
 import { ORK_UNIT_TYPES } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
+import { LILY_UNIT_TYPES } from './lilyMeta.js';
+import { LILY_TYPES } from './config.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
@@ -140,7 +142,7 @@ function paintCodexPortrait(cvP, type, size) {
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
   drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
-  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : 'rgba(240, 202, 114, 0.55)';
+  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
@@ -152,6 +154,7 @@ const CODEX_TABS = [
   { id: 'enemies', label: 'Enemies & Siege' },
   { id: 'orks', label: 'Ork Horde' },
   { id: 'undead', label: 'Undead Host' },
+  { id: 'lily', label: 'Lily Kingdom' },
   { id: 'warlords', label: 'Warlords' },
   { id: 'controls', label: 'Controls' },
 ];
@@ -256,9 +259,15 @@ function renderCodexTab(tabId) {
     return;
   }
 
-  if (tabId === 'orks' || tabId === 'undead') {
-    const undead = tabId === 'undead';
-    const cardCls = undead ? 'codex-card undead' : 'codex-card ork';
+  if (tabId === 'orks' || tabId === 'undead' || tabId === 'lily') {
+    const undead = tabId === 'undead', isLily = tabId === 'lily';
+    const cardCls = undead ? 'codex-card undead' : isLily ? 'codex-card lily' : 'codex-card ork';
+    if (isLily) {
+      const note = document.createElement('p');
+      note.className = 'codex-desc codex-note';
+      note.textContent = 'A second human army of knights and peasants. No warlord leads it yet, so you will not meet it in battle.';
+      codexBody.appendChild(note);
+    }
     const grid = document.createElement('div');
     grid.className = 'codex-grid';
     const fmtStats = (c) => {
@@ -267,7 +276,7 @@ function renderCodexTab(tabId) {
       if (c.chip) bits.push(`Wall ${c.chip}/hit`);
       return bits.join(' · ');
     };
-    for (const type of undead ? UNDEAD_TYPES : ORK_TYPES) {
+    for (const type of undead ? UNDEAD_TYPES : isLily ? LILY_TYPES : ORK_TYPES) {
       const c = INVADERS[type];
       const card = document.createElement('div');
       card.className = cardCls;
@@ -306,6 +315,20 @@ function renderCodexTab(tabId) {
         desc: 'A coffin on wheels, glowing under its lid, that butts walls with a huge horned skull. Its crew are zombies: keep your men out of their reach.',
       },
     ];
+    const lilyEngines = [
+      {
+        name: 'Oak Ladder', badge: 'Siege engine', stats: 'Same size as every other ladder',
+        desc: 'Pale oak wrapped in red and cream, with gold hooks that catch the parapet.',
+      },
+      {
+        name: 'Pavilion Tower', badge: 'Siege engine', stats: 'Same size as every other tower',
+        desc: 'An oak tower hung with striped cloth, a lily shield on every side and four red spires.',
+      },
+      {
+        name: 'Unicorn Ram', badge: 'Siege engine', stats: 'Same size as every other ram',
+        desc: 'A striped tent on wheels. Its log ends in a white unicorn\'s head with a golden horn.',
+      },
+    ];
     const orkEngines = [
       {
         name: 'Gobbo Ladder',
@@ -326,7 +349,7 @@ function renderCodexTab(tabId) {
         desc: 'A great boar of stitched hides on log wheels, with an iron head that butts the wall. When a Troll shoves it, kill the Troll first — or scald it with oil.',
       },
     ];
-    for (const e of undead ? undeadEngines : orkEngines) {
+    for (const e of undead ? undeadEngines : isLily ? lilyEngines : orkEngines) {
       const card = document.createElement('div');
       card.className = cardCls;
       const info = document.createElement('div');

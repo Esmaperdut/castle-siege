@@ -391,7 +391,7 @@ function engineSeed(s) {
 
 function drawSiegeEntity(ctx, g, s, t) {
   const opts = {
-    faction: s.faction === 'ork' || s.faction === 'undead' ? s.faction : 'human',
+    faction: s.faction || 'human',
     dir: s.dir,
     state: s.state,
     phase: s.kind === 'tower' ? s.phase : s.state === 'attack' ? s.phase : 0,
@@ -1124,7 +1124,7 @@ export function renderWorld(ctx, g, uiState = null) {
 
   for (const s of g.sieges) {
     // sorted where its art meets the ground (a tower's wheels hang ~50 px below its deck)
-    s._ry = s.y + engineGroundOffset(s.kind, s.faction === 'ork' || s.faction === 'undead' ? s.faction : 'human', s.dir);
+    s._ry = s.y + engineGroundOffset(s.kind, s.faction || 'human', s.dir);
     ground.push(s);
     towerCrew(s, t, upper);
   }

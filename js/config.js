@@ -2,6 +2,8 @@
 // Central tuning constants for KEEP & RAMPART. Everything balance-related lives here
 // so the simulation modules stay readable and the numbers are auditable in one place.
 
+import { LILY_UNITS } from './lilyMeta.js';
+
 // ---------------------------------------------------------------- loop / match
 export const FIXED_DT = 1 / 60;
 export const MAX_FRAME_DT = 0.05;
@@ -221,6 +223,10 @@ export const INVADERS = {
     blurb: 'Painted round shields stop 30% of arrow damage. Three or more Boyz together hit 1.25x harder ("MOAR BOYZ!").',
   },
 
+  // ------------------------------------------------------------ THE LILY KINGDOM
+  // Art and first-guess stats only: no warlord fields these yet (js/lilyMeta.js says what is missing).
+  ...LILY_UNITS,
+
   // ------------------------------------------------------------ THE UNDEAD HOST
   // Faction rule: skeletons that are SHOT down (arrows, bolts) fall into a bone pile and
   // REASSEMBLE a few seconds later at half health (once). Blades, halberds, boiling oil,
@@ -274,6 +280,7 @@ export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
+export const LILY_TYPES = Object.keys(LILY_UNITS);
 
 // Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
 export const UNDEAD_SIEGE = {
