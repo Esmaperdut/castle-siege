@@ -3,6 +3,7 @@
 // (formerly "woodcut (A) + animations"), with unit families in their own files.
 
 import { drawWoodcutUnit, drawWoodcutPortrait } from './woodcutArt.js';
+import './garrisonArt.js'; // registers the garrison and its Commander
 import './goblinArt.js'; // registers the four goblins
 import './orkWarriorArt.js'; // registers the four orks
 import './trollGiantArt.js'; // registers the Troll and the Giant

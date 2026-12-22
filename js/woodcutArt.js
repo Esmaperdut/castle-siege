@@ -228,9 +228,9 @@ function hHead(ctx, y, style, o = {}) {
   if (style === 'hood') {
     aFill(ctx, [-5.4, -4.6, -12.6, -1.4 + fl, -11.4, 0.6 + fl, -6.4, -1.0], o.hoodColor, 1.2);
   }
-  if (style === 'commander' || style === 'knight') {
+  if (style === 'knight') {
     const plume = [-1.4, -7.2, -6, -12.6, -11.8, -10.4, -8.4, -7.6, -12.2, -5.2 + fl * 0.4, -6.4, -4.6, -1.6, -4.8];
-    aFill(ctx, plume, style === 'commander' ? A_AZURE : A_GULES, 1.2);
+    aFill(ctx, plume, A_GULES, 1.2);
     aHatch(ctx, plume, -5, 1.3, 0.5);
   }
   const face = [-5.6, -2.4, -3.6, -5.8, 1.8, -6.2, 5.2, -3.8, 6.1, 0, 7.4, 1.8, 5.9, 2.5, 5.5, 4.4, 2.8, 6, -2.4, 5.8, -5.8, 2.6];
@@ -240,27 +240,16 @@ function hHead(ctx, y, style, o = {}) {
   seg(ctx, 3.0, -0.6, 4.6, -0.4, 0.9, A_INK, 'butt');
   seg(ctx, 3.4, 3.8, 5.2, 3.6, 0.7, A_INK, 'butt');
 
-  if (style === 'kettle') {
-    const dome = [-6.6, -3, -5.6, -6.4, -1.8, -8.2, 2.4, -8.2, 5.8, -6.4, 6.8, -3];
-    aFill(ctx, dome, STEEL, 1.5);
-    aHatch(ctx, dome, -1.5, 1.3, 0.55);
-    const brim = [-9.4, -3.8, 9.6, -4.2, 8.4, -1.6, -8.4, -1.2];
-    aFill(ctx, brim, STEEL_L, 1.4);
-    aHatch(ctx, brim, -3, 1.3, 0.5);
-  } else if (style === 'nasal') {
+  if (style === 'nasal') {
     const cap = [-6.6, -1.4, -5, -5.8, 0.4, -9.4, 4.8, -6.2, 6.8, -1.6];
     aFill(ctx, cap, '#8e959c', 1.5);
     aHatch(ctx, cap, -1, 1.3, 0.55);
     aFill(ctx, [-6.8, -2.6, 6.9, -2.8, 6.8, -1.0, -6.6, -0.8], STEEL_L, 1);
     aFill(ctx, [5.6, -2.4, 7.0, -2.6, 7.2, 2.8, 5.8, 3.0], STEEL_L, 1);
-  } else if (style === 'visor' || style === 'commander' || style === 'knight') {
+  } else if (style === 'knight') {
     const helm = [-6.8, -4.6, -3, -7.8, 3.6, -7.8, 6.8, -5.2, 7.2, 4, 4.8, 6.6, -4.8, 6.6, -7, 2.4];
-    aFill(ctx, helm, style === 'knight' ? STEEL_D : STEEL, 1.6);
-    aHatch(ctx, helm, -1.4, 1.4, style === 'knight' ? 0.7 : 0.55);
-    if (style === 'commander') {
-      aFill(ctx, [2.6, -7.8, 3.8, -7.8, 3.8, 6.6, 2.6, 6.6], A_OR, 0.6);
-      seg(ctx, -6.6, -4.4, 6.6, -5.0, 0.9, A_OR, 'butt');
-    }
+    aFill(ctx, helm, STEEL_D, 1.6);
+    aHatch(ctx, helm, -1.4, 1.4, 0.7);
     aFill(ctx, [0.4, -1.8, 7.1, -2.0, 7.1, -0.2, 0.4, 0], '#141518', 0.6);
     ctx.fillStyle = A_INK;
     for (const [bx, by] of [[4.4, 2.2], [5.8, 2.2], [4.4, 3.8], [5.8, 3.8]]) ctx.fillRect(bx, by, 0.7, 0.7);
@@ -268,18 +257,6 @@ function hHead(ctx, y, style, o = {}) {
     const cowl = [-7.2, 5.4, -7.4, -1.6, -5, -6.8, 0.6, -8.2, 5.2, -6.4, 7, -2.8, 4.6, -3.2, 2.6, -1.6, 1.8, 2.4, 2.6, 6.2, -1.2, 7.4];
     aFill(ctx, cowl, o.hoodColor, 1.5);
     aHatch(ctx, cowl, -1, 1.4, 0.55);
-  } else if (style === 'skullcap') {
-    const cap = [-6.6, -1.8, -5, -6, 0, -7.8, 5, -6, 6.6, -1.8];
-    aFill(ctx, cap, '#929aa1', 1.5);
-    aHatch(ctx, cap, -1, 1.3, 0.55);
-    aFill(ctx, [-6.8, -2.8, 6.8, -2.8, 6.8, -1.2, -6.8, -1.2], STEEL_L, 0.9);
-    ctx.fillStyle = A_INK;
-    for (const rx of [-3.6, 0, 3.6]) ctx.fillRect(rx - 0.3, -2.3, 0.6, 0.6);
-  } else if (style === 'bandana') {
-    aFill(ctx, [-6, -2.6, -10.2, -1.0 + fl * 0.4, -9, 1.4 + fl * 0.4, -5.8, -0.6], '#cbbca0', 1);
-    const cap = [-6.6, -1.4, -5.2, -6, 0, -7.4, 5, -5.8, 6.4, -2];
-    aFill(ctx, cap, '#d6c7a6', 1.4);
-    aHatch(ctx, cap, -1, 1.3, 0.5);
   }
   ctx.restore();
 }
@@ -294,26 +271,6 @@ function hSword(ctx, x, y, angle, len, slash) {
   aFill(ctx, [-5.6, -1.2, -1.6, -1.2, -1.6, 1.2, -5.6, 1.2], '#5a3b22', 0.9);
   aFill(ctx, [-7.6, 0, -6.2, -1.5, -5, 0, -6.2, 1.5], A_OR, 0.8);
   aFill(ctx, [-1.6, -4.2, 1.0, -4.2, 1.0, 4.2, -1.6, 4.2], A_OR, 1);
-  ctx.restore();
-}
-
-function hHeater(ctx, x, y, w, h, field, charge) {
-  ctx.save();
-  ctx.translate(x, y);
-  const pts = [-w / 2, -h / 2, w / 2, -h / 2, w / 2, h * 0.08, 0, h / 2, -w / 2, h * 0.08];
-  aFill(ctx, pts, field, 1.6);
-  if (charge) {
-    ctx.save();
-    trace(ctx, pts);
-    ctx.clip();
-    charge(w, h);
-    ctx.restore();
-    trace(ctx, pts);
-    ctx.strokeStyle = A_INK;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-  }
-  aHatch(ctx, pts, -w * 0.12, 1.4, 0.45);
   ctx.restore();
 }
 
@@ -373,23 +330,6 @@ function hQuiver(ctx, y) {
   ctx.restore();
 }
 
-function hCrossbow(ctx, x, y, recoil, hasBolt) {
-  ctx.save();
-  ctx.translate(x - recoil * 3, y);
-  inkCurve(ctx, () => {
-    ctx.beginPath();
-    ctx.moveTo(6, -7.5);
-    ctx.quadraticCurveTo(10.5, 0, 6, 7.5);
-  }, 1.4, '#8e959c');
-  seg(ctx, 6, -7.5, hasBolt ? 1 : 6, 0, 0.7, '#e8dfc9');
-  seg(ctx, hasBolt ? 1 : 6, 0, 6, 7.5, 0.7, '#e8dfc9');
-  const stock = [-4.6, -1.8, 11, -1.8, 11, 1.4, 2, 1.8, -1.6, 3.6, -4.6, 2.2];
-  aFill(ctx, stock, '#6b4423', 1.2);
-  aHatch(ctx, stock, 3, 1.2, 0.5);
-  if (hasBolt) aFill(ctx, [1, -0.7, 12.6, -0.7, 14.2, 0, 12.6, 0.7, 1, 0.7], STEEL_L, 0.5);
-  ctx.restore();
-}
-
 /** Human painter: local space, feet at (0,0), facing +X. The wrapper handles shadow/death/scale. */
 function paintHuman(ctx, type, k) {
   const { state, phase, time, seed, fx } = k;
@@ -397,9 +337,7 @@ function paintHuman(ctx, type, k) {
   const idleBob = state === 'idle' ? Math.sin(phase * TAU) * 0.9 : 0;
   const stride = isWalk ? Math.sin(phase * TAU) : 0;
   const walkBob = isWalk ? Math.abs(Math.cos(phase * TAU)) * -1.8 : 0;
-  // archers barely step into the shot; the crossbowman stands planted and takes the kick
-  const lungeAmt = type === 'defender_longbowman' ? 1.5 : type === 'defender_crossbowman' ? 0 : 3.5;
-  const lungeX = isAtk ? Math.sin(phase * Math.PI) * lungeAmt : 0;
+  const lungeX = isAtk ? Math.sin(phase * Math.PI) * 3.5 : 0;
   const bodyY = -4 + idleBob + walkBob;
   // fx: the head rides the bob a beat late (secondary motion); cloth flutters harder on the march
   const headLag = fx && isWalk ? (Math.abs(Math.cos(phase * TAU - 0.7)) - Math.abs(Math.cos(phase * TAU))) * -1.1 : 0;
@@ -422,125 +360,6 @@ function paintHuman(ctx, type, k) {
   const twang = fx && isAtk && phase > 0.65 && phase < 0.9 ? Math.sin((phase - 0.65) * 140) * (1 - (phase - 0.65) / 0.25) * 1.6 : 0;
 
   switch (type) {
-    case 'defender_commander': {
-      const f = Math.sin(time * 6 + phase * 6) * 2.2 * (fx && isWalk ? 1.6 : 1);
-      const cape = [-5, bodyY - 11, -10.6, bodyY - 8 + f * 0.5, -14, bodyY - 3 + f, -13.4, bodyY + 1 + f * 0.5,
-        -10.4, bodyY - 0.6, -7.2, bodyY + 0.4, -4, bodyY - 1];
-      aFill(ctx, cape, A_AZURE, 1.4);
-      aHatch(ctx, cape, -7, 1.4, 0.55);
-      // banner: azure swallowtail, or border, or tower charge
-      const lift = isAtk ? -Math.sin(phase * Math.PI) * 5 : 0;
-      const bx = 7, by = bodyY - 4 + lift, fw = Math.sin(time * 7) * 2.5;
-      aLimb(ctx, bx, by + 6, bx, by - 25, 1.2, '#5a3d20');
-      const flag = [bx + 1, by - 24, bx + 9, by - 25.6 + fw, bx + 18, by - 21 - fw * 0.5, bx + 14, by - 17,
-        bx + 18, by - 13 - fw * 0.5, bx + 9, by - 14.6 + fw, bx + 1, by - 13];
-      aFill(ctx, flag, A_AZURE, 1.4);
-      aHatch(ctx, flag, bx + 4, 1.3, 0.45);
-      trace(ctx, flag);
-      ctx.strokeStyle = A_OR;
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      const tx = bx + 8, ty = by - 18.6 + fw * 0.5;
-      aFill(ctx, [tx - 1.8, ty + 2.4, tx - 1.8, ty - 2, tx - 1.1, ty - 2, tx - 1.1, ty - 1.2, tx - 0.4, ty - 1.2,
-        tx - 0.4, ty - 2, tx + 0.4, ty - 2, tx + 0.4, ty - 1.2, tx + 1.1, ty - 1.2, tx + 1.1, ty - 2, tx + 1.8, ty - 2, tx + 1.8, ty + 2.4], A_OR, 0.5);
-      aFill(ctx, [bx, by - 29.5, bx + 2, by - 24.4, bx - 2, by - 24.4], STEEL_L, 1);
-      hTorso(ctx, bodyY, 13.5, 12.5, STEEL, A_OR);
-      // azure surcoat panel with an or chevron
-      const sc = [-3.4, bodyY - 11.6, 4, bodyY - 11.6, 4, bodyY - 3, -3.4, bodyY - 3];
-      aFill(ctx, sc, A_AZURE, 1);
-      aFill(ctx, [-3.4, bodyY - 5.4, 0.3, bodyY - 8.8, 4, bodyY - 5.4, 4, bodyY - 3.8, 0.3, bodyY - 7.2, -3.4, bodyY - 3.8], A_OR, 0.5);
-      hSword(ctx, -4, bodyY - 5, swing + 0.25, 16, slash);
-      hHead(ctx, headLag + bodyY - 15.5, 'commander', { flutter: flut });
-      break;
-    }
-    case 'defender_shieldbearer': {
-      hTorso(ctx, bodyY, 12.5, 11.5, AZ, STEEL, { mail: false });
-      hSword(ctx, -3, bodyY - 5, swing + 0.2, 13.5, slash);
-      hHeater(ctx, 6.6, bodyY - 6.4, 10, 13.6, A_AZURE, (w, h) => {
-        trace(ctx, [-w / 2, h * 0.16, 0, -h * 0.2, w / 2, h * 0.16, w / 2, h * 0.4, 0, h * 0.04, -w / 2, h * 0.4]);
-        ctx.fillStyle = A_OR;
-        ctx.fill();
-        ctx.strokeStyle = A_INK;
-        ctx.lineWidth = 0.6;
-        ctx.stroke();
-      });
-      hHead(ctx, headLag + bodyY - 14.5, 'kettle');
-      break;
-    }
-    case 'defender_longbowman': {
-      // the bow stands taller than the man: read 1 is a tall vertical arc
-      hQuiver(ctx, bodyY);
-      hTorso(ctx, bodyY, 11.5, 11.5, AZ, AZ_L);
-      hBow(ctx, 6.5, bodyY - 11, bowAmt, 34, twang);
-      hHead(ctx, headLag + bodyY - 14.5, 'hood', { hoodColor: A_AZURE, flutter: flut * 1.4 });
-      break;
-    }
-    case 'defender_crossbowman': {
-      // crossbow held level at the cheek, prod seen from above as a flat bar:
-      // read 1 is a flat horizontal line at head height
-      hTorso(ctx, bodyY, 12, 11.5, AZ, '#5b728f', { quilt: true });
-      hHead(ctx, headLag + bodyY - 14.5, 'kettle');
-      const recoil = isAtk && phase >= 0.32 && phase <= 0.55 ? Math.sin(((phase - 0.32) / 0.23) * Math.PI) : 0;
-      const loaded = !isAtk || phase < 0.35 || phase > 0.85;
-      // fx: harder kick, then the stock tips up while the string is spanned again
-      const reload = fx && isAtk && phase > 0.55 ? Math.sin(Math.min(1, (phase - 0.55) / 0.35) * Math.PI) : 0;
-      ctx.save();
-      ctx.translate(2.5 - recoil * (fx ? 3 : 2), bodyY - 11);
-      ctx.rotate(-0.6 * reload);
-      const stock = [-3, -1.6, 17, -1.6, 17, 1.4, 6, 1.6, 2.5, 3.8, -3, 2];
-      aFill(ctx, stock, '#6b4423', 1.3);
-      aHatch(ctx, stock, 6, 1.2, 0.5);
-      aFill(ctx, [13.6, -6.2, 15.8, -6.2, 16.2, 6.2, 14, 6.2], '#8e959c', 1.3);
-      seg(ctx, 15, -6, loaded ? 7 : 15, 0, 0.7, '#e8dfc9');
-      seg(ctx, loaded ? 7 : 15, 0, 15, 6, 0.7, '#e8dfc9');
-      inkCurve(ctx, () => { ctx.beginPath(); ctx.ellipse(19, 0, 2.2, 2.8, 0, 0, TAU); }, 0.9, '#8e959c');
-      if (loaded) aFill(ctx, [6, -0.7, 18.4, -0.7, 20.2, 0, 18.4, 0.7, 6, 0.7], STEEL_L, 0.5);
-      ctx.restore();
-      break;
-    }
-    case 'defender_halberdier': {
-      // boiling-oil pot slung behind (drawn first so the body overlaps it); the weapon side reads clean
-      const pot = [-11.6, bodyY - 6, -5.2, bodyY - 6, -5.6, bodyY - 2.2, -6.8, bodyY + 0.2, -10.2, bodyY + 0.2, -11.2, bodyY - 2.2];
-      aFill(ctx, pot, SABLE, 1.3);
-      aHatch(ctx, pot, -8.5, 1.2, 0.5);
-      aFill(ctx, [-10.8, bodyY - 6.2, -6, bodyY - 6.2, -6.4, bodyY - 5, -10.4, bodyY - 5], '#e0912a', 0.6);
-      ctx.fillStyle = '#f6d36a';
-      ctx.fillRect(-9.4 + Math.sin(time * 5) * 0.8, bodyY - 6, 0.8, 0.6);
-      ctx.fillRect(-7.4, bodyY - 5.9 + Math.sin(time * 7) * 0.2, 0.6, 0.6);
-      hTorso(ctx, bodyY, 14, 12.5, STEEL, A_AZURE);
-      aFill(ctx, [-2.4, bodyY - 12, 2.8, bodyY - 12, 2.8, bodyY - 3, -2.4, bodyY - 3], A_AZURE, 1);
-      seg(ctx, 0.2, bodyY - 11.6, 0.2, bodyY - 3.4, 0.8, A_OR, 'butt');
-      ctx.save();
-      ctx.translate(0, bodyY - 7);
-      ctx.rotate(isAtk ? swing - 0.25 : -0.45 + idleBob * 0.04);
-      aSlash(ctx, 21, -0.7, 0.5, slash);
-      aLimb(ctx, -11, 0, 17, 0, 1.4, '#5c3c20');
-      const blade = [11, -1, 17, -6.8, 19.2, -1.4, 16, 4.8, 11, 1];
-      aFill(ctx, blade, STEEL_L, 1.2);
-      aHatch(ctx, blade, 15, 1.2, 0.45);
-      aFill(ctx, [16, -1.2, 22.6, 0, 16, 1.2], STEEL_L, 1);
-      aFill(ctx, [11.4, 0.8, 9.6, 4.6, 12.6, 1.2], STEEL_L, 0.9);
-      ctx.restore();
-      hHead(ctx, headLag + bodyY - 15, 'visor');
-      break;
-    }
-    case 'defender_mason': {
-      hTorso(ctx, bodyY, 12, 11.5, '#3b6ea5', null);
-      const apron = [-4.2, bodyY - 8.5, 4.2, bodyY - 8.5, 4.6, bodyY, -4.6, bodyY];
-      aFill(ctx, apron, '#7b5536', 1.2);
-      aHatch(ctx, apron, -0.6, 1.3, 0.5);
-      ctx.save();
-      ctx.translate(-4.5, bodyY - 8);
-      ctx.rotate(isAtk ? swing - 0.5 : -0.7 + idleBob * 0.06);
-      aLimb(ctx, 0, 2, 0, -10, 1.2, '#684424');
-      const head = [-4.4, -13.6, 4.4, -13.6, 4.6, -8.8, -4.6, -8.8];
-      aFill(ctx, head, '#8b9299', 1.2);
-      aHatch(ctx, head, -0.6, 1.2, 0.55);
-      ctx.restore();
-      aFill(ctx, [5, bodyY - 5, 10.6, bodyY - 3, 6.6, bodyY - 0.8], STEEL_L, 1.1);
-      hHead(ctx, headLag + bodyY - 14.5, 'bandana', { flutter: flut });
-      break;
-    }
     case 'invader_raider': {
       hTorso(ctx, bodyY, 12.5, 11.5, A_GULES, GU_D);
       hSword(ctx, -3, bodyY - 5, swing + 0.2, 13.5, slash);
@@ -597,13 +416,12 @@ const ORK_PAINTERS = {
   // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js)
 };
 const ORK_SHADOW = {};
-const RANGED = new Set(['defender_longbowman', 'defender_crossbowman', 'invader_archer']);
+const RANGED = new Set(['invader_archer']);
 const HEAVY = new Set();
 const TOPPLE_FWD = new Set();
 /** Where a melee blow lands, in unit-local space (feet origin, facing +X). */
 const REACH = {
-  defender_commander: [17, -10], defender_shieldbearer: [15, -10], defender_halberdier: [21, -12],
-  defender_mason: [11, -12], invader_raider: [15, -10], invader_knight: [17, -10],
+  invader_raider: [15, -10], invader_knight: [17, -10],
 };
 
 function hitStop(phase, hit) {
@@ -735,7 +553,7 @@ function deathFx(ctx, type, p, sx, sy) {
 }
 
 const WIDE_SPRITES = new Set([
-  'ork_wolf_rider', 'defender_halberdier', 'ork_shaman',
+  'ork_wolf_rider', 'ork_shaman',
   'ork_black', 'ork_savage', 'ork_boyz', 'ork_troll', 'ork_giant',
 ]);
 const _spriteCache = new Map();
@@ -894,11 +712,12 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
     state = 'idle', phase = 0, facing = 1, time = 0,
     buffed = false, flash = 0, scale = 1, seed = 0, fx = true,
   } = opts;
+  const horde = meta.faction !== 'defender'; // (registered painters: attackers and the garrison)
   const s = meta.baseScale * scale;
   ctx.save();
   ctx.translate(x, y);
   if (buffed && state !== 'death') {
-    if (ork) {
+    if (ork && horde) {
       const glow = 0.4 + 0.3 * Math.sin(time * 11 + seed);
       ctx.strokeStyle = `rgba(232, 62, 38, ${glow.toFixed(2)})`;
       ctx.lineWidth = 2;
@@ -920,7 +739,7 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
 
   if (fx && scale === 1 && type !== 'defender_commander') {
     const dead = state === 'death';
-    if (buffed && ork && !dead) {
+    if (buffed && ork && horde && !dead) {
       const bp = Math.sin(time * 8 + seed);
       ctx.scale(1 - 0.014 * bp, 1 + 0.022 * bp);
     }
@@ -961,7 +780,7 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
         const f = ((phase - 0.25) * 2 + 2) % 1;
         if (f < 0.35) dustPuff(ctx, (phase < 0.25 || phase >= 0.75 ? -1 : 1) * 4.5, 0, f / 0.35, type === 'ork_giant' ? 0.8 : 0.55);
       }
-      const q = fxPose(type, state, phase, time, seed, impactAt, flash, buffed, !!ork);
+      const q = fxPose(type, state, phase, time, seed, impactAt, flash, buffed, !!ork && horde);
       ctx.translate(q.dx, q.dy);
       ctx.rotate(q.rot);
       ctx.scale(q.sx, q.sy);
@@ -980,6 +799,12 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
 /** Round HUD / codex portrait, framed the same way as the classic portraits. */
 // per-unit portrait framing for tall or long silhouettes (shrink s, shift dx/dy in portrait sizes)
 const PORTRAIT_FRAME = {
+  defender_shieldbearer: { s: 0.76, dx: 0.02, dy: 0.02 },
+  defender_longbowman: { s: 0.76, dx: 0.04, dy: 0.02 },
+  defender_crossbowman: { s: 0.78, dx: 0.04, dy: 0.02 },
+  defender_halberdier: { s: 0.7, dx: 0.02, dy: 0.04 },
+  defender_mason: { s: 0.8, dx: 0.02, dy: 0.02 },
+  defender_commander: { s: 0.66, dx: 0.02, dy: 0.04 },
   ork_night_goblin: { s: 0.86, dx: 0, dy: 0.02 },
   ork_forest_goblin: { s: 0.74, dx: 0.02, dy: 0.04 },
   ork_cave_goblin: { s: 0.76, dx: 0, dy: 0.06 },
@@ -1041,6 +866,6 @@ export const WOODCUT_KIT = {
   trace, seg, aFill, aHatch, aXHatch, aLimb, aFeet, aSlash,
   swingCurve, spearJab, bowDraw, inkCurve,
   // human kit (used by design-proposal pages and future human painters)
-  hBoots, hTorso, hHead, hSword, hHeater, hRoundShield, hBow, hQuiver, hCrossbow,
+  hBoots, hTorso, hHead, hSword, hRoundShield, hBow, hQuiver,
   SKIN, STEEL, STEEL_D, STEEL_L, AZ, AZ_L, GU_D, SABLE, LEATHER,
 };

@@ -5,14 +5,14 @@
 export const ORK_UNIT_TYPES = {
   ork_night_goblin:  { id: 'ork_night_goblin',  name: 'Night Goblin',      faction: 'ork', hitPhase: 0.45, baseScale: 0.84, barY: -28, barW: 13 },
   ork_forest_goblin: { id: 'ork_forest_goblin', name: 'Forest Goblin',     faction: 'ork', hitPhase: 0.62, baseScale: 0.84, barY: -30, barW: 13 },
-  ork_savage:        { id: 'ork_savage',        name: 'Savage Ork',        faction: 'ork', hitPhase: 0.42, baseScale: 1.12, barY: -38, barW: 18 },
-  ork_black:         { id: 'ork_black',         name: 'Black Ork',         faction: 'ork', hitPhase: 0.55, baseScale: 1.20, barY: -42, barW: 22 },
+  ork_savage:        { id: 'ork_savage',        name: 'Savage Ork',        faction: 'ork', hitPhase: 0.42, baseScale: 1.02, barY: -38, barW: 18 },
+  ork_black:         { id: 'ork_black',         name: 'Black Ork',         faction: 'ork', hitPhase: 0.55, baseScale: 1.12, barY: -46, barW: 22 },
   ork_troll:         { id: 'ork_troll',         name: 'Troll',             faction: 'ork', hitPhase: 0.58, baseScale: 1.50, barY: -68, barW: 28 },
   ork_giant:         { id: 'ork_giant',         name: 'Giant',             faction: 'ork', hitPhase: 0.60, baseScale: 2.20, barY: -124, barW: 42 },
-  ork_shaman:        { id: 'ork_shaman',        name: 'Ork Shaman',        faction: 'ork', hitPhase: 0.60, baseScale: 1.06, barY: -42, barW: 16 },
+  ork_shaman:        { id: 'ork_shaman',        name: 'Ork Shaman',        faction: 'ork', hitPhase: 0.60, baseScale: 1.00, barY: -42, barW: 16 },
   ork_cave_goblin:   { id: 'ork_cave_goblin',   name: 'Cave Goblin',       faction: 'ork', hitPhase: 0.40, baseScale: 0.80, barY: -26, barW: 13 },
   ork_wolf_rider:    { id: 'ork_wolf_rider',    name: 'Goblin Wolf Rider', faction: 'ork', hitPhase: 0.50, baseScale: 1.00, barY: -38, barW: 20 },
-  ork_boyz:          { id: 'ork_boyz',          name: 'Orc Boyz',          faction: 'ork', hitPhase: 0.48, baseScale: 1.12, barY: -38, barW: 18 },
+  ork_boyz:          { id: 'ork_boyz',          name: 'Orc Boyz',          faction: 'ork', hitPhase: 0.48, baseScale: 1.06, barY: -38, barW: 18 },
 };
 
 export function isOrkType(type) {
