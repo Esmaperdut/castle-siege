@@ -261,6 +261,8 @@ h2 {
 .codex-card.dwarf .codex-card-title { color: #f3b878; }
 .codex-card.rat { border-color: rgba(178, 120, 186, 0.5); }
 .codex-card.rat .codex-card-title { color: #dba9e0; }
+.codex-card.sunless { border-color: rgba(238, 75, 147, 0.5); }
+.codex-card.sunless .codex-card-title { color: #ff9cc6; }
 .codex-note { margin: 0 0 0.8em; }
 .codex-lore { margin: 0.3em 0 0; padding-left: 1.1em; font-size: 0.64em; line-height: 1.35; color: #d8ccb0; }
 .codex-lore li { margin-bottom: 0.15em; }

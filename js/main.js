@@ -20,7 +20,8 @@ import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { LILY_UNIT_TYPES } from './lilyMeta.js';
 import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
 import { RAT_UNIT_TYPES } from './ratMeta.js';
-import { LILY_TYPES, DWARF_TYPES, RAT_TYPES } from './config.js';
+import { SUNLESS_UNIT_TYPES } from './sunlessMeta.js';
+import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES } from './config.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
@@ -144,7 +145,7 @@ function paintCodexPortrait(cvP, type, size) {
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
   drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
-  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : 'rgba(240, 202, 114, 0.55)';
+  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : SUNLESS_UNIT_TYPES[type] ? 'rgba(238, 75, 147, 0.7)' : 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
@@ -183,6 +184,16 @@ const ART_ONLY = {
       engineCard('Rowboat Ram', 'An upturned boat on wheels. Its log ends in a rat\'s head with iron teeth.', 'Same size as every other ram'),
     ],
   },
+  sunless: {
+    types: SUNLESS_TYPES,
+    note: 'Raiders from a land where the sun stopped rising: few men, and each one a serious fight. Queen Hravna has not marched yet, so you will not meet them in battle.',
+    engines: [
+      engineCard('Black Sun', 'An iron sun on a mast. It does no damage, but night falls on the stretch of wall it faces, and bowmen cannot shoot what they cannot see.', 'Only the Sunless have one'),
+      engineCard('Spruce Ladder', 'Two trunks with the branch stubs still on, bone rungs, and harpoon heads for hooks.', 'Same size as every other ladder'),
+      engineCard('Stave Tower', 'Black planks, a skirt of shingles, burning windows, and antlers at the corners.', 'Same size as every other tower'),
+      engineCard('Fallen Star Ram', 'Poles under pale hides. Its log ends in a burning piece of the sky.', 'Same size as every other ram'),
+    ],
+  },
 };
 const CODEX_TABS = [
   { id: 'garrison', label: 'Garrison' },
@@ -192,6 +203,7 @@ const CODEX_TABS = [
   { id: 'lily', label: 'Lily Kingdom' },
   { id: 'dwarf', label: 'Grudge Hold' },
   { id: 'rat', label: 'Undercity' },
+  { id: 'sunless', label: 'Sunless' },
   { id: 'warlords', label: 'Warlords' },
   { id: 'controls', label: 'Controls' },
 ];
