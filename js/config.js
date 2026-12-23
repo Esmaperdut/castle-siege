@@ -5,6 +5,7 @@
 import { LILY_UNITS } from './lilyMeta.js';
 import { DWARF_UNITS } from './dwarfMeta.js';
 import { RAT_UNITS } from './ratMeta.js';
+import { SUNLESS_UNITS } from './sunlessMeta.js';
 
 // ---------------------------------------------------------------- loop / match
 export const FIXED_DT = 1 / 60;
@@ -249,6 +250,10 @@ export const INVADERS = {
   // Art and first-guess stats only (js/ratMeta.js says what is missing).
   ...RAT_UNITS,
 
+  // ------------------------------------------------------------ THE SUNLESS (northern raiders)
+  // Art and first-guess stats only (js/sunlessMeta.js says what is missing).
+  ...SUNLESS_UNITS,
+
   // ------------------------------------------------------------ THE UNDEAD HOST
   // Faction rule: skeletons that are SHOT down (arrows, bolts) fall into a bone pile and
   // REASSEMBLE a few seconds later at half health (once). Blades, halberds, boiling oil,
@@ -305,6 +310,7 @@ export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].fact
 export const LILY_TYPES = Object.keys(LILY_UNITS);
 export const DWARF_TYPES = Object.keys(DWARF_UNITS);
 export const RAT_TYPES = Object.keys(RAT_UNITS);
+export const SUNLESS_TYPES = Object.keys(SUNLESS_UNITS);
 
 // Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
 export const UNDEAD_SIEGE = {

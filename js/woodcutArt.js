@@ -413,7 +413,7 @@ function paintHuman(ctx, type, k) {
 // impact bursts, heavy footfall dust, hit recoil, frenzy tremble and a staged death.
 // =====================================================================================
 const ORK_PAINTERS = {
-  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js)
+  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js, sunlessArt.js)
 };
 const ORK_SHADOW = {};
 const RANGED = new Set(['invader_archer']);
@@ -850,6 +850,14 @@ const PORTRAIT_FRAME = {
   rat_glider: { s: 0.52, dx: 0.02, dy: 0.12 },
   rat_tangle: { s: 0.54, dx: 0.02, dy: 0.04 },
   rat_piper: { s: 0.66, dx: 0, dy: 0.06 },
+  sunless_reaver: { s: 0.78, dx: 0, dy: 0.04 },
+  sunless_harpooner: { s: 0.78, dx: 0, dy: 0.04 },
+  sunless_sworn: { s: 0.66, dx: 0, dy: 0.14 },
+  sunless_halfbear: { s: 0.72, dx: 0, dy: 0.04 },
+  sunless_elk: { s: 0.56, dx: 0.12, dy: 0.24 },
+  sunless_raven: { s: 0.6, dx: 0.02, dy: 0.42 },
+  sunless_mammoth: { s: 0.44, dx: 0.22, dy: 0.26 },
+  sunless_queen: { s: 0.56, dx: 0, dy: 0.06 },
 };
 export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);
