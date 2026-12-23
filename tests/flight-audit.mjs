@@ -6,12 +6,15 @@
 //   F4  a bomber drops its bombs, goes home, loads and comes again; it never lands
 //   F5  flyers keep apart in the air
 //   F6  shot down, it falls to the ground; routed, it leaves by air
+//   F8  sent to a gate, a tower, the wall, the yard, the hold, a bowman, a mason or the Commander, it lands
+//       there, with two seconds' notice at least
 //   F7  the warlords with flyers play whole matches with nobody left inside masonry
 //
 //   node tests/flight-audit.mjs            all of it
 //   node tests/flight-audit.mjs greyhorn   one castle;  ...  greyhorn:perrin   one match
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { landOrder } from '../js/sim/landing.js';
 import { G, STEP, CASTLES, CONFIG } from './lab/headless.mjs';
 
 const DT = 1 / 60;
@@ -103,6 +106,31 @@ for (const castle of names) {
     for (const u of us) u.routing = true;
     run(g, 14);
     check('F6', us.every((u) => u.remove || !g.invaders.includes(u)), `${who}: still about after the rout`);
+  }
+
+  // where its warlord sends it
+  const near = (g, u, pts) => Math.min(...pts.map((p) => dist(p, u)));
+  const mids = (g, kind, side) => { const all = g.castle.segments.filter((s) => !s.inner && (kind !== 'gate' || s.kind === 'gate')), own = all.filter((s) => s.side === side); return (own.length ? own : all).map((s) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 })); };
+  const THERE = {
+    gate: (g, u, side) => u.layer === 1 && near(g, u, mids(g, 'gate', side)) < 75,
+    tower: (g, u) => u.layer === 1 && near(g, u, g.castle.towers.map((t) => ({ x: t.x, y: t.y }))) < 55,
+    wall: (g, u) => u.layer === 1 && near(g, u, g.castle.dockSlots.map((k) => k.rampartPt)) < 60,
+    yard: (g, u, side) => u.layer === 0 && near(g, u, mids(g, 'any', side)) < 190,
+    keep: (g, u) => u.layer === 0 && near(g, u, g.keeps.map((k) => ({ x: k.def.x + k.def.w / 2, y: k.def.y + k.def.h }))) < 90,
+    bow: (g, u) => near(g, u, g.defenders.filter((d) => d.cfg.ranged)) < 75,
+    mason: (g, u) => near(g, u, g.defenders.filter((d) => d.cfg.repair)) < 75,
+    commander: (g, u) => near(g, u, [g.commander]) < 75,
+  };
+  for (const cfg of flyers.filter((c) => !c.fly.bombs)) for (const [at, there] of Object.entries(THERE)) {
+    const g = field(castle);
+    g.gold = 999; G.tryStation(g, 'defender_mason');
+    run(g, 6);
+    const roads = g.castle.approachRoads, road = roads[Object.keys(THERE).indexOf(at) % roads.length];
+    const us = [0, 1].map(() => { const u = G.spawnInvader(g, cfg.id, road.id); u.land = landOrder(at, road.side); u.hp = u.maxHp = 1e5; return u; });
+    const t0 = g.time; let first = null;
+    run(g, 25, () => { for (const u of us) if (u._landed && !u._was) { u._was = true; first ??= g.time - t0; check('F8', there(g, u, road.side), `${castle} ${cfg.id} sent to ${at}: down at ${u.x | 0},${u.y | 0} L${u.layer}`); } return us.every((u) => u._was); });
+    check('F8', us.every((u) => u._was), `${castle} ${cfg.id} sent to ${at}: never landed`);
+    check('F8', first > 2, `${castle} ${cfg.id} sent to ${at}: down after ${first && first.toFixed(1)}s`);
   }
 
   // arrows reach it, oil does not; shot down it falls

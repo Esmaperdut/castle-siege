@@ -15,6 +15,7 @@
 //   hunts   'bow': bowmen first
 //   slam    { r, dmg, push } what its landing does to those around it
 //   bombs   { n, r, dmg, load } it never lands: a bomb over each of n of them, then home to load
+// and its warlord may say where it first comes down (`u.land`: sim/landing.js).
 // So: a Pegasus is { floor: 0 }, a Griffin's leap { floor: 1, reach }, a Steam-Copter { bombs }.
 import { WORLD_W, WORLD_H } from '../castles.js';
 import { bodyRadius, MOVE } from '../config.js';
@@ -24,6 +25,7 @@ import { sfxAt, setFacing, nearestLiveKeep } from './state.js';
 import { inCourtyard } from './movement.js';
 import { applyDamage, endAttack, fireProjectile } from './combat.js';
 import { knockBack } from './knock.js';
+import { orderedGoal } from './landing.js';
 import { FCELL, FCOLS, fineGrid, sizeClass } from './flow.js';
 
 export const AIR = 2;
@@ -32,6 +34,7 @@ const CLIMB = 0.8;    // s from the ground to its height
 const LANDED = 0.4;   // s it takes to fold its wings and rise from the landing
 const REST = 4;       // s on its feet before it takes wing again
 const NEAR = 120;     // px: with a foe this near it stays and fights
+const NOTICE = 2.6;   // s in the air, at least, for one that comes from off the map: time to see where it will land
 const LOOK = 0.5;     // s between looks at where its prey has gone
 const smooth = (k) => k * k * (3 - 2 * k);
 
@@ -102,17 +105,21 @@ function edgeFrom(u) {
 /** Where it flies to now: { prey, to }, or null when there is nothing for it. */
 function aim(g, u) {
   const { floor, bombs } = u.cfg.fly;
+  if (u.land) {
+    const goal = orderedGoal(g, u, (x, y, f, from) => landingSpot(g, u, x, y, f, from), (d) => onFeet(u) + bodyRadius(d) + 3);
+    if (goal) return goal;
+  }
   const p = prey(g, u, bombs && u.air ? u.air.last : null);
   if (p && bombs) return { prey: p, to: { x: p.x, y: p.y } };
   if (p) {
     const to = landingSpot(g, u, p.x, p.y, floor, onFeet(u) + bodyRadius(p) + 3);
-    if (to) return { prey: p, to };
+    if (to) return { prey: p, to, floor };
   }
   // an empty yard: down at the hold's door
   if (floor === 0 && !u._landed) {
     const k = nearestLiveKeep(g, u.x, u.y);
     const to = k && landingSpot(g, u, k.def.x + k.def.w * 0.5, k.def.y + k.def.h, 0, 20);
-    if (to) return { prey: null, to };
+    if (to) return { prey: null, to, floor };
   }
   return null;
 }
@@ -136,7 +143,7 @@ export function updateFlight(g, u, dt) {
     if (landing(u, g)) { u.state = 'idle'; return true; }
     if (u.climbing || u.descending || u.ladderId || u.towerId) return false;
     if (!u.routing) {
-      if (g.time < (u._flyAt || 0) || (fly.reach && !u.entered)) return false;
+      if (g.time < (u._flyAt || 0) || (fly.reach && !u.entered && !u.land)) return false;
       if (u._landed && foeNear(g, u)) return false;
       u._flyAt = g.time + LOOK;
     }
@@ -144,6 +151,10 @@ export function updateFlight(g, u, dt) {
     if (!goal) return !!fly.bombs; // (it never walks)
     // (one that comes from off the map comes in on the wing)
     u.air = { t: u.entered ? -CROUCH : CLIMB, h: 0, k: 0, lookT: g.time + LOOK, left: fly.bombs ? fly.bombs.n : 0, home: !!u.routing, last: null, ...goal };
+    if (!u.entered && !fly.bombs) { // (from as far off as that takes)
+      const dx = u.x - goal.to.x, dy = u.y - goal.to.y, d = Math.hypot(dx, dy) || 1, far = Math.max(d, fly.speed * NOTICE);
+      u.x = goal.to.x + dx / d * far; u.y = goal.to.y + dy / d * far;
+    }
     u._meleeTargetId = null;
     endAttack(u);
   }
@@ -162,7 +173,7 @@ export function updateFlight(g, u, dt) {
   if (!a.home && d > down && g.time >= a.lookT) {
     a.lookT = g.time + LOOK;
     const goal = aim(g, u);
-    if (goal) { a.prey = goal.prey; a.to = goal.to; d = dist(u.x, u.y, a.to.x, a.to.y); }
+    if (goal) { a.prey = goal.prey; a.to = goal.to; a.floor = goal.floor; d = dist(u.x, u.y, a.to.x, a.to.y); }
   }
   a.k = smooth(clamp(Math.min(a.t / CLIMB, down ? d / down : 1), 0, 1));
   a.h = fly.high * a.k;
@@ -195,13 +206,14 @@ export function updateFlight(g, u, dt) {
 }
 
 function land(g, u, fly) {
-  u.layer = fly.floor;
+  u.layer = u.air.floor;
+  u.land = null; // (its order is carried out)
   u.air = null;
   u._landed = true;
   u.landT = g.time;
   u._flyAt = g.time + REST;
   u.state = 'idle';
-  if (fly.floor === 1) { u.onRampart = true; u.rampartRaidUntil = g.time + 12; }
+  if (u.layer === 1) { u.onRampart = true; u.rampartRaidUntil = g.time + 12; }
   emitRing(g.fx, u.x, u.y, { r0: 8, r1: fly.slam ? fly.slam.r : 26, life: 0.5, color: 'rgba(205, 180, 130, 0.9)', width: fly.slam ? 4 : 2.5 });
   emitBurst(g.fx, u.x, u.y, { count: fly.slam ? 14 : 7, kind: 'dust', color: '#d8cba6', speed: fly.slam ? 110 : 70, life: 0.6, size: 4, gravity: 40 });
   sfxAt(g, u, fly.slam ? 'giantStomp' : 'landing');

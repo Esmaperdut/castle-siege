@@ -21,7 +21,7 @@ export const alive = (g, type) => g.invaders.reduce((n, u) => n + (u.type === ty
  */
 export function court(director, g, rand, host, lines, archers) {
   const roleFor = (type) => (archers.includes(type) ? 'archer' : 'assault');
-  const st = { pct: 0, cd: 0, full: 0, talkT: 30, cmdDead: false };
+  const st = { waits: [], pct: 0, cd: 0, full: 0, talkT: 30, cmdDead: false };
   const say = (key, opts) => {
     const a = lines[key];
     return bark(g, a[Math.floor(rand() * a.length) % a.length], opts);
@@ -34,6 +34,7 @@ export function court(director, g, rand, host, lines, archers) {
     /** Once a tick: talks now and then, and calls `spend` when the meter is full. */
     tick(dt, cooldown, spend) {
       if (st.cd > 0) st.cd -= dt;
+      for (const w of st.waits.splice(0)) if (w.test() || director.elapsed >= w.by) w.run(); else st.waits.push(w);
       if (st.pct >= 100 && st.cd <= 0 && director.elapsed < FINAL_WAVE_SECONDS + 20) {
         st.pct = 0;
         st.cd = cooldown;
@@ -46,8 +47,10 @@ export function court(director, g, rand, host, lines, archers) {
       st.talkT -= dt;
       if (st.talkT <= 0) { st.talkT = 30 + rand() * 14; say(director.elapsed > 200 ? 'late' : 'chatter'); }
     },
-    /** Waves from short rows: [side, type, count, gap]. */
-    waves: (rows) => rows.map(([side, type, n, gap = 0.45]) => ({ side, type, role: roleFor(type), count: n < 3 ? n : Math.round(n * host), gap })),
+    /** Once `test` holds, or after `most` seconds anyway: `run` (a stroke that waits for its moment). */
+    when(test, most, run) { st.waits.push({ test, by: director.elapsed + most, run }); },
+    /** Waves from short rows: [side, type, count, gap, where its flyers land (sim/landing.js)]. */
+    waves: (rows) => rows.map(([side, type, n, gap = 0.45, land]) => ({ land, side, type, role: roleFor(type), count: n < 3 ? n : Math.round(n * host), gap })),
     set(surge, waves) { surge.sides = [...new Set(waves.map((w) => w.side))]; surge.waves = waves; },
     /** A few at a time between assaults, from a table of weights. */
     send(side, table, n) {

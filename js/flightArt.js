@@ -17,6 +17,27 @@ export const onTheWing = (u, now) => !!(u.cfg && u.cfg.fly) && (!!u.air || now -
 /** Px its picture is above its place on the ground. */
 export const heightOf = (u) => (u.air ? u.air.h : 0);
 
+const WARN_S = 2.2; // s before it comes down that its mark shows
+/** Where it is about to come down: a shadow that closes in; as wide as its landing hits, if it does. */
+export function drawLandingMark(ctx, u, time) {
+  const a = u.air, fly = u.cfg.fly;
+  if (!a || a.home || a.t < 0 || fly.bombs || u.state === 'death') return;
+  const left = Math.hypot(a.to.x - u.x, a.to.y - u.y) / (fly.speed * 0.8);
+  if (left > WARN_S) return;
+  const k = sm(1 - left / WARN_S), r = fly.slam ? fly.slam.r : 24;
+  ctx.save();
+  ctx.translate(a.to.x, a.to.y);
+  ctx.scale(1, 0.62);
+  ctx.fillStyle = `rgba(28, 18, 12, ${(0.12 + 0.24 * k).toFixed(3)})`;
+  ctx.beginPath(); ctx.arc(0, 0, r * (0.35 + 0.4 * k), 0, 7); ctx.fill();
+  ctx.strokeStyle = `rgba(214, 74, 52, ${(0.35 + 0.5 * k).toFixed(3)})`;
+  ctx.lineWidth = 2.6;
+  ctx.setLineDash([9, 6]);
+  ctx.lineDashOffset = -time * 22;
+  ctx.beginPath(); ctx.arc(0, 0, r * (1.35 - 0.35 * k), 0, 7); ctx.stroke();
+  ctx.restore();
+}
+
 export function drawFlight(ctx, u, now, time) {
   const a = u.air, fly = u.cfg.fly;
   const o = { h: heightOf(u), facing: u.facing, time, seed: u.id };

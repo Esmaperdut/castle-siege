@@ -56,12 +56,12 @@ export const LILY_UNITS = {
     id: 'lily_pegasus', name: 'Pegasus Knight', faction: 'lily', hp: 120, dmg: 16, range: 36, atkDur: 1.3,
     speed: 72, bounty: 30, chip: 6, noClimb: true, aggroR: 240,
     fly: { floor: 0, speed: 92, high: 58, hunts: 'bow' },
-    blurb: 'FLIES over your walls and lands in the courtyard to hunt bowmen. In the air only arrows and bolts reach him: his shadow shows where he is. Keep a few blades in the yard.',
+    blurb: 'FLIES over your walls and lands where his lord sends him, a tower or the courtyard, to hunt bowmen. In the air only arrows and bolts reach him: his shadow shows where he is. Keep a few blades in the yard.',
   },
   lily_griffin: {
     id: 'lily_griffin', name: 'Royal Griffin', faction: 'lily', hp: 450, dmg: 32, range: 38, atkDur: 1.9,
     speed: 31, bounty: 55, chip: 26, noClimb: true,
     fly: { floor: 1, speed: 130, high: 56, reach: 250, slam: { r: 48, dmg: 14, push: 26 } },
-    blurb: 'The king\'s own beast. It walks with the army, then LEAPS onto the rampart: the landing throws back everyone close. It goes on leaping to whoever is left up there.',
+    blurb: 'The king\'s own beast. It walks with the army and LEAPS onto the rampart, or flies straight to the spot it is sent to: the landing throws back everyone close. It goes on leaping to whoever is left up there.',
   },
 };

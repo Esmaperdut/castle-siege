@@ -51,7 +51,7 @@ const INVADERS = unitShape([
   'frenzyRate', 'frenzySpeed', '_mobShown', 'boneT', 'risingT', 'reassembled', 'risen',
   'routing', '_stairUpStall',
   'rampartRaidUntil', '_keepStairId',
-  'air', 'landT', '_flyAt', '_landed', 'ward', 'blessT',
+  'air', 'landT', '_flyAt', '_landed', 'land', 'ward', 'blessT',
   'kegSet', '_fleeFrom', 'grudges', '_blows', '_atGun', 'body', '_offX', '_offY',
 ]);
 

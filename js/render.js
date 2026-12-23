@@ -24,7 +24,7 @@ import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
 import { SIEGE, TOWER_CREW } from './config.js';
 import { drawLilyBlessing } from './lilyArt.js';
 import { bomb, keg } from './dwarfArt.js';
-import { drawFlight, heightOf, onTheWing } from './flightArt.js';
+import { drawFlight, drawLandingMark, heightOf, onTheWing } from './flightArt.js';
 import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
 import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
 import { drawParticles, drawPopups } from './particles.js';
@@ -1213,6 +1213,7 @@ export function renderWorld(ctx, g, uiState = null) {
   for (const zh of zoneHighlights) {
     if (zh.zone.layer === 1) drawZoneOverlay(ctx, g, zh.zone, { ...zh, t });
   }
+  for (const u of air) drawLandingMark(ctx, u, t);
   drawFootMarkers(ctx, g, ground);
   drawFootMarkers(ctx, g, upper);
   const all = towers;

@@ -52,6 +52,7 @@ function valmontPersona(director, g, rand) {
       'My compliments to your masons. Lovely brickwork.',
       'Swords, please. Bows are for rabbits.',
     ],
+    griffin: ['And from ABOVE, the king\'s own beast! One does like to be thorough.', 'You kept looking at the ram. How polite of you!'],
     late: ['You are the finest hosts I have ever besieged.'],
     charge: ['ENOUGH! Lances! Teach them courtesy!', 'I have asked NICELY! CHARGE!'],
   });
@@ -112,7 +113,7 @@ function valmontPersona(director, g, rand) {
         1: [[s0, 'ram', 1], [s0, 'lily_footman', 8, 0.35], [s0, 'lily_knight', 2, 0.6], [s0, 'lily_bowman', 3, 0.7], [s1, 'ladder', 1], [s1, 'lily_footman', 4]],
         2: [[s0, 'ram', 1], [s0, 'lily_knight', 5, 0.5], [s0, 'lily_footman', 5], [s0, 'lily_bowman', 4, 0.6], [s0, 'lily_maiden', 1], [s1, 'ladder', 1], [s1, 'lily_footman', 5]],
         3: [[s0, 'ram', 2, 3], [s0, 'lily_knight', 5, 0.5], [s0, 'lily_tourney', 5, 0.4], [s0, 'lily_footman', 4], [s0, 'lily_maiden', 1], [s1, 'tower', 1], [s1, 'lily_footman', 5], [s1, 'lily_bowman', 4, 0.6]],
-        4: [[s0, 'ram', 2, 3], [s0, 'lily_knight', 7, 0.45], [s0, 'lily_tourney', 6, 0.35], [s0, 'lily_griffin', 1], [s0, 'lily_maiden', 2, 1], [s0, 'lily_bowman', 4, 0.6], [s1, 'tower', 1], [s1, 'lily_footman', 7], [s1, 'lily_knight', 3, 0.6]],
+        4: [[s0, 'ram', 2, 3], [s0, 'lily_knight', 7, 0.45], [s0, 'lily_tourney', 6, 0.35], [s0, 'lily_maiden', 2, 1], [s0, 'lily_bowman', 4, 0.6], [s1, 'tower', 1], [s1, 'lily_footman', 7], [s1, 'lily_knight', 3, 0.6]],
       }[surge.tier]));
       const where = SIDE[s0] || 'main';
       bark(g, [
@@ -123,6 +124,15 @@ function valmontPersona(director, g, rand) {
       ][surge.tier - 1], { force: true, dur: 5 });
     },
     beforeLaunch(surge) {
+      if (surge.tier === 4) {
+        // his last knock comes from two sides: the Griffin lands on that gate as the first ram strikes it
+        const gate = st.gate;
+        const struck = () => g.sieges.some((s) => s.kind === 'ram' && s.state === 'attack' && g.segmentById.get(s.segId).side === gate);
+        c.when(struck, 19, () => {
+          c.say('griffin', { force: true, mood: 'glee' });
+          director.scheduleWave({ side: gate, type: 'lily_griffin', role: 'assault', land: 'gate' });
+        });
+      }
       if (surge.tier === 4) { st.pct = 100; st.cd = 0; }
       if (surge.tier === 2) c.say('ram', { force: true, mood: 'rage' });
     },
@@ -148,6 +158,7 @@ function ysoldePersona(director, g, rand) {
       'Your walls are tired. Let them lie down.',
       'Listen. The frogs have stopped.',
     ],
+    griffin: ['You sent someone to close it. How kind. Let him rest now.', 'Leave the stones where they fell, child.'],
     late: ['How long you hold your breath. Let it go.'],
     miracle: ['RISE, my children. You are not hurt. You were never hurt.', 'The water rises! Drink, and stand!'],
   });
@@ -202,11 +213,19 @@ function ysoldePersona(director, g, rand) {
         1: [[s0, 'lily_peasant', 11, 0.25], [s0, 'ladder', 1], [s0, 'lily_maiden', 1], [s1, 'lily_peasant', 9, 0.25], [s1, 'ladder', 1], [s1, 'lily_bowman', 3, 0.6]],
         2: [[s0, 'lily_peasant', 12, 0.25], [s0, 'ladder', 1], [s0, 'lily_maiden', 1], [s0, 'lily_footman', 4], [s1, 'lily_peasant', 10, 0.25], [s1, 'ladder', 1], [s1, 'lily_maiden', 1], [s1, 'lily_bowman', 4, 0.6]],
         3: [[s0, 'tower', 1], [s0, 'lily_peasant', 12, 0.25], [s0, 'lily_maiden', 2, 1], [s0, 'lily_knight', 3, 0.6], [s0, 'lily_bowman', 4, 0.6], [s1, 'ram', 1], [s1, 'lily_peasant', 12, 0.25], [s1, 'lily_footman', 5], [s1, 'lily_maiden', 1], [s2, 'ladder', 1], [s2, 'lily_peasant', 8, 0.25]],
-        4: [[s0, 'tower', 1], [s0, 'ladder', 1], [s0, 'lily_peasant', 14, 0.2], [s0, 'lily_knight', 5, 0.5], [s0, 'lily_maiden', 2, 1], [s0, 'lily_griffin', 1], [s1, 'ladder', 1], [s1, 'ram', 1], [s1, 'lily_peasant', 12, 0.2], [s1, 'lily_footman', 6], [s1, 'lily_maiden', 2, 1], [s1, 'lily_bowman', 5, 0.5], [s2, 'ladder', 1], [s2, 'lily_peasant', 10, 0.25]],
+        4: [[s0, 'tower', 1], [s0, 'ladder', 1], [s0, 'lily_peasant', 14, 0.2], [s0, 'lily_knight', 5, 0.5], [s0, 'lily_maiden', 2, 1], [s1, 'ladder', 1], [s1, 'ram', 1], [s1, 'lily_peasant', 12, 0.2], [s1, 'lily_footman', 6], [s1, 'lily_maiden', 2, 1], [s1, 'lily_bowman', 5, 0.5], [s2, 'ladder', 1], [s2, 'lily_peasant', 10, 0.25]],
       }[surge.tier]));
     },
     beforeLaunch(surge) {
-      if (surge.tier === 4) { st.pct = 100; st.cd = 6; } // (once her last crusade is on the field)
+      if (surge.tier === 4) {
+        st.pct = 100; st.cd = 6; // (once her last crusade is on the field)
+        // the Griffin waits for a hole in the wall, and comes down on the men sent to close it
+        const open = () => g.castle.segments.some((s) => !s.inner && g.breached.has(s.id)) && g.defenders.some((d) => d.cfg.repair && d.state !== 'death');
+        c.when(open, 19, () => {
+          c.say('griffin', { force: true });
+          director.scheduleWave({ side: weak()[0], type: 'lily_griffin', role: 'assault', land: 'mason' });
+        });
+      }
       bark(g, [
         'Go to them, children. Gently.',
         'Light the candles. Walk where I walk.',
@@ -284,19 +303,19 @@ function perrinPersona(director, g, rand) {
       const [s0, s1 = s0] = weak(intel);
       const busy = director.rankedSides('weakest', intel).map((r) => r.side).pop() || s0; // where most of the garrison stands
       c.set(surge, c.waves({
-        1: [[busy, 'lily_footman', 8, 0.35], [busy, 'lily_bowman', 5, 0.5], [busy, 'ladder', 1], [s0, 'lily_pegasus', 2, 0.6]],
-        2: [[busy, 'ram', 1], [busy, 'lily_footman', 7, 0.4], [busy, 'lily_bowman', 5, 0.5], [busy, 'lily_griffin', 1], [s0, 'lily_pegasus', 3, 0.6], [s0, 'ladder', 1], [s0, 'lily_footman', 4]],
-        3: [[busy, 'tower', 1], [busy, 'lily_footman', 7, 0.4], [busy, 'lily_knight', 3, 0.6], [busy, 'lily_bowman', 6, 0.45], [busy, 'lily_maiden', 1], [s0, 'lily_pegasus', 6, 0.5], [s1, 'ladder', 1], [s1, 'lily_footman', 5]],
-        4: [[busy, 'ram', 1], [busy, 'lily_knight', 5, 0.5], [busy, 'lily_footman', 8, 0.35], [busy, 'lily_bowman', 6, 0.45], [busy, 'lily_griffin', 2, 2], [s0, 'lily_pegasus', 8, 0.4], [s1, 'tower', 1], [s1, 'lily_footman', 6], [s1, 'lily_knight', 3, 0.6]],
+        1: [[busy, 'lily_footman', 8, 0.35], [busy, 'lily_bowman', 5, 0.5], [busy, 'ladder', 1], [s0, 'lily_pegasus', 2, 0.6, 'tower']],
+        2: [[busy, 'ram', 1], [busy, 'lily_footman', 7, 0.4], [busy, 'lily_bowman', 5, 0.5], [busy, 'lily_griffin', 1, 0, 'gate'], [s0, 'lily_pegasus', 3, 0.6, 'bow'], [s0, 'ladder', 1], [s0, 'lily_footman', 4]],
+        3: [[busy, 'tower', 1], [busy, 'lily_footman', 7, 0.4], [busy, 'lily_knight', 3, 0.6], [busy, 'lily_bowman', 6, 0.45], [busy, 'lily_maiden', 1], [s0, 'lily_pegasus', 3, 0.5, 'tower'], [s1, 'lily_pegasus', 3, 0.5, 'yard'], [s1, 'ladder', 1], [s1, 'lily_footman', 5]],
+        4: [[busy, 'ram', 1], [busy, 'lily_knight', 5, 0.5], [busy, 'lily_footman', 8, 0.35], [busy, 'lily_bowman', 6, 0.45], [busy, 'lily_griffin', 1, 0, 'gate'], [s1, 'lily_griffin', 1, 0, 'wall'], [s0, 'lily_pegasus', 3, 0.4, 'tower'], [s0, 'lily_pegasus', 3, 0.4, 'yard'], [s1, 'lily_pegasus', 2, 0.4, 'commander'], [s1, 'tower', 1], [s1, 'lily_footman', 6], [s1, 'lily_knight', 3, 0.6]],
       }[surge.tier]));
     },
     beforeLaunch(surge) {
       if (surge.tier === 4) { st.pct = 100; st.cd = 8; }
       bark(g, [
-        'Now hush, now hush! The curtain\'s high! Please keep your eyes OFF the sky.',
-        'Act Two! My feathered friend can leap. I hope your ramparts weren\'t too steep!',
-        'Three verses in, and none have slept! Let\'s see how well your yard is kept!',
-        'The last act now, and all my best! Fly, ladies, gentlemen, and rest!',
+        'Now hush, now hush! The curtain\'s high! My riders like your TOWERS. Bye!',
+        'Act Two! One lands upon your GATE. I\'d warn the men on top. Too late!',
+        'Three verses in! The tower, the YARD! Oh, looking both ways IS so hard!',
+        'The last act! Two of mine are sent to greet your COMMANDER. Compliment!',
       ][surge.tier - 1], { force: true, mood: 'rage' });
     },
     rollTowerSquad: () => c.squad('lily_knight', 'lily_footman'),

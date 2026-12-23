@@ -2,6 +2,7 @@
 // Adaptive, personality-driven Siege Director ("Lord Ironmaw" vs "Lady Vesper").
 // Pure scheduling: every spawn funnels through the game's own entity APIs.
 
+import { landOrder } from './sim/landing.js';
 import { SURGE_TELEGRAPH, SURGE_BADGE_TIME, TRICKLE, FINAL_WAVE_SECONDS } from './config.js';
 import { clamp, lerp, dist } from './utils.js';
 import { ORK_PERSONAS } from './orkDirectors.js';
@@ -267,7 +268,7 @@ export function createSiegeDirector(g) {
     },
 
     scheduleWave(wave, baseDelay = 0) {
-      const { road, type, role, count = 1, gap = 0.5, side } = wave;
+      const { road, type, role, count = 1, gap = 0.5, side, land } = wave;
       for (let i = 0; i < count; i++) {
         const siege = type === 'ladder' || type === 'tower' || type === 'ram' || type === 'cannon';
         const delay = baseDelay + (siege ? i * gap : 0);
@@ -278,7 +279,8 @@ export function createSiegeDirector(g) {
         } else {
           director.at(delay, () => {
             const r = road || director.pickRoad(side).id;
-            g.spawnInvader(type, r, role || 'assault');
+            const u = g.spawnInvader(type, r, role || 'assault');
+            if (u && land) u.land = landOrder(land, side); // (where a flyer is to come down)
           });
         }
       }
