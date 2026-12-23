@@ -50,14 +50,27 @@ function battleCard(b) {
   let which = 'new';
   let at = 0;
   const play = btn('PLAY', () => (playing && playing.card === card ? stop() : start(at)));
-  const pick = (w) => { which = w; bOld.classList.toggle('on', w === 'old'); bNew.classList.toggle('on', w === 'new'); if (playing && playing.card === card) playing.mix(w); draw(); };
+  const pick = (w) => { which = w; bOld.classList.toggle('on', w === 'old'); bNew.classList.toggle('on', w === 'new'); bAge.classList.toggle('on', w === 'aged'); if (playing && playing.card === card) playing.mix(w); draw(); };
   const bOld = btn('OLD', () => pick('old'));
   const bNew = btn('NEW', () => pick('new'));
-  bar.append(play, bOld, bNew, status);
+  const bAge = btn('NEW, AFTER HOURS OF PLAY', async () => { // rendered when first asked for
+    if (!r) return;
+    stop();
+    if (!r.aged) {
+      bAge.disabled = play.disabled = true;
+      status.textContent = 'Preparing…';
+      r.aged = await renderBattle(b, 'new', { age: 1 });
+      r.gain.aged = r.gain.new; // as loud as it really is
+      bAge.disabled = play.disabled = false;
+      status.textContent = '';
+    }
+    pick('aged');
+  });
+  bar.append(play, bOld, bNew, bAge, status);
   card.append(bar, cv);
 
   // rendered one battle after another as the page opens (each takes some seconds)
-  play.disabled = true;
+  play.disabled = bAge.disabled = true;
   status.textContent = 'Preparing…';
   card.prepare = async () => {
     const [old, neu] = await Promise.all([renderBattle(b, 'old'), renderBattle(b, 'new')]);
@@ -66,7 +79,7 @@ function battleCard(b) {
     const to = Math.max(lo, ln); // the quieter one is raised
     r = { old, new: neu, gain: { old: 10 ** ((to - lo) / 20), new: 10 ** ((to - ln) / 20) } };
     status.textContent = '';
-    play.disabled = false;
+    play.disabled = bAge.disabled = false;
     draw();
   };
 
@@ -77,7 +90,8 @@ function battleCard(b) {
     if (from >= r.new.duration - 0.2) from = 0;
     const t0 = ac.currentTime + 0.05;
     const g = {};
-    const srcs = ['old', 'new'].map((w) => {
+    const all = ['old', 'new', 'aged'].filter((w) => r[w]);
+    const srcs = all.map((w) => {
       const s = ac.createBufferSource();
       s.buffer = r[w];
       g[w] = ac.createGain();
@@ -88,7 +102,7 @@ function battleCard(b) {
     });
     const me = {
       card,
-      mix(w) { for (const k of ['old', 'new']) g[k].gain.setTargetAtTime(k === w ? r.gain[k] : 0, ac.currentTime, 0.02); },
+      mix(w) { for (const k of all) g[k].gain.setTargetAtTime(k === w ? r.gain[k] : 0, ac.currentTime, 0.02); },
       stop() { for (const s of srcs) s.stop(); playing = null; play.textContent = 'PLAY'; draw(); },
     };
     playing = me;
@@ -112,7 +126,7 @@ function battleCard(b) {
     if (r) {
       const d = r[which].getChannelData(0);
       const step = Math.floor(d.length / w);
-      c.fillStyle = which === 'new' ? '#c9a227' : '#8a8172';
+      c.fillStyle = which === 'old' ? '#8a8172' : '#c9a227';
       for (let x = 0; x < w; x++) { let m = 0; for (let i = x * step; i < (x + 1) * step; i += 16) m = Math.max(m, Math.abs(d[i])); const y = m * r.gain[which] * h * 0.9; c.fillRect(x, h - y - 2, 1, y + 1); }
     } else { // how busy the battle is
       const n = new Array(100).fill(0);
@@ -245,6 +259,17 @@ const GROUPS = [
 
 // [label, note, what plays until it is pressed again: a mood of the music, or the air of a castle]
 const LOOPS = [
+  ["New: your side's song (the title melody, played by each castle in its own way)", [
+    ['Stonekeep sings', 'Recorder over a harp', { mood: 'calm', place: 'plains', quiet: true }],
+    ['Ironcrag sings', 'Recorder over a held fifth, as from a bagpipe', { mood: 'calm', place: 'highlands', quiet: true }],
+    ['Riverwatch sings', 'The harp itself, over running notes', { mood: 'calm', place: 'river', quiet: true }],
+    ['Emberhold sings', 'Horn over a slow pulse', { mood: 'calm', place: 'volcanic', quiet: true }],
+    ['Frostmarch sings', 'Recorder and bells', { mood: 'calm', place: 'frost', quiet: true }],
+    ['Greyhorn sings', 'A lone horn', { mood: 'calm', place: 'gorge', quiet: true }],
+    ['Your walls hold', 'The warlord calls, your side answers', { mood: 'surge', army: 'ork', lord: 'gorgrak' }],
+    ['A wall is open', 'The same assault: nobody answers him', { mood: 'surge', army: 'ork', lord: 'gorgrak', open: true }],
+    ['A surge is beaten off', 'Ten seconds of assault, then the song comes home', { held: true, army: 'ork', lord: 'gorgrak' }],
+  ]],
   ['Music (it is written as it plays, so press twice and hear another piece)', [
     ['Title theme', 'Harp, strings, horn and recorder', { mood: 'title', army: 'human' }],
     ['Before the storm', 'Between surges; in a match it plays about half the time and leaves the rest to the wind', { mood: 'calm', army: 'human' }],
@@ -261,7 +286,7 @@ const LOOPS = [
     ['Assault: Grubnak', '', { mood: 'surge', army: 'ork', lord: 'grubnak' }],
     ['Assault: Ulka', '', { mood: 'surge', army: 'ork', lord: 'ulka' }],
     ['Assault: Vaelith', '', { mood: 'surge', army: 'undead', lord: 'vaelith' }],
-    ['The Keep is falling', 'While the Keep is hit under 35%', { mood: 'last', army: 'human' }],
+    ['The Keep is falling', 'While the Keep is hit under 35%; new: your song, slow, on the horn', { mood: 'last', army: 'human' }],
   ]],
   ['Engines on the move', [
     ['A tower rolls up from the west', 'New: clearer and fuller the closer it gets to your wall', { rolls: true }],
@@ -323,6 +348,7 @@ function loopRow([label, note, what]) {
     engine.lead(what.army || 'human', what.lord);
     engine.reset();
     engine.setPlace(what.place || null);
+    engine.set({ scenery: what.quiet ? 0 : 1 });
     const t0 = performance.now();
     let told = 0;
     const tick = () => {
@@ -335,7 +361,10 @@ function loopRow([label, note, what]) {
       } else if (what.rolls) {
         const u = Math.min(1, s / 14);
         engine.frame({ cx: 640, cy: 360, keep: 1, segs: [], over: true, engines: [[1, 'tower', 40 + 340 * u, 360, u]] });
-      } else engine.frame(null, { scene: what.mood || 'off' });
+      } else if (what.held) {
+        if (!told && s > 10) { told = 1; engine.held(); }
+        engine.frame(null, { scene: told ? 'calm' : 'surge' });
+      } else engine.frame(null, { scene: what.mood || 'off', well: !what.open });
       requestAnimationFrame(tick);
     };
     looping = () => { on = false; looping = null; b.textContent = 'PLAY'; engine.setPlace(null); engine.frame(null, { scene: 'off' }); };

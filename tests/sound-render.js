@@ -44,7 +44,7 @@ export const ALARMS = new Set(['surgeWarn', 'surgeLaunch', 'finalAssault', 'cave
 function luck() { let s = 12345; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
 
 /** which: 'old' | 'new'. only: 'alarms' | 'rest' renders one side of the mix. speed: game speed. */
-export async function renderBattle(b, which, { only = null, settings = {}, speed = 1, sr = RATE } = {}) {
+export async function renderBattle(b, which, { only = null, settings = {}, speed = 1, sr = RATE, age = 0 } = {}) {
   const sec = b.sec / speed + 2;
   const ctx = new OfflineAudioContext(2, Math.ceil(sec * sr), sr);
   const clock = { t: 0 };
@@ -56,6 +56,7 @@ export async function renderBattle(b, which, { only = null, settings = {}, speed
   if (which === 'new') {
     engine = createEngine(ctx, { clock, random: luck(), settings: { master: 0.8, ...settings, ...(only === 'alarms' ? { battle: 0, music: 0, scenery: 0 } : only === 'rest' ? { alerts: 0 } : {}) } });
     for (const m of await bank()) engine.load(m);
+    engine.age(age);
     engine.reset(b.faction);
     engine.lead(b.faction, b.warlord);
     engine.setPlace(b.biome);

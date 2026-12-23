@@ -136,5 +136,5 @@ export const DISTANT = {
   // thunder a valley away: a soft crack, then the roll coming back from the walls
   thunder: { n: 5, lvl: -23, lp: 1100, make(r) { const o = buf(6); noise(o, 0, r, { dur: 1.6, gain: 1, type: 'lp', f0: r.in(420, 800), f1: 90, att: 0.05 }); for (let i = 0; i < 9; i++) noise(o, 0.15 + i * r.in(0.25, 0.42), r, { dur: r.in(0.8, 1.6), gain: r.in(0.35, 1) * Math.exp(-i * 0.2), type: 'lp', f0: r.in(110, 260), f1: 60, att: r.in(0.08, 0.25) }); return o; } },
   // the gates close: the siege begins
-  opening: { n: 1, lvl: -20, lp: 6000, make(r) { const o = buf(3.4); blow(o, 0, r, { f: hz(62), dur: 0.7, gain: 0.5, bright: 0.35, att: 0.08, rel: 0.25 }); blow(o, 0.55, r, { f: hz(69), dur: 1.9, gain: 0.55, bright: 0.4, att: 0.1, rel: 0.9 }); blow(o, 0.6, r, { f: hz(57), dur: 1.9, gain: 0.35, bright: 0.3, att: 0.15, rel: 0.9 }); beat(o, 0.55, r, { f: 56, gain: 0.5, d: 0.3, slap: 0.2 }); return o; } },
+  opening: { n: 1, lvl: -20, lp: 6000, make(r) { const o = buf(3.4); for (const [t, m, dur, gain, rel] of [[0, 57, 0.6, 0.45, 0.2], [0.52, 60, 0.25, 0.45, 0.12], [0.72, 62, 1.9, 0.55, 0.9], [0.75, 50, 1.9, 0.35, 0.9]]) blow(o, t, r, { f: hz(m), dur, gain, bright: 0.38, att: 0.09, rel }); beat(o, 0.72, r, { f: 56, gain: 0.5, d: 0.3, slap: 0.2 }); return o; } },
 };

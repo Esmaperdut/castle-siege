@@ -72,7 +72,14 @@ export function createAudio() {
   }
 
   // a hidden page draws nothing, so the loops would drone on by themselves
-  document.addEventListener('visibilitychange', () => { if (ac) { if (document.hidden) ac.suspend(); else ac.resume(); } });
+  let leftAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (!ac) return;
+    if (document.hidden) { leftAt = Date.now(); ac.suspend(); return; }
+    if (leftAt) engine.rested((Date.now() - leftAt) / 1000); // (its own clock stood still)
+    leftAt = 0;
+    ac.resume();
+  });
 
   function set(patch) {
     Object.assign(settings, patch);

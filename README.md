@@ -147,10 +147,10 @@ js/orkArt.js          ork units, portraits, engines and green bolts
 js/render.js          world draw order: terrain → decals → ground → towers → ramparts → FX
 js/hud.js             canvas HUD: threat/timer/keep bar, recruit cards, aura panel, legend
 js/audio.js           the one audio object: first-click start, remembered volumes
-js/sound/engine.js    the mix: alarms first, a budget for everyday blows, the rest as a battle roar
+js/sound/engine.js    the mix: alarms first, a budget for everyday blows, the rest as a battle roar; softer over a long session
 js/sound/recipes.js   how every sound is made (rendered once in a worker, js/sound/dsp.js)
 js/sound/orchestra.js horns, bells and drums: recorded, or generated when the recordings are missing
-js/sound/music.js     music written as it plays, bar by bar, from the state of the siege
+js/sound/music.js     music written as it plays, bar by bar, from the state of the siege; your side's song and each warlord's call
 js/sound/scenery.js   the music's instruments and the air of each castle
 tests/sound-lab.html  listening page: old against new, on real recorded battles
 tests/sound-check.mjs measures loudness and how far alarms stand above the battle

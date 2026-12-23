@@ -10,7 +10,7 @@ import { INSTRUMENTS, RECORDED_INSTRUMENTS, BACKGROUNDS, DISTANT } from './scene
 import { CLIP_RATE } from './clips.js';
 
 const D2 = 73.42; const A2 = 110; const D3 = 146.83; const F3 = 174.61; const G3 = 196; const A3 = 220;
-const D4 = 293.66; const F4 = 349.23; const Fs4 = 369.99; const G4 = 392; const A4 = 440; const D5 = 587.33; const Fs5 = 739.99; const A5 = 880;
+const Cs4 = 277.18; const D4 = 293.66; const F4 = 349.23; const Fs4 = 369.99; const G4 = 392; const A4 = 440; const D5 = 587.33; const Fs5 = 739.99; const A5 = 880;
 
 const metal = (b, d, r) => [1, 1.52, 2.21, 2.83, 3.64].map((k, i) => [b * k * r.in(0.985, 1.015), [0.55, 1, 0.55, 0.3, 0.16][i], d / (1 + i * 0.35)]);
 const wood = (b, d, r) => [1, 2.1, 3.4, 4.9].map((k, i) => [b * k * r.in(0.96, 1.04), [1, 0.55, 0.3, 0.14][i], d / (1 + i * 0.5)]);
@@ -139,7 +139,8 @@ export const RECIPES = {
   goUndead: { n: 1, lvl: -12, lp: 5000, make(r) { const o = buf(5); toll(o, 0, D3, 1, 1.7); toll(o, 1.15, D3, 0.9, 1.7); beat(o, 0, r, { f: 48, gain: 0.9, d: 0.35 }); beat(o, 1.15, r, { f: 48, gain: 0.9, d: 0.35 }); for (const f of [D3, F3, A3]) voice(o, 0.2, r, { dur: 4.2, pitch: [[0, f], [0.6, f], [1, f * 0.94]], formants: [[360, 1, 7], [720, 0.5, 8], [2500, 0.07, 9]], throats: 4, rough: 0.05, breath: 0.3, att: 0.9, rel: 1.6, gain: 0.6 }); return o; } },
   // the enemy breaks: rising and open, impossible to take for a surge
   rout: { n: 1, lvl: -14, make(r) { const o = buf(3.2); fanfare(o, r, [[0, D4, 0.26], [0.2, Fs4, 0.26], [0.4, A4, 0.3], [0.64, D5, 1.6]], { bright: 0.42, rel: 0.7, formant: 900 }); fanfare(o, r, [[0.64, A3, 1.7, 0.8], [0.64, Fs4, 1.6, 0.6]], { bright: 0.35, rel: 0.8 }); beat(o, 0.64, r, { f: 62, gain: 0.7, d: 0.3 }); return o; } },
-  victory: { n: 1, lvl: -13, make(r) { const o = buf(7.2); fanfare(o, r, [[0, D4, 0.3], [0.28, D4, 0.16], [0.42, D4, 0.16], [0.56, A4, 0.75], [1.3, Fs4, 0.36], [1.64, A4, 0.36], [1.98, D5, 3.2]], { bright: 0.5, rel: 0.5, formant: 850, players: 4 }); fanfare(o, r, [[0.56, D3, 0.8], [1.3, G3, 0.7], [1.98, D3, 3.3], [1.98, A3, 3.2, 0.8], [1.98, Fs4, 3.1, 0.6]], { bright: 0.4, rel: 0.9 }); for (const [t, g] of [[0, 0.6], [0.56, 1], [1.3, 0.8], [1.64, 0.6], [1.98, 1.2], [2.6, 0.5], [2.9, 0.5], [3.2, 0.9]]) beat(o, t, r, { f: 62, gain: g, d: 0.3 }); [[2, D5], [2.35, A4], [2.7, Fs5], [3.05, D5], [3.4, A5], [3.75, Fs5]].forEach(([t, f]) => toll(o, t, f, 0.12, 0.8)); return o; } },
+  // the song of your side (js/sound/music.js), in major at last; defeat is its second half, going down
+  victory: { n: 1, lvl: -13, make(r) { const o = buf(7.2); fanfare(o, r, [[0, A3, 0.42], [0.38, Cs4, 0.16], [0.52, D4, 0.8], [1.3, Fs4, 0.36], [1.64, A4, 0.36], [1.98, D5, 3.2]], { bright: 0.5, rel: 0.5, formant: 850, players: 4 }); fanfare(o, r, [[0.52, D3, 0.8], [1.3, A2, 0.7], [1.98, D3, 3.3], [1.98, A3, 3.2, 0.8], [1.98, Fs4, 3.1, 0.6]], { bright: 0.4, rel: 0.9 }); for (const [t, g] of [[0, 0.6], [0.52, 1], [1.3, 0.8], [1.64, 0.6], [1.98, 1.2], [2.6, 0.5], [2.9, 0.5], [3.2, 0.9]]) beat(o, t, r, { f: 62, gain: g, d: 0.3 }); [[2, D5], [2.35, A4], [2.7, Fs5], [3.05, D5], [3.4, A5], [3.75, Fs5]].forEach(([t, f]) => toll(o, t, f, 0.12, 0.8)); return o; } },
   defeat: { n: 1, lvl: -14, make(r) { const o = buf(8); fanfare(o, r, [[0, D4, 0.9], [0.8, 261.63, 0.9], [1.6, F3 * 4 / 3, 1], [2.5, A3, 3.4]], { bright: 0.25, rel: 0.8 }); fanfare(o, r, [[0, D3, 1.7, 0.8], [1.6, 116.54, 1, 0.8], [2.5, D3, 3.6, 0.8], [2.5, F3, 3.5, 0.6]], { bright: 0.2, rel: 1.4 }); for (const t of [0, 1.6, 2.5, 4]) beat(o, t, r, { f: 46, gain: 0.8, d: 0.4, slap: 0.1 }); toll(o, 2.5, D3, 0.5, 1.6); toll(o, 4.6, D3, 0.4, 1.7); return o; } },
 };
 
