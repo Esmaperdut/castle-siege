@@ -24,7 +24,8 @@ import { SUNLESS_UNIT_TYPES } from './sunlessMeta.js';
 import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
 import { GROVE_UNIT_TYPES } from './groveMeta.js';
 import { NOON_UNIT_TYPES } from './noonMeta.js';
-import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES, DROWNED_TYPES, GROVE_TYPES, NOON_TYPES } from './config.js';
+import { TOMB_UNIT_TYPES } from './tombMeta.js';
+import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES, DROWNED_TYPES, GROVE_TYPES, NOON_TYPES, TOMB_TYPES } from './config.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
@@ -148,7 +149,7 @@ function paintCodexPortrait(cvP, type, size) {
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
   drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
-  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : SUNLESS_UNIT_TYPES[type] ? 'rgba(238, 75, 147, 0.7)' : DROWNED_UNIT_TYPES[type] ? 'rgba(242, 122, 72, 0.7)' : GROVE_UNIT_TYPES[type] ? 'rgba(141, 171, 76, 0.8)' : NOON_UNIT_TYPES[type] ? 'rgba(201, 77, 49, 0.8)' : 'rgba(240, 202, 114, 0.55)';
+  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : SUNLESS_UNIT_TYPES[type] ? 'rgba(238, 75, 147, 0.7)' : DROWNED_UNIT_TYPES[type] ? 'rgba(242, 122, 72, 0.7)' : GROVE_UNIT_TYPES[type] ? 'rgba(141, 171, 76, 0.8)' : NOON_UNIT_TYPES[type] ? 'rgba(201, 77, 49, 0.8)' : TOMB_UNIT_TYPES[type] ? 'rgba(134, 104, 196, 0.85)' : 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
@@ -227,6 +228,16 @@ const ART_ONLY = {
       engineCard('Tortoise Ram', 'The shell of a tortoise as big as a cart. Its head is now a stone one, on a log.', 'Same size as every other ram'),
     ],
   },
+  tomb: {
+    types: TOMB_TYPES,
+    note: 'Their queen owned this hill four thousand years ago, and nobody has told her that she stopped. You are behind with the rent. Queen Tiaret has not come for you yet, so you will not meet them in battle.',
+    engines: [
+      engineCard('Great Hourglass', 'When its sand has run out it turns over, and all their fallen stand up again.', 'Only the Patient Dynasty has one'),
+      engineCard('Cobra Ladder', 'Two painted staves. The snakes on their ends bite the wall and do not let go.', 'Same size as every other ladder'),
+      engineCard('Golden Shrine', 'A gilded shrine on a sledge, with a row of cobras for a parapet.', 'Same size as every other tower'),
+      engineCard('Coffin Ram', 'A king\'s coffin on wheels. He knocks at the gate with his own face.', 'Same size as every other ram'),
+    ],
+  },
 };
 const CODEX_TABS = [
   { id: 'garrison', label: 'Garrison' },
@@ -240,6 +251,7 @@ const CODEX_TABS = [
   { id: 'drowned', label: 'Drowned Court' },
   { id: 'grove', label: 'Walking Wood' },
   { id: 'noon', label: 'Long Noon' },
+  { id: 'tomb', label: 'Patient Dynasty' },
   { id: 'warlords', label: 'Warlords' },
   { id: 'controls', label: 'Controls' },
 ];

@@ -413,7 +413,7 @@ function paintHuman(ctx, type, k) {
 // impact bursts, heavy footfall dust, hit recoil, frenzy tremble and a staged death.
 // =====================================================================================
 const ORK_PAINTERS = {
-  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js, sunlessArt.js, drownedArt.js, groveArt.js, noonArt.js)
+  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js, sunlessArt.js, drownedArt.js, groveArt.js, noonArt.js, tombArt.js)
 };
 const ORK_SHADOW = {};
 const RANGED = new Set(['invader_archer']);
@@ -882,6 +882,15 @@ const PORTRAIT_FRAME = {
   noon_kite: { s: 0.54, dx: 0, dy: 0.68 },
   noon_hammertail: { s: 0.44, dx: 0.24, dy: 0.12 },
   noon_king: { s: 0.62, dx: 0.06, dy: 0.1 },
+  tomb_lidbearer: { s: 0.76, dx: 0.02, dy: 0.08 },
+  tomb_mummy: { s: 0.84, dx: 0.04, dy: 0.08 },
+  tomb_bowman: { s: 0.8, dx: 0.02, dy: 0.08 },
+  tomb_beetle: { s: 0.76, dx: 0.06, dy: -0.06 },
+  tomb_embalmer: { s: 0.7, dx: 0.02, dy: 0.1 },
+  tomb_chariot: { s: 0.54, dx: -0.16, dy: 0.2 },
+  tomb_soulbird: { s: 0.56, dx: 0.1, dy: 0.66 },
+  tomb_colossus: { s: 0.46, dx: 0.02, dy: 0.66 },
+  tomb_queen: { s: 0.62, dx: 0.02, dy: 0.12 },
 };
 export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);

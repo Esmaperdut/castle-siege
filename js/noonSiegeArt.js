@@ -35,7 +35,7 @@ export function flame(ctx, x, y, s, time) {
   aFill(ctx, [x - 3.4 * s, y - 1, x - 2.4 * s, y - 5 * s, x + f, y - 10.5 * s, x + 2.4 * s, y - 5 * s, x + 3.4 * s, y - 1, x, y + 1.6 * s], '#e07a2a', 1.2);
   trace(ctx, [x - 1.5 * s, y - 0.6, x + f * 0.4, y - 5.4 * s, x + 1.5 * s, y - 0.6]); ctx.fillStyle = '#ffe08a'; ctx.fill();
 }
-function smoke(ctx, x, y, time, off = 0) {
+export function smoke(ctx, x, y, time, off = 0) {
   for (let i = 0; i < 4; i++) { const k = (time * 0.55 + i / 4 + off * 0.1) % 1; ctx.beginPath(); ctx.arc(x + k * 6 + Math.sin(k * 6 + i) * 2, y - k * 26, 2.4 + k * 5, 0, TAU); ctx.fillStyle = `rgba(70, 62, 52, ${(0.42 * (1 - k)).toFixed(2)})`; ctx.fill(); }
 }
 
@@ -66,9 +66,10 @@ function swing(p) { if (p < 0.45) return -9 * easeOutCubic(p / 0.45); if (p < 0.
 const kick = (p) => (p <= 0.62 || p >= 0.84 ? 0 : Math.sin(Math.PI * Math.sqrt((p - 0.62) / 0.22)) * 1.6);
 const ZLOG = 10, FRONT = 2.4, reachOf = {};
 for (const d of ['up', 'down', 'left', 'right']) { let m = -99; for (let i = 0; i <= 200; i++) { const s = swing(i / 200), z = ZLOG + Math.abs(s) * 0.2, a = s + FRONT - kick(i / 200); m = Math.max(m, d === 'down' ? a - z : d === 'up' ? a + z : a); } reachOf[d] = m; }
-/** The stone head, beak to the striking end. The same from every side. */
+/** The stone head, beak to the striking end. Two eyes from above, one in profile. */
 function stoneHead(ctx, [tx, ty], dir) {
   const [dx, dy] = DIRV[dir], q = (...p) => { const r = []; for (let i = 0; i < p.length; i += 2) r.push(tx + dx * p[i] - dy * p[i + 1], ty + dy * p[i] + dx * p[i + 1]); return r; };
+  if (dx) { ctx.save(); ctx.translate(tx, ty); ctx.scale(dx, 1); aFill(ctx, [-21, -4, -14, -9.4, -6.6, -10.4, -1.6, -7, 2.4, -1, 2.2, 4, -1, 3, -2.6, 5.6, -10, 7.6, -21, 6], STONE, 1.9); flat(ctx, [-20, 3.4, -10, 4, -3.6, 3.6, -3.4, 4.8, -10, 6.6, -20, 5], STONE_D); aFill(ctx, [-5, -8.6, -1.6, -7, 2.4, -1, 2.2, 4, -1, 3, -5.4, 2, -3.6, -3], TURQ, 1.3); seg(ctx, -1.4, 2.8, -9.6, 1.6, 1.3, A_INK, 'butt'); dot(ctx, -8.4, -4, 2.7, GOLD, 1.3); seg(ctx, -8.2, -6, -8.2, -2, 1.1, A_INK, 'butt'); seg(ctx, -12, -7, -5, -7, 1.5, A_INK, 'butt'); for (const f of [-17.6, -14.6]) seg(ctx, f, -5.6, f + 0.8, 3, 1.1, A_INK, 'butt'); ctx.restore(); return; } // in profile from the side
   aFill(ctx, q(-20, -5, -15, -8.4, -8, -8.6, -3.4, -6, 0, -2.6, 2.4, 0, 0, 2.6, -3.4, 6, -8, 8.6, -15, 8.4, -20, 5), STONE, 1.9); flat(ctx, q(-18, 4, -14, 6.8, -8, 7, -4, 4.8, -5, 2.8, -16, 2.6), STONE_D);
   aFill(ctx, q(-5, -4.6, 0, -2.4, 2.4, 0, 0, 2.4, -5, 4.6, -3.4, 0), TURQ, 1.2); for (const b of [-1, 1]) { const e = q(-9.4, b * 5); dot(ctx, ...e, 2.3, GOLD, 1.2); seg(ctx, ...q(-11, b * 5), ...q(-7.8, b * 5), 1, A_INK, 'butt'); } seg(ctx, ...q(-18, 0), ...q(-7, 0), 1.1, A_INK, 'butt'); for (const f of [-16, -13]) seg(ctx, ...q(f, -4), ...q(f, 4), 1, A_INK, 'butt');
 }
