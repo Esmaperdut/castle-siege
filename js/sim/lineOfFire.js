@@ -76,9 +76,9 @@ export function inLineOfFire(g, sx, sy, shooterLayer, tx, ty, targetHigh) {
   return clearShot(g, sx, sy, tx, ty);
 }
 
-/** A unit stands above the walls: on the wall-walk, a tower or the keep's platform, or on a ladder. */
+/** A unit stands above the walls: on the wall-walk, a tower or the keep's platform, on a ladder, or in the air. */
 export function unitHigh(u) {
-  return u.layer === 1 || !!u.climbing;
+  return u.layer >= 1 || !!u.climbing;
 }
 
 /** An engine stands above the walls: a siege tower or a ladder (a ram is down on the ground). */

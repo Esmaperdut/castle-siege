@@ -38,7 +38,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(PORT, r));
 
 const CASTLES = (process.env.CASTLES || 'stonekeep,ironcrag,riverwatch,emberhold,frostmarch,greyhorn').split(',');
-const DIRS = (process.env.DIRS || 'ironmaw,gorgrak,vaelith').split(',');
+const DIRS = (process.env.DIRS || 'ironmaw,gorgrak,vaelith,perrin').split(',');
 const SEEDS = (process.env.SEEDS || '777').split(',').map(Number);
 const SECS = +(process.env.SECS || 200);
 const WORKERS = +(process.env.WORKERS || 4);

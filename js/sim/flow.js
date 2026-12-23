@@ -459,6 +459,7 @@ export function sampleFamily(fam, u, x, y) {
 
 /** Can a unit of u's size stand at (x, y)? (fine-grid clearance for its size class) */
 export function openFor(g, u, x, y, surf = surfaceOf(u)) {
+  if (u.layer === 2) return true; // (in the air)
   const F = fineGrid(g, surf);
   const i = cellOf(x, y);
   // (defenders' surface tests already hold a body off the edges, as in flowToward)

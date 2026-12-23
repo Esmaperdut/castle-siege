@@ -42,24 +42,27 @@ import { flowToward } from './flow.js';
 import { ringHasRoom, ringRadius, takeRoom, leaveRoom } from './slots.js';
 import { wayToFoe, wayToPlace } from './crowd.js';
 import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
+import { LILY_UNIT_TYPES } from '../lilyMeta.js';
+import { updateLilyTraits } from './lily.js';
+import { updateFlight, fallFromAir } from './flight.js';
 import { shapeInvader } from './unitShape.js';
 
 /** Orks and the Undead share the horde trait layer (frenzy, cleave, pounce, aggro range…). */
 
 function isHorde(inv) {
   const f = inv && inv.cfg && inv.cfg.faction;
-  return f === 'ork' || f === 'undead';
+  return f === 'ork' || f === 'undead' || f === 'lily';
 }
 
 export function hitPhaseOf(type) {
-  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type] || UNDEAD_UNIT_TYPES[type];
+  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type] || UNDEAD_UNIT_TYPES[type] || LILY_UNIT_TYPES[type];
   return m ? m.hitPhase : 0.5;
 }
 
 /** Lands a melee blow from an invader on a unit target (mob courage, cleave, stomp). */
 function invaderStrikeUnit(g, inv, target) {
   const heavy = inv.type === 'invader_knight' || inv.type === 'ork_black' || inv.type === 'ork_troll' || inv.type === 'ork_giant' || inv.type === 'ork_boyz'
-    || inv.type === 'undead_rider' || inv.type === 'undead_hulk';
+    || inv.type === 'undead_rider' || inv.type === 'undead_hulk' || (inv.cfg.faction === 'lily' && inv.dmg >= 15);
   let dmg = inv.dmg * (isOrk(inv) ? orkDamageMul(g, inv) : 1);
   // wolf riders: the first bite after a run is a pounce
   if (inv.cfg.pounce) {
@@ -69,7 +72,7 @@ function invaderStrikeUnit(g, inv, target) {
     inv._runDist = 0;
   }
   emitBurst(g.fx, target.x, target.y - 12, { count: 5, kind: 'spark', color: '#ffd9a0', speed: 90, life: 0.25, size: 1.8 });
-  sfxAt(g, inv, inv.type === 'ork_giant' || inv.type === 'ork_troll' || inv.type === 'undead_hulk' ? 'orkSmash' : 'clang', heavy);
+  sfxAt(g, inv, inv.type === 'ork_giant' || inv.type === 'ork_troll' || inv.type === 'undead_hulk' || inv.type === 'lily_griffin' ? 'orkSmash' : 'clang', heavy);
   applyDamage(g, target, dmg, inv.type);
   if (target.ref && target.ref.cfg && !target.ref.cfg.ranged) noteMeleeHit(g, target.ref, inv);
   if (isHorde(inv)) orkMeleeExtras(g, inv, target, dmg);
@@ -175,7 +178,7 @@ export function spawnInvader(g, type, roadId, role = 'assault') {
 
   inv.facing = Math.abs(last.x - sx) > 6 ? (sx < last.x ? 1 : -1) : (ex >= 0 ? 1 : -1);
   shapeInvader(inv); // (every field it will use, so all attackers share one object shape)
-  if (cfg.faction === 'ork' || cfg.faction === 'undead') initOrkFields(g, inv);
+  if (isHorde(inv)) initOrkFields(g, inv);
   registerInvader(g, inv);
   return inv;
 }
@@ -268,7 +271,8 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
     const effD = resolveL1Dist(d.x, d.y, dd);
     if (!Number.isFinite(effD)) return;
     // Shieldbearers pull nearby melee aggro; Layer-1 rampart raiders prioritize watchtower & ranged units.
-    const aggroBonus = (!keepRush && d.type === 'defender_shieldbearer' && effD <= 75) ? 42 : 0;
+    const aggroBonus = inv.cfg.fly && inv.cfg.fly.hunts === 'bow' ? (d.cfg && d.cfg.ranged ? 90 : 0)
+      : (!keepRush && d.type === 'defender_shieldbearer' && effD <= 75) ? 42 : 0;
     const l1Priority = rampartSweep
       ? ((getTowerBonusAt(g.castle, d.x, d.y).onTower ? 70 : 0) + (d.cfg && d.cfg.ranged ? 55 : 0))
       : 0;
@@ -909,9 +913,10 @@ function shootWoodenGate(g, inv, dt, approach = true) {
 
 function updateArcher(g, inv, dt) {
   const c = g.commander;
-  const best = pickArcherTarget(g, inv, dt);
+  const armed = !inv.cfg.bless; // (a Maiden keeps to the archers' line, and shoots nobody)
+  const best = armed ? pickArcherTarget(g, inv, dt) : null;
   // nobody to shoot: a wooden gate barring the courtyard is fair game
-  if (!best && shootWoodenGate(g, inv, dt)) return;
+  if (armed && !best && shootWoodenGate(g, inv, dt)) return;
 
   if (best) {
     inv.idleShootT = 0;
@@ -987,12 +992,12 @@ function updateArcher(g, inv, dt) {
     if (d.state === 'death' || d.remove) continue;
     // (nearer than the best so far first: the line-of-fire test is the costly one)
     const dd = dist(inv.x, inv.y, d.x, d.y);
-    if (dd >= gd || !archerCanShootTarget(g, inv, d)) continue;
+    if (!armed || dd >= gd || !archerCanShootTarget(g, inv, d)) continue;
     gd = dd; goal = { x: d.x, y: d.y, layer: d.layer };
   }
   if (!c.dead) {
     const dd = dist(inv.x, inv.y, c.x, c.y);
-    if (dd < gd && archerCanShootTarget(g, inv, c)) { gd = dd; goal = { x: c.x, y: c.y, layer: c.layer }; }
+    if (armed && dd < gd && archerCanShootTarget(g, inv, c)) { gd = dd; goal = { x: c.x, y: c.y, layer: c.layer }; }
   }
 
   // two failed chases in a row (no shot fired since): that target can't be reached from
@@ -1155,12 +1160,14 @@ export function updateInvader(g, inv, dt) {
   if (inv.state === 'death') {
     if (updateBonePile(g, inv, dt, (gg, u) => finishInvaderDeath(gg, u, 'defender_commander'))) return;
     inv.deathT += dt;
+    fallFromAir(g, inv, dt);
     inv.phase = clamp(inv.deathT / 0.85, 0, 1);
     if (inv.deathT > 1.5) inv.remove = true;
     return;
   }
 
   if (stepFall(g, inv, dt)) return; // dropping from a broken ladder
+  if (inv.cfg.fly && updateFlight(g, inv, dt)) return; // on the wing
 
   if (inv.routing) {
     endAttack(inv);
@@ -1224,6 +1231,7 @@ export function updateInvader(g, inv, dt) {
   inv._meleeAnchor = null;
   if (!inv.entered && (inv.layer === 1 || isInsideNavBounds(inv.x, inv.y, 16))) inv.entered = true;
   if (isHorde(inv) && updateOrkTraits(g, inv, dt)) return;
+  if (inv.cfg.bless && updateLilyTraits(g, inv, dt)) return;
 
 
   if (inv.ladderId) {

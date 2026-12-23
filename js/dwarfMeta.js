@@ -68,6 +68,7 @@ export const DWARF_UNITS = {
     id: 'dwarf_copter', name: 'Steam-Copter', faction: F, hp: 110, dmg: 30, range: 30, atkDur: 1.6,
     speed: 66, bounty: 32, chip: 8, noClimb: true,
     plan: 'Flies over the rampart, drops two bombs, goes home to load. Only arrows and bolts can hit it.',
+    fly: { floor: 1, speed: 80, high: 46, bombs: { n: 2, r: 34, dmg: 22, load: 8 } },
     blurb: 'A copper tub with a boiler, a rotor and two bombs, flown by a dwarf whose beard never stays down.',
   },
   dwarf_ancestor: {

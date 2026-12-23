@@ -255,6 +255,10 @@ h2 {
 .diff-card.undead.selected .diff-tag { background: #8fd8ac; }
 .codex-card.undead { border-color: rgba(120, 200, 160, 0.4); }
 .codex-card.undead .codex-card-title { color: #9fe0bc; }
+.diff-card.lily { border-color: rgba(214, 90, 76, 0.45); }
+.diff-card.lily .diff-tag { background: #b4524a; }
+.diff-card.lily.selected { border-color: #f0a596; box-shadow: 0 0 0 2px rgba(240, 165, 150, 0.22), 0 0 18px rgba(240, 130, 110, 0.18); }
+.diff-card.lily.selected .diff-tag { background: #d9776a; }
 .codex-card.lily { border-color: rgba(214, 90, 76, 0.45); }
 .codex-card.lily .codex-card-title { color: #f0a596; }
 .codex-card.dwarf { border-color: rgba(222, 142, 72, 0.5); }
@@ -1073,6 +1077,8 @@ h2 {
   transition: width 0.15s linear;
 }
 .persona-row.nerve .persona-fill { background: linear-gradient(90deg, #6a7d2a, #b8d86a); }
+.persona-row.grace .persona-label { color: #a9d8ea; }
+.persona-row.grace .persona-fill { background: linear-gradient(90deg, #3d6b86, #a9def2); }
 .persona-row.souls .persona-label { color: #9fe0bc; }
 .persona-row.souls .persona-fill { background: linear-gradient(90deg, #2f5a48, #8ff0b4); }
 .persona-fill.hot { animation: hudPulse 0.35s ease-in-out infinite alternate; }
@@ -1091,6 +1097,7 @@ h2 {
 }
 .hud-bark.hidden { display: none; }
 .hud-bark.ork { border-color: rgba(140, 200, 80, 0.7); background: rgba(16, 20, 10, 0.92); }
+.hud-bark.lily { border-color: rgba(236, 130, 116, 0.65); background: rgba(26, 12, 12, 0.93); }
 .hud-bark.undead { border-color: rgba(140, 230, 180, 0.65); background: rgba(10, 16, 14, 0.93); }
 .hud-bark.mood-rage { border-color: #e8553a; }
 .hud-bark.mood-scared { border-color: #c8e86a; }

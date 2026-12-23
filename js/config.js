@@ -125,7 +125,7 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6 },
     blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
@@ -237,11 +237,11 @@ export const INVADERS = {
   },
 
   // ------------------------------------------------------------ THE LILY KINGDOM
-  // Art and first-guess stats only: no warlord fields these yet (js/lilyMeta.js says what is missing).
+  // Led by the warlords in js/lilyDirectors.js; its flyers: js/sim/flight.js.
   ...LILY_UNITS,
 
   // ------------------------------------------------------------ THE GRUDGE HOLD (dwarfs)
-  // Art and first-guess stats only, like the Lily Kingdom (js/dwarfMeta.js says what is missing).
+  // Art and first-guess stats only: no warlord fields these yet (js/dwarfMeta.js says what is missing).
   ...DWARF_UNITS,
 
   // ------------------------------------------------------------ THE UNDEAD HOST
@@ -293,12 +293,24 @@ export const INVADERS = {
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
 export const LILY_TYPES = Object.keys(LILY_UNITS);
 export const DWARF_TYPES = Object.keys(DWARF_UNITS);
+
+// The Lily Kingdom's engines: the Oak Ladder, the Pavilion Tower and the Unicorn Ram.
+export const LILY_SIEGE = {
+  ladder: { hp: 230, bounty: 8, carrySpeed: 62, climbDur: 4.6, capacity: 3, carriers: 2, carrierType: 'lily_footman' },
+  tower: {
+    hp: 900, bounty: 45, rollSpeed: 35, arrowResist: 0.45,
+    escortType: 'lily_footman', escortHeavyType: 'lily_knight',
+  },
+  ram: {
+    hp: 440, bounty: 26, rollSpeed: 43, segDmg: 42, cycle: 1.9,
+  },
+};
 
 // Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
 export const UNDEAD_SIEGE = {
@@ -439,6 +451,36 @@ export const DIRECTORS = [
       'The night riders: Dread Riders always swing round to your second-weakest wall.',
     ],
   },
+  {
+    id: 'valmont', name: 'Duke Valmont the Courteous', short: 'VALMONT', tag: 'Lily · The Challenge', faction: 'lily',
+    desc: 'A perfect gentleman. He tells you which gate he will break, breaks it with rams and heavy foot, and rides through it with lances. Fight his knights sword in hand, or offend him.',
+    lore: [
+      'NAMES HIS GATE 10s before each assault, and he never lies. Everything important goes there.',
+      'His Tourney Knights gallop: the first blow hits 2.4x, gates included. Do not let them get a run.',
+      'OUTRAGE fills when a knight of his dies to arrows, bolts or oil, and drops when one is beaten in melee. At 100%: GRAND CHARGE, a wedge of lances at the gate he named.',
+      'Footmen with ladders keep the wall beside the gate busy.',
+    ],
+  },
+  {
+    id: 'ysolde', name: 'Ysolde of the Mere', short: 'YSOLDE', tag: 'Lily · Blessed Crusade', faction: 'lily',
+    desc: 'A gentle, terrible prophetess. Crowds of peasants climb your weakest walls while her Maidens bless them from behind. Every Maiden you leave alive brings a miracle closer.',
+    lore: [
+      'Attacks the two or three WEAKEST walls at once, with many ladders and more peasants.',
+      'Break a crowd: kill half of one quickly and the rest RUN. Blessed peasants do not run.',
+      'MAIDENS stand behind the crowd and give soldiers a gold ring that absorbs 25 damage. Longbowmen shoot them first when they can.',
+      'GRACE fills faster the more Maidens are alive. At 100%: MIRACLE, her whole army is healed and blessed at once.',
+    ],
+  },
+  {
+    id: 'perrin', name: 'Sir Perrin Skylark', short: 'PERRIN', tag: 'Lily · From the Sky', faction: 'lily',
+    desc: 'A vain young knight who speaks in rhyme and wins from above. His foot keeps your busiest wall busy; Pegasus Knights land in your courtyard and Griffins on your ramparts.',
+    lore: [
+      'His soldiers go where MOST of your men stand. His flyers come from where the fewest do.',
+      'PEGASUS KNIGHTS fly over the walls and hunt the bowmen in your yard. Only arrows and bolts reach them in the air: keep archers, and a few blades in the yard.',
+      'A ROYAL GRIFFIN leaps onto the rampart and throws your men aside. He brings two to the last assault.',
+      'APPLAUSE grows with time and with every man his flyers kill, and drops when you shoot one down. At 100%: THE SKY FALLS, a flight of Pegasus dives at your yard.',
+    ],
+  },
 ];
 
 export function getDirector(id) {
@@ -449,8 +491,8 @@ export function getDirector(id) {
 // Controls how courtyard infiltrators split between rampart/tower clearing,
 // courtyard garrison combat, and direct Keep rushes by Warlord & insideCount tier:
 //   low (1–10 inside), mid (11–20), flood (20+). Each pair is [rampartShare, keepShare].
-export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton']);
-export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman']);
+export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton', 'lily_peasant', 'lily_footman']);
+export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman', 'lily_knight']);
 
 export const BREACH_DOCTRINES = {
   vesper: {
@@ -509,6 +551,31 @@ export const BREACH_DOCTRINES = {
     flood: [0.20, 0.40],
     bark: 'Foot boyz up da towers! Leave da yard ta da wolves!',
   },
+  // (his heavy foot is for the hold; up the stairs go the few who are asked to)
+  valmont: {
+    cap: 6,
+    heavyClimbs: false,
+    low: [0.10, 0],
+    mid: [0.20, 0.30],
+    flood: [0.15, 0.50],
+    bark: 'Would somebody be so good as to clear those stairs?',
+  },
+  ysolde: {
+    cap: 12,
+    heavyClimbs: false,
+    low: [0.45, 0],
+    mid: [0.45, 0.20],
+    flood: [0.30, 0.35],
+    bark: 'Up the steps, little ones. Go and hold their hands.',
+  },
+  perrin: {
+    cap: 9,
+    heavyClimbs: true,
+    low: [0.35, 0],
+    mid: [0.40, 0.20],
+    flood: [0.30, 0.30],
+    bark: 'The stairs, the stairs! For those with feet! I\'ll take the air, it\'s twice as neat!',
+  },
 };
 
 export function getBreachDoctrine(directorId) {
@@ -562,11 +629,14 @@ export const BODY_RADIUS = {
   ork_troll: 19.5, ork_giant: 26, ork_cave_goblin: 7.5, ork_wolf_rider: 15, ork_boyz: 11,
   undead_skeleton: 7.5, undead_swordsman: 8.5, undead_archer: 7.5, undead_zombie: 9,
   undead_rider: 15, undead_wraith: 9, undead_hulk: 20,
+  lily_peasant: 6.5, lily_footman: 9.5, lily_bowman: 7.5, lily_knight: 11, lily_maiden: 8,
+  lily_tourney: 15, lily_pegasus: 15, lily_griffin: 19.5, dwarf_copter: 17,
   invader_raider: 9.5, invader_archer: 8.5, invader_knight: 11,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,
 };
-export function bodyRadius(u) { return BODY_RADIUS[u.type] || 8; }
+const WINGS = 1.8; // in the air (layer 2) its wings are out: it takes this much more room
+export function bodyRadius(u) { return (BODY_RADIUS[u.type] || 8) * (u.layer === 2 ? WINGS : 1); }
 
 // Movement mass: who gives way when bodies press together. The lighter of two
 // overlapping units takes most of the separation (a goblin makes room for a giant, never the
@@ -576,6 +646,8 @@ export const UNIT_MASS = {
   ork_boyz: 2.5, ork_black: 3, ork_wolf_rider: 3, ork_troll: 5, ork_giant: 8,
   undead_skeleton: 1.2, undead_swordsman: 1.5, undead_archer: 1.2, undead_zombie: 1.5,
   undead_wraith: 1.5, undead_rider: 3, undead_hulk: 5,
+  lily_peasant: 1, lily_footman: 1.5, lily_bowman: 1.2, lily_knight: 2.5, lily_maiden: 1.2,
+  lily_tourney: 3, lily_pegasus: 3, lily_griffin: 5,
   invader_raider: 1.5, invader_archer: 1.2, invader_knight: 2.5,
   defender_shieldbearer: 3, defender_halberdier: 2.5, defender_longbowman: 1.5,
   defender_crossbowman: 1.5, defender_mason: 1.5, defender_commander: 4,

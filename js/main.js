@@ -25,7 +25,7 @@ import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
 import { createResScale, RES_LEVELS } from './resScale.js';
 import {
-  FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES,
+  FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE,
   DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS, BODY_GAP_RANGE, realSeconds,
   GAME_SPEEDS,
 } from './config.js';
@@ -150,16 +150,15 @@ function paintCodexPortrait(cvP, type, size) {
   cx.stroke();
 }
 
-// Armies whose art is ready but that no warlord leads yet: their codex tab is all the game shows of them.
-const engineCard = (name, desc, stats = '') => ({ name, badge: 'Siege engine', stats, desc });
-const ART_ONLY = {
+// The later armies' codex tabs (one whose art is ready but that no warlord leads yet carries a note saying so).
+const engineCard = (name, desc, stats = '', c = null) => ({ name, badge: c ? `${c.hp} HP · ${c.bounty}g` : 'Siege engine', stats, desc });
+const ARMIES = {
   lily: {
     types: LILY_TYPES,
-    note: 'A second human army of knights and peasants. No warlord leads it yet, so you will not meet it in battle.',
     engines: [
-      engineCard('Oak Ladder', 'Pale oak wrapped in red and cream, with gold hooks that catch the parapet.', 'Same size as every other ladder'),
-      engineCard('Pavilion Tower', 'An oak tower hung with striped cloth, a lily shield on every side and four red spires.', 'Same size as every other tower'),
-      engineCard('Unicorn Ram', 'A striped tent on wheels. Its log ends in a white unicorn\'s head with a golden horn.', 'Same size as every other ram'),
+      engineCard('Oak Ladder', 'Pale oak wrapped in red and cream, with gold hooks that catch the parapet.', `2 Man-at-Arms carriers · ${LILY_SIEGE.ladder.capacity} climbers at once`, LILY_SIEGE.ladder),
+      engineCard('Pavilion Tower', 'An oak tower hung with striped cloth, a lily shield on every side and four red spires.', `-${Math.round(LILY_SIEGE.tower.arrowResist * 100)}% arrow resist · Men-at-Arms, and Knights of the Lily on harder sieges`, LILY_SIEGE.tower),
+      engineCard('Unicorn Ram', 'A striped tent on wheels. Its log ends in a white unicorn\'s head with a golden horn.', `${LILY_SIEGE.ram.segDmg} wall dmg`, LILY_SIEGE.ram),
     ],
   },
   dwarf: {
@@ -284,13 +283,13 @@ function renderCodexTab(tabId) {
     return;
   }
 
-  if (tabId === 'orks' || tabId === 'undead' || ART_ONLY[tabId]) {
-    const undead = tabId === 'undead', artOnly = ART_ONLY[tabId];
-    const cardCls = undead ? 'codex-card undead' : artOnly ? `codex-card ${tabId}` : 'codex-card ork';
-    if (artOnly) {
+  if (tabId === 'orks' || tabId === 'undead' || ARMIES[tabId]) {
+    const undead = tabId === 'undead', army = ARMIES[tabId];
+    const cardCls = undead ? 'codex-card undead' : army ? `codex-card ${tabId}` : 'codex-card ork';
+    if (army && army.note) {
       const note = document.createElement('p');
       note.className = 'codex-desc codex-note';
-      note.textContent = artOnly.note;
+      note.textContent = army.note;
       codexBody.appendChild(note);
     }
     const grid = document.createElement('div');
@@ -301,7 +300,7 @@ function renderCodexTab(tabId) {
       if (c.chip) bits.push(`Wall ${c.chip}/hit`);
       return bits.join(' · ');
     };
-    for (const type of undead ? UNDEAD_TYPES : artOnly ? artOnly.types : ORK_TYPES) {
+    for (const type of undead ? UNDEAD_TYPES : army ? army.types : ORK_TYPES) {
       const c = INVADERS[type];
       const card = document.createElement('div');
       card.className = cardCls;
@@ -360,7 +359,7 @@ function renderCodexTab(tabId) {
         desc: 'A great boar of stitched hides on log wheels, with an iron head that butts the wall. When a Troll shoves it, kill the Troll first — or scald it with oil.',
       },
     ];
-    for (const e of undead ? undeadEngines : artOnly ? artOnly.engines : orkEngines) {
+    for (const e of undead ? undeadEngines : army ? army.engines : orkEngines) {
       const card = document.createElement('div');
       card.className = cardCls;
       const info = document.createElement('div');
@@ -907,9 +906,12 @@ function onMatchEnd(result) {
     ork_cave_goblin: 'CG', ork_wolf_rider: 'Wlf', ork_boyz: 'Boy',
     undead_skeleton: 'Spr', undead_swordsman: 'Swd', undead_archer: 'Bow', undead_zombie: 'Zom',
     undead_rider: 'Rdr', undead_wraith: 'Rpr', undead_hulk: 'Hlk',
+    lily_peasant: 'Psn', lily_footman: 'Man', lily_bowman: 'Bow', lily_knight: 'Knt', lily_maiden: 'Mdn',
+    lily_tourney: 'Lnc', lily_pegasus: 'Peg', lily_griffin: 'Grf',
   };
-  const slainSub = g.faction === 'ork' || g.faction === 'undead'
-    ? (g.faction === 'ork' ? ORK_TYPES : UNDEAD_TYPES).filter((k) => bt[k]).map((k) => `${bt[k]}${SHORT[k]}`).join(' · ') || 'none'
+  const army = { ork: ORK_TYPES, undead: UNDEAD_TYPES, lily: LILY_TYPES }[g.faction];
+  const slainSub = army
+    ? army.filter((k) => bt[k]).map((k) => `${bt[k]}${SHORT[k]}`).join(' · ') || 'none'
     : `${bt.invader_raider || 0}R · ${bt.invader_knight || 0}K · ${bt.invader_archer || 0}A`;
   endStats.innerHTML = '';
   endStats.append(

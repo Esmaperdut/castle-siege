@@ -6,6 +6,7 @@ import { SURGE_TELEGRAPH, SURGE_BADGE_TIME, TRICKLE, FINAL_WAVE_SECONDS } from '
 import { clamp, lerp, dist } from './utils.js';
 import { ORK_PERSONAS } from './orkDirectors.js';
 import { UNDEAD_PERSONAS } from './undeadDirectors.js';
+import { LILY_PERSONAS } from './lilyDirectors.js';
 
 const IRONMAW_SURGES = [
   { id: 'ironmaw_1', name: 'Iron Vanguard',     at: 36,  tier: 1 },
@@ -40,7 +41,7 @@ export function createSiegeDirector(g) {
     ? gateSides[Math.floor(rand() * gateSides.length)]
     : allSides[0];
 
-  const makePersona = ORK_PERSONAS[g.directorId] || UNDEAD_PERSONAS[g.directorId] || null;
+  const makePersona = ORK_PERSONAS[g.directorId] || UNDEAD_PERSONAS[g.directorId] || LILY_PERSONAS[g.directorId] || null;
   let persona = null;
   const surgeTemplates = () => (persona ? persona.surges : isVesper ? VESPER_SURGES : IRONMAW_SURGES);
 
@@ -508,7 +509,7 @@ export function createSiegeDirector(g) {
       }
 
       for (const s of director.surges) {
-        if (!s.telegraphed && director.elapsed >= s.at - SURGE_TELEGRAPH) {
+        if (!s.telegraphed && director.elapsed >= s.at - (s.warn || SURGE_TELEGRAPH)) {
           director.resolveSurge(s);
           s.telegraphed = true;
           g.onSurgeTelegraph(s);

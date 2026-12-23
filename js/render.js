@@ -19,6 +19,10 @@ import { unitArtHalfWidth } from './woodcutArt.js';
 import { drawProjectile } from './siegeArt.js';
 import { ORK_UNIT_TYPES, drawOrkProjectile } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
+import { LILY_UNIT_TYPES } from './lilyMeta.js';
+import { drawLilyBlessing } from './lilyArt.js';
+import { bomb } from './dwarfArt.js';
+import { drawFlight, heightOf, onTheWing } from './flightArt.js';
 import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
 import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
 import { drawParticles, drawPopups } from './particles.js';
@@ -192,8 +196,10 @@ function drawUnitBody(ctx, g, u, t) {
     ctx.restore();
   }
 
-  const orkMeta = ORK_UNIT_TYPES[u.type] || UNDEAD_UNIT_TYPES[u.type]; // horde units carry their own bar sizes
-  drawAnyUnit(ctx, u.type, u.x, u.y, {
+  const orkMeta = ORK_UNIT_TYPES[u.type] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type]; // horde units carry their own bar sizes
+  if (u.ward > 0 && u.state !== 'death') drawLilyBlessing(ctx, u.x, u.y, t + u.id, bodyRadius(u) / 9);
+  if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
+  else drawAnyUnit(ctx, u.type, u.x, u.y, {
     state: u.animState || u.state, // walk/idle pose from how it actually moves
     phase: u.phase,
     facing: u.facing,
@@ -225,7 +231,7 @@ function drawUnitBody(ctx, g, u, t) {
     ctx.stroke();
     ctx.restore();
   }
-  if (ORK_UNIT_TYPES[u.type] && u.fleeT > 0) {
+  if (orkMeta && u.fleeT > 0) {
     ctx.save();
     ctx.fillStyle = '#f2f2d0';
     ctx.font = 'bold 10px Georgia, serif';
@@ -242,7 +248,7 @@ function drawUnitBody(ctx, g, u, t) {
   const w = orkMeta ? orkMeta.barW : isCmd ? 30 : (isDefender || isKnight ? 20 : 16);
   const h = isCmd ? 4 : (orkMeta && orkMeta.barW >= 28) ? 4.5 : (isDefender || isKnight || (orkMeta && orkMeta.barW >= 18) ? 3.5 : 3);
   const alpha = (!isDefender && pct > 0.85) ? 0.72 : 0.96;
-  const barY = orkMeta ? orkMeta.barY : (isCmd ? -40 : -34);
+  const barY = (orkMeta ? orkMeta.barY : (isCmd ? -40 : -34)) - heightOf(u);
   drawBar(ctx, u.x, u.y + barY, w, h, pct, hpColor(pct), alpha);
   if (orkMeta && u.burnT > 0 && u.cfg && u.cfg.regen) {
     ctx.save();
@@ -428,7 +434,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
     const queue = (s.squadQueue && s.squadQueue.length === s.squadLeft)
       ? s.squadQueue
-      : Array(s.squadLeft || 0).fill(s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : 'invader_raider');
+      : Array(s.squadLeft || 0).fill(s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : s.faction === 'lily' ? 'lily_footman' : 'invader_raider');
     const climbers = s.climberIds ? s.climberIds.length : 0;
     const total = queue.length + climbers;
     const spacing = 7;
@@ -437,7 +443,7 @@ function drawSiegeEntity(ctx, g, s, t) {
     ctx.save();
     for (let i = 0; i < total; i++) {
       const isQueued = i < queue.length;
-      const isKnight = isQueued && (queue[i] === 'invader_knight' || queue[i] === 'ork_black' || queue[i] === 'undead_wraith');
+      const isKnight = isQueued && (queue[i] === 'invader_knight' || queue[i] === 'ork_black' || queue[i] === 'undead_wraith' || queue[i] === 'lily_knight');
       const isGob = isQueued && queue[i] === 'ork_night_goblin';
       const isBone = isQueued && s.faction === 'undead';
       ctx.fillStyle = isQueued ? (isKnight ? '#f0ca72' : isGob ? '#9bc24a' : isBone ? '#d8d2b8' : '#e05848') : '#fb923c';
@@ -1060,6 +1066,7 @@ function drawTowerBadges(ctx, g) {
 let _ground = [];
 let _towers = [];
 let _upper = [];
+const _air = [];
 
 export function renderWorld(ctx, g, uiState = null) {
   const t = g.time;
@@ -1113,6 +1120,8 @@ export function renderWorld(ctx, g, uiState = null) {
   const ground = _ground;
   const towers = _towers;
   const upper = _upper;
+  const air = _air;
+  air.length = 0;
   ground.length = 0;
   towers.length = 0;
   upper.length = 0;
@@ -1120,6 +1129,7 @@ export function renderWorld(ctx, g, uiState = null) {
   const pushUnit = (u) => {
     u._ry = u.y;
     if (u.layer === 1) upper.push(u);
+    else if (u.layer === 2) air.push(u);
     else ground.push(u);
   };
 
@@ -1192,6 +1202,9 @@ export function renderWorld(ctx, g, uiState = null) {
     if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower') drawSiegeEntity(ctx, g, e, t);
     else drawUnitEntity(ctx, g, e, t);
   }
+  // those in the air pass over everything
+  air.sort(byRenderY);
+  for (const e of air) drawUnitEntity(ctx, g, e, t);
   drawTowerBadges(ctx, g);
   for (const zh of zoneHighlights) {
     drawZoneBanner(ctx, zh.zone, zh.label, zh.stroke, zh.alpha);
@@ -1201,6 +1214,7 @@ export function renderWorld(ctx, g, uiState = null) {
   // ---- 6. projectiles, particles, popups, surge arrows -----------------
   for (const p of g.projectiles) {
     if (p.kind === 'greenbolt') drawOrkProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { time: t });
+    else if (p.kind === 'bomb') bomb(ctx, p.x, p.y);
     else drawProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { faction: p.faction });
   }
   drawParticles(ctx, g.fx);

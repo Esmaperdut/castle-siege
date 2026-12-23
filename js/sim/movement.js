@@ -1460,6 +1460,7 @@ export function roomOf(g, u) {
  */
 export function crowdMayPlace(g, a, nx, ny) {
   if (a.layer === 1) return layer1Walkable(g, nx, ny);
+  if (a.layer === 2) return true; // (in the air: sim/flight.js)
   if (!isOnBattlefield(nx, ny, 6) || invaderSolidAt(g, nx, ny) || intoKeep(g, a, nx, ny)) return false;
   if (inCourtyard(g, nx, ny) !== inCourtyard(g, a.x, a.y) && !isInBreachGap(g, a.x, a.y, 2) && !isInBreachGap(g, nx, ny, 2)) return false;
   if (!a.attacking) return true;

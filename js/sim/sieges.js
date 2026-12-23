@@ -2,11 +2,11 @@
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
 import { SIEGE_TYPES } from '../siegeArt.js';
-import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, INVADER_SPEED_MUL } from '../config.js';
+import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, INVADER_SPEED_MUL } from '../config.js';
 
 /** The engine overrides of the enemy faction (null = the human defaults). */
 function factionSiege(g) {
-  return g.faction === 'ork' ? ORK_SIEGE : g.faction === 'undead' ? UNDEAD_SIEGE : null;
+  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE }[g.faction] || null;
 }
 import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -580,7 +580,7 @@ export function updateSiege(g, s, dt) {
         s.phase = 0;
         s.x = gp.x;
         s.y = gp.y;
-        emitPopup(g.fx, s.x, s.y - 30, s.faction === 'ork' ? 'DA JAW DROPS!' : s.faction === 'undead' ? 'THE COFFIN-LID FALLS!' : 'SIEGE TOWER DOCKED', '#ff9a7a', 12);
+        emitPopup(g.fx, s.x, s.y - 30, s.faction === 'ork' ? 'DA JAW DROPS!' : s.faction === 'undead' ? 'THE COFFIN-LID FALLS!' : s.faction === 'lily' ? 'THE PAVILION OPENS!' : 'SIEGE TOWER DOCKED', '#ff9a7a', 12);
         sfxAt(g, s, 'bridgeDrop');
       }
       return;
@@ -605,7 +605,7 @@ export function updateSiege(g, s, dt) {
             const nth = s.squadOut || 0;
             s.squadOut = nth + 1;
             const horiz = slot.approachDir === 'down' || slot.approachDir === 'up';
-            const fallback = s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : 'invader_raider';
+            const fallback = s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : s.faction === 'lily' ? 'lily_footman' : 'invader_raider';
             const uType = (s.squadQueue && s.squadQueue.length) ? s.squadQueue.shift() : fallback;
             const inv = spawnInvader(g, uType, s.roadId, 'assault');
             if (inv) {

@@ -70,6 +70,8 @@ export const CUES = {
   orkSmash: { s: () => 'smash', k: 'heavy', bed: ['melee', 3] },
   ramImpact: { s: (kind) => (kind === 'gate' ? 'ramGate' : 'ramWall'), k: 'heavy', far: 5 },
   giantStomp: { s: () => 'stomp', k: 'heavy', far: 4 },
+  landing: { s: () => 'stomp', k: 'heavy', db: -7, gap: 0.3 }, // (a flyer comes down)
+  blessing: { s: () => 'coinAura', k: 'magic', gap: 1 },
   ladderHook: { s: () => 'ladderHook', k: 'heavy' },
   bridgeDrop: { s: () => 'bridgeDrop', k: 'heavy', far: 3 },
   engineDown: { s: (kind) => (kind === 'ladder' ? 'ladderBreak' : 'engineBreak'), k: 'heavy', far: 3 },
