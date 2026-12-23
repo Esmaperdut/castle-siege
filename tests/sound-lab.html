@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keep &amp; Rampart - sound lab</title>
+<style>
+  body { margin: 0; background: #1a1712; color: #e8dcc0; font: 15px/1.5 Georgia, serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 14px 60px; }
+  h1 { margin: 22px 0 4px; font-size: 24px; letter-spacing: 0.08em; color: #f0ca72; }
+  h2 { margin: 34px 0 4px; font-size: 18px; letter-spacing: 0.08em; color: #c9a227; text-transform: uppercase; }
+  p { margin: 4px 0 10px; color: #b9aa88; }
+  button { font: inherit; color: #e8dcc0; background: #2d271d; border: 1px solid #5d4f33; border-radius: 5px; padding: 5px 12px; cursor: pointer; }
+  button:hover { background: #3a3224; }
+  button:focus-visible { outline: 2px solid #f0ca72; outline-offset: 1px; }
+  button.on { background: #c9a227; color: #1a1712; border-color: #c9a227; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .card { margin: 12px 0; padding: 12px; background: #231f18; border: 1px solid #4a3f2a; border-radius: 6px; }
+  .card h3 { margin: 0; color: #f1e2b8; font-size: 16px; }
+  .card p { margin: 2px 0 8px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  canvas { display: block; width: 100%; height: 74px; margin: 10px 0 0; border-radius: 4px; background: #15120d; cursor: pointer; }
+  .row { display: grid; grid-template-columns: minmax(190px, 1.1fr) minmax(200px, 2fr) auto auto; gap: 6px 12px; align-items: center; padding: 7px 4px; border-top: 1px solid #3a3222; }
+  .row b { color: #f1e2b8; font-weight: normal; }
+  .row span { color: #b9aa88; font-size: 14px; }
+  .bar2 { display: flex; gap: 6px; }
+  @media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
+  #out { width: 100%; box-sizing: border-box; min-height: 90px; background: #15120d; color: #e8dcc0; border: 1px solid #4a3f2a; border-radius: 5px; padding: 8px; font: 13px/1.5 Consolas, monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SOUND LAB</h1>
+  <p>Your own recorded battles and every sound, old against new. Headphones show the most.</p>
+  <h2>1. Whole battles</h2>
+  <p>Press play, then switch between OLD and NEW while it runs. Both are set to the same loudness, so neither wins by being louder.</p>
+  <div id="battles"></div>
+  <h2>2. Music and surroundings</h2>
+  <p>Generated in code like the rest. The old game had neither. In a match they sit well behind the battle.</p>
+  <div id="music"></div>
+  <h2>3. Sound by sound</h2>
+  <p>Press NEW several times: most sounds have several variations. Mark what you want kept or changed.</p>
+  <div id="sounds"></div>
+  <h2>4. Your verdict</h2>
+  <p>Collects your marks, to paste back to me. Marks stay in this browser.</p>
+  <textarea id="out" readonly aria-label="Your marks"></textarea>
+  <div class="bar"><button id="copy" type="button">COPY</button></div>
+</div>
+<script type="module" src="sound-lab.js"></script>
+</body>
+</html>

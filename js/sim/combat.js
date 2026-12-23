@@ -8,7 +8,7 @@ import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
 import { newPostNear } from './defenders.js';
 import {
-  nid, sfx, getSegment, getSlot, getInvader, engineOnBreach,
+  nid, sfxAt, getSegment, getSlot, getInvader, engineOnBreach,
   addGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals, noteShot,
 } from './state.js';
@@ -150,7 +150,7 @@ export function projectileImpact(g, p) {
     emitBurst(g.fx, p.ex, p.ey, { count: 16, kind: 'ember', color: '#ffb43c', speed: 120, life: 0.5, size: 2.6, gravity: 90 });
     emitBurst(g.fx, p.ex, p.ey, { count: 8, kind: 'smoke', color: '#6b5a45', speed: 40, life: 0.9, size: 5, gravity: -10 });
     g.puddles.push({ x: p.ex, y: p.ey, r: r * 0.72, life: 3.2, max: 3.2 });
-    sfx(g, 'oilSplash');
+    sfxAt(g, { x: p.ex, y: p.ey }, 'oilSplash');
 
     g.invaderGrid.forEachInRadius(p.ex, p.ey, r, (inv) => {
       if (inv.insideTower) return;
@@ -184,7 +184,7 @@ export function projectileImpact(g, p) {
     const r = p.splash || 28;
     emitRing(g.fx, p.ex, p.ey, { r0: 4, r1: r, life: 0.4, color: 'rgba(130, 240, 80, 0.9)', width: 3 });
     emitBurst(g.fx, p.ex, p.ey - 4, { count: 12, kind: 'ember', color: '#8cff5a', speed: 100, life: 0.45, size: 2.2, gravity: 40 });
-    sfx(g, 'greenBurst');
+    sfxAt(g, { x: p.ex, y: p.ey }, 'greenBurst');
     const hit = new Set();
     if (isAliveTarget(t)) {
       applyDamage(g, { ref: t, kind: 'unit' }, p.dmg, p.ownerType);
@@ -322,8 +322,8 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
     emitBurst(g.fx, inv.x, inv.y - 12, bones
       ? { count: 8, kind: 'debris', color: '#e6dcc0', speed: 90, life: 0.5, size: 1.9, gravity: 220 }
       : { count: 9, kind: 'blood', color: fac === 'ork' ? '#4f6a1e' : fac === 'undead' ? '#4a5a2a' : '#a8322a', speed: 80, life: 0.45, size: 2.2, gravity: 150 });
-    sfx(g, 'unitDeath');
-    sfx(g, 'coin');
+    sfxAt(g, inv, 'unitDeath', fac, inv.type);
+    sfxAt(g, inv, 'coin', auraKill);
     g.events.emit('invaderDeath', { inv });
     if (inv.cfg && inv.cfg.topple) giantTopple(g, inv);
   }
@@ -338,7 +338,7 @@ function giantTopple(g, inv) {
   const y = inv.y;
   const inLine = (ux, uy) => (dir > 0 ? ux >= x0 - 4 && ux <= x1 : ux <= x0 + 4 && ux >= x1) && Math.abs(uy - y) <= tp.width;
   emitPopup(g.fx, inv.x + dir * tp.len * 0.5, y - 60, 'TIMBERRR!', '#ffcf8a', 14, { priority: true });
-  sfx(g, 'giantFall');
+  sfxAt(g, inv, 'giantFall');
   g.hitstop = Math.max(g.hitstop, 0.06);
   const midX = (x0 + x1) * 0.5;
   for (let i = 0; i <= 4; i++) {
@@ -390,7 +390,7 @@ export function damageDefender(g, d, amount, sourceType = null) {
     g.stats.defendersLost++;
     g.posts = g.posts.filter((p) => p.ownerId !== d.id);
     emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });
-    sfx(g, 'unitDeath');
+    sfxAt(g, d, 'defenderDeath');
     if (g.events) g.events.emit('defenderDeath', { d, sourceType });
   }
 }
@@ -409,8 +409,8 @@ export function damageCommander(g, amount) {
     emitBurst(g.fx, c.x, c.y - 14, { count: 18, kind: 'blood', color: '#a8322a', speed: 110, life: 0.6, size: 2.6, gravity: 140 });
     emitPopup(g.fx, c.x, c.y - 40, 'COMMANDER DOWN!', '#ff8a72', 14, { priority: true });
     toast(g, 'THE COMMANDER HAS FALLEN', 'He regroups at the Keep door', '#e8735c');
-    sfx(g, 'unitDeath');
-  }
+    sfxAt(g, c, 'commanderDown');
+  } else sfxAt(g, c, 'commanderHurt');
 }
 
 export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) {
@@ -447,7 +447,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
   }
   emitBurst(g.fx, s.x, s.y - 6, { count: 16, kind: 'debris', color: '#7a5330', speed: 110, life: 0.7, size: 3, gravity: 200 });
   emitBurst(g.fx, s.x, s.y - 6, { count: 8, kind: 'smoke', color: '#5d5145', speed: 40, life: 1.1, size: 6, gravity: -12 });
-  sfx(g, 'woodCrack');
+  sfxAt(g, s, 'engineDown', s.kind);
 
   if (s.kind === 'tower') {
     let trappedDeaths = 0;
@@ -527,7 +527,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
     }
   }
   s.climberIds.length = 0;
-  if (how === 'fell') sfx(g, 'stoneCrumble');
+  if (how === 'fell') sfxAt(g, s, 'stoneCrumble');
 }
 
 // where someone standing on a stretch of wall-walk that just came down is put: the nearest
@@ -627,7 +627,7 @@ export function damageSegment(g, segId, amount) {
     emitBurst(g.fx, cx, cy, { count: 12, kind: 'smoke', color: '#6d6355', speed: 55, life: 1.4, size: 8, gravity: -14 });
     emitPopup(g.fx, cx, cy - 26, `${seg.name.toUpperCase()} BREACHED`, '#ff9a7a', 14, { priority: true });
     toast(g, `${seg.name} BREACHED!`, 'Invaders are pouring into the courtyard', '#ff8a72');
-    sfx(g, 'breach');
+    sfxAt(g, { x: cx, y: cy }, 'breach');
     g.hitstop = Math.max(g.hitstop, 0.05);
     g.events.emit('breach', { seg });
     // a ladder or tower falls only if it leans on the stretch of wall that came down
@@ -645,8 +645,8 @@ export function damageKeep(g, amount, keepDef = null) {
   ks.hp = Math.max(0, ks.hp - amount);
   syncKeepTotals(g);
   g.redFlash = Math.min(0.6, g.redFlash + 0.2);
-  sfx(g, 'keepHit');
   const k = ks.def;
+  sfxAt(g, { x: k.x + k.w * 0.5, y: k.y + k.h * 0.5 }, 'keepHit');
   emitBurst(g.fx, k.x + k.w * 0.5 + (g.rng.next() - 0.5) * k.w, k.y + k.h - 6, {
     count: 6, kind: 'debris', color: '#9a9484', speed: 80, life: 0.5, size: 2.4, gravity: 200,
   });
@@ -669,7 +669,7 @@ export function damageKeep(g, amount, keepDef = null) {
   emitPopup(g.fx, cx, k.y - 18, `${(k.shortName || k.name || 'KEEP').toUpperCase()} HAS FALLEN`, '#ff9a7a', 15, { priority: true });
   const rest = liveKeeps(g).map((x) => x.def.name).join(' & ');
   toast(g, `${(k.name || 'A HOLD').toUpperCase()} HAS FALLEN!`, `Its troops and gold are lost — hold ${rest} at all costs`, '#ff8a72');
-  sfx(g, 'breach');
+  sfxAt(g, { x: cx, y: cy }, 'keepFallen');
   g.hitstop = Math.max(g.hitstop, 0.08);
   g.events.emit('keepFallen', { keep: k });
 }

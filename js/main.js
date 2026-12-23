@@ -532,6 +532,7 @@ function buildDirectorCards() {
 
 function selectCastle(id) {
   selectedCastle = id;
+  audio.setPlace(CASTLE_LIST.find((c) => c.id === id)?.biome);
   for (const el of castleRow.children) el.classList.toggle('selected', el.dataset.id === id);
   try { localStorage.setItem(LS_CASTLE, id); } catch (e) { /* private mode */ }
 }
@@ -631,6 +632,41 @@ function buildRulesToggle() {
     gapSlider.addEventListener('change', () => { gapSlider.blur(); audio.unlock(); audio.uiClick(); });
   }
   for (const k of Object.keys(battleRules)) setBattleRuleUi(k, battleRules[k]);
+}
+
+// ---------------------------------------------------------------- sound (pause menu)
+function syncSoundUi() {
+  const s = audio.settings;
+  for (const el of document.querySelectorAll('input[data-sound]')) {
+    const pct = Math.round(s[el.dataset.sound] * 100);
+    if (Number(el.value) !== pct) el.value = String(pct);
+    const lbl = document.getElementById(`${el.id}Val`);
+    if (lbl) lbl.textContent = `${pct}%`;
+  }
+  for (const b of document.querySelectorAll('.pace-btn[data-night]')) b.classList.toggle('selected', JSON.parse(b.dataset.night) === s.night);
+  const muted = document.getElementById('soundMuted');
+  if (muted) muted.textContent = s.muted ? 'MUTED — press M' : 'Kept for your next sieges';
+}
+
+function buildSoundControls() {
+  // what each slider changes is played as it is let go
+  const SAMPLE = { master: 'uiClick', battle: 'orkSmash', alerts: 'wallSaved' }; // music and scenery are playing already
+  for (const el of document.querySelectorAll('input[data-sound]')) {
+    el.addEventListener('input', () => { audio.set({ [el.dataset.sound]: Number(el.value) / 100 }); syncSoundUi(); });
+    el.addEventListener('change', () => { el.blur(); audio.unlock(); audio.sample(SAMPLE[el.dataset.sound]); });
+  }
+  for (const b of document.querySelectorAll('.pace-btn[data-night]')) {
+    b.addEventListener('click', () => { b.blur(); audio.set({ night: JSON.parse(b.dataset.night) }); syncSoundUi(); audio.uiClick(); });
+  }
+  syncSoundUi();
+}
+
+function toggleMute() {
+  const muted = audio.toggleMute();
+  if (game) game.muted = muted;
+  hudDirty = true;
+  syncSoundUi();
+  if (!muted) audio.uiClick();
 }
 
 function buildPaceToggle() {
@@ -925,9 +961,7 @@ function handlePress(code) {
     return;
   }
   if (code === 'KeyM') {
-    const muted = audio.toggleMute();
-    if (game) game.muted = muted;
-    if (!muted) audio.uiClick();
+    toggleMute();
     return;
   }
   if (code === 'KeyP' || code === 'Escape') {
@@ -1084,6 +1118,7 @@ function frame(now) {
     acc = 0;
   }
 
+  audio.frame(screen === 'title' ? null : game, { paused: screen === 'paused', speed: gameSpeed });
   render(uiStateObj(), now);
 }
 
@@ -1195,12 +1230,7 @@ function boot() {
   initHud({
     onStation: (type) => { if (game && screen === 'playing') { station(type); hudDirty = true; } },
     onSetSpeed: (spd) => setGameSpeed(spd),
-    onToggleMute: () => {
-      const muted = audio.toggleMute();
-      if (game) game.muted = muted;
-      hudDirty = true;
-      if (!muted) audio.uiClick();
-    },
+    onToggleMute: () => toggleMute(),
     onTogglePause: () => togglePause(),
     onOpenCodex: () => openCodex(),
     onHoverUnit: (type) => { hoverUnitType = type; hudDirty = true; },
@@ -1210,6 +1240,7 @@ function boot() {
   buildDirectorCards();
   buildPaceToggle();
   buildRulesToggle();
+  buildSoundControls();
   buildLegend(pauseLegend);
   buildCodexModal();
   selectCastle(selectedCastle);

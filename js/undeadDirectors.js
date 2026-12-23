@@ -9,7 +9,7 @@
 //     feeds his SOULS meter; at 100% a GRAVE TIDE claws up out of the ground below a
 //     wall after a 3s warning.
 
-import { bark, toast, sfx } from './sim/state.js';
+import { bark, toast, sfx, sfxAt } from './sim/state.js';
 import { FINAL_WAVE_SECONDS } from './config.js';
 import { dirVec } from './utils.js';
 import { invaderSolidAt, inCourtyard, isOnBattlefield } from './sim/movement.js';
@@ -134,7 +134,7 @@ function vaelithPersona(director, g, rand) {
     emitBurst(g.fx, gr.x, gr.y, { count: 18, kind: 'dust', color: '#5d5a48', speed: 90, life: 0.9, size: 4.5, gravity: 40 });
     emitBurst(g.fx, gr.x, gr.y - 6, { count: 12, kind: 'ember', color: '#8ff0a8', speed: 70, life: 0.8, size: 2, gravity: -40 });
     emitRing(g.fx, gr.x, gr.y, { r0: 4, r1: 40, life: 0.7, color: 'rgba(140, 240, 170, 0.9)', width: 3 });
-    sfx(g, 'graveMoan');
+    sfxAt(g, gr, 'graveMoan');
     const road = director.pickRoad(gr.side);
     let k = 0;
     for (const [type, n] of gr.spawn) {

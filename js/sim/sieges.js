@@ -11,7 +11,7 @@ function factionSiege(g) {
 import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import {
-  nid, sfx, getSegment, getSlot, getRoad, resolveRoad,
+  nid, sfxAt, getSegment, getSlot, getRoad, resolveRoad,
   getInvader, registerSiege,
 } from './state.js';
 import {
@@ -529,7 +529,7 @@ export function updateSiege(g, s, dt) {
             s.climberIds.push(id);
           }
         }
-        sfx(g, 'woodCrack');
+        sfxAt(g, s, 'ladderHook');
       }
       return;
     }
@@ -581,7 +581,7 @@ export function updateSiege(g, s, dt) {
         s.x = gp.x;
         s.y = gp.y;
         emitPopup(g.fx, s.x, s.y - 30, s.faction === 'ork' ? 'DA JAW DROPS!' : s.faction === 'undead' ? 'THE COFFIN-LID FALLS!' : 'SIEGE TOWER DOCKED', '#ff9a7a', 12);
-        sfx(g, 'woodCrack');
+        sfxAt(g, s, 'bridgeDrop');
       }
       return;
     }
@@ -632,7 +632,7 @@ export function updateSiege(g, s, dt) {
             }
             s.squadLeft = s.squadQueue ? s.squadQueue.length : Math.max(0, s.squadLeft - 1);
             s.unloadT = SIEGE.tower.unloadInterval;
-            sfx(g, 'clang', true);
+            sfxAt(g, s, 'clang', true);
           }
         }
       }
@@ -699,7 +699,7 @@ export function updateSiege(g, s, dt) {
         emitBurst(g.fx, hx, hy, { count: 12, kind: 'debris', color: '#8b8678', speed: 130, life: 0.6, size: 2.8, gravity: 220 });
         emitBurst(g.fx, hx, hy, { count: 5, kind: 'dust', color: '#c9bb99', speed: 60, life: 0.6, size: 4, gravity: 30 });
         emitRing(g.fx, hx, hy, { r0: 4, r1: 30, life: 0.3, color: 'rgba(255,220,160,0.8)', width: 3 });
-        sfx(g, 'ramImpact');
+        sfxAt(g, { x: hx, y: hy }, 'ramImpact', seg.kind);
         g.hitstop = Math.max(g.hitstop, 0.025);
       }
     }

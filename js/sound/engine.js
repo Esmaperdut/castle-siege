@@ -1,0 +1,581 @@
+// js/sound/engine.js
+// Decides what is heard. The simulation says what happens and where; this:
+//  - always plays alarms, and dips the battle under them;
+//  - gives everyday sounds a budget per kind, spent on what is nearest the Commander;
+//  - pours the rest into a battle roar that swells with the fight and leans to where it is;
+//  - never touches the simulation: it only reads, so matches and replays stay identical.
+// Budgets run on real time, so 5x speed sounds busy, not like a machine gun.
+
+import { INSTRUMENTS } from './scenery.js';
+import { createMusic } from './music.js';
+import { lightningAt } from '../stormAmbient.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const db = (d) => Math.pow(10, d / 20);
+const W = 1280;
+const CX = 640;
+
+// kinds of everyday sound: how many a second are heard one by one (burst = at once, after a lull)
+const BUDGET = {
+  hits: { rate: 3.6, burst: 3 },
+  hack: { rate: 2.4, burst: 2 },
+  shots: { rate: 2.6, burst: 3 },
+  falls: { rate: 2.4, burst: 3 },
+  coins: { rate: 3.5, burst: 3 },
+  work: { rate: 1.6, burst: 2 },
+  magic: { rate: 3, burst: 3 },
+  heavy: { rate: 5, burst: 4 },
+  voices: { rate: 0.8, burst: 2 },
+  own: { rate: 7, burst: 5 },
+};
+// and all of them together (the player's own hand apart), served in this order: past about nine
+// a second, single blows stop being heard as blows, and belong in the roar
+const TOTAL = { rate: 8, burst: 7 };
+const ORDER = ['own', 'heavy', 'voices', 'falls', 'hits', 'coins', 'shots', 'magic', 'hack', 'work'];
+
+// name of the event -> what to play. s: sound (or a function of the event's arguments),
+// k: kind (none = an alarm, always played), db: level, bed: what an unheard one adds to the roar,
+// gap: least seconds between two, duck: dip of the battle [dB, seconds], far: dB lost far away
+const FALL = { ork: 'fallOrk', undead: 'fallBones' };
+const fall = (fac, type = '') => (/goblin/.test(type) ? 'fallGob' : /troll/.test(type) ? 'fallTroll' : /giant/.test(type) ? null : // (his own fall is an alarm)
+   FALL[fac] || 'fallMan');
+// each warlord's throat: how far the ork voice is lowered or raised
+const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36 };
+const MOOD = { rage: 'Rage', glee: 'Glee' };
+const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : !THROAT[who] ? null : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
+const RECRUIT = {
+  defender_shieldbearer: 'recruitShield', defender_longbowman: 'recruitBow', defender_crossbowman: 'recruitCrossbow',
+  defender_halberdier: 'recruitHalberd', defender_mason: 'recruitMason',
+};
+const call = (when) => (sides, faction) => when + (faction === 'ork' ? 'Ork' : faction === 'undead' ? 'Undead' : 'Human');
+export const CUES = {
+  clang: { s: (heavy) => (heavy ? 'clangHeavy' : 'clang'), k: 'hits', bed: ['melee', 1] },
+  axeHit: { s: (kind) => (kind === 'gate' ? 'hackWood' : 'hackStone'), k: 'hack', bed: ['hack', 1] },
+  bowTwang: { s: () => 'bow', k: 'shots', bed: ['melee', 0.25], foe: -3 },
+  crossbowSnap: { s: () => 'crossbow', k: 'shots', bed: ['melee', 0.25] },
+  unitDeath: { s: fall, k: 'falls', bed: ['roar', 2] },
+  coin: { s: (aura) => (aura ? 'coinAura' : 'coin'), k: 'coins', far: 3, combo: true },
+  hammerTap: { s: () => 'hammer', k: 'work' },
+  oilHiss: { s: () => 'oilPour', k: 'magic' },
+  oilSplash: { s: () => 'oilSplash', k: 'magic' },
+  shamanZap: { s: () => 'zap', k: 'magic' },
+  greenBurst: { s: () => 'burst', k: 'magic' },
+  shamanChant: { s: () => 'chant', k: 'voices', gap: 2 },
+  orkRoar: { s: (big) => (big ? 'roarBig' : 'roar'), k: 'voices', bed: ['roar', 12], far: 2, underCall: true },
+  bark: { s: speak, k: 'voices', gap: 4, far: 0, underCall: true, rate: (mood, who) => THROAT[who] || 1 },
+  gobShriek: { s: () => 'shriek', k: 'voices', gap: 0.5 },
+  graveMoan: { s: () => 'moan', k: 'voices', gap: 1 },
+  boneRattle: { s: () => 'rattle', k: 'voices', gap: 0.4 },
+  hollowToll: { s: () => 'warnUndead', k: 'voices', gap: 4, far: 0, underCall: true },
+  orkSmash: { s: () => 'smash', k: 'heavy', bed: ['melee', 3] },
+  ramImpact: { s: (kind) => (kind === 'gate' ? 'ramGate' : 'ramWall'), k: 'heavy', far: 5 },
+  giantStomp: { s: () => 'stomp', k: 'heavy', far: 4 },
+  ladderHook: { s: () => 'ladderHook', k: 'heavy' },
+  bridgeDrop: { s: () => 'bridgeDrop', k: 'heavy', far: 3 },
+  engineDown: { s: (kind) => (kind === 'ladder' ? 'ladderBreak' : 'engineBreak'), k: 'heavy', far: 3 },
+  stoneCrumble: { s: () => 'crumble', k: 'heavy' },
+  gateShut: { s: () => 'gateShut', k: 'heavy', gap: 0.5 },
+  gateOpen: { s: () => 'gateOpen', k: 'heavy', gap: 0.5 },
+  keepHit: { s: () => 'keepHit', k: 'heavy', gap: 0.8, far: 2 },
+  // the player's own hand
+  commanderHit: { s: () => 'clangHero', k: 'own', far: 0 },
+  commanderHurt: { s: () => 'commanderHurt', k: 'own', gap: 0.45, far: 0 },
+  recruit: { s: (type) => RECRUIT[type] || 'recruitShield', k: 'own', far: 2 },
+  error: { s: () => 'no', k: 'own', gap: 0.35, far: 0 },
+  uiClick: { s: () => 'ui', k: 'own', gap: 0.04, far: 0, ui: true },
+  // alarms
+  defenderDeath: { s: () => 'fallOurs', gap: 0.25, far: 5 },
+  giantFall: { s: () => 'giantFall', duck: [-6, 1.2], far: 2 },
+  caveIn: { s: () => 'caveIn', duck: [-6, 1], far: 2 },
+  breach: { s: () => 'breach', duck: [-9, 1.6], far: 2 },
+  breachClosed: { s: () => 'breachClosed', duck: [-4, 0.8], far: 2 },
+  wallCritical: { s: () => 'wallCritical', gap: 3, duck: [-6, 0.9], far: 2 },
+  wallSaved: { s: () => 'wallSaved', gap: 3, far: 2 },
+  heartbeat: { s: () => 'heartbeat', far: 0 },
+  commanderDown: { s: () => 'commanderDown', duck: [-12, 1.8], far: 0 },
+  commanderBack: { s: () => 'commanderBack', duck: [-4, 0.6], far: 0 },
+  keepFallen: { s: () => 'keepFallen', duck: [-12, 2.4], far: 0 },
+  surgeWarn: { s: call('warn'), gap: 1, duck: [-7, 1.4], far: 0, sides: true },
+  surgeLaunch: { s: call('go'), gap: 1, duck: [-8, 1.8], far: 0, sides: true },
+  rout: { s: () => 'rout', duck: [-8, 1.6], far: 0 },
+  victory: { s: () => 'victory', duck: [-18, 5], far: 0 },
+  defeat: { s: () => 'defeat', duck: [-18, 5], far: 0 },
+};
+
+// if the recordings did not load
+const STANDIN = { fallGob: 'fallOrk', fallTroll: 'fallOrk' };
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16]; // coins climb a D major pentatonic on quick kills
+const COMBO_S = 1.5;
+const MAX_VOICES = 44;
+export const DEFAULTS = { master: 0.8, battle: 1, alerts: 1, music: 1, scenery: 1, night: false, muted: false };
+
+// what is heard far off at each castle now and then: [sound, how often against the others]
+const AFAR = { plains: ['bird'], highlands: ['rocks', 'bird', 'rocks'], river: ['splash', 'bird', 'splash'], volcanic: ['lava'], frost: ['ice'], gorge: ['rocks'] };
+const MOOD_DB = { title: 1, calm: -4, tension: 0, surge: -4, last: -3 }; // the battle always leads
+const MOODS = ['calm', 'tension', 'surge', 'last'];
+const SURGE_S = 24;   // how long a surge call keeps the music up by itself
+const SETTLE_S = 9;   // quiet needed before the music steps down
+const THUNDER_S = 20; // at least this long between two thunders
+
+/** What the engine reads of a match: called once a frame, never changes anything. */
+export function readGame(g) {
+  const c = g.commander;
+  const segs = [];
+  for (const s of g.castle.segments) segs.push([s.id, g.breached.has(s.id) ? 0 : g.segmentHp[s.id] / s.maxHp, s.x + s.w / 2, s.y + s.h / 2]);
+  return { cx: c.x, cy: c.y, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
+}
+
+/**
+ * ctx: an AudioContext or OfflineAudioContext. clock: optional { t } in seconds, for rendering a
+ * recorded battle offline; live, the context's own clock is used.
+ */
+export function createEngine(ctx, { clock = null, settings = {}, random = Math.random } = {}) {
+  const now = () => (clock ? clock.t : ctx.currentTime);
+  const cfg = { ...DEFAULTS, ...settings };
+  const bank = Object.create(null);
+  const last = Object.create(null); // of each sound: the variation heard last
+  const lastAt = Object.create(null);
+  const purse = {};
+  const heard = { asked: 0, played: 0, by: Object.create(null) };
+  let ends = []; // when each sound now playing stops
+  let queue = [];
+  let ref = { x: CX, y: 360 };
+  let speed = 1;
+
+  // ------------------------------------------------------------ the mixing desk
+  const gain = (v = 1) => { const n = ctx.createGain(); n.gain.value = v; return n; };
+  const volume = gain(0);
+  volume.connect(ctx.destination);
+  const limiter = ctx.createDynamicsCompressor();
+  const makeup = gain(1);
+  const glue = ctx.createDynamicsCompressor();
+  const pauseLp = ctx.createBiquadFilter();
+  const soften = ctx.createBiquadFilter();
+  const sum = gain(1);
+  sum.connect(pauseLp); pauseLp.connect(soften); soften.connect(glue); glue.connect(makeup); makeup.connect(limiter); limiter.connect(volume);
+  pauseLp.type = 'lowpass'; pauseLp.frequency.value = 18000; pauseLp.Q.value = 0.5;
+  soften.type = 'highshelf'; soften.frequency.value = 5200;
+  const set = (p, v) => { p.value = v; };
+  set(limiter.threshold, -5); set(limiter.knee, 3); set(limiter.ratio, 20); set(limiter.attack, 0.002); set(limiter.release, 0.12);
+  const battle = gain(cfg.battle);
+  const ALERT_TRIM = db(-4);
+  const alerts = gain(cfg.alerts * ALERT_TRIM);
+  const ducker = gain(1);
+  const calm = gain(1); // pause: the battle steps back
+  battle.connect(ducker); ducker.connect(calm); calm.connect(sum);
+  alerts.connect(sum);
+  // music and the castle's own air: both step back for alarms and in the pause, like the battle
+  const MUSIC_TRIM = db(-3);
+  const SCENERY_TRIM = db(-8);
+  const music = gain(0);
+  const hush = gain(1); // lets the music die away between the title, a match and its end
+  const musicSend = gain(0.3);
+  hush.connect(music); music.connect(ducker); music.connect(musicSend);
+  const scenery = gain(0);
+  scenery.connect(ducker);
+  const clicks = gain(1); // menu sounds stay clear while the battle is muffled by the pause
+  clicks.connect(soften);
+  const room = ctx.createConvolver();
+  room.normalize = false;
+  const roomOut = gain(0.55);
+  room.connect(roomOut); roomOut.connect(sum);
+  const battleRoom = gain(1);
+  const alertRoom = gain(1);
+  battleRoom.connect(room); alertRoom.connect(room); musicSend.connect(room);
+
+  function applySettings(at = now()) {
+    // a perceived-volume curve: half way on the slider sounds about half as loud
+    volume.gain.setTargetAtTime(cfg.muted ? 0 : 0.9 * Math.pow(cfg.master, 1.7), at, 0.03);
+    battle.gain.setTargetAtTime(Math.pow(cfg.battle, 1.7), at, 0.03);
+    battleRoom.gain.setTargetAtTime(Math.pow(cfg.battle, 1.7), at, 0.03);
+    alerts.gain.setTargetAtTime(ALERT_TRIM * Math.pow(cfg.alerts, 1.7), at, 0.03);
+    alertRoom.gain.setTargetAtTime(ALERT_TRIM * Math.pow(cfg.alerts, 1.7), at, 0.03);
+    // (night mode raises quiet things: music and air start lower, or they would come up to the alarms)
+    music.gain.setTargetAtTime(MUSIC_TRIM * (cfg.night ? 0.45 : 1) * Math.pow(cfg.music, 1.7), at, 0.05);
+    scenery.gain.setTargetAtTime(SCENERY_TRIM * (cfg.night ? 0.55 : 1) * Math.pow(cfg.scenery, 1.7), at, 0.05);
+    // night: loud and quiet move together and the highs go, so nothing jumps out
+    const n = cfg.night;
+    set(glue.threshold, n ? -34 : -20); set(glue.knee, 12); set(glue.ratio, n ? 6 : 2.2);
+    set(glue.attack, n ? 0.004 : 0.02); set(glue.release, 0.25);
+    set(soften.gain, n ? -7 : -1.5);
+    makeup.gain.setTargetAtTime(n ? 0.7 : 1, at, 0.03);
+  }
+  applySettings();
+
+  // ------------------------------------------------------------ the bank
+  const beds = {};
+  function load({ name, i, data, sr }) {
+    if (name === 'courtyard' && sr !== ctx.sampleRate) { // a convolver takes only the context's own rate
+      const k = sr / ctx.sampleRate;
+      data = data.map((d) => Float32Array.from({ length: Math.floor(d.length / k) - 1 }, (_, n) => {
+        const j = Math.floor(n * k);
+        return (d[j] + (d[j + 1] - d[j]) * (n * k - j)) * Math.sqrt(k);
+      }));
+      sr = ctx.sampleRate;
+    }
+    const b = ctx.createBuffer(data.length, data[0].length, sr);
+    data.forEach((d, c) => b.copyToChannel(d, c));
+    if (name === 'courtyard') { room.buffer = b; return; }
+    if (name.startsWith('amb')) { airs[name.slice(3).toLowerCase()] = b; blow(); return; }
+    if (name.startsWith('music.')) { (instruments[name.slice(6)] ||= []).push({ b, m: INSTRUMENTS[name.slice(6)].notes[i] }); return; }
+    if (name.startsWith('bed')) { startBed(name.slice(3).toLowerCase(), b); return; }
+    (bank[name] ||= [])[i] = b;
+  }
+  function startBed(key, b) {
+    const src = ctx.createBufferSource();
+    src.buffer = b; src.loop = true;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 0.3;
+    const g = gain(0);
+    const pan = ctx.createStereoPanner();
+    src.connect(lp); lp.connect(g); g.connect(pan); pan.connect(battle);
+    src.start(now());
+    beds[key] = { lp, g, pan };
+  }
+
+  // ------------------------------------------------------------ the castle's own air
+  const airs = {};
+  let place = null;
+  let wind = null; // { place, src, g } now blowing
+  let afarAt = 0;
+  let thunderAt = -99;
+  let flash = 0;
+  function blow() {
+    if ((wind && wind.place) === place || (place && !airs[place])) return;
+    const t = now();
+    if (wind) { wind.g.gain.setTargetAtTime(0, t, 0.5); wind.src.stop(t + 3); wind = null; }
+    if (!place) return;
+    const src = ctx.createBufferSource();
+    src.buffer = airs[place]; src.loop = true;
+    const g = gain(0);
+    src.connect(g); g.connect(scenery);
+    g.gain.setTargetAtTime(1, t, 0.8);
+    src.start(t);
+    wind = { place, src, g };
+  }
+  function afar(name, vol = 0, delay = 0) {
+    const b = pickVariant(name);
+    if (!b) return;
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.playbackRate.value = 0.9 + random() * 0.2;
+    const g = gain(db(vol));
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = (random() * 2 - 1) * 0.8;
+    const send = gain(0.35);
+    src.connect(g); g.connect(pan); pan.connect(scenery); pan.connect(send); send.connect(battleRoom);
+    if (!clock) src.onended = () => { pan.disconnect(); send.disconnect(); };
+    src.start(now() + delay);
+  }
+  function scenes(s, t, heat) {
+    if (!place) return;
+    if (t >= afarAt) {
+      const name = AFAR[place][Math.floor(random() * AFAR[place].length)];
+      if (afarAt && !(name === 'bird' && heat > 0.1)) afar(name, -8 * random()); // birds keep away from a fight
+      afarAt = t + 7 + random() * 16;
+    }
+    if (place === 'gorge') { // thunder follows the storm's lightning, but not at every strike
+      const f = lightningAt(s && s.time !== undefined ? s.time : t);
+      if (f > 0.4 && flash <= 0.4 && t - thunderAt > THUNDER_S) { thunderAt = t; afar('thunder', -9 * random(), 0.6 + random() * 1.8); }
+      flash = f;
+    }
+  }
+
+  // ------------------------------------------------------------ the music
+  const instruments = {};
+  function note(name, midi, at, dur, vol) {
+    const set = instruments[name];
+    if (!set) return;
+    const drum = set[0].m === 0;
+    let v = set[0];
+    if (drum) v = set[Math.floor(random() * set.length)];
+    else for (const x of set) if (Math.abs(x.m - midi) < Math.abs(v.m - midi)) v = x;
+    const src = ctx.createBufferSource();
+    src.buffer = v.b;
+    src.playbackRate.value = drum ? 0.97 + random() * 0.06 : Math.pow(2, (midi - v.m) / 12);
+    const len = v.b.duration / src.playbackRate.value;
+    vol *= db(MOOD_DB[mood] || 0);
+    const g = gain(vol);
+    src.connect(g); g.connect(hush);
+    src.start(at);
+    if (!drum && dur < len) { // let go of the note: plucked and struck ones ring on a little
+      const rel = name === 'lute' || name === 'chime' ? 0.25 : name === 'pad' ? 0.35 : 0.09;
+      g.gain.setValueAtTime(vol, at + dur);
+      g.gain.setTargetAtTime(0, at + dur, rel);
+      src.stop(Math.min(at + len, at + dur + rel * 6));
+    }
+    if (!clock) src.onended = () => g.disconnect();
+  }
+  const composer = createMusic({ play: note, random });
+  let mood = 'off';
+  let lowerSince = 0;
+  let surgeAt = -99;
+  let warnAt = -99;
+  let warlord = null;
+  function feel(s, t, heat) {
+    if (s.over) return 'off';
+    let want = 'calm';
+    if (s.keep < 0.35 && t - keepHitAt < 12) want = 'last';
+    else if (t - surgeAt < SURGE_S || heat > 0.8) want = 'surge';
+    else if (t - warnAt < 6 || heat > 0.25 || s.segs.some((x) => x[1] <= 0)) want = 'tension';
+    const up = MOODS.indexOf(want) - MOODS.indexOf(mood);
+    if (up >= 0) lowerSince = t;
+    return up >= 0 || t - lowerSince > SETTLE_S ? want : mood; // rises at once, settles slowly
+  }
+  function sing(want, t, who = army, lord = warlord) {
+    if (want !== mood && (want === 'off' || mood === 'off' || mood === 'title' || want === 'title')) {
+      if (mood !== 'off') { singFrom = t + 1.6; composer.tick(t, 'off'); } // the old piece fades first
+      hush.gain.cancelScheduledValues(t);
+      if (t < singFrom) hush.gain.setTargetAtTime(0, t, 0.3);
+      if (want !== 'off') hush.gain.setValueAtTime(1, Math.max(t, singFrom));
+    }
+    mood = want;
+    if (want === 'off' || t >= singFrom) composer.tick(t, want, who, lord);
+  }
+  let singFrom = 0;
+
+  // ------------------------------------------------------------ playing one sound
+  function pickVariant(name) {
+    const v = bank[name];
+    if (!v) return null;
+    const have = v.filter(Boolean);
+    if (!have.length) return null;
+    let i = Math.floor(random() * have.length);
+    if (have.length > 1 && i === last[name]) i = (i + 1) % have.length; // never the same twice running
+    last[name] = i;
+    return have[i];
+  }
+  const nearness = (e) => (e.x === undefined ? 1 : clamp(1 - (Math.hypot(e.x - ref.x, e.y - ref.y) - 60) / 520, 0, 1));
+  const panOf = (x) => clamp((x - CX) / (W / 2), -1, 1) * 0.75;
+
+  function voicePlay(name, e, cue, opt = {}) {
+    const b = pickVariant(name) || pickVariant(STANDIN[name]);
+    if (!b) return false;
+    const t = now();
+    ends = ends.filter((x) => x > t);
+    if (cue.k && cue.k !== 'own' && ends.length >= MAX_VOICES) return false;
+    const near = nearness(e);
+    const alarm = !cue.k || cue.k === 'own';
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.playbackRate.value = (opt.rate || 1) * (cue.combo || alarm ? 1 : Math.pow(2, (random() - 0.5) * 0.18));
+    const far = cue.far === undefined ? 11 : cue.far;
+    const g = gain(db((cue.db || 0) + (opt.db || 0) - far * (1 - near) + (alarm || cue.combo ? 0 : (random() - 0.5) * 4)));
+    let node = src;
+    if (!alarm) { // distance takes the edge off, not only the level
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.Q.value = 0.3; lp.frequency.value = 1500 * Math.pow(9, near);
+      node.connect(lp); node = lp;
+    }
+    node.connect(g);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = opt.pan !== undefined ? opt.pan : e.x === undefined ? 0 : panOf(e.x);
+    g.connect(pan);
+    pan.connect(cue.ui ? clicks : alarm ? alerts : battle);
+    if (!cue.ui) {
+      const send = gain(alarm ? 0.22 : 0.1 + 0.2 * (1 - near));
+      pan.connect(send); send.connect(alarm ? alertRoom : battleRoom);
+      if (!clock) src.onended = () => { pan.disconnect(); send.disconnect(); };
+    } else if (!clock) src.onended = () => pan.disconnect();
+    ends.push(t + b.duration / src.playbackRate.value);
+    src.start(t);
+    heard.played++;
+    heard.by[name] = (heard.by[name] || 0) + 1;
+    if (cue.duck) duck(cue.duck[0], cue.duck[1]);
+    return true;
+  }
+
+  let duckUntil = 0;
+  let duckTo = 1;
+  function duck(d, hold) {
+    const t = now();
+    const to = db(d);
+    if (t < duckUntil && to >= duckTo) return; // already lower for something bigger
+    duckTo = to;
+    duckUntil = t + hold;
+    const p = ducker.gain;
+    p.cancelScheduledValues(t);
+    p.setTargetAtTime(to, t, 0.03);
+    p.setTargetAtTime(1, t + hold, 0.35);
+  }
+
+  // ------------------------------------------------------------ what happens in the battle
+  const energy = { melee: 0, hack: 0, roar: 0 };
+  const lean = { melee: 0, hack: 0, roar: 0 };
+  const combo = { n: 0, t: -9 };
+
+  function event(e) {
+    const cue = CUES[e.name];
+    if (!cue) return;
+    heard.asked++;
+    if (e.name === 'surgeLaunch') surgeAt = now();
+    if (e.name === 'surgeWarn') warnAt = now();
+    if (cue.k) queue.push(e);
+    else fire(e, cue);
+  }
+
+  function fire(e, cue) {
+    const t = now();
+    if (cue.gap && t - (lastAt[e.name] ?? -9) < cue.gap) return false;
+    if (cue.underCall && t - (lastAt.surgeLaunch ?? -9) < 1.5) return false; // the surge call already roars or tolls
+    const args = e.args || [];
+    const opt = {};
+    if (cue.sides) { // the call comes from the side it announces
+      const s = args[0] || [];
+      const x = s.reduce((a, d) => a + (d === 'W' ? -1 : d === 'E' ? 1 : 0), 0) / (s.length || 1);
+      opt.pan = x * 0.7;
+    }
+    if (cue.combo) {
+      if (t - combo.t > COMBO_S) combo.n = 0;
+      const i = combo.n < SCALE.length ? combo.n : SCALE.length - 1 - (combo.n % 2); // at the top it sways, never sticks
+      opt.rate = Math.pow(2, SCALE[i] / 12);
+      opt.db = -0.5 * i;
+      combo.n++;
+      combo.t = t;
+    }
+    if (cue.rate) opt.rate = cue.rate(...args);
+    if (cue.foe && args[0] === 'foe') opt.db = cue.foe;
+    if (!voicePlay(cue.s(...args), e, cue, opt)) return false;
+    lastAt[e.name] = t;
+    return true;
+  }
+
+  function flush(t) {
+    if (!queue.length) return;
+    const by = {};
+    for (const e of queue) (by[CUES[e.name].k] ||= []).push(e);
+    queue = [];
+    const all = purse.all ||= { n: TOTAL.burst, t };
+    all.n = Math.min(TOTAL.burst, all.n + (t - all.t) * TOTAL.rate);
+    all.t = t;
+    for (const kind of ORDER) {
+      if (!by[kind]) continue;
+      const b = BUDGET[kind];
+      const p = purse[kind] ||= { n: b.burst, t };
+      p.n = Math.min(b.burst, p.n + (t - p.t) * b.rate);
+      p.t = t;
+      const list = by[kind];
+      // the budget goes to what is nearest the Commander
+      if (list.length > 1) for (const e of list) e._s = nearness(e) + random() * 0.2;
+      list.sort((a, c) => (c._s || 0) - (a._s || 0));
+      for (const e of list) {
+        const cue = CUES[e.name];
+        if (p.n >= 1 && (kind === 'own' || all.n >= 1) && fire(e, cue)) {
+          p.n -= 1;
+          if (kind !== 'own') all.n -= 1;
+        }
+        if (cue.bed) {
+          const [bed, w] = cue.bed;
+          energy[bed] += w / Math.max(1, speed);
+          const x = e.x === undefined ? 0 : panOf(e.x);
+          lean[bed] += (x - lean[bed]) * Math.min(1, 0.12 * w);
+        }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ once a frame
+  const walls = new Map(); // segment id -> 'low' once it has been warned about
+  let beat = 0;
+  let keepWas = 1;
+  let keepHitAt = -99;
+  let lastFrame = null;
+  let bedAt = 0;
+  const level = { melee: 0, hack: 0, roar: 0 };
+  let army = 'human'; // whose voices the roar is made of
+
+  function watch(s, t) {
+    for (const [id, hp, x, y] of s.segs) {
+      const low = walls.get(id);
+      if (hp <= 0) { walls.set(id, 'down'); continue; } // breached: its own alarm has rung
+      if (!low && hp < 0.25) { walls.set(id, 'low'); fire({ name: 'wallCritical', x, y }, CUES.wallCritical); }
+      else if (low && hp > 0.6) { walls.delete(id); fire({ name: 'wallSaved', x, y }, CUES.wallSaved); }
+    }
+    // the Keep in danger: a heartbeat, only while it is really being hit
+    if (s.keep < keepWas - 1e-6) keepHitAt = t;
+    keepWas = s.keep;
+    if (s.keep < 0.35 && s.keep > 0 && t - keepHitAt < 6 && !s.over && t >= beat) {
+      fire({ name: 'heartbeat' }, CUES.heartbeat);
+      beat = t + (s.keep < 0.15 ? 1.05 : 1.7);
+    }
+  }
+
+  /** s: what readGame() returns, or null. scene: 'title', or a mood to hold (listening page). */
+  function frame(s, { paused = false, speed: sp = 1, scene = 'off' } = {}) {
+    const t = now();
+    speed = sp || 1;
+    if (s) { ref = { x: s.cx, y: s.cy }; }
+    flush(t);
+    if (s && !paused) watch(s, t);
+    const dt = lastFrame === null ? 0.016 : clamp(t - lastFrame, 0, 0.25);
+    lastFrame = t;
+    const share = 1 - Math.exp(-dt / 0.9);
+    for (const k in level) {
+      // events a second, smoothed: rises with the fight, dies away in a second or two
+      const rate = dt > 0 ? energy[k] / dt : 0;
+      level[k] += (rate - level[k]) * share;
+      energy[k] = 0;
+      if (level[k] < 0.02) level[k] = 0;
+    }
+    const heat = Math.max(level.melee / 18, level.hack / 26);
+    if (!paused || !s) scenes(s, t, heat);
+    sing(!s ? scene : paused ? mood : feel(s, t, heat), t);
+    if (t - bedAt > 0.08) {
+      bedAt = t;
+      bed('melee', level.melee, 26, -4.5, t);
+      bed('hack', level.hack, 30, -8, t);
+      const roar = level.roar + 0.25 * level.melee + 0.1 * level.hack;
+      const mob = army === 'ork' && beds.roarork;
+      const dead = army === 'undead' && beds.roardead;
+      bed('roar', mob ? 0 : roar, 20, dead ? -9 : -5, t); // against the dead only your own men shout
+      bed('roardead', dead ? roar : 0, 20, -7, t, 'roar');
+      bed('roarork', mob ? roar : 0, 20, -5, t, 'roar');
+    }
+  }
+  function bed(key, v, full, top, t, side = key) {
+    const b = beds[key];
+    if (!b) return;
+    const u = clamp(v / full, 0, 1);
+    b.g.gain.setTargetAtTime(u < 0.01 ? 0 : db(top - 22 * (1 - Math.sqrt(u))), t, 0.25);
+    b.lp.frequency.setTargetAtTime(500 + 2900 * u, t, 0.4); // a bigger fight is also a brighter one
+    b.pan.pan.setTargetAtTime(lean[side] * 0.8, t, 0.5);
+  }
+
+  return {
+    load, event, frame, heard,
+    play(name) { event({ name }); if (CUES[name].k) flush(now()); },
+    /** One sound of the bank on its own, for the listening page. */
+    solo(sound, opt = {}) { return voicePlay(sound, {}, { far: 0, ui: !!opt.dry }, opt); },
+    set(patch) { Object.assign(cfg, patch); applySettings(); },
+    get settings() { return { ...cfg }; },
+    setPaused(on) {
+      const t = now();
+      pauseLp.frequency.setTargetAtTime(on ? 520 : 18000, t, 0.08);
+      calm.gain.setTargetAtTime(on ? 0.35 : 1, t, 0.1);
+    },
+    /** A new match: forget the last one's walls, combos and roar. */
+    reset(faction = army) {
+      army = faction;
+      walls.clear(); queue = []; beat = 0; keepWas = 1; keepHitAt = -99; combo.n = 0;
+      for (const k in level) { level[k] = 0; energy[k] = 0; lean[k] = 0; }
+      for (const k in lastAt) delete lastAt[k];
+      surgeAt = warnAt = -99;
+    },
+    /** Whose music it is: decides the drums, the scale and the call that announces a surge. */
+    lead(faction, lord) { army = faction; warlord = lord; },
+    /** The castle whose air is heard (its biome), or null. */
+    setPlace(biome) { place = AFAR[biome] ? biome : null; afarAt = 0; blow(); },
+    /** The match opens: a horn, then the wind alone, then the music. */
+    open() {
+      sing('off', now());
+      const b = pickVariant('opening');
+      if (!b) return;
+      const src = ctx.createBufferSource();
+      src.buffer = b;
+      src.connect(music);
+      src.start(now() + 0.5);
+    },
+    afar,
+    get mood() { return mood; },
+    get ready() { return Object.keys(bank).length; },
+  };
+}

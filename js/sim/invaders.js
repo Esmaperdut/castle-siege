@@ -13,7 +13,7 @@ import {
 import { clamp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitPopup } from '../particles.js';
 import {
-  nid, sfx, bark, getSegment, getSlot, getSiege, getRoad, resolveRoad,
+  nid, sfxAt, bark, getSegment, getSlot, getSiege, getRoad, resolveRoad,
   registerInvader, setFacing,
   nearestLiveKeep, reachBonus, noteMeleeHit,
 } from './state.js';
@@ -69,7 +69,7 @@ function invaderStrikeUnit(g, inv, target) {
     inv._runDist = 0;
   }
   emitBurst(g.fx, target.x, target.y - 12, { count: 5, kind: 'spark', color: '#ffd9a0', speed: 90, life: 0.25, size: 1.8 });
-  sfx(g, inv.type === 'ork_giant' || inv.type === 'ork_troll' || inv.type === 'undead_hulk' ? 'orkSmash' : 'clang', heavy);
+  sfxAt(g, inv, inv.type === 'ork_giant' || inv.type === 'ork_troll' || inv.type === 'undead_hulk' ? 'orkSmash' : 'clang', heavy);
   applyDamage(g, target, dmg, inv.type);
   if (target.ref && target.ref.cfg && !target.ref.cfg.ranged) noteMeleeHit(g, target.ref, inv);
   if (isHorde(inv)) orkMeleeExtras(g, inv, target, dmg);
@@ -902,7 +902,7 @@ function shootWoodenGate(g, inv, dt, approach = true) {
     fireProjectile(g, inv, { x: np.x + 4, y: aimY, entity: null, kind: 'ground' }, proj, inv.dmg, {
       faction: 'invader', ownerType: inv.type, arc: inv.cfg.arrowArc, targetKind: 'segment', segId: ig.id,
     });
-    sfx(g, proj === 'greenbolt' ? 'shamanZap' : 'bowTwang');
+    sfxAt(g, inv, proj === 'greenbolt' ? 'shamanZap' : 'bowTwang', 'foe');
   }
   return true;
 }
@@ -930,7 +930,7 @@ function updateArcher(g, inv, dt) {
         poison: inv.cfg.poison || null,
         chill: inv.cfg.chill || null,
       });
-      sfx(g, proj === 'greenbolt' ? 'shamanZap' : 'bowTwang');
+      sfxAt(g, inv, proj === 'greenbolt' ? 'shamanZap' : 'bowTwang', 'foe');
     }
     return;
   }
@@ -1810,10 +1810,10 @@ function hackWall(g, inv, seg, dt, allowReroute) {
       emitBurst(g.fx, np.x, np.y, { count: big || pounceGate ? 10 : 4, kind: 'debris', color: seg.kind === 'gate' ? '#8c6137' : '#8b8678', speed: big ? 120 : 65, life: 0.5, size: big ? 2.8 : 1.8, gravity: 190 });
       if (big) {
         emitBurst(g.fx, np.x, np.y, { count: 4, kind: 'dust', color: '#c9bb99', speed: 50, life: 0.6, size: 4, gravity: 30 });
-        sfx(g, 'ramImpact');
+        sfxAt(g, np, 'ramImpact', seg.kind);
         if (inv.type === 'ork_giant') g.hitstop = Math.max(g.hitstop, 0.02);
       } else {
-        sfx(g, 'axeHit');
+        sfxAt(g, np, 'axeHit', seg.kind);
       }
     }
   }

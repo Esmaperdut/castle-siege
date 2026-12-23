@@ -22,7 +22,7 @@
 //     packs roam to the weakest. The pack HOWLS and turns on a new wall every
 //     ~18s, smells every breach, and the HUNT meter ends in a Blood Moon hunt.
 
-import { bark, toast, sfx } from './sim/state.js';
+import { bark, toast, sfx, sfxAt } from './sim/state.js';
 import { FINAL_WAVE_SECONDS } from './config.js';
 import { clamp, dist, dirVec } from './utils.js';
 import { invaderSolidAt, inCourtyard, isOnBattlefield } from './sim/movement.js';
@@ -773,7 +773,7 @@ function grubnakPersona(director, g, rand) {
 
   function surface(tn) {
     say('tunnel', { mood: 'glee' });
-    sfx(g, 'gobShriek');
+    sfxAt(g, tn, 'gobShriek');
     emitBurst(g.fx, tn.x, tn.y, { count: 18, kind: 'dust', color: '#8a7350', speed: 90, life: 0.9, size: 4.5, gravity: 40 });
     emitBurst(g.fx, tn.x, tn.y, { count: 10, kind: 'debris', color: '#6b5a40', speed: 110, life: 0.6, size: 2.2, gravity: 200 });
     const road = director.pickRoad(segOf(tn.segId)?.side);
@@ -828,7 +828,7 @@ function grubnakPersona(director, g, rand) {
     emitBurst(g.fx, cx, cy, { count: 22, kind: 'dust', color: '#9a8662', speed: 120, life: 1.1, size: 6, gravity: 20 });
     emitBurst(g.fx, cx, cy, { count: 16, kind: 'debris', color: '#857e6c', speed: 140, life: 0.8, size: 3, gravity: 220 });
     emitPopup(g.fx, cx, cy - 30, 'CAVE-IN!', '#ff9a7a', 14, { priority: true });
-    sfx(g, 'ramImpact', true);
+    sfxAt(g, { x: cx, y: cy }, 'caveIn');
     g.hitstop = Math.max(g.hitstop, 0.05);
     say('caveIn', { force: true, mood: 'glee' });
   }

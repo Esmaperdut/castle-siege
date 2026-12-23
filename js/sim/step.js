@@ -5,7 +5,7 @@ import { rememberStarts, solveBodies, solveDefenders } from './bodies.js';
 import { FINAL_WAVE_SECONDS, GOLD_PER_SEC, ROUT_THRESHOLD, WORLD_SPEED } from '../config.js';
 import { getOuterRects, isInTowerFootprint, setClosedGates } from '../castles.js';
 import { updateFx, emitBurst, emitPopup } from '../particles.js';
-import { reapEntities, endMatch, toast, sfx } from './state.js';
+import { reapEntities, endMatch, toast, sfx, sfxAt } from './state.js';
 import {
   inCourtyard, invaderSolidAt, engineSolidAt,
   wallStandPoint, nearestSegmentTo,
@@ -267,7 +267,7 @@ export function stepGame(g, dt) {
           }
         }
         toast(g, 'THE ENEMY ROUTS!', `${rem} survivors break and flee — victory is yours!`, '#9fe6a0');
-        sfx(g, 'horn', false);
+        sfx(g, 'rout');
       }
     } else if (g.routing) {
       g.routT += simDt;
@@ -301,10 +301,12 @@ function updateInnerGates(g) {
   const key = closed.map((s) => s.id).join(',');
   if (key !== (g.closedGateKey || '')) {
     const shutting = closed.length > (g.closedGateKey ? g.closedGateKey.split(',').length : 0);
+    const was = g.closedGates || new Set();
+    const gate = g.castle.segments.find((s) => was.has(s.id) !== closed.includes(s));
     g.closedGateKey = key;
     g.closedGates = new Set(closed.map((s) => s.id));
     if (g.nav) g.nav.markDirty();
-    sfx(g, shutting ? 'ramImpact' : 'axeHit');
+    if (gate) sfxAt(g, { x: gate.x + gate.w * 0.5, y: gate.y + gate.h * 0.5 }, shutting ? 'gateShut' : 'gateOpen');
   }
   setClosedGates(g.castle, closed);
 }

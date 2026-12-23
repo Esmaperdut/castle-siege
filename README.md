@@ -3,8 +3,9 @@
 A zero-dependency, 100% procedural real-time medieval castle-defense game.
 Hold a fortress for **4:00** until the Relief Army arrives — or watch the Keep fall.
 
-Everything you see and hear is generated at runtime: Canvas 2D vector art, a seeded-PRNG
-baked terrain canvas, and Web Audio synthesis. **No PNGs, no fonts, no CDNs, no build step.**
+Everything you see is generated at runtime, and nearly everything you hear: Canvas 2D vector art, a seeded-PRNG
+baked terrain canvas, and Web Audio synthesis, plus recorded
+voices (`assets/sound`, see its CREDITS.md). **No PNGs, no fonts, no CDNs, no build step.**
 
 ## Run it
 
@@ -144,7 +145,13 @@ js/sim/orks.js        ork unit traits (frenzy, panic, regen, stomp, topple, chan
 js/orkArt.js          ork units, portraits, engines and green bolts
 js/render.js          world draw order: terrain → decals → ground → towers → ramparts → FX
 js/hud.js             canvas HUD: threat/timer/keep bar, recruit cards, aura panel, legend
-js/audio.js           procedural Web Audio SFX (horns, clangs, oil, rams, fanfares)
+js/audio.js           the one audio object: first-click start, remembered volumes
+js/sound/engine.js    the mix: alarms first, a budget for everyday blows, the rest as a battle roar
+js/sound/recipes.js   how every sound is made (rendered once in a worker, js/sound/dsp.js)
+js/sound/music.js     music written as it plays, bar by bar, from the state of the siege
+js/sound/scenery.js   the music's instruments and the air of each castle
+tests/sound-lab.html  listening page: old against new, on real recorded battles
+tests/sound-check.mjs measures loudness and how far alarms stand above the battle
 js/particles.js       particles, rings, floating popups
 js/config.js          all balance constants in one place
 js/utils.js           math / geometry helpers
