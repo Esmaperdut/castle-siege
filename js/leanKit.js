@@ -4,7 +4,7 @@
 
 import { WOODCUT_KIT } from './woodcutArt.js';
 
-const { TAU, A_INK, easeOutCubic, easeInCubic, aLimb } = WOODCUT_KIT;
+const { TAU, A_INK, easeOutCubic, easeInCubic, trace, aFill, aLimb } = WOODCUT_KIT;
 
 export const mix = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 export function disc(ctx, x, y, r, fill, lw = 1.2) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = A_INK; ctx.lineWidth = lw; ctx.stroke(); }
@@ -34,3 +34,10 @@ export function pole(isAtk, phase, hit, rest, up, down) {
   return { ...lerp3(down, rest, easeOutCubic(Math.min(1, Math.max(0, (phase - h - 0.1) / (0.9 - h))))), slash: Math.max(0, 0.7 - (phase - h) * 5) };
 }
 export const along = (p, d) => [p.x + Math.cos(p.a) * d, p.y + Math.sin(p.a) * d];
+/** Tapering neck, tail, root or branch along a curve p (4 points), width w0 to w1; belly: pale stripe on its lower side (+1/-1), spikes: crest on the other. */
+export function taper(ctx, p, w0, w1, col, belly = 0, crest = null, bellyCol = '#c9b98f') {
+  const N = 12, L = [], R = [], B = [], C = []; for (let i = 0; i <= N; i++) { const t = i / N, u = 1 - t, f = (q) => u * u * u * p[q] + 3 * u * u * t * p[q + 2] + 3 * u * t * t * p[q + 4] + t * t * t * p[q + 6], g = (q) => u * u * (p[q + 2] - p[q]) + 2 * u * t * (p[q + 4] - p[q + 2]) + t * t * (p[q + 6] - p[q + 4]), x = f(0), y = f(1), dx = g(0), dy = g(1), l = Math.hypot(dx, dy) || 1, w = (w0 + (w1 - w0) * t) / 2, nx = -dy / l, ny = dx / l; L.push(x + nx * w, y + ny * w); R.unshift(x - nx * w, y - ny * w); B.push([x, y, nx, ny, w, dx / l, dy / l]); }
+  if (crest) for (let i = 1; i < N; i += 2) { const [x, y, nx, ny, w, tx, ty] = B[i], s = -belly || -1, h = w * 0.7 + 2.2; C.push([x + nx * s * w * 0.7 - tx * 2.4, y + ny * s * w * 0.7 - ty * 2.4, x + nx * s * (w + h) - tx * 2.6, y + ny * s * (w + h) - ty * 2.6, x + nx * s * w * 0.7 + tx * 2.4, y + ny * s * w * 0.7 + ty * 2.4]); }
+  C.forEach((c) => aFill(ctx, c, crest, 1.1)); const o = [...L, ...R]; aFill(ctx, o, col, 1.8);
+  if (belly) { const q = [], r = []; B.forEach(([x, y, nx, ny, w]) => { q.push(x + nx * belly * w * 0.86, y + ny * belly * w * 0.86); r.unshift(x + nx * belly * w * 0.2, y + ny * belly * w * 0.2); }); trace(ctx, [...q, ...r]); ctx.fillStyle = bellyCol; ctx.fill(); }
+}

@@ -7,6 +7,7 @@ import { DWARF_UNITS } from './dwarfMeta.js';
 import { RAT_UNITS } from './ratMeta.js';
 import { SUNLESS_UNITS } from './sunlessMeta.js';
 import { DROWNED_UNITS } from './drownedMeta.js';
+import { GROVE_UNITS } from './groveMeta.js';
 
 // ---------------------------------------------------------------- loop / match
 export const FIXED_DT = 1 / 60;
@@ -259,6 +260,10 @@ export const INVADERS = {
   // Art and first-guess stats only (js/drownedMeta.js says what is missing).
   ...DROWNED_UNITS,
 
+  // ------------------------------------------------------------ THE WALKING WOOD (wood elves)
+  // Art and first-guess stats only (js/groveMeta.js says what is missing).
+  ...GROVE_UNITS,
+
   // ------------------------------------------------------------ THE UNDEAD HOST
   // Faction rule: skeletons that are SHOT down (arrows, bolts) fall into a bone pile and
   // REASSEMBLE a few seconds later at half health (once). Blades, halberds, boiling oil,
@@ -317,6 +322,7 @@ export const DWARF_TYPES = Object.keys(DWARF_UNITS);
 export const RAT_TYPES = Object.keys(RAT_UNITS);
 export const SUNLESS_TYPES = Object.keys(SUNLESS_UNITS);
 export const DROWNED_TYPES = Object.keys(DROWNED_UNITS);
+export const GROVE_TYPES = Object.keys(GROVE_UNITS);
 
 // Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
 export const UNDEAD_SIEGE = {

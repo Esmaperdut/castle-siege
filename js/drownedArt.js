@@ -4,7 +4,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
-import { mix, disc, gait, blow, arm, along } from './leanKit.js';
+import { mix, disc, gait, blow, arm, along, taper } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aHatch, aLimb, aSlash, inkCurve, hBoots } = WOODCUT_KIT;
 export const DEEP = '#235a5c', DEEP_L = '#4a8f8c', DEEP_D = '#173b40', PEARL = '#f0ebf0', PEARL_D = '#b9b2c0', CORAL = '#f27a48', CORAL_L = '#ffd2a8', CORAL_D = '#b8492e', STEEL = '#c3ccd2', WOOD = '#3f3a3e';
@@ -111,13 +111,6 @@ function rider(ctx, lag, hat, coatCol = DEEP) {
   const t = [-4, -8.4, -2.8, -10.4, 3, -10.4, 4.4, -8.4, 3.6, 1.4, -4, 1.4]; aFill(ctx, t, coatCol, 1.5); aHatch(ctx, t, -1.2, 1.4, 0.4); aFill(ctx, [-3.9, -3.2, 3.8, -3.2, 3.8, -1, -4, -1], CORAL, 1); head(ctx, 0.2, -15.2, hat);
 }
 const helm = (ctx) => { fin(ctx, -0.6, -6.6, 0.94, 0.12); const h = [-4.6, 3, -5, -2.4, -2.6, -7, 1.8, -8.4, 4.4, -5.4, 5.2, -2.4, 1.4, -3, -1, -0.6, -1.4, 3.2]; aFill(ctx, h, DEEP_L, 1.5); aHatch(ctx, h, -2, 1.3, 0.4); };
-/** Tapering neck or tail along a curve p (4 points), width w0 to w1; belly: pale stripe on its lower side (+1/-1), spikes: crest on the other. */
-function taper(ctx, p, w0, w1, col, belly = 0, crest = null) {
-  const N = 12, L = [], R = [], B = [], C = []; for (let i = 0; i <= N; i++) { const t = i / N, u = 1 - t, f = (q) => u * u * u * p[q] + 3 * u * u * t * p[q + 2] + 3 * u * t * t * p[q + 4] + t * t * t * p[q + 6], g = (q) => u * u * (p[q + 2] - p[q]) + 2 * u * t * (p[q + 4] - p[q + 2]) + t * t * (p[q + 6] - p[q + 4]), x = f(0), y = f(1), dx = g(0), dy = g(1), l = Math.hypot(dx, dy) || 1, w = (w0 + (w1 - w0) * t) / 2, nx = -dy / l, ny = dx / l; L.push(x + nx * w, y + ny * w); R.unshift(x - nx * w, y - ny * w); B.push([x, y, nx, ny, w, dx / l, dy / l]); }
-  if (crest) for (let i = 1; i < N; i += 2) { const [x, y, nx, ny, w, tx, ty] = B[i], s = -belly || -1, h = w * 0.7 + 2.2; C.push([x + nx * s * w * 0.7 - tx * 2.4, y + ny * s * w * 0.7 - ty * 2.4, x + nx * s * (w + h) - tx * 2.6, y + ny * s * (w + h) - ty * 2.6, x + nx * s * w * 0.7 + tx * 2.4, y + ny * s * w * 0.7 + ty * 2.4]); }
-  C.forEach((c) => aFill(ctx, c, crest, 1.1)); const o = [...L, ...R]; aFill(ctx, o, col, 1.8);
-  if (belly) { const q = [], r = []; B.forEach(([x, y, nx, ny, w]) => { q.push(x + nx * belly * w * 0.86, y + ny * belly * w * 0.86); r.unshift(x + nx * belly * w * 0.2, y + ny * belly * w * 0.2); }); flat(ctx, [...q, ...r], BELLY); }
-}
 const BELLY = '#c9b98f';
 /** Dragon's head at (x, y), turned by a; open 0..1; s size. */
 export function dragonHead(ctx, x, y, a, open, s = 1, col = DEEP, asleep = false) {

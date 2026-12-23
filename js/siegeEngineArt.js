@@ -10,6 +10,7 @@ import { drawDwarfLadder, drawDwarfRam, drawDwarfTower, drawDwarfCannon, DWARF_T
 import { drawRatLadder, drawRatRam, drawRatTower, drawRatLadle, RAT_TOWER_H } from './ratSiegeArt.js';
 import { drawSunlessLadder, drawSunlessRam, drawSunlessTower, drawBlackSun, SUNLESS_TOWER_H } from './sunlessSiegeArt.js';
 import { drawDrownedLadder, drawDrownedRam, drawDrownedTower, drawGreatAnchor, DROWNED_TOWER_H } from './drownedSiegeArt.js';
+import { drawGroveLadder, drawGroveRam, drawGroveTower, drawMotherRoot, GROVE_TOWER_H } from './groveSiegeArt.js';
 import { ENGINE_SIZE } from './towerDeck.js';
 import { drawOrkLadder, drawOrkRam, drawOrkTower, ORK_TOWER_H } from './orkSiegeArt.js';
 
@@ -24,6 +25,7 @@ const RAM_GROUND = {
   rat: { up: 26, down: 21, left: 15, right: 15 },
   sunless: { up: 26, down: 21, left: 15, right: 15 },
   drowned: { up: 26, down: 21, left: 15, right: 15 },
+  grove: { up: 26, down: 21, left: 15, right: 15 },
 };
 
 /**
@@ -36,7 +38,7 @@ export function engineGroundOffset(kind, faction, dir) {
   const vertical = dir === 'up' || dir === 'down';
   if (kind === 'tower') {
     const halfFoot = (vertical ? 44 : 40) / 2; // the footprint's depth on screen (art DEPTH/WIDTH)
-    return (halfFoot + (faction === 'ork' ? ORK_TOWER_H : faction === 'undead' ? UNDEAD_TOWER_H : faction === 'lily' ? LILY_TOWER_H : faction === 'dwarf' ? DWARF_TOWER_H : faction === 'rat' ? RAT_TOWER_H : faction === 'sunless' ? SUNLESS_TOWER_H : faction === 'drowned' ? DROWNED_TOWER_H : TOWER_H)) * ENGINE_SIZE.tower;
+    return (halfFoot + (faction === 'ork' ? ORK_TOWER_H : faction === 'undead' ? UNDEAD_TOWER_H : faction === 'lily' ? LILY_TOWER_H : faction === 'dwarf' ? DWARF_TOWER_H : faction === 'rat' ? RAT_TOWER_H : faction === 'sunless' ? SUNLESS_TOWER_H : faction === 'drowned' ? DROWNED_TOWER_H : faction === 'grove' ? GROVE_TOWER_H : TOWER_H)) * ENGINE_SIZE.tower;
   }
   if (kind === 'ram') return ((RAM_GROUND[faction] || RAM_GROUND.human)[dir] ?? 18) * ENGINE_SIZE.ram;
   return 0;
@@ -69,8 +71,8 @@ function drawSized(ctx, kind, x, y, opts, k) {
 
 /**
  * @param {CanvasRenderingContext2D} ctx
- * @param {'ladder'|'tower'|'ram'|'cannon'|'ladle'|'sun'|'anchor'} kind (cannon: dwarfs only, ladle: rats only, sun: the Sunless only, anchor: the Drowned Court only)
- * @param {object} opts { faction: 'human'|'ork'|'undead'|'lily'|'dwarf'|'rat'|'sunless'|'drowned', dir, state, phase, hpPct, time, flash, seed,
+ * @param {'ladder'|'tower'|'ram'|'cannon'|'ladle'|'sun'|'anchor'|'root'} kind (cannon: dwarfs only, ladle: rats only, sun: the Sunless only, anchor: the Drowned Court only, root: the Walking Wood only)
+ * @param {object} opts { faction: 'human'|'ork'|'undead'|'lily'|'dwarf'|'rat'|'sunless'|'drowned'|'grove', dir, state, phase, hpPct, time, flash, seed,
  *                        ladder: raise · tower: reach, faceClip, crew (0: the renderer draws the real squad), inside (someone on the stair) · ram: reach; size: drawn scale (default 1) }
  */
 export function drawSiegeEngine(ctx, kind, x, y, opts = {}) {
@@ -108,6 +110,11 @@ export function drawSiegeEngine(ctx, kind, x, y, opts = {}) {
     else if (kind === 'tower') drawDrownedTower(ctx, x, y, opts);
     else if (kind === 'ram') drawDrownedRam(ctx, x, y, opts);
     else if (kind === 'anchor') drawGreatAnchor(ctx, x, y, opts);
+  } else if (opts.faction === 'grove') {
+    if (kind === 'ladder') drawGroveLadder(ctx, x, y, opts);
+    else if (kind === 'tower') drawGroveTower(ctx, x, y, opts);
+    else if (kind === 'ram') drawGroveRam(ctx, x, y, opts);
+    else if (kind === 'root') drawMotherRoot(ctx, x, y, opts);
   } else if (kind === 'ladder') drawWoodcutLadder(ctx, x, y, opts);
   else if (kind === 'tower') drawWoodcutSiegeTower(ctx, x, y, opts);
   else if (kind === 'ram') drawWoodcutRam(ctx, x, y, opts);

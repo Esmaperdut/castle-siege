@@ -22,7 +22,8 @@ import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
 import { RAT_UNIT_TYPES } from './ratMeta.js';
 import { SUNLESS_UNIT_TYPES } from './sunlessMeta.js';
 import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
-import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES, DROWNED_TYPES } from './config.js';
+import { GROVE_UNIT_TYPES } from './groveMeta.js';
+import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES, DROWNED_TYPES, GROVE_TYPES } from './config.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
@@ -146,7 +147,7 @@ function paintCodexPortrait(cvP, type, size) {
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
   drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
-  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : SUNLESS_UNIT_TYPES[type] ? 'rgba(238, 75, 147, 0.7)' : DROWNED_UNIT_TYPES[type] ? 'rgba(242, 122, 72, 0.7)' : 'rgba(240, 202, 114, 0.55)';
+  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : SUNLESS_UNIT_TYPES[type] ? 'rgba(238, 75, 147, 0.7)' : DROWNED_UNIT_TYPES[type] ? 'rgba(242, 122, 72, 0.7)' : GROVE_UNIT_TYPES[type] ? 'rgba(141, 171, 76, 0.8)' : 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
@@ -205,6 +206,16 @@ const ART_ONLY = {
       engineCard('Dragonwing Ram', 'Two dragon\'s wings for a roof. Its log ends in a carved dragon\'s head.', 'Same size as every other ram'),
     ],
   },
+  grove: {
+    types: GROVE_TYPES,
+    note: 'Your castle was built where a forest stood, and the forest wants its place back. Half of this army is the wood itself. Lady Rowan has not come for you yet, so you will not meet them in battle.',
+    engines: [
+      engineCard('Mother Root', 'An old tree in a cart. Its root goes under the field and climbs your wall, and the army walks up it.', 'Only the Walking Wood has one'),
+      engineCard('Sapling Ladder', 'Two young trees, still in leaf. Their shoots curl round the stone.', 'Same size as every other ladder'),
+      engineCard('Hollow Oak', 'A hollow stump that walks on its roots. Its rings are the deck.', 'Same size as every other tower'),
+      engineCard('Acorn Ram', 'Giant leaves for a roof. Its log ends in an acorn as big as a barrel.', 'Same size as every other ram'),
+    ],
+  },
 };
 const CODEX_TABS = [
   { id: 'garrison', label: 'Garrison' },
@@ -216,6 +227,7 @@ const CODEX_TABS = [
   { id: 'rat', label: 'Undercity' },
   { id: 'sunless', label: 'Sunless' },
   { id: 'drowned', label: 'Drowned Court' },
+  { id: 'grove', label: 'Walking Wood' },
   { id: 'warlords', label: 'Warlords' },
   { id: 'controls', label: 'Controls' },
 ];

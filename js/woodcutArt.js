@@ -413,7 +413,7 @@ function paintHuman(ctx, type, k) {
 // impact bursts, heavy footfall dust, hit recoil, frenzy tremble and a staged death.
 // =====================================================================================
 const ORK_PAINTERS = {
-  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js, sunlessArt.js, drownedArt.js)
+  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js, sunlessArt.js, drownedArt.js, groveArt.js)
 };
 const ORK_SHADOW = {};
 const RANGED = new Set(['invader_archer']);
@@ -866,6 +866,14 @@ const PORTRAIT_FRAME = {
   drowned_dragon: { s: 0.44, dx: 0.1, dy: 0.32 },
   drowned_sisters: { s: 0.4, dx: 0.3, dy: 0.34 },
   drowned_prince: { s: 0.68, dx: 0, dy: 0.1 },
+  grove_guard: { s: 0.76, dx: 0, dy: 0.06 },
+  grove_archer: { s: 0.8, dx: 0, dy: 0.06 },
+  grove_twigling: { s: 0.84, dx: 0, dy: 0 },
+  grove_gardener: { s: 0.78, dx: 0, dy: 0.06 },
+  grove_fox: { s: 0.54, dx: 0.1, dy: 0.1 },
+  grove_owl: { s: 0.56, dx: 0.16, dy: 0.48 },
+  grove_birch: { s: 0.46, dx: 0.02, dy: 0.44 },
+  grove_lady: { s: 0.7, dx: 0, dy: 0.08 },
 };
 export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);

@@ -13,6 +13,7 @@ import './dwarfArt.js'; // registers the Grudge Hold (dwarfs)
 import './ratArt.js'; // registers the Undercity (rats)
 import './sunlessArt.js'; // registers the Sunless (northern raiders)
 import './drownedArt.js'; // registers the Drowned Court (dark elves)
+import './groveArt.js'; // registers the Walking Wood (wood elves)
 import { bakeWoodcutBase } from './woodcutTerrain.js';
 import { bakeGorgeBase } from './gorgeTerrain.js';
 
