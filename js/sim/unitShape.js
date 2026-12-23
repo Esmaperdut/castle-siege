@@ -56,7 +56,7 @@ const INVADERS = unitShape([
 // ('garrison' first: the garrison's units are made with it, the others get it here)
 const DEFENDERS = unitShape([
   '_x0', '_y0', '_held', '_heldT', '_hdx', '_hdy', '_prog', '_pace', '_paceX', '_paceY', '_legs', '_side', '_sideT', '_wedged', '_place',
-  '_squeezeT', '_steerAt', '_netT', '_netX', '_netY', '_shoveV', '_shoveT', '_shoveX', '_shoveY', '_yieldT', '_workT', '_workId', '_foughtT', '_front', '_frontT', '_leftKey', '_leftT', '_guard', '_waitFor', '_past', '_shotBy', '_shotT', '_slipSide', '_slipT',
+  '_squeezeT', '_steerAt', '_netT', '_netX', '_netY', '_shoveV', '_shoveT', '_shoveX', '_shoveY', '_yieldT', '_workT', '_workId', '_foughtT', '_front', '_leftKey', '_leftT', '_guard', '_waitFor', '_past', '_shotBy', '_shotT', '_slipSide', '_slipT',
   'garrison', 'routeT', 'stuckT', '_animX', '_animY', '_animV', 'animState', '_combatTargetPt',
   '_faceAt', 'repairRoute', 'repairWalk', '_hitBy', '_hitT', '_hitFrom', 'activeRepairId',
   'repairSegId', 'repairNavVer', 'chillT', 'chillMul', '_repairKeepId',

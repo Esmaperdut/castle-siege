@@ -1775,7 +1775,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
   // A blow once begun lands while the wall is in reach: shoved back by the crowd mid-swing it
   // closes up again only after the blow (a troll's 1.9 s swing was lost every time)
   const midSwing = inv.attacking && !inv.hitFired;
-  if (!inReach || !(midSwing || inv.attacking || inv._held || (way && way.there))) {
+  if (!inReach || !(midSwing || (inv.attacking && !(way && way.aside)) || inv._held || (way && way.there))) {
     inv.dbg = 'stand-walk';
     endAttack(inv);
     walkToWall(g, inv, seg, way, dt);

@@ -11,7 +11,7 @@ import { FCELL, FCOLS, FROWS, fineGrid, sizeClass } from './flow.js';
 
 const REFRESH = 0.25;             // s a field stands before it is laid again
 const THROUGH = 4;                // a px where somebody stands counts as this many more
-const CLASS_R = [8.5, 12.5, 21];  // a body of each size class (sim/flow.js)
+export const CLASS_R = [8.5, 12.5, 21];  // a body of each size class (sim/flow.js)
 const INF = 1e9;
 const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
 

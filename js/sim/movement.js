@@ -16,8 +16,8 @@ import {
   hasGridLOS, findGridPath, findEnginePath, findEnginePathAvoiding, findInvaderPath, CELL, COLS, ROWS,
 } from './nav.js';
 import { bodyRadius } from '../config.js';
-import { crowdField, downField, openWay } from './crowd.js';
-import { flowToward } from './flow.js';
+import { crowdField, downField, openWay, CLASS_R } from './crowd.js';
+import { flowToward, sizeClass } from './flow.js';
 
 // Last resort after the sideways probes: a unit whose steering gets nowhere this frame and
 // that has stayed within 2px of one spot (stopped or jittering) for half a second is wedged
@@ -1309,7 +1309,7 @@ export function wallStandPoint(g, seg, inv) {
   return wallPoint(g, seg, spread, depth);
 }
 
-const LADDER_LANE_HALF = 12; // a ladder's rails (half width 8.5-9.5) plus a hand's breadth
+const LADDER_HALF = 9.5;     // a ladder's rails, from its middle: no body stands on its foot
 const CROWD_DEEP = 280;      // px out from the face the crowd at a wall may reach
 const CROWD_WIDE = 130;      // ... and past either end of its front
 
@@ -1349,10 +1349,6 @@ export function wayToWall(g, seg, inv) {
   const foot = offWall(seg, clamp(lat, b.min + 2, b.max - 2), contact);
   const dx = foot.x - inv.x, dy = foot.y - inv.y, d = Math.hypot(dx, dy);
   const dv = dirVec(seg.approachDir);
-  if (d <= 1.5 || (lat > b.min + 1 && lat < b.max - 1 && dx * dv.x + dy * dv.y <= 1.5 && d < 20)) return { x: dv.x, y: dv.y, there: true };
-  if (d <= 14) return { x: dx / d, y: dy / d };
-  const side = crowdSides(g, seg, b, horiz);
-  const p = offWall(seg, side.min, -10), q = offWall(seg, side.max, CROWD_DEEP);
   const lanes = [];
   // a ladder against this wall (docked, or about to be) keeps the ground at its foot
   for (const s of g.sieges) {
@@ -1361,10 +1357,22 @@ export function wayToWall(g, seg, inv) {
     if (Math.abs(wallFaceDist(g, seg, s.groundX, s.groundY)) > 70) continue;
     lanes.push(horiz ? s.groundX : s.groundY);
   }
-  const f = crowdField(g, inv, seg.id,
+  // (one that can't climb keeps its whole body off it)
+  const room = LADDER_HALF + (inv.cfg.noClimb ? CLASS_R[sizeClass(inv)] : 2.5);
+  const field = () => crowdField(g, inv, inv.cfg.noClimb ? `${seg.id}|off` : seg.id,
     { x0: Math.min(p.x, q.x), y0: Math.min(p.y, q.y), x1: Math.max(p.x, q.x), y1: Math.max(p.y, q.y) },
     (x, y) => { const at = offWall(seg, clamp(horiz ? x : y, b.min, b.max), contact); return Math.hypot(at.x - x, at.y - y) < 12; },
-    (x, y) => { const l = horiz ? x : y; return lanes.some((a) => Math.abs(l - a) < LADDER_LANE_HALF) || !ownGround(g, seg, l, x, y); });
+    (x, y) => { const l = horiz ? x : y; return lanes.some((a) => Math.abs(l - a) < room) || !ownGround(g, seg, l, x, y); });
+  const side = crowdSides(g, seg, b, horiz);
+  const p = offWall(seg, side.min, -10), q = offWall(seg, side.max, CROWD_DEEP);
+  // and leaves such ground, if there is anywhere to go (at work there it may stand a little nearer)
+  if (d < 60 && inv.cfg.noClimb && lanes.some((a) => Math.abs(lat - a) < room - (inv.attacking ? 4 : 1))) {
+    const out = downField(field(), inv.x, inv.y, inv._wantX || 0, inv._wantY || 0, room + 8); // (it looks past the ladder)
+    if (out) return { x: out.x, y: out.y, aside: true };
+  }
+  if (d <= 1.5 || (lat > b.min + 1 && lat < b.max - 1 && dx * dv.x + dy * dv.y <= 1.5 && d < 20)) return { x: dv.x, y: dv.y, there: true };
+  if (d <= 14) return { x: dx / d, y: dy / d };
+  const f = field();
   const way = downField(f, inv.x, inv.y, inv._wantX || 0, inv._wantY || 0);
   if (inv._inCrowd === seg.id) {
     // (unless the way to a free place lies quite open)
