@@ -3,6 +3,8 @@
 // so the simulation modules stay readable and the numbers are auditable in one place.
 
 import { LILY_UNITS } from './lilyMeta.js';
+import { DWARF_UNITS } from './dwarfMeta.js';
+import { RAT_UNITS } from './ratMeta.js';
 
 // ---------------------------------------------------------------- loop / match
 export const FIXED_DT = 1 / 60;
@@ -239,6 +241,14 @@ export const INVADERS = {
   // Art and first-guess stats only: no warlord fields these yet (js/lilyMeta.js says what is missing).
   ...LILY_UNITS,
 
+  // ------------------------------------------------------------ THE GRUDGE HOLD (dwarfs)
+  // Art and first-guess stats only, like the Lily Kingdom (js/dwarfMeta.js says what is missing).
+  ...DWARF_UNITS,
+
+  // ------------------------------------------------------------ THE UNDERCITY (rats)
+  // Art and first-guess stats only (js/ratMeta.js says what is missing).
+  ...RAT_UNITS,
+
   // ------------------------------------------------------------ THE UNDEAD HOST
   // Faction rule: skeletons that are SHOT down (arrows, bolts) fall into a bone pile and
   // REASSEMBLE a few seconds later at half health (once). Blades, halberds, boiling oil,
@@ -293,6 +303,8 @@ export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
 export const LILY_TYPES = Object.keys(LILY_UNITS);
+export const DWARF_TYPES = Object.keys(DWARF_UNITS);
+export const RAT_TYPES = Object.keys(RAT_UNITS);
 
 // Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
 export const UNDEAD_SIEGE = {
@@ -575,6 +587,17 @@ export const UNIT_MASS = {
   defender_crossbowman: 1.5, defender_mason: 1.5, defender_commander: 4,
 };
 export function unitMass(u) { return UNIT_MASS[u.type] || 2; }
+
+/**
+ * What an attacker is worth in a fight, in raiders: how long it lasts times how hard it hits, from
+ * its own numbers above (a goblin 0.5, a knight 1.8, a troll 5, a hulk 6.5).
+ */
+export function worthOf(u) {
+  const c = INVADERS[u.type], r = INVADERS.invader_raider;
+  if (!c) return 1;
+  const might = (e) => Math.sqrt(e.hp * (e.dmg || 0) / (e.atkDur || 1) * (e.cleave || 1));
+  return Math.max(0.4, might(c) / might(r));
+}
 export const MOVE = {
   holdMul: 4, // a standing unit's mass multiplier
   // flow-field size classes by body radius: needed clearance from masonry (px)

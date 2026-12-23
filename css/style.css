@@ -257,6 +257,10 @@ h2 {
 .codex-card.undead .codex-card-title { color: #9fe0bc; }
 .codex-card.lily { border-color: rgba(214, 90, 76, 0.45); }
 .codex-card.lily .codex-card-title { color: #f0a596; }
+.codex-card.dwarf { border-color: rgba(222, 142, 72, 0.5); }
+.codex-card.dwarf .codex-card-title { color: #f3b878; }
+.codex-card.rat { border-color: rgba(178, 120, 186, 0.5); }
+.codex-card.rat .codex-card-title { color: #dba9e0; }
 .codex-note { margin: 0 0 0.8em; }
 .codex-lore { margin: 0.3em 0 0; padding-left: 1.1em; font-size: 0.64em; line-height: 1.35; color: #d8ccb0; }
 .codex-lore li { margin-bottom: 0.15em; }
@@ -395,6 +399,7 @@ h2 {
 }
 .codex-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.45em;
   border-bottom: 1px solid rgba(201, 166, 107, 0.35);
   padding-bottom: 0.45em;

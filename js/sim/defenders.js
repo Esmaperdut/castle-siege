@@ -9,7 +9,7 @@ import {
   musterPointOf,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
-import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, unitMass } from '../config.js';
+import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf } from '../config.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
@@ -32,15 +32,14 @@ const POST_ANGLES = 24;
 /** An idle melee defender within this distance of its post counts as home. */
 const WORK_CLEAR = 90; // px round a mason's work that must be free of enemies
 const WORK_LEAVE = 50; // ... and once at it, how near they may come before he leaves it
-const CLEAR_S = 2;     // s it must have been clear before he sets out
-const BATTERED = 0.8;  // share of its strength below which a wall takes more than one mason
+const CLEAR_S = 3;     // s it must have been clear before he sets out
 const MASON_STAYS = 4; // s a mason waits at a mended wall before he goes home
 const YIELD = 0.8; // s a soldier shoved back waits before he closes with the enemy again
 const HOME_RADIUS = 24;
 // As many go to a threat as it takes, not the whole garrison: from further off than JOIN_NEAR a
 // soldier only sets out while fewer than `mostFor` are on it; the rest hold their ground.
 const JOIN_NEAR = 90;
-const mostFor = (t) => (t.capacity > 1 ? t.capacity * 2 : 2);
+const mostFor = (t) => Math.max(t.capacity > 1 ? t.capacity * 2 : 2, t.isSiege ? 0 : Math.round(worthOf(t.ref)));
 const LINGER = 4; // s a soldier stays where he last fought before he walks back to his post
 
 // area (optional): a zone the spot must lie in — the commander's own wall or yard, so a
@@ -301,26 +300,29 @@ const AT_WALL = 130;  // px: attackers this near an opening's outer side are at 
 const GUARD_R = 44;   // px from an opening's inner mouth its first guards stand
 const GUARD_MAX = 230; // ... and the furthest
 const CLOSE_UP = 24;  // px nearer a free place must be for the last man to move up
-const WORTH = 60;     // px of way that ask for one more enemy per soldier there, to change front
-const FRONT_HOLD = 6; // s a soldier stays with a front before he may be sent to another
-const LULL = 8;       // s a front lasts after its last enemy: the next may be on their way
-const ENOUGH = 1.5;   // men for each enemy at a breach; those beyond may man what still stands
-/** How many soldiers an attacker takes: one, and more for the heavy (a troll 2-3, a giant 4). */
-const needOf = (u) => Math.max(1, unitMass(u) / 2);
+const LULL = 4;       // s in which the need of a front that has gone quiet falls to a third
+
+/**
+ * Men go where they are most needed, soldiers to the fronts and masons to the walls alike: `need`
+ * against the men there. A man changes place only when he is needed clearly more at the other one,
+ * the more so the longer the walk. Having gone, it would take as clear a turn to send him back.
+ */
+const needPerMan = (need, men) => need / Math.max(0.5, men);
+const needsHimMore = (there, here, way) => there > Math.max(0.01, here) * (1.5 + way / 300);
 
 /**
  * The yard is defended by its openings. Each breach, stair enemies come down, and wall or gate
- * under attack is a front; every enemy inside belongs to the one he came in by. The next man
- * always goes where they are most outnumbered: most enemies for each soldier there. Distance only
- * decides who goes. Breaches get theirs first, then what still stands, the nearer to falling the
- * more. At his front a soldier fights whoever he can get at; one held up behind his friends takes
- * another enemy close by, or goes where men are short; and with nobody to fight he guards its mouth,
- * at the nearest free place to it (guardSpot).
+ * under attack is a front; every enemy inside belongs to the one he came in by, and counts for what
+ * he is worth in a fight (worthOf). A front's need rises at once and falls slowly. The next man
+ * always goes where they are most outnumbered: most need for each soldier there. Distance only
+ * decides who goes. An enemy inside counts whole, one still outside a breach half, one at a wall
+ * that stands less, the more so the sounder it is. At his front a soldier fights whoever he can
+ * get at; one held up behind his friends takes another enemy close by, or goes where men are
+ * short; and with nobody to fight he guards its mouth, at the nearest free place to it (guardSpot).
  */
 function assignFronts(g, Z, defs, all) {
   const fronts = new Map();
   const front = (key, x, y, open) => { let q = fronts.get(key); if (!q) fronts.set(key, q = { key, x, y, open, foes: [], need: 0, men: [], live: false }); return q; };
-  const seen = g._frontSeen || (g._frontSeen = {});
   let side = 0; // which side of a standing inner gate this yard is
   for (const s of g.castle.segments) {
     const e = s.entryPoint;
@@ -330,18 +332,14 @@ function assignFronts(g, Z, defs, all) {
     let at = 0;
     for (const u of g.invaders) {
       if (u.layer !== 0 || !u.entered || u.state === 'death' || u.remove || dist(u.x, u.y, s.dockPoint.x, s.dockPoint.y) >= AT_WALL) continue;
-      if (s.inner ? courtSide(g, u.x, u.y) === 1 : !u.inCourt) at += needOf(u);
+      if (s.inner ? courtSide(g, u.x, u.y) === 1 : !u.inCourt) at += worthOf(u) * (open && !pointInRectPad(u.x, u.y, s, 12) ? 0.5 : 1);
     }
-    if (at) seen[s.id] = g.time;
-    const q = front(s.id, e.x, e.y, open);
-    q.live = g.time - (seen[s.id] ?? -99) < LULL;
-    // those still outside count for half at a breach, and at a wall by how near it is to falling
-    q.need = at * (open ? 0.5 : 1.25 - g.segmentHp[s.id] / s.maxHp);
+    front(s.id, e.x, e.y, open).need = at * (open ? 1 : 0.6 - 0.5 * g.segmentHp[s.id] / s.maxHp);
   }
   // (one at the other side of a standing inner gate is not in this yard, however near)
   const threats = all.filter((t) => { const c = courtSide(g, t.x, t.y); return !c || !side || c === side; });
   const ways = [...fronts.values()].filter((q) => q.open);
-  for (const st of g.castle.stairs || []) if (isPointInZone(g.castle, Z, st.botPt.x, st.botPt.y, 8)) ways.push({ key: `stair:${st.id}`, x: st.botPt.x, y: st.botPt.y });
+  for (const st of g.castle.stairs || []) if (isPointInZone(g.castle, Z, st.botPt.x, st.botPt.y, 8)) ways.push(front(`stair:${st.id}`, st.botPt.x, st.botPt.y, true));
   for (const t of threats) {
     let best = null, bd = Infinity;
     const u = t.ref;
@@ -350,8 +348,14 @@ function assignFronts(g, Z, defs, all) {
     if (!best) best = { key: 'yard', x: t.x, y: t.y };
     u._cameBy = best.key;
     const q = front(best.key, best.x, best.y, true);
-    q.foes.push(t); q.need += needOf(u); q.live = true;
-    seen[q.key] = g.time; // (it stays a front a while after its last enemy falls)
+    q.foes.push(t); q.need += worthOf(u);
+  }
+  const kept = g._frontNeed || (g._frontNeed = {});
+  for (const q of fronts.values()) {
+    const was = kept[q.key];
+    if (was) q.need = Math.max(q.need, was.need * Math.exp((was.t - g.time) / LULL));
+    kept[q.key] = { need: q.need, t: g.time };
+    q.live = q.need > 0.1;
   }
 
   const live = [...fronts.values()].filter((q) => q.live);
@@ -359,18 +363,13 @@ function assignFronts(g, Z, defs, all) {
   const send = (d, q) => {
     const was = d._front && fronts.get(d._front);
     if (was) { const i = was.men.indexOf(d); if (i >= 0) was.men.splice(i, 1); }
-    if (d._front !== q.key) { d._front = q.key; d._frontT = g.time; }
+    d._front = q.key;
     q.men.push(d);
   };
   let free = [];
   for (const d of defs) { const q = d._front && fronts.get(d._front); if (q && q.live) q.men.push(d); else { d._front = null; free.push(d); } }
-  // enemies for each soldier there, counting `more` who might join
-  const odds = (q, more) => q.need / Math.max(0.5, q.men.length + more);
-  const breaches = live.filter((q) => q.open), standing = live.filter((q) => !q.open);
-  const neediest = (from) => {
-    const pick = (list) => list.reduce((b, q) => (q !== from && (!b || odds(q, 1) > odds(b, 1)) ? q : b), null);
-    return pick(breaches.filter((q) => q.men.length < q.need * ENOUGH)) || pick(standing) || pick(breaches);
-  };
+  const odds = (q, more) => needPerMan(q.need, q.men.length + more); // (counting `more` who might join)
+  const neediest = (from) => live.reduce((b, q) => (q !== from && (!b || odds(q, 1) > odds(b, 1)) ? q : b), null);
   while (free.length) {
     const q = neediest(null);
     if (!q) break;
@@ -379,17 +378,17 @@ function assignFronts(g, Z, defs, all) {
     send(d, q);
   }
   for (const d of free) { d.zoneTarget = null; d.zoneTargetKey = null; d._guard = null; }
-  // and as the fight shifts, one man at a time changes front: never one who is fighting, sooner
-  // one who can't get at anybody, and first of all from what still stands to a breach short of men
+  // and as the fight shifts, one man at a time changes front: never one who is fighting, and
+  // sooner one who can't get at anybody
   const stuck = (d) => !d.attacking && d._held && g.time - (d._heldT || 0) > 1;
-  let mover = null, to = null, gain = 1.5;
+  let mover = null, to = null, gain = 0;
   for (const q of live) for (const d of q.men) {
-    if (d._guard && dist(d.x, d.y, d._guard.x, d._guard.y) > 24) d._frontT = g.time; // (he gets there first)
-    if (d.attacking || g.time - (d._frontT || 0) < FRONT_HOLD) continue;
+    if (d.attacking) continue;
     const b = neediest(q);
-    if (!b || (q.open && !b.open && q.men.length <= q.need * ENOUGH)) continue;
-    const k = odds(b, 1) / Math.max(0.01, odds(q, 0)) * (stuck(d) ? 2 : 1) * (b.open && !q.open && b.men.length < b.need ? 100 : 1);
-    if (k <= 1.5 + cost(d, b) / WORTH) continue; // the further off, the more he must be needed there
+    if (!b) continue;
+    const there = odds(b, 1) * (stuck(d) ? 2 : 1);
+    if (!needsHimMore(there, odds(q, 0), cost(d, b))) continue;
+    const k = there / Math.max(0.01, odds(q, 0));
     if (k > gain || (k === gain && mover && cost(d, b) < cost(mover, to))) { gain = k; mover = d; to = b; }
   }
   if (mover) send(mover, to);
@@ -1360,52 +1359,27 @@ function readySpot(g, d) {
 }
 
 /**
- * The wall, gate or breach a mason works on next. He finishes the work he is at (`prevRepairId`),
- * unless a breach has nobody, or a mate stays at it and another battered wall has nobody. One
- * mason is enough for a wall that is only a little damaged (BATTERED).
+ * The wall, gate or breach mason `d` works on next: where masons are most needed, the more broken
+ * and the fewer at it the more. He leaves the work he is at (`prevRepairId`) by the soldiers' rule.
  */
 function findRepairTarget(g, d, prevRepairId = null) {
-  const localRange = d.cfg.repairRange || 130;
-  let best = null;
-  let bestScore = Infinity;
   const mz = masonZone(g, d);
-  const prev = prevRepairId && prevRepairId !== '__keep__' ? getSegment(g, prevRepairId) : null;
-  const atWork = prev && (g.breached.has(prev.id) || g.segmentHp[prev.id] < prev.maxHp) && safeWork(g, prev);
-  const mates = atWork ? countOtherMasonsOn(g, prev.id, d.id) : 0;
-
+  const way = (seg) => rectDist(d.x, d.y, seg);
+  const need = (seg) => {
+    const n = 1 + countOtherMasonsOn(g, seg.id, d.id); // (together they get little more done than three: consumeRepairStep)
+    return needPerMan(g.breached.has(seg.id) ? 5 : 4 * (1 - g.segmentHp[seg.id] / seg.maxHp), n * n);
+  };
+  let at = null, best = null, most = 0;
   for (const seg of g.castle.segments) {
     if (mz && !mz.segmentIds.includes(seg.id)) continue;
-    const hp = g.segmentHp[seg.id];
-    const isBreached = g.breached.has(seg.id) || hp <= 0;
-    const pct = hp / seg.maxHp;
-    if ((!isBreached && pct >= (seg === prev ? 1 : SCRATCHED)) || !safeWork(g, seg)) continue;
-    const rProg = isBreached && g.rebuildProgress ? (g.rebuildProgress[seg.id] || 0) / seg.maxHp : 0;
-    const other = countOtherMasonsOn(g, seg.id, d.id);
-    if (atWork && seg !== prev && (g.breached.has(prev.id) || other > 0 || !(isBreached || (mates > 0 && pct < BATTERED)))) continue;
-    if (seg !== prev && !isBreached && other > 0 && pct >= BATTERED) continue;
-    const sticky = prevRepairId === seg.id ? -65 : 0;
-    const dd = Math.max(0, Math.hypot(
-      d.x - clamp(d.x, seg.x, seg.x + seg.w),
-      d.y - clamp(d.y, seg.y, seg.y + seg.h),
-    ));
-    const localBonus = dd <= localRange ? -45 : 0;
-    let urgency;
-    if (isBreached && other === 0) {
-      urgency = -2000 - (rProg > 0 ? 120 : 0) - rProg * 200;
-    } else if (!isBreached && other === 0) {
-      urgency = -500 + (pct < 0.4 ? -220 : pct < 0.8 ? -60 : 60);
-    } else if (isBreached) {
-      urgency = -150 - rProg * 60 + other * 120;
-    } else {
-      urgency = (pct < 0.4 ? -120 : pct < 0.8 ? -20 : 80) + other * 140;
-    }
-    const score = dd + urgency + localBonus + sticky;
-    if (score < bestScore) {
-      bestScore = score;
-      best = seg;
-    }
+    const whole = g.breached.has(seg.id) ? 0 : g.segmentHp[seg.id] / seg.maxHp;
+    if (whole >= (seg.id === prevRepairId ? 1 : SCRATCHED) || !safeWork(g, seg)) continue;
+    if (seg.id === prevRepairId) { at = seg; continue; }
+    if (whole > 0.9 && countOtherMasonsOn(g, seg.id, d.id)) continue; // (a scratch: one is enough)
+    const k = need(seg) / (1.5 + way(seg) / 300);
+    if (k > most) { most = k; best = seg; }
   }
-  return best;
+  return at && !(best && needsHimMore(need(best), need(at), way(best))) ? at : best;
 }
 
 // a little room between a mason and the stone it works on, whichever wall
@@ -1685,7 +1659,7 @@ export function updateDefender(g, d, dt) {
           const onBreach = g.breached.has(seg.id) || g.segmentHp[seg.id] <= 0;
           if (!onBreach && ((g.tick + d.id) % 6 === 0)) {
             const better = findRepairTarget(g, d, seg.id);
-            if (better && better.id !== seg.id && (g.breached.has(better.id) || g.segmentHp[better.id] <= 0)) {
+            if (better && better.id !== seg.id) {
               const ap = repairStandPoint(g, better, d);
               d.repairSegId = better.id;
               d.route = findDefenderPath(g, d.x, d.y, d.layer, ap.x, ap.y, 0);

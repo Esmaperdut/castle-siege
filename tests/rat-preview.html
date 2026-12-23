@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keep &amp; Rampart - the Undercity</title>
+<style>
+  body { margin: 0; background: #1a1712; color: #e8dcc0; font: 14px/1.5 Georgia, serif; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 10px 50px; }
+  header { padding: 22px 0 6px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: 0.08em; color: #f0ca72; }
+  header p { margin: 6px 0 0; color: #b9aa88; }
+  h2 { margin: 30px 0 4px; font-size: 18px; letter-spacing: 0.08em; color: #c9a227; text-transform: uppercase; }
+  .sub { margin: 0 0 10px; color: #b9aa88; font-style: italic; }
+  .num { display: inline-block; min-width: 26px; padding: 0 6px; margin-right: 6px; border-radius: 3px; background: #c9a227; color: #1a1712; font-style: normal; text-align: center; }
+  canvas { display: block; border-radius: 4px; image-rendering: auto; }
+  .cap { margin: 14px 0 4px; color: #f1e2b8; font-weight: bold; letter-spacing: 0.04em; }
+  .card { margin: 14px 0 22px; padding: 10px 10px 4px; background: #231f18; border: 1px solid #4a3f2a; border-radius: 6px; }
+  .card h3 { margin: 0 0 8px; color: #f1e2b8; letter-spacing: 0.05em; }
+  .card h3 span { color: #b9aa88; font-weight: normal; font-style: italic; font-size: 13px; margin-left: 8px; }
+  .card p { margin: 8px 2px; color: #d8cbaa; }
+  ul { margin: 6px 0 0 18px; padding: 0; color: #d8cbaa; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>THE UNDERCITY</h1>
+  <p>The rats under your own castle, drawn by the game's own art. No warlord fields them yet.</p>
+</header>
+
+<p class="sub">The rats that live under your own castle. Quick, hunched little bodies in plum rags; everything they carry is stolen from a kitchen, a drain or a washing line, and lit by glowcaps, the yellow mushrooms they farm in the dark.</p>
+<div id="line"></div>
+<p class="cap">In battle, twice the game size</p><div id="battle"></div>
+<h2>What no other army has</h2><div id="special"></div>
+<h2>The warlord</h2><div id="lord"></div>
+<h2>The units</h2><div id="units"></div>
+<h2>The siege engines</h2><p class="sub">Left to right: rolling in, at the wall, damaged, destroyed.</p><div id="eng"></div>
+</div>
+<script type="module" src="./rat-preview.js"></script>
+</body>
+</html>

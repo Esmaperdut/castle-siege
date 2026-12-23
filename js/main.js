@@ -18,7 +18,9 @@ import { initHud, setHudVisible, updateHud } from './hud.js';
 import { ORK_UNIT_TYPES } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { LILY_UNIT_TYPES } from './lilyMeta.js';
-import { LILY_TYPES } from './config.js';
+import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
+import { RAT_UNIT_TYPES } from './ratMeta.js';
+import { LILY_TYPES, DWARF_TYPES, RAT_TYPES } from './config.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
@@ -142,19 +144,54 @@ function paintCodexPortrait(cvP, type, size) {
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
   drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
-  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : 'rgba(240, 202, 114, 0.55)';
+  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
   cx.stroke();
 }
 
+// Armies whose art is ready but that no warlord leads yet: their codex tab is all the game shows of them.
+const engineCard = (name, desc, stats = '') => ({ name, badge: 'Siege engine', stats, desc });
+const ART_ONLY = {
+  lily: {
+    types: LILY_TYPES,
+    note: 'A second human army of knights and peasants. No warlord leads it yet, so you will not meet it in battle.',
+    engines: [
+      engineCard('Oak Ladder', 'Pale oak wrapped in red and cream, with gold hooks that catch the parapet.', 'Same size as every other ladder'),
+      engineCard('Pavilion Tower', 'An oak tower hung with striped cloth, a lily shield on every side and four red spires.', 'Same size as every other tower'),
+      engineCard('Unicorn Ram', 'A striped tent on wheels. Its log ends in a white unicorn\'s head with a golden horn.', 'Same size as every other ram'),
+    ],
+  },
+  dwarf: {
+    types: DWARF_TYPES,
+    note: 'Dwarfs: slow, stubborn and very hard to kill, with powder and steam behind them. King Hargrim has not marched yet, so you will not meet them in battle.',
+    engines: [
+      engineCard('Great Cannon', 'A bronze barrel on two wheels that breaks walls from far away. It does not fire without its crew.', 'Only the dwarfs have one'),
+      engineCard('Iron Ladder', 'Copper rungs set close together for short legs, and claws that bite the parapet.', 'Same size as every other ladder'),
+      engineCard('Rolling Hold', 'A tower of riveted iron with four smoking chimneys and a bronze dwarf\'s face over the door.', 'Same size as every other tower'),
+      engineCard('Forge Ram', 'An iron roof on wheels with a boiler. Its log ends in a bronze dwarf\'s head.', 'Same size as every other ram'),
+    ],
+  },
+  rat: {
+    types: RAT_TYPES,
+    note: 'The rats that live under your own castle, armed from its kitchens and drains. Morlo the Piper has not called them up yet, so you will not meet them in battle.',
+    engines: [
+      engineCard('Great Ladle', 'A soup ladle as long as a cart, thrown like a catapult: barrels of glowcaps for the men on the wall, gliders for the men behind it.', 'Only the rats have one'),
+      engineCard('Drainpipe Ladder', 'Bent pipes tied together with rags, with dinner forks for hooks.', 'Same size as every other ladder'),
+      engineCard('Crooked House', 'A stolen town house on wheels: windows lit, washing out, and the front door for a bridge.', 'Same size as every other tower'),
+      engineCard('Rowboat Ram', 'An upturned boat on wheels. Its log ends in a rat\'s head with iron teeth.', 'Same size as every other ram'),
+    ],
+  },
+};
 const CODEX_TABS = [
   { id: 'garrison', label: 'Garrison' },
   { id: 'enemies', label: 'Enemies & Siege' },
   { id: 'orks', label: 'Ork Horde' },
   { id: 'undead', label: 'Undead Host' },
   { id: 'lily', label: 'Lily Kingdom' },
+  { id: 'dwarf', label: 'Grudge Hold' },
+  { id: 'rat', label: 'Undercity' },
   { id: 'warlords', label: 'Warlords' },
   { id: 'controls', label: 'Controls' },
 ];
@@ -259,13 +296,13 @@ function renderCodexTab(tabId) {
     return;
   }
 
-  if (tabId === 'orks' || tabId === 'undead' || tabId === 'lily') {
-    const undead = tabId === 'undead', isLily = tabId === 'lily';
-    const cardCls = undead ? 'codex-card undead' : isLily ? 'codex-card lily' : 'codex-card ork';
-    if (isLily) {
+  if (tabId === 'orks' || tabId === 'undead' || ART_ONLY[tabId]) {
+    const undead = tabId === 'undead', artOnly = ART_ONLY[tabId];
+    const cardCls = undead ? 'codex-card undead' : artOnly ? `codex-card ${tabId}` : 'codex-card ork';
+    if (artOnly) {
       const note = document.createElement('p');
       note.className = 'codex-desc codex-note';
-      note.textContent = 'A second human army of knights and peasants. No warlord leads it yet, so you will not meet it in battle.';
+      note.textContent = artOnly.note;
       codexBody.appendChild(note);
     }
     const grid = document.createElement('div');
@@ -276,7 +313,7 @@ function renderCodexTab(tabId) {
       if (c.chip) bits.push(`Wall ${c.chip}/hit`);
       return bits.join(' · ');
     };
-    for (const type of undead ? UNDEAD_TYPES : isLily ? LILY_TYPES : ORK_TYPES) {
+    for (const type of undead ? UNDEAD_TYPES : artOnly ? artOnly.types : ORK_TYPES) {
       const c = INVADERS[type];
       const card = document.createElement('div');
       card.className = cardCls;
@@ -315,20 +352,6 @@ function renderCodexTab(tabId) {
         desc: 'A coffin on wheels, glowing under its lid, that butts walls with a huge horned skull. Its crew are zombies: keep your men out of their reach.',
       },
     ];
-    const lilyEngines = [
-      {
-        name: 'Oak Ladder', badge: 'Siege engine', stats: 'Same size as every other ladder',
-        desc: 'Pale oak wrapped in red and cream, with gold hooks that catch the parapet.',
-      },
-      {
-        name: 'Pavilion Tower', badge: 'Siege engine', stats: 'Same size as every other tower',
-        desc: 'An oak tower hung with striped cloth, a lily shield on every side and four red spires.',
-      },
-      {
-        name: 'Unicorn Ram', badge: 'Siege engine', stats: 'Same size as every other ram',
-        desc: 'A striped tent on wheels. Its log ends in a white unicorn\'s head with a golden horn.',
-      },
-    ];
     const orkEngines = [
       {
         name: 'Gobbo Ladder',
@@ -349,7 +372,7 @@ function renderCodexTab(tabId) {
         desc: 'A great boar of stitched hides on log wheels, with an iron head that butts the wall. When a Troll shoves it, kill the Troll first — or scald it with oil.',
       },
     ];
-    for (const e of undead ? undeadEngines : isLily ? lilyEngines : orkEngines) {
+    for (const e of undead ? undeadEngines : artOnly ? artOnly.engines : orkEngines) {
       const card = document.createElement('div');
       card.className = cardCls;
       const info = document.createElement('div');
