@@ -20,9 +20,9 @@ const JUDGED = {
   ork_black: 18, ork_troll: 37.5, ork_giant: 57, ork_cave_goblin: 13.3, ork_wolf_rider: 32.8,
   ork_boyz: 20.5, undead_skeleton: 10.3, undead_swordsman: 13.3, undead_archer: 8,
   undead_zombie: 19.5, undead_rider: 33.8, undead_wraith: 19, undead_hulk: 44,
-  invader_raider: 19.5, invader_archer: 12.5, invader_knight: 22.8, defender_shieldbearer: 19.5,
-  defender_halberdier: 20.8, defender_longbowman: 14.8, defender_crossbowman: 12.5,
-  defender_mason: 14.5, defender_commander: 22.5,
+  invader_raider: 19.5, invader_archer: 12.5, invader_knight: 22.8, defender_shieldbearer: 21.3,
+  defender_halberdier: 22, defender_longbowman: 14, defender_crossbowman: 14,
+  defender_mason: 20.5, defender_commander: 23.8, // (the mason: his pack and hammer, not his body)
 };
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
