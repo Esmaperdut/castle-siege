@@ -4,6 +4,7 @@
 
 import { LILY_UNITS } from './lilyMeta.js';
 import { DWARF_UNITS } from './dwarfMeta.js';
+import { RAT_UNITS } from './ratMeta.js';
 
 // ---------------------------------------------------------------- loop / match
 export const FIXED_DT = 1 / 60;
@@ -244,6 +245,10 @@ export const INVADERS = {
   // Art and first-guess stats only, like the Lily Kingdom (js/dwarfMeta.js says what is missing).
   ...DWARF_UNITS,
 
+  // ------------------------------------------------------------ THE UNDERCITY (rats)
+  // Art and first-guess stats only (js/ratMeta.js says what is missing).
+  ...RAT_UNITS,
+
   // ------------------------------------------------------------ THE UNDEAD HOST
   // Faction rule: skeletons that are SHOT down (arrows, bolts) fall into a bone pile and
   // REASSEMBLE a few seconds later at half health (once). Blades, halberds, boiling oil,
@@ -299,6 +304,7 @@ export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
 export const LILY_TYPES = Object.keys(LILY_UNITS);
 export const DWARF_TYPES = Object.keys(DWARF_UNITS);
+export const RAT_TYPES = Object.keys(RAT_UNITS);
 
 // Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
 export const UNDEAD_SIEGE = {

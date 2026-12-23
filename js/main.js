@@ -19,7 +19,8 @@ import { ORK_UNIT_TYPES } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { LILY_UNIT_TYPES } from './lilyMeta.js';
 import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
-import { LILY_TYPES, DWARF_TYPES } from './config.js';
+import { RAT_UNIT_TYPES } from './ratMeta.js';
+import { LILY_TYPES, DWARF_TYPES, RAT_TYPES } from './config.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
@@ -143,7 +144,7 @@ function paintCodexPortrait(cvP, type, size) {
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
   drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
-  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : 'rgba(240, 202, 114, 0.55)';
+  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
@@ -172,6 +173,16 @@ const ART_ONLY = {
       engineCard('Forge Ram', 'An iron roof on wheels with a boiler. Its log ends in a bronze dwarf\'s head.', 'Same size as every other ram'),
     ],
   },
+  rat: {
+    types: RAT_TYPES,
+    note: 'The rats that live under your own castle, armed from its kitchens and drains. Morlo the Piper has not called them up yet, so you will not meet them in battle.',
+    engines: [
+      engineCard('Great Ladle', 'A soup ladle as long as a cart, thrown like a catapult: barrels of glowcaps for the men on the wall, gliders for the men behind it.', 'Only the rats have one'),
+      engineCard('Drainpipe Ladder', 'Bent pipes tied together with rags, with dinner forks for hooks.', 'Same size as every other ladder'),
+      engineCard('Crooked House', 'A stolen town house on wheels: windows lit, washing out, and the front door for a bridge.', 'Same size as every other tower'),
+      engineCard('Rowboat Ram', 'An upturned boat on wheels. Its log ends in a rat\'s head with iron teeth.', 'Same size as every other ram'),
+    ],
+  },
 };
 const CODEX_TABS = [
   { id: 'garrison', label: 'Garrison' },
@@ -180,6 +191,7 @@ const CODEX_TABS = [
   { id: 'undead', label: 'Undead Host' },
   { id: 'lily', label: 'Lily Kingdom' },
   { id: 'dwarf', label: 'Grudge Hold' },
+  { id: 'rat', label: 'Undercity' },
   { id: 'warlords', label: 'Warlords' },
   { id: 'controls', label: 'Controls' },
 ];
