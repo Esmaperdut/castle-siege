@@ -2,11 +2,11 @@
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
 import { SIEGE_TYPES } from '../siegeArt.js';
-import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, INVADER_SPEED_MUL } from '../config.js';
+import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
 
 /** The engine overrides of the enemy faction (null = the human defaults). */
 function factionSiege(g) {
-  return g.faction === 'ork' ? ORK_SIEGE : g.faction === 'undead' ? UNDEAD_SIEGE : null;
+  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE, dwarf: DWARF_SIEGE }[g.faction] || null;
 }
 import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -21,6 +21,7 @@ import {
 import { tickAttack, destroySiege, damageSegment } from './combat.js';
 import { spawnInvader, startClimb } from './invaders.js';
 import { findInvaderPath } from './nav.js';
+import { updateCannon, addCrew, nextWall } from './dwarfs.js';
 import { deckSpot } from '../towerDeck.js';
 
 // a siege tower's stair, as shares of the whole climb: hidden on it, then (the last third of a
@@ -55,13 +56,14 @@ function stepTowerClimber(s, c, rp, dur, dt) {
   return c.climbT >= 1;
 }
 
+const FOOT = 5; // px from a ladder's foot a man steps onto it
+
 function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) {
   const enclosed = !!opts.enclosed;
   const capacity = opts.capacity ?? 2;
-  // on an open ladder each climber keeps a body's length below the one ahead: the carriers
-  // started up together when it docked and climbed as one, a man drawn on top of a man
-  const gap = 1 / capacity;
-  let aheadT = Infinity;
+  // on an open ladder each climber keeps below the one ahead, as far as their two bodies need
+  const long = dist(gp.x, gp.y, rp.x, rp.y) || 1;
+  let ahead = null, aheadT = Infinity;
   for (const id of s.climberIds.slice()) {
     const c = getInvader(g, id);
     if (!c || c.state === 'death' || c.remove) {
@@ -82,11 +84,15 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       s.climberIds.splice(s.climberIds.indexOf(id), 1);
       continue;
     }
+    const gap = Math.max(1 / capacity, ahead ? (bodyRadius(ahead) + bodyRadius(c)) / long : 0);
+    ahead = c;
     const footD = dist(c.x, c.y, gp.x, gp.y);
-    if (!(c.climbT > 0) && footD > 1) {
-      // not on the ladder yet: it stands where it is till the foot is clear, then steps to it
-      const go = aheadT - gap > 0;
+    if (!(c.climbT > 0) && footD > FOOT) {
+      // not on the ladder yet: the next in line walks up right behind the one on the rungs
+      // (those waiting there let him through), the others stand where they are
+      const go = aheadT > 0;
       if (go) {
+        c._outUntil = g.time + 0.2;
         const k = Math.min(1, (c.speed || 40) * dt / footD);
         c.x += (gp.x - c.x) * k;
         c.y += (gp.y - c.y) * k;
@@ -102,8 +108,11 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
     c.climbT = Math.max(prevT, Math.min(prevT + dt / dur, aheadT - gap));
     aheadT = c.climbT;
     const t = clamp(c.climbT, 0, 1);
-    c.x = lerp(gp.x, rp.x, t);
-    c.y = lerp(gp.y, rp.y, t);
+    // (up the middle of it from the first rung on)
+    if (!(prevT > 0)) { c._offX = c.x - gp.x; c._offY = c.y - gp.y; }
+    const off = Math.max(0, 1 - t / 0.12);
+    c.x = lerp(gp.x, rp.x, t) + (c._offX || 0) * off;
+    c.y = lerp(gp.y, rp.y, t) + (c._offY || 0) * off;
     c.layer = t < 0.5 ? 0 : 1;
     const moving = c.climbT > prevT;
     c.state = moving ? 'walk' : 'idle';
@@ -226,10 +235,10 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   const startWpIdx = Math.min(1, road.waypoints.length - 1);
   const startedIn = isInsideNavBounds(startPt.x, startPt.y, 18);
 
-  if (kind === 'ram') {
-    const seg = g.director.pickRamTarget(road.side, startPt);
+  if (kind === 'ram' || kind === 'cannon') {
+    const seg = kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : g.director.pickRamTarget(road.side, startPt);
     if (!seg) return null;
-    const fr = factionSiege(g) ? factionSiege(g).ram : null;
+    const fr = kind === 'cannon' ? SIEGE.cannon : factionSiege(g) ? factionSiege(g).ram : null;
     const maxHp = Math.round((fr ? fr.hp : SIEGE.ram.hp) * g.diff.hpMul);
     const s = {
       id: nid(g), kind, segId: seg.id, slotId: null, roadId: road.id,
@@ -249,6 +258,14 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
       rollSpeed: fr ? fr.rollSpeed : SIEGE.ram.rollSpeed,
     };
     registerSiege(g, s);
+    for (let i = 0; kind === 'cannon' && i < 2; i++) {
+      const inv = spawnInvader(g, 'dwarf_crew', road.id, 'carrier');
+      if (!inv) continue;
+      inv.x = startPt.x - entry.edx * 20 + entry.epx * (i ? 18 : -18);
+      inv.y = startPt.y - entry.edy * 20 + entry.epy * (i ? 18 : -18);
+      inv.entered = isInsideNavBounds(inv.x, inv.y, 16);
+      addCrew(s, inv);
+    }
     return s;
   }
 
@@ -434,6 +451,8 @@ export function updateSiege(g, s, dt) {
     return;
   }
 
+  if (s.kind === 'cannon') { updateCannon(g, s, dt); return; }
+
   const slot = getSlot(g, s.slotId);
 
   if (s.kind === 'ladder') {
@@ -580,7 +599,7 @@ export function updateSiege(g, s, dt) {
         s.phase = 0;
         s.x = gp.x;
         s.y = gp.y;
-        emitPopup(g.fx, s.x, s.y - 30, s.faction === 'ork' ? 'DA JAW DROPS!' : s.faction === 'undead' ? 'THE COFFIN-LID FALLS!' : 'SIEGE TOWER DOCKED', '#ff9a7a', 12);
+        emitPopup(g.fx, s.x, s.y - 30, TOWER_OPENS[s.faction || 'human'], '#ff9a7a', 12);
         sfxAt(g, s, 'bridgeDrop');
       }
       return;
@@ -605,8 +624,7 @@ export function updateSiege(g, s, dt) {
             const nth = s.squadOut || 0;
             s.squadOut = nth + 1;
             const horiz = slot.approachDir === 'down' || slot.approachDir === 'up';
-            const fallback = s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : 'invader_raider';
-            const uType = (s.squadQueue && s.squadQueue.length) ? s.squadQueue.shift() : fallback;
+            const uType = (s.squadQueue && s.squadQueue.length) ? s.squadQueue.shift() : TOWER_CREW[s.faction || 'human'];
             const inv = spawnInvader(g, uType, s.roadId, 'assault');
             if (inv) {
               const spread = nth % 2 ? 8 : -8;
@@ -710,17 +728,24 @@ export function updateSiege(g, s, dt) {
  * Where a ram with nothing left to batter waits: backed straight out from the wall it was
  * working, clear of the breach, other engines and the castle (first open spot tried).
  */
-function ramParkPoint(g, s, seg) {
+const ramParkPoint = (g, s, seg) => standOff(g, s, seg, [90, 70, 115, 140], 36);
+
+/**
+ * An open spot straight out from a wall: the first of the distances `backs` with room, or beside
+ * it in steps of `aside` px. Clear of the castle and of every other engine, and of where the
+ * cannons are headed.
+ */
+export function standOff(g, s, seg, backs, aside) {
   const dv = dirVec(seg.approachDir); // toward the wall
   const pv = perpVec(seg.approachDir);
   const base = seg.dockPoint;
-  for (const back of [90, 70, 115, 140]) {
+  for (const back of backs) {
     for (const side of [0, 1, -1, 2, -2]) {
-      const x = base.x - dv.x * back + pv.x * side * 36;
-      const y = base.y - dv.y * back + pv.y * side * 36;
+      const x = base.x - dv.x * back + pv.x * side * aside;
+      const y = base.y - dv.y * back + pv.y * side * aside;
       if (!isOnBattlefield(x, y, 24) || engineSolidAt(g, x, y)) continue;
       const crowded = g.sieges.some((o) => o !== s && !o.remove && o.state !== 'destroyed'
-        && dist(o.x, o.y, x, y) < (ENGINE_RADIUS[o.kind] || 24) + (ENGINE_RADIUS.ram || 28));
+        && [o, o.post].some((p) => p && dist(p.x, p.y, x, y) < (ENGINE_RADIUS[o.kind] || 24) + (ENGINE_RADIUS[s.kind] || 28)));
       if (!crowded) return { x, y };
     }
   }

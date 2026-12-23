@@ -148,10 +148,10 @@ export function keg(ctx, x, y, s = 1, lit = 0, time = 0) {
   ctx.restore();
 }
 // TUNNELLER: a candle on his helmet, a soot-black beard, a pickaxe, and a powder keg on his back.
-function miner(ctx, k) {
+function miner(ctx, k, loaded = true) {
   const { isAtk, phase, time, isWalk } = k, { stride, bob, lag } = step(k);
   hBoots(ctx, stride); ctx.save(); ctx.translate(0, bob);
-  ctx.save(); ctx.translate(-9, -5 + lag * 0.3); ctx.rotate(-0.16); keg(ctx, 0, 0, 0.98); ctx.restore();
+  if (loaded) { ctx.save(); ctx.translate(-9, -5 + lag * 0.3); ctx.rotate(-0.16); keg(ctx, 0, 0, 0.98); ctx.restore(); }
   const p = pole(isAtk, phase, 0.5, isWalk ? [7, -6.4 + lag * 0.3, 0.2] : [9.6, -7.6, 0.95], [-1, -16, -2.4], [8.6, -7.8, 0.35]), g1 = along(p, 2.4), g2 = along(p, -3);
   aLimb(ctx, 3.6, -9.6, g1[0], g1[1], 2.7, CREAM); coat(ctx, CREAM, 5.8, null);
   const a = [-3.4, -10.4, 5, -10.4, 6, -2.4, -4.4, -2.4]; aFill(ctx, a, '#a5672f', 1.4); seg(ctx, -4.6, -11.4, -3.4, -4, 1.8, LEATHER, 'butt');
@@ -290,6 +290,7 @@ reg('dwarf_gunner', { paint: gunner, ranged: true });
 reg('dwarf_hammer', { paint: hammer, reach: [21, -4] });
 reg('dwarf_berserker', { paint: berserker, reach: [18, -8] });
 reg('dwarf_miner', { paint: miner, reach: [19, -5] });
+reg('dwarf_miner_bare', { paint: (ctx, k) => miner(ctx, k, false), reach: [19, -5], meta: DWARF_UNIT_TYPES.dwarf_miner }); // (his keg set)
 reg('dwarf_crew', { paint: crew });
 reg('dwarf_copter', { paint: copter, shadow: [17, 5], ranged: true, customDeath: true });
 reg('dwarf_ancestor', { paint: ancestor, heavy: true, shadow: [18, 6], reach: [26, -6], customDeath: true });

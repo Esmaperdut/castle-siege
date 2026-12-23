@@ -1,6 +1,6 @@
 // The viewer's yardstick (tests/viewer-audit.mjs): only what can be SEEN (positions, legs, blows), both sides, no excuses taken from the
 // game's own flags. Fed 5 times a second. Every fault is in unit-seconds, plus a list of the first moment of each.
-export const RANGED = /archer|bow|forest_goblin|shaman|maiden|necro/;
+export const RANGED = /archer|bow|forest_goblin|shaman|maiden|necro|gunner|crew/;
 export const W = 5; // samples a second
 const near = (seg, u) => { const x = Math.max(seg.x, Math.min(u.x, seg.x + seg.w)), y = Math.max(seg.y, Math.min(u.y, seg.y + seg.h)); return { x, y, d: Math.hypot(x - u.x, y - u.y) }; };
 export class Eye {
@@ -11,7 +11,8 @@ export class Eye {
     for (const u of L) { seen.add(u.id); let h = this.H.get(u.id); if (!h) this.H.set(u.id, h = { p: [], last: {}, atk: -99, since: t, ax: u.x, ay: u.y, touch: 0 });
       u.h = h; u.r = this.rad(u); u.ranged = RANGED.test(u.type); h.p.push([u.x, u.y, t, u.layer]); if (h.p.length > 100) h.p.shift(); if (u.atk) h.atk = t;
       if (Math.hypot(u.x - h.ax, u.y - h.ay) > 8 || u.climb || u.carry) { h.ax = u.x; h.ay = u.y; h.since = t; }
-      const b = this.b; u.on = u.x > b[0] && u.y > b[1] && u.x < b[2] && u.y < b[3]; u.still = t - h.since; u.busy = t - h.atk < 4; u.free = u.on && !u.climb && !u.carry;
+      const b = this.b; u.on = u.x > b[0] && u.y > b[1] && u.x < b[2] && u.y < b[3]; u.still = t - h.since; if (!u.on) h.p.length = 0; if (u.flees) h.foeT = t; // (what it did off the map nobody saw; one that runs from something, a lit keg, has its reason)
+      u.busy = t - h.atk < 4; u.free = u.on && !u.climb && !u.carry;
       if (u.on) this.us[u.side] += 1 / W; }
     for (const id of this.H.keys()) if (!seen.has(id)) this.H.delete(id);
     const grid = new Map(); const key = (x, y, l) => ((x >> 6) + 40) * 4096 + ((y >> 6) + 40) * 4 + l; for (const u of L) { const k = key(u.x, u.y, u.layer); (grid.get(k) || grid.set(k, []).get(k)).push(u); }

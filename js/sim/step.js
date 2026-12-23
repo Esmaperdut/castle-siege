@@ -1,6 +1,7 @@
 // js/sim/step.js
 // Main fixed-timestep simulation step, safety post-passes, and dev test helpers.
 
+import { stepKnocks } from './knock.js';
 import { rememberStarts, solveBodies, solveDefenders } from './bodies.js';
 import { FINAL_WAVE_SECONDS, GOLD_PER_SEC, ROUT_THRESHOLD, WORLD_SPEED } from '../config.js';
 import { getOuterRects, isInTowerFootprint, setClosedGates } from '../castles.js';
@@ -154,6 +155,7 @@ export function stepGame(g, dt) {
   g.insideCount = insideN;
 
   for (const inv of g.invaders) updateInvader(g, inv, simDt);
+  stepKnocks(g, simDt);
   applyCrowdPressure(g, simDt);
   for (const s of g.sieges) updateSiege(g, s, simDt);
   g.invaderGrid.rebuild(g.invaders);
@@ -227,7 +229,8 @@ export function stepGame(g, dt) {
   let rem = 0;
   for (let i = 0; i < g.invaders.length; i++) {
     const inv = g.invaders[i];
-    if (inv.state !== 'death' && !inv.remove) rem++;
+    // (a cannon's crew keep out of everyone's reach by it: like the cannon, they don't hold the match open)
+    if (inv.state !== 'death' && !inv.remove && !(inv.towerId && inv.type === 'dwarf_crew')) rem++;
   }
   // a ram parked for want of an intact wall is harmless: it doesn't hold the match open
   for (let i = 0; i < g.sieges.length; i++) {

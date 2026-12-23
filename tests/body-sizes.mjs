@@ -20,6 +20,10 @@ const JUDGED = {
   ork_black: 18, ork_troll: 37.5, ork_giant: 57, ork_cave_goblin: 13.3, ork_wolf_rider: 32.8,
   ork_boyz: 20.5, undead_skeleton: 10.3, undead_swordsman: 13.3, undead_archer: 8,
   undead_zombie: 19.5, undead_rider: 33.8, undead_wraith: 19, undead_hulk: 44,
+  lily_peasant: 14.3, lily_footman: 19.3, lily_bowman: 13.5, lily_knight: 24,
+  lily_maiden: 15.3, lily_tourney: 33, lily_pegasus: 37.8, lily_griffin: 47, dwarf_copter: 26,
+  dwarf_warrior: 22.8, dwarf_gunner: 14.8, dwarf_hammer: 17.5, dwarf_berserker: 16.5, // (the warrior: his shield)
+  dwarf_miner: 23.3, dwarf_crew: 14.8, dwarf_ancestor: 33.8, dwarf_king: 33.5, // (the miner: his keg)
   invader_raider: 19.5, invader_archer: 12.5, invader_knight: 22.8, defender_shieldbearer: 21.3,
   defender_halberdier: 22, defender_longbowman: 14, defender_crossbowman: 14,
   defender_mason: 20.5, defender_commander: 23.8, // (the mason: his pack and hammer, not his body)
@@ -35,14 +39,14 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch());
-const page = await browser.newPage({ viewport: { width: 1480, height: 900 } });
+const page = await browser.newPage({ viewport: { width: 1480, height: 1180 } });
 await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'load' });
 const found = await page.evaluate(async () => {
   const { BODY_RADIUS } = await import('/js/config.js');
   const { drawAnyUnit } = await import('/js/artStyle.js');
   const S = 4, W = 200, H = 170, OX = 100, OY = 140;
-  const sheet = document.createElement('canvas'); sheet.width = 1480; sheet.height = 900;
-  const sx = sheet.getContext('2d'); sx.fillStyle = '#cfc7b4'; sx.fillRect(0, 0, 1480, 900);
+  const sheet = document.createElement('canvas'); sheet.width = 1480; sheet.height = 1180;
+  const sx = sheet.getContext('2d'); sx.fillStyle = '#cfc7b4'; sx.fillRect(0, 0, 1480, 1180);
   const out = {}; let k = 0;
   for (const type of Object.keys(BODY_RADIUS)) {
     const still = new Uint8Array(W * S * H * S); let first; const N = 8;

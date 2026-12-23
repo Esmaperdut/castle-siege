@@ -38,7 +38,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(PORT, r));
 
 const CASTLES = (process.env.CASTLES || 'stonekeep,ironcrag,riverwatch,emberhold,frostmarch,greyhorn').split(',');
-const DIRS = (process.env.DIRS || 'ironmaw,gorgrak,vaelith').split(',');
+const DIRS = (process.env.DIRS || 'ironmaw,gorgrak,vaelith,perrin,brunna').split(',');
 const SEEDS = (process.env.SEEDS || '777').split(',').map(Number);
 const SECS = +(process.env.SECS || 200);
 const WORKERS = +(process.env.WORKERS || 4);
@@ -70,7 +70,7 @@ async function worker() {
       let ri = 0;
       const waiting = (u) => u.climbing || u.descending || u.insideTower || u.ramId || u.towerId
         || (u.ladderId && u.role === 'carrier') || u.waitClimb || u.crowdWait || u.hackWait
-        || !u.entered;
+        || !u.entered || (u.air && (u.x < 0 || u.y < 0 || u.x > 1280 || u.y > 720)); // (a copter loads its bombs off the map)
       const hist = new Map();
       const lastFlag = new Map();
       const incidents = [];
