@@ -413,7 +413,7 @@ function paintHuman(ctx, type, k) {
 // impact bursts, heavy footfall dust, hit recoil, frenzy tremble and a staged death.
 // =====================================================================================
 const ORK_PAINTERS = {
-  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js)
+  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js)
 };
 const ORK_SHADOW = {};
 const RANGED = new Set(['invader_archer']);
@@ -832,6 +832,15 @@ const PORTRAIT_FRAME = {
   lily_tourney: { s: 0.52, dx: 0.02, dy: 0.06 },
   lily_pegasus: { s: 0.5, dx: 0.04, dy: 0.06 },
   lily_griffin: { s: 0.46, dx: 0.14, dy: 0.04 },
+  dwarf_warrior: { s: 0.92, dx: 0.02, dy: 0 },
+  dwarf_gunner: { s: 0.92, dx: 0.02, dy: 0 },
+  dwarf_hammer: { s: 0.84, dx: 0.02, dy: 0 },
+  dwarf_berserker: { s: 0.8, dx: 0.02, dy: 0.02 },
+  dwarf_miner: { s: 0.86, dx: 0, dy: 0.02 },
+  dwarf_crew: { s: 0.94, dx: 0.02, dy: 0 },
+  dwarf_copter: { s: 0.56, dx: -0.02, dy: 0.12 },
+  dwarf_ancestor: { s: 0.52, dx: 0, dy: 0.06 },
+  dwarf_king: { s: 0.5, dx: 0, dy: 0.06 },
 };
 export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);

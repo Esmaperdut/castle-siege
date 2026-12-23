@@ -3,6 +3,7 @@
 // so the simulation modules stay readable and the numbers are auditable in one place.
 
 import { LILY_UNITS } from './lilyMeta.js';
+import { DWARF_UNITS } from './dwarfMeta.js';
 
 // ---------------------------------------------------------------- loop / match
 export const FIXED_DT = 1 / 60;
@@ -239,6 +240,10 @@ export const INVADERS = {
   // Art and first-guess stats only: no warlord fields these yet (js/lilyMeta.js says what is missing).
   ...LILY_UNITS,
 
+  // ------------------------------------------------------------ THE GRUDGE HOLD (dwarfs)
+  // Art and first-guess stats only, like the Lily Kingdom (js/dwarfMeta.js says what is missing).
+  ...DWARF_UNITS,
+
   // ------------------------------------------------------------ THE UNDEAD HOST
   // Faction rule: skeletons that are SHOT down (arrows, bolts) fall into a bone pile and
   // REASSEMBLE a few seconds later at half health (once). Blades, halberds, boiling oil,
@@ -293,6 +298,7 @@ export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
 export const LILY_TYPES = Object.keys(LILY_UNITS);
+export const DWARF_TYPES = Object.keys(DWARF_UNITS);
 
 // Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
 export const UNDEAD_SIEGE = {
