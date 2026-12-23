@@ -5,7 +5,7 @@
 import {
   WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, NORTH_FOOT_INSET,
   isInOuterFootprintAsym, isInTowerFootprint, isInCourtyardArea,
-  pointInAnyKeep, besideKeep, waterSpeedMul, inCausewayWall, inWallStep,
+  pointInAnyKeep, besideKeep, besideDrop, waterSpeedMul, inCausewayWall, inWallStep,
   inWallFoot, innerFaceH,
   breachInsets, inBreachCut,
 } from '../castles.js';
@@ -150,10 +150,16 @@ export function stepToward(g, u, tx, ty, speed, dt) {
 // =====================================================================
 //  invader movement with wall + cliff collision
 // =====================================================================
-/** True when the point lies inside solid castle masonry, watchtower cylinders, Keep, or cliffs. */
-/** Would `u` standing at (x, y) reach into the hold beside it? (one already too close may only move off) */
-const intoKeep = (g, u, x, y) => { const s = besideKeep(g.castle, x, y); return s < bodyRadius(u) && s < besideKeep(g.castle, u.x, u.y) - 0.01; };
+/**
+ * Is `u` too wide to stand at (x, y): on the ground it would reach into the hold beside it, up on a
+ * wall-walk it would hang over the side? (one already too close may only move off)
+ */
+const tooWide = (g, u, x, y) => {
+  const beside = u.layer === 1 ? besideDrop : besideKeep, s = beside(g.castle, x, y);
+  return s < bodyRadius(u) && s < beside(g.castle, u.x, u.y) - 0.01;
+};
 
+/** True when the point lies inside solid castle masonry, watchtower cylinders, Keep, or cliffs. */
 export function invaderSolidAt(g, x, y) {
   const c = g.castle;
   if (pointInCliffs(c, x, y, 0)) return true;
@@ -218,7 +224,7 @@ export function invaderToward(g, u, tx, ty, speed, dt) {
   const step = Math.min(d, speed * waterSpeedMul(g.castle, u.x, u.y) * dt);
   const nx = u.x + (dx / d) * step;
   const ny = u.y + (dy / d) * step;
-  const free = (px, py) => !invaderSolidAt(g, px, py) && !intoKeep(g, u, px, py) && (!u.entered || isOnBattlefield(px, py, 4));
+  const free = (px, py) => !invaderSolidAt(g, px, py) && !tooWide(g, u, px, py) && (!u.entered || isOnBattlefield(px, py, 4));
   const p = free(nx, ny) ? { x: nx, y: ny } : free(nx, u.y) ? { x: nx, y: u.y } : free(u.x, ny) ? { x: u.x, y: ny } : null;
   if (p) {
     const vx = (p.x - u.x) / dt;
@@ -317,7 +323,7 @@ export function layer1Steer(g, u, dirX, dirY, speed, dt) {
       const a = a0 + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 0.35;
       const nx = u.x + Math.cos(a) * st;
       const ny = u.y + Math.sin(a) * st;
-      if (layer1Walkable(g, nx, ny)) { u.x = nx; u.y = ny; break; }
+      if (layer1Walkable(g, nx, ny) && !tooWide(g, u, nx, ny)) { u.x = nx; u.y = ny; break; }
     }
   }
   // Corner-lip unstick: probe ±45deg/±60deg tangents along walkable rampart tiles
@@ -892,7 +898,7 @@ export function layer1Toward(g, u, tx, ty, speed, dt) {
   const step = Math.min(d, speed * dt);
   const nx = u.x + (dx / d) * step;
   const ny = u.y + (dy / d) * step;
-  const free = (px, py) => layer1Walkable(g, px, py);
+  const free = (px, py) => layer1Walkable(g, px, py) && !tooWide(g, u, px, py);
   const p = free(nx, ny) ? { x: nx, y: ny } : free(nx, u.y) ? { x: nx, y: u.y } : free(u.x, ny) ? { x: u.x, y: ny } : null;
   if (p) {
     const vx = (p.x - u.x) / dt;
@@ -1459,9 +1465,9 @@ export function roomOf(g, u) {
  * never out of reach of what it is striking.
  */
 export function crowdMayPlace(g, a, nx, ny) {
-  if (a.layer === 1) return layer1Walkable(g, nx, ny);
+  if (a.layer === 1) return layer1Walkable(g, nx, ny) && !tooWide(g, a, nx, ny);
   if (a.layer === 2) return true; // (in the air: sim/flight.js)
-  if (!isOnBattlefield(nx, ny, 6) || invaderSolidAt(g, nx, ny) || intoKeep(g, a, nx, ny)) return false;
+  if (!isOnBattlefield(nx, ny, 6) || invaderSolidAt(g, nx, ny) || tooWide(g, a, nx, ny)) return false;
   if (inCourtyard(g, nx, ny) !== inCourtyard(g, a.x, a.y) && !isInBreachGap(g, a.x, a.y, 2) && !isInBreachGap(g, nx, ny, 2)) return false;
   if (!a.attacking) return true;
   if (a.role === 'archer' && a._aimTarget) {

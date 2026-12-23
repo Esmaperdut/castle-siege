@@ -13,18 +13,19 @@
 //   reach   how near prey must be for it to take wing (none: from the edge of the map); once it
 //           has landed in the castle, any prey is near enough
 //   hunts   'bow': bowmen first
-//   slam    { r, dmg, push } what its landing does to those around it
+//   slam    { r, dmg, push } what its landing does to those around it (any landing throws aside those
+//           right under it: sim/knock.js)
 //   bombs   { n, r, dmg, load } it never lands: a bomb over each of n of them, then home to load
 // and its warlord may say where it first comes down (`u.land`: sim/landing.js).
 // So: a Pegasus is { floor: 0 }, a Griffin's leap { floor: 1, reach }, a Steam-Copter { bombs }.
-import { WORLD_W, WORLD_H } from '../castles.js';
+import { WORLD_W, WORLD_H, besideDrop } from '../castles.js';
 import { bodyRadius, MOVE } from '../config.js';
 import { clamp, dist } from '../utils.js';
 import { emitBurst, emitRing } from '../particles.js';
 import { sfxAt, setFacing, nearestLiveKeep } from './state.js';
 import { inCourtyard } from './movement.js';
 import { applyDamage, endAttack, fireProjectile } from './combat.js';
-import { knockBack } from './knock.js';
+import { knockBack, throwAside, under } from './knock.js';
 import { orderedGoal } from './landing.js';
 import { FCELL, FCOLS, fineGrid, sizeClass } from './flow.js';
 
@@ -63,7 +64,11 @@ function prey(g, u, skip = null) {
 /** The room it takes with its wings folded. */
 const onFeet = (u) => bodyRadius({ type: u.type });
 
-/** Free ground on floor `floor` by (x, y), room enough for `u`: nearest first, on its own side of it first. */
+/**
+ * Where `u` can come down on floor `floor` by (x, y): nearest first, on its own side of it first. It
+ * comes down with force: whoever stands there is thrown aside (land(), below), unless he is as big as
+ * it is; and no two flyers come down on one spot.
+ */
 function landingSpot(g, u, x, y, floor, from) {
   const F = fineGrid(g, `inv${floor}`);
   const R = onFeet(u);
@@ -72,21 +77,25 @@ function landingSpot(g, u, x, y, floor, from) {
   for (const b of g.invaders) {
     if (b === u || b.remove || b.state === 'death') continue;
     if (b.air && b.air.to && b.layer === AIR) taken.push(b.air.to, onFeet(b));
-    else if (b.layer === floor) taken.push(b, bodyRadius(b));
+    else if (b.layer === floor && onFeet(b) >= R) taken.push(b, onFeet(b));
   }
-  for (const d of [...g.defenders, g.commander]) if (alive(d) && d.layer === floor) taken.push(d, bodyRadius(d));
   const free = (px, py) => {
     for (let i = 0; i < taken.length; i += 2) if (dist(px, py, taken[i].x, taken[i].y) < R + taken[i + 1] + 2) return false;
     return true;
   };
+  const open = (px, py, c) => {
+    if (px < 8 || py < 8 || px > WORLD_W - 8 || py > WORLD_H - 8 || !(F.clear[Math.floor(py / FCELL) * FCOLS + Math.floor(px / FCELL)] >= MOVE.classClear[c])) return false;
+    return (floor === 1 ? besideDrop(g.castle, px, py) >= R : inCourtyard(g, px, py)) && free(px, py);
+  };
+  // (the spot it has chosen, as long as that is still where it is bound and still good)
+  const had = u.air && u.air.to;
+  if (had && had.by && had.floor === floor && dist(had.by.x, had.by.y, x, y) < 12 && open(had.x, had.y, 0)) return had;
   for (let c = sizeClass(u); c >= 0; c--) {
     for (let r = from; r <= from + 130; r += 10) {
       for (let k = 0; k < 16; k++) {
         const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8;
         const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
-        const cx = Math.floor(px / FCELL), cy = Math.floor(py / FCELL);
-        if (px < 8 || py < 8 || px > WORLD_W - 8 || py > WORLD_H - 8 || !(F.clear[cy * FCOLS + cx] >= MOVE.classClear[c])) continue;
-        if ((floor === 1 || inCourtyard(g, px, py)) && free(px, py)) return { x: px, y: py };
+        if (open(px, py, c)) return { x: px, y: py, floor, by: { x, y } };
       }
     }
   }
@@ -122,6 +131,18 @@ function aim(g, u) {
     if (to) return { prey: null, to, floor };
   }
   return null;
+}
+
+/** Two bound for one place, each for the spot nearer the other, change spots: their ways don't cross. */
+function uncross(g, u) {
+  const a = u.air, by = a.to.by;
+  for (const o of g.invaders) {
+    const b = o.air;
+    if (o === u || !b || !b.to.by || !by || b.floor !== a.floor || o.type !== u.type || dist(by.x, by.y, b.to.by.x, b.to.by.y) > 40) continue;
+    if (dist(u.x, u.y, b.to.x, b.to.y) + dist(o.x, o.y, a.to.x, a.to.y) > dist(u.x, u.y, a.to.x, a.to.y) + dist(o.x, o.y, b.to.x, b.to.y) - 8) continue;
+    [a.to, b.to, a.prey, b.prey] = [b.to, a.to, b.prey, a.prey];
+    [u.land, o.land] = [o.land, u.land];
+  }
 }
 
 function foeNear(g, u) {
@@ -171,11 +192,12 @@ export function updateFlight(g, u, dt) {
   // its prey moves about: it follows, until it is on its way down
   const down = a.home || fly.bombs ? 0 : fly.speed * 0.9;
   let d = dist(u.x, u.y, a.to.x, a.to.y);
-  if (!a.home && d > down && g.time >= a.lookT) {
+  if (!a.home && g.time >= a.lookT) {
     a.lookT = g.time + LOOK;
-    const goal = aim(g, u);
-    if (goal) { a.prey = goal.prey; a.to = goal.to; a.floor = goal.floor; d = dist(u.x, u.y, a.to.x, a.to.y); }
+    const goal = d > down ? aim(g, u) : a;
+    if (goal) { a.prey = goal.prey; a.to = goal.to; a.floor = goal.floor; uncross(g, u); d = dist(u.x, u.y, a.to.x, a.to.y); }
   }
+  if (down && d <= down && !a.down) a.down = {}; // (its landing spot is taken: sim/bodies.js)
   a.k = smooth(clamp(Math.min(a.t / CLIMB, down ? d / down : 1), 0, 1));
   a.h = fly.high * a.k;
   u.speed = fly.speed * (0.45 + 0.55 * a.k);
@@ -212,17 +234,20 @@ function land(g, u, fly) {
   u.air = null;
   u._landed = true;
   u.landT = g.time;
+  u._squeezeT = 0; // (brushing past another ends with the flight)
   u._flyAt = g.time + REST;
   u.state = 'idle';
   if (u.layer === 1) { u.onRampart = true; u.rampartRaidUntil = g.time + 12; }
   emitRing(g.fx, u.x, u.y, { r0: 8, r1: fly.slam ? fly.slam.r : 26, life: 0.5, color: 'rgba(205, 180, 130, 0.9)', width: fly.slam ? 4 : 2.5 });
   emitBurst(g.fx, u.x, u.y, { count: fly.slam ? 14 : 7, kind: 'dust', color: '#d8cba6', speed: fly.slam ? 110 : 70, life: 0.6, size: 4, gravity: 40 });
   sfxAt(g, u, 'landing', u.type);
+  const beneath = under(g, u);
+  throwAside(g, u, beneath);
   if (!fly.slam) return;
   g.hitstop = Math.max(g.hitstop, 0.03);
   const hit = (d) => {
     if (!alive(d) || d.layer !== u.layer || dist(u.x, u.y, d.x, d.y) > fly.slam.r) return;
-    knockBack(g, u, d, fly.slam.push);
+    if (!beneath.includes(d)) knockBack(g, u, d, fly.slam.push);
     applyDamage(g, { ref: d, kind: 'unit' }, fly.slam.dmg * g.diff.dmgMul, u.type);
   };
   g.defenderGrid.forEachInRadius(u.x, u.y, fly.slam.r, hit);

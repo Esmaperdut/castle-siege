@@ -6,8 +6,8 @@
 //                                      wall-walk, at the head of their own ladder if one stands; the yard
 //                                      just behind that side's gate or wall; the hold's door
 //   bow  mason  commander              beside the nearest of them, on whatever floor he stands
-// It is good for one landing: after it the flyer hunts as its kind does (sim/flight.js). Full, or not
-// there any more: the next nearest of the same, and failing all of them it does as it likes.
+// It is good for one landing: after it the flyer hunts as its kind does (sim/flight.js). Not there any
+// more, or another flyer has it: the next nearest of the same, and failing all of them it does as it likes.
 import { dist, dirVec } from '../utils.js';
 
 const alive = (d) => d && !d.remove && !d.dead && d.state !== 'death';

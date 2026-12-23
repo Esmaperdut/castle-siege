@@ -990,6 +990,19 @@ export function besideKeep(castle, x, y) {
   return s;
 }
 
+/** The same up on a wall-walk: from (x, y) to its edge, on the nearer side (a breach in it is no edge). */
+export function besideDrop(castle, x, y) {
+  const on = [];
+  for (const r of [...castle.ramparts, ...castle.stairs]) if (y >= r.y && y <= r.y + r.h) on.push([r.x, r.x + r.w]);
+  for (const t of castle.towers) if (Math.abs(y - t.y) <= t.r) { const w = Math.sqrt(t.r * t.r - (y - t.y) ** 2); on.push([t.x - w, t.x + w]); }
+  let a = x, b = x;
+  for (let more = true; more;) {
+    more = false;
+    for (const [l, r] of on) if (l <= b && r >= a && (l < a || r > b)) { a = Math.min(a, l); b = Math.max(b, r); more = true; }
+  }
+  return Math.min(x - a, b - x);
+}
+
 const SIDE_META = {
   N: { name: 'North Wall', shortName: 'NORTH WALL' },
   S: { name: 'South Wall', shortName: 'SOUTH WALL' },

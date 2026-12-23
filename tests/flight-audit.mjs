@@ -8,7 +8,10 @@
 //   F6  shot down, it falls to the ground; routed, it leaves by air
 //   F8  sent to a gate, a tower, the wall, the yard, the hold, a bowman, a mason or the Commander, it lands
 //       there, with two seconds' notice at least
-//   F7  the warlords with flyers play whole matches with nobody left inside masonry
+//   F9  it lands on a spot full of soldiers of both sides, the Commander too: they are thrown clear, on
+//       proper floor, and a second later nobody stands in anybody
+//   F7  the warlords with flyers play whole matches with nobody left inside masonry, and nobody on a
+//       wall-walk moves to hang over its side (a flyer never does)
 //
 //   node tests/flight-audit.mjs            all of it
 //   node tests/flight-audit.mjs greyhorn   one castle;  ...  greyhorn:perrin   one match
@@ -133,6 +136,44 @@ for (const castle of names) {
     check('F8', first > 2, `${castle} ${cfg.id} sent to ${at}: down after ${first && first.toFixed(1)}s`);
   }
 
+  // down among a crowd
+  for (const cfg of flyers.filter((c) => !c.fly.bombs)) for (const at of ['gate', 'tower', 'wall', 'yard']) {
+    const g = field(castle);
+    for (let i = 0; i < 4; i++) { g.gold = 999; G.tryStation(g, ['defender_longbowman', 'defender_shieldbearer'][i % 2]); }
+    run(g, 4);
+    const road = g.castle.approachRoads[0], u = G.spawnInvader(g, cfg.id, road.id), who = `${castle} ${cfg.id} down on a crowd at the ${at}`;
+    u.land = landOrder(at, road.side); u.hp = u.maxHp = 1e5;
+    const mates = [0, 1, 2].map(() => G.spawnInvader(g, 'lily_footman', road.id));
+    let to = null, crowd = [];
+    run(g, 25, () => {
+      if (!to && u.air && u.air.down) { // it has chosen: they all stand there, at the last moment
+        to = { ...u.air.to }; const floor = u.air.floor;
+        const ok = (x, y) => (floor ? CASTLES.isOnRampartSurface(g.castle, x, y, g.breached, 5) && CASTLES.besideDrop(g.castle, x, y) > 10 : CASTLES.isOnCourtyardFloor(g.castle, x, y, 8) && !G.invaderSolidAt(g, x, y));
+        crowd = [g.commander, ...mates.slice(0, 2), ...g.defenders.slice(0, 4)];
+        crowd.forEach((d, i) => {
+          for (let q = 0; q < 60; q++) {
+            const a = (i * 7 + q) * 2.4, f = 3 + Math.sqrt(i * 60 + q * 30), x = to.x + Math.cos(a) * f, y = to.y + Math.sin(a) * f;
+            if (!ok(x, y) || crowd.slice(0, i).some((o) => o._set && dist(o, { x, y }) < CONFIG.bodyRadius(o) + CONFIG.bodyRadius(d) + 1)) continue;
+            Object.assign(d, { x, y, layer: floor, postX: x, postY: y, postLayer: d === g.commander || mates.includes(d) ? d.postLayer : floor, route: [], zoneTarget: null, entered: true, _set: true, hp: 1e5, maxHp: 1e5, onRampart: !!floor });
+            break;
+          }
+        });
+        crowd = crowd.filter((d) => d._set);
+      }
+      return u._landed && g.time - u.landT > 1.2;
+    });
+    if (!to) { check('F9', false, `${who}: never came down`); continue; }
+    check('F9', crowd.length >= 4 && u._landed, `${who}: ${crowd.length} stood there`);
+    globalThis.MOST = Math.max(globalThis.MOST || 0, dist(u, to));
+    check('F9', dist(u, to) < 16, `${who}: ended ${dist(u, to).toFixed(0)} px from its spot`);
+    for (const d of crowd) {
+      if (!alive(d) || d.layer !== u.layer) continue;
+      const deep = CONFIG.bodyRadius(d) + CONFIG.bodyRadius(u) - dist(d, u);
+      check('F9', deep < 4, `${who}: ${d.type} still ${deep.toFixed(0)} px under it`);
+      check('F9', d.layer === 1 ? G.layer1Walkable(g, d.x, d.y) : !G.invaderSolidAt(g, d.x, d.y), `${who}: ${d.type} thrown into masonry`);
+    }
+  }
+
   // arrows reach it, oil does not; shot down it falls
   const g = field(castle);
   const u = G.spawnInvader(g, 'lily_pegasus', g.castle.approachRoads[0].id);
@@ -149,13 +190,21 @@ check('F5', lap.n <= lap.of * 0.01, `flyers overlap in ${lap.n} of ${lap.of} pai
 
 for (const [castle, lord] of MATCHES.filter((m) => m === only).map((m) => m.split(':'))) {
   const g = G.createGame({ castleId: castle, difficultyId: 'onslaught', directorId: lord, seed: 11, garrison: 'ready' });
-  let inside = 0;
+  let inside = 0, over = 0;
+  const side = new Map();
   run(g, 200, (t) => {
     for (const k of g.keeps) k.hp = k.maxHp;
     if (Math.round(t / DT) % 240 === 0) { g.gold = 300; G.tryStation(g, G.DEFENDER_ORDER[Math.round(t / DT / 240) % G.DEFENDER_ORDER.length]); }
     for (const x of g.invaders) if (alive(x) && x.entered && x.layer === 0 && !x.climbing && !x.descending && !x._fall && G.invaderSolidAt(g, x.x, x.y)) inside++;
+    for (const x of g.invaders) {
+      if (!alive(x) || x.layer !== 1 || x.climbing || x.descending || x.towerId) { side.delete(x); continue; }
+      const s = Math.min(CASTLES.besideDrop(g.castle, x.x, x.y), CONFIG.bodyRadius(x));
+      if (s < (side.get(x) ?? (x.cfg.fly ? CONFIG.bodyRadius(x) : 0)) - 0.5) over++;
+      side.set(x, s);
+    }
   });
   check('F7', inside === 0, `${castle} ${lord}: ${inside} ticks inside masonry`);
+  check('F7', over === 0, `${castle} ${lord}: ${over} ticks further over the side of a wall-walk`);
   check('F7', g.director.launchedCount === 4, `${castle} ${lord}: ${g.director.launchedCount} assaults`);
 }
 

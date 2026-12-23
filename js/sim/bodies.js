@@ -127,6 +127,8 @@ export function solveBodies(g, dt) {
   // bodies nobody moves, that the others make way for (on a ladder they close up: no gap is kept)
   for (const u of g.invaders) if (onRungs(u) && u.state !== 'death' && !u.remove && (!u.insideTower || u.bridgeOf)) us.push(firmBody(u, u.type));
   for (const s of g.sieges) if (s.kind === 'cannon' && s.state !== 'destroyed') us.push(firmBody(s, 'cannon'));
+  // (and nobody steps where a flyer is coming down)
+  for (const u of g.invaders) if (u.air && u.air.down && u.state !== 'death') us.push(firmBody(Object.assign(u.air.down, u.air.to, { id: u.id, layer: u.air.floor }), u.type));
   if (us.length) settleSide(g, us, attackers(g), dt, true);
 }
 
