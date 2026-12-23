@@ -261,6 +261,10 @@ h2 {
 .diff-card.lily.selected .diff-tag { background: #d9776a; }
 .codex-card.lily { border-color: rgba(214, 90, 76, 0.45); }
 .codex-card.lily .codex-card-title { color: #f0a596; }
+.diff-card.dwarf { border-color: rgba(222, 142, 72, 0.5); }
+.diff-card.dwarf .diff-tag { background: #a8602c; }
+.diff-card.dwarf.selected { border-color: #ffcf8a; box-shadow: 0 0 0 2px rgba(255, 190, 110, 0.22), 0 0 18px rgba(240, 160, 80, 0.2); }
+.diff-card.dwarf.selected .diff-tag { background: #cf7d3a; }
 .codex-card.dwarf { border-color: rgba(222, 142, 72, 0.5); }
 .codex-card.dwarf .codex-card-title { color: #f3b878; }
 .codex-note { margin: 0 0 0.8em; }
@@ -1097,6 +1101,7 @@ h2 {
 }
 .hud-bark.hidden { display: none; }
 .hud-bark.ork { border-color: rgba(140, 200, 80, 0.7); background: rgba(16, 20, 10, 0.92); }
+.hud-bark.dwarf { border-color: rgba(232, 160, 92, 0.7); background: rgba(24, 17, 10, 0.93); }
 .hud-bark.lily { border-color: rgba(236, 130, 116, 0.65); background: rgba(26, 12, 12, 0.93); }
 .hud-bark.undead { border-color: rgba(140, 230, 180, 0.65); background: rgba(10, 16, 14, 0.93); }
 .hud-bark.mood-rage { border-color: #e8553a; }

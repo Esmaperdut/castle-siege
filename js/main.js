@@ -25,7 +25,7 @@ import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
 import { createResScale, RES_LEVELS } from './resScale.js';
 import {
-  FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE,
+  FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE, DWARF_SIEGE,
   DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS, BODY_GAP_RANGE, realSeconds,
   GAME_SPEEDS,
 } from './config.js';
@@ -163,12 +163,11 @@ const ARMIES = {
   },
   dwarf: {
     types: DWARF_TYPES,
-    note: 'Dwarfs: slow, stubborn and very hard to kill, with powder and steam behind them. King Hargrim has not marched yet, so you will not meet them in battle.',
     engines: [
-      engineCard('Great Cannon', 'A bronze barrel on two wheels that breaks walls from far away. It does not fire without its crew.', 'Only the dwarfs have one'),
-      engineCard('Iron Ladder', 'Copper rungs set close together for short legs, and claws that bite the parapet.', 'Same size as every other ladder'),
-      engineCard('Rolling Hold', 'A tower of riveted iron with four smoking chimneys and a bronze dwarf\'s face over the door.', 'Same size as every other tower'),
-      engineCard('Forge Ram', 'An iron roof on wheels with a boiler. Its log ends in a bronze dwarf\'s head.', 'Same size as every other ram'),
+      engineCard('Great Cannon', 'A bronze barrel on two wheels that breaks walls from far away. It does not fire without its crew.', `${SIEGE.cannon.segDmg} wall dmg every ${SIEGE.cannon.cycle}s, ${SIEGE.cannon.dmg} to the men near · 2 crew`, SIEGE.cannon),
+      engineCard('Iron Ladder', 'Copper rungs set close together for short legs, and claws that bite the parapet.', `2 Hold Warrior carriers · ${DWARF_SIEGE.ladder.capacity} climbers at once`, DWARF_SIEGE.ladder),
+      engineCard('Rolling Hold', 'A tower of riveted iron with four smoking chimneys and a bronze dwarf\'s face over the door.', `-${Math.round(DWARF_SIEGE.tower.arrowResist * 100)}% arrow resist · Hold Warriors, and Hammer Guards on harder sieges`, DWARF_SIEGE.tower),
+      engineCard('Forge Ram', 'An iron roof on wheels with a boiler. Its log ends in a bronze dwarf\'s head.', `${DWARF_SIEGE.ram.segDmg} wall dmg`, DWARF_SIEGE.ram),
     ],
   },
 };
@@ -908,8 +907,10 @@ function onMatchEnd(result) {
     undead_rider: 'Rdr', undead_wraith: 'Rpr', undead_hulk: 'Hlk',
     lily_peasant: 'Psn', lily_footman: 'Man', lily_bowman: 'Bow', lily_knight: 'Knt', lily_maiden: 'Mdn',
     lily_tourney: 'Lnc', lily_pegasus: 'Peg', lily_griffin: 'Grf',
+    dwarf_warrior: 'War', dwarf_gunner: 'Gun', dwarf_hammer: 'Ham', dwarf_berserker: 'Brs', dwarf_miner: 'Tun',
+    dwarf_crew: 'Crw', dwarf_copter: 'Cop', dwarf_ancestor: 'Anc', dwarf_king: 'King',
   };
-  const army = { ork: ORK_TYPES, undead: UNDEAD_TYPES, lily: LILY_TYPES }[g.faction];
+  const army = { ork: ORK_TYPES, undead: UNDEAD_TYPES, lily: LILY_TYPES, dwarf: DWARF_TYPES }[g.faction];
   const slainSub = army
     ? army.filter((k) => bt[k]).map((k) => `${bt[k]}${SHORT[k]}`).join(' · ') || 'none'
     : `${bt.invader_raider || 0}R · ${bt.invader_knight || 0}K · ${bt.invader_archer || 0}A`;

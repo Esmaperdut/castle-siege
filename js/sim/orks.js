@@ -143,7 +143,7 @@ export function updateOrkTraits(g, inv, dt) {
     if (inv.fleeT > 0) {
       inv.fleeT -= dt;
       if (!freeAgent(inv)) { inv.fleeT = 0; return false; }
-      const threat = nearestThreat(g, inv, 160);
+      const threat = inv._fleeFrom || nearestThreat(g, inv, 160);
       let vx;
       let vy;
       if (threat) {

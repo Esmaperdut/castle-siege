@@ -46,7 +46,7 @@ async function play({ id, off }) {
     if (!r) bare.push([kind, u.side, u.dbg || '-'].join(' '));
   };
   const row = (side) => (u) => ({ id: u.id, side, type: u.type, x: u.x, y: u.y, layer: u.layer, state: u.state, dbg: u.dbg, seg: side === 'a' ? (/hack|stand-walk/.test(u.dbg || '') ? u._hackSeg || u.segId : null) : undefined,
-    climb: !!(u.climbing || u.descending || u.insideTower || u._fall || u.route?.[0]?.stair), carry: !!(u.carrying || (u.ladderId && u.role === 'carrier')), atk: !!u.attacking });
+    climb: !!(u.climbing || u.descending || u.insideTower || u._fall || u.route?.[0]?.stair), flees: u.fleeT > 0, carry: !!(u.carrying || (u.ladderId && u.role === 'carrier')), atk: !!u.attacking });
   let ai = 0, next = 0, breach = null, postT = -1, posts = 0, tight = 0;
   for (let n = 0; n < endN && g.time < MAX_T && g.phase === 'playing'; n++) {
     while (ai < acts.length && acts[ai].n === n) {

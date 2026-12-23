@@ -541,7 +541,7 @@ function updateEngineDirFromDelta(g, s, dx, dy, dt) {
   }
 }
 
-export const ENGINE_RADIUS = { ladder: 18, ram: 28, tower: 34 };
+export const ENGINE_RADIUS = { ladder: 18, ram: 28, tower: 34, cannon: 24 };
 
 export function engineAdvance(g, s, targetPt, dt) {
   const px = s.x;

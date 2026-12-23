@@ -20,8 +20,10 @@ import { drawProjectile } from './siegeArt.js';
 import { ORK_UNIT_TYPES, drawOrkProjectile } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { LILY_UNIT_TYPES } from './lilyMeta.js';
+import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
+import { SIEGE, TOWER_CREW } from './config.js';
 import { drawLilyBlessing } from './lilyArt.js';
-import { bomb } from './dwarfArt.js';
+import { bomb, keg } from './dwarfArt.js';
 import { drawFlight, heightOf, onTheWing } from './flightArt.js';
 import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
 import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
@@ -196,10 +198,10 @@ function drawUnitBody(ctx, g, u, t) {
     ctx.restore();
   }
 
-  const orkMeta = ORK_UNIT_TYPES[u.type] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type]; // horde units carry their own bar sizes
+  const orkMeta = ORK_UNIT_TYPES[u.type] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type]; // horde units carry their own bar sizes
   if (u.ward > 0 && u.state !== 'death') drawLilyBlessing(ctx, u.x, u.y, t + u.id, bodyRadius(u) / 9);
   if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
-  else drawAnyUnit(ctx, u.type, u.x, u.y, {
+  else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.type, u.x, u.y, {
     state: u.animState || u.state, // walk/idle pose from how it actually moves
     phase: u.phase,
     facing: u.facing,
@@ -416,6 +418,11 @@ function drawSiegeEntity(ctx, g, s, t) {
     opts.faceClip = towerFaceClip(g, s);
     opts.crew = 0; // the squad itself is drawn on the deck (towerCrew)
     opts.inside = g.invaders.some((c) => c.insideTower && !c.bridgeOf && c.ladderId === s.id);
+  } else if (s.kind === 'cannon') {
+    // the shot and its recoil, then it stands while they load
+    const k = s.state === 'attack' ? s.atkT / SIEGE.cannon.shot : 1;
+    if (s.state !== 'destroyed') opts.state = s.state === 'approach' && s.carrierIds.length ? 'move' : k < 1 ? 'fire' : 'idle';
+    opts.phase = Math.min(1, k);
   } else if (s.kind === 'ram') {
     opts.reach = ramReach(g, s);
     // a ram waiting for a rebuilt wall rolls back out (wheels turning), then stands
@@ -434,7 +441,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
     const queue = (s.squadQueue && s.squadQueue.length === s.squadLeft)
       ? s.squadQueue
-      : Array(s.squadLeft || 0).fill(s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : s.faction === 'lily' ? 'lily_footman' : 'invader_raider');
+      : Array(s.squadLeft || 0).fill(TOWER_CREW[s.faction || 'human']);
     const climbers = s.climberIds ? s.climberIds.length : 0;
     const total = queue.length + climbers;
     const spacing = 7;
@@ -443,7 +450,7 @@ function drawSiegeEntity(ctx, g, s, t) {
     ctx.save();
     for (let i = 0; i < total; i++) {
       const isQueued = i < queue.length;
-      const isKnight = isQueued && (queue[i] === 'invader_knight' || queue[i] === 'ork_black' || queue[i] === 'undead_wraith' || queue[i] === 'lily_knight');
+      const isKnight = isQueued && (queue[i] === 'invader_knight' || queue[i] === 'ork_black' || queue[i] === 'undead_wraith' || queue[i] === 'lily_knight' || queue[i] === 'dwarf_hammer');
       const isGob = isQueued && queue[i] === 'ork_night_goblin';
       const isBone = isQueued && s.faction === 'undead';
       ctx.fillStyle = isQueued ? (isKnight ? '#f0ca72' : isGob ? '#9bc24a' : isBone ? '#d8d2b8' : '#e05848') : '#fb923c';
@@ -456,6 +463,20 @@ function drawSiegeEntity(ctx, g, s, t) {
     }
     ctx.restore();
   }
+}
+
+/** A cannonball, or a handgun's bullet with the streak behind it; its shadow on the ground. */
+function drawBall(ctx, p) {
+  const big = p.kind === 'ball', r = big ? 3.8 : 1.7, l = Math.hypot(p.ex - p.sx, p.ey - p.sy) || 1;
+  ctx.save();
+  ctx.fillStyle = 'rgba(23, 17, 10, 0.3)';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 14, r * 1.1, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = big ? 'rgba(243, 238, 224, 0.4)' : 'rgba(255, 240, 184, 0.8)';
+  ctx.lineWidth = big ? 4 : 1.4;
+  ctx.beginPath(); ctx.moveTo(p.x - (p.ex - p.sx) / l * 13, p.y - p.z - (p.ey - p.sy) / l * 13); ctx.lineTo(p.x, p.y - p.z); ctx.stroke();
+  ctx.fillStyle = '#2c2c33'; ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(p.x, p.y - p.z, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
 }
 
 function drawPuddles(ctx, g, t) {
@@ -1199,7 +1220,7 @@ export function renderWorld(ctx, g, uiState = null) {
   for (const e of upper) all.push(e);
   all.sort(byRenderY);
   for (const e of all) {
-    if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower') drawSiegeEntity(ctx, g, e, t);
+    if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower' || e.kind === 'cannon') drawSiegeEntity(ctx, g, e, t);
     else drawUnitEntity(ctx, g, e, t);
   }
   // those in the air pass over everything
@@ -1215,6 +1236,8 @@ export function renderWorld(ctx, g, uiState = null) {
   for (const p of g.projectiles) {
     if (p.kind === 'greenbolt') drawOrkProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { time: t });
     else if (p.kind === 'bomb') bomb(ctx, p.x, p.y);
+    else if (p.kind === 'keg') keg(ctx, p.x, p.y + 10, 1, 1, t);
+    else if (p.kind === 'ball' || p.kind === 'shot') drawBall(ctx, p);
     else drawProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { faction: p.faction });
   }
   drawParticles(ctx, g.fx);

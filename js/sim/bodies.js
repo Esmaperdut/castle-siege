@@ -123,9 +123,10 @@ const defendersSide = (g) => ({
 export function solveBodies(g, dt) {
   const us = [];
   for (const u of g.invaders) { if (settles(u)) us.push(u); else u._held = false; }
-  // One on a ladder or a tower's bridge goes where that leads: a body nobody moves, that the others
-  // make way for (on a ladder they close up: no gap is kept)
+  // One on a ladder or a tower's bridge goes where that leads, and a cannon stands where it stands:
+  // bodies nobody moves, that the others make way for (on a ladder they close up: no gap is kept)
   for (const u of g.invaders) if (onRungs(u) && u.state !== 'death' && !u.remove && (!u.insideTower || u.bridgeOf)) us.push(firmBody(u, u.type));
+  for (const s of g.sieges) if (s.kind === 'cannon' && s.state !== 'destroyed') us.push(firmBody(s, 'cannon'));
   if (us.length) settleSide(g, us, attackers(g), dt, true);
 }
 
@@ -159,7 +160,7 @@ function settleSide(g, us, side, dt, presses) {
     let dx = u.x - x0, dy = u.y - y0;
     let len = Math.hypot(dx, dy);
     if (len > 6) { dx = dy = len = 0; X0[i] = u.x; Y0[i] = u.y; } else { X0[i] = x0; Y0[i] = y0; }
-    X[i] = u.x; Y[i] = u.y; R[i] = u.firm ? Math.max(3, bodyRadius(u) - GAP) : bodyRadius(u); M[i] = unitMass(u);
+    X[i] = u.x; Y[i] = u.y; R[i] = u.firm && u.type !== 'cannon' ? Math.max(3, bodyRadius(u) - GAP) : bodyRadius(u); M[i] = unitMass(u);
     if (R[i] > maxR) maxR = R[i];
     LEN[i] = len > 0.04 && !u.attacking ? len : 0;
     if (LEN[i]) { HX[i] = dx / len; HY[i] = dy / len; }
@@ -186,7 +187,7 @@ function settleSide(g, us, side, dt, presses) {
       const c = cells.get(xx + yy * 512 + us[i].layer * 1e6);
       if (!c) continue;
       for (const j of c) {
-        if (j <= i) continue;
+        if (j <= i || (us[j].firm && us[i].towerId === us[j].id)) continue; // (a cannon's crew stands at it)
         const lim = R[i] + R[j] + reach;
         const dx = X[i] - X[j], dy = Y[i] - Y[j];
         if (dx * dx + dy * dy > lim * lim) continue;
@@ -213,7 +214,7 @@ function settleSide(g, us, side, dt, presses) {
     if (SQ[i] && !side.swaps) return -1;
     let best = -1, bd = Infinity;
     for (const j of near[i]) {
-      if (!stand[j] && (us[j]._prog ?? 1) >= B.stopAt) continue;
+      if (us[j].type === 'cannon' || (!stand[j] && (us[j]._prog ?? 1) >= B.stopAt)) continue; // (nobody waits for a cannon: they slide past it)
       if (shoulders(i, j) || (SQ[i] && opposed(i, j))) continue;
       const dx = X[j] - X0[i], dy = Y[j] - Y0[i];
       const d = Math.hypot(dx, dy) || 0.01;

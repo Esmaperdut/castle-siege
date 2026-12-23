@@ -6,7 +6,7 @@
 //   F4  a bomber drops its bombs, goes home, loads and comes again; it never lands
 //   F5  flyers keep apart in the air
 //   F6  shot down, it falls to the ground; routed, it leaves by air
-//   F7  the Lily's warlords play whole matches with nobody left inside masonry
+//   F7  the warlords with flyers play whole matches with nobody left inside masonry
 //
 //   node tests/flight-audit.mjs            all of it
 //   node tests/flight-audit.mjs greyhorn   one castle;  ...  greyhorn:perrin   one match
@@ -16,7 +16,7 @@ import { G, STEP, CASTLES, CONFIG } from './lab/headless.mjs';
 
 const DT = 1 / 60;
 const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'];
-const MATCHES = ['stonekeep:valmont', 'emberhold:ysolde', 'greyhorn:perrin', 'riverwatch:perrin'];
+const MATCHES = ['stonekeep:valmont', 'emberhold:ysolde', 'greyhorn:perrin', 'riverwatch:perrin', 'greyhorn:brunna'];
 const only = process.argv[2];
 if (!only) {
   const part = (a) => new Promise((done) => {

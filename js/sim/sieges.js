@@ -2,11 +2,11 @@
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
 import { SIEGE_TYPES } from '../siegeArt.js';
-import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
+import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
 
 /** The engine overrides of the enemy faction (null = the human defaults). */
 function factionSiege(g) {
-  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE }[g.faction] || null;
+  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE, dwarf: DWARF_SIEGE }[g.faction] || null;
 }
 import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -21,6 +21,7 @@ import {
 import { tickAttack, destroySiege, damageSegment } from './combat.js';
 import { spawnInvader, startClimb } from './invaders.js';
 import { findInvaderPath } from './nav.js';
+import { updateCannon, addCrew, nextWall } from './dwarfs.js';
 import { deckSpot } from '../towerDeck.js';
 
 // a siege tower's stair, as shares of the whole climb: hidden on it, then (the last third of a
@@ -234,10 +235,10 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   const startWpIdx = Math.min(1, road.waypoints.length - 1);
   const startedIn = isInsideNavBounds(startPt.x, startPt.y, 18);
 
-  if (kind === 'ram') {
-    const seg = g.director.pickRamTarget(road.side, startPt);
+  if (kind === 'ram' || kind === 'cannon') {
+    const seg = kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : g.director.pickRamTarget(road.side, startPt);
     if (!seg) return null;
-    const fr = factionSiege(g) ? factionSiege(g).ram : null;
+    const fr = kind === 'cannon' ? SIEGE.cannon : factionSiege(g) ? factionSiege(g).ram : null;
     const maxHp = Math.round((fr ? fr.hp : SIEGE.ram.hp) * g.diff.hpMul);
     const s = {
       id: nid(g), kind, segId: seg.id, slotId: null, roadId: road.id,
@@ -257,6 +258,14 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
       rollSpeed: fr ? fr.rollSpeed : SIEGE.ram.rollSpeed,
     };
     registerSiege(g, s);
+    for (let i = 0; kind === 'cannon' && i < 2; i++) {
+      const inv = spawnInvader(g, 'dwarf_crew', road.id, 'carrier');
+      if (!inv) continue;
+      inv.x = startPt.x - entry.edx * 20 + entry.epx * (i ? 18 : -18);
+      inv.y = startPt.y - entry.edy * 20 + entry.epy * (i ? 18 : -18);
+      inv.entered = isInsideNavBounds(inv.x, inv.y, 16);
+      addCrew(s, inv);
+    }
     return s;
   }
 
@@ -442,6 +451,8 @@ export function updateSiege(g, s, dt) {
     return;
   }
 
+  if (s.kind === 'cannon') { updateCannon(g, s, dt); return; }
+
   const slot = getSlot(g, s.slotId);
 
   if (s.kind === 'ladder') {
@@ -588,7 +599,7 @@ export function updateSiege(g, s, dt) {
         s.phase = 0;
         s.x = gp.x;
         s.y = gp.y;
-        emitPopup(g.fx, s.x, s.y - 30, s.faction === 'ork' ? 'DA JAW DROPS!' : s.faction === 'undead' ? 'THE COFFIN-LID FALLS!' : s.faction === 'lily' ? 'THE PAVILION OPENS!' : 'SIEGE TOWER DOCKED', '#ff9a7a', 12);
+        emitPopup(g.fx, s.x, s.y - 30, TOWER_OPENS[s.faction || 'human'], '#ff9a7a', 12);
         sfxAt(g, s, 'bridgeDrop');
       }
       return;
@@ -613,8 +624,7 @@ export function updateSiege(g, s, dt) {
             const nth = s.squadOut || 0;
             s.squadOut = nth + 1;
             const horiz = slot.approachDir === 'down' || slot.approachDir === 'up';
-            const fallback = s.faction === 'ork' ? 'ork_savage' : s.faction === 'undead' ? 'undead_skeleton' : s.faction === 'lily' ? 'lily_footman' : 'invader_raider';
-            const uType = (s.squadQueue && s.squadQueue.length) ? s.squadQueue.shift() : fallback;
+            const uType = (s.squadQueue && s.squadQueue.length) ? s.squadQueue.shift() : TOWER_CREW[s.faction || 'human'];
             const inv = spawnInvader(g, uType, s.roadId, 'assault');
             if (inv) {
               const spread = nth % 2 ? 8 : -8;
@@ -718,17 +728,24 @@ export function updateSiege(g, s, dt) {
  * Where a ram with nothing left to batter waits: backed straight out from the wall it was
  * working, clear of the breach, other engines and the castle (first open spot tried).
  */
-function ramParkPoint(g, s, seg) {
+const ramParkPoint = (g, s, seg) => standOff(g, s, seg, [90, 70, 115, 140], 36);
+
+/**
+ * An open spot straight out from a wall: the first of the distances `backs` with room, or beside
+ * it in steps of `aside` px. Clear of the castle and of every other engine, and of where the
+ * cannons are headed.
+ */
+export function standOff(g, s, seg, backs, aside) {
   const dv = dirVec(seg.approachDir); // toward the wall
   const pv = perpVec(seg.approachDir);
   const base = seg.dockPoint;
-  for (const back of [90, 70, 115, 140]) {
+  for (const back of backs) {
     for (const side of [0, 1, -1, 2, -2]) {
-      const x = base.x - dv.x * back + pv.x * side * 36;
-      const y = base.y - dv.y * back + pv.y * side * 36;
+      const x = base.x - dv.x * back + pv.x * side * aside;
+      const y = base.y - dv.y * back + pv.y * side * aside;
       if (!isOnBattlefield(x, y, 24) || engineSolidAt(g, x, y)) continue;
       const crowded = g.sieges.some((o) => o !== s && !o.remove && o.state !== 'destroyed'
-        && dist(o.x, o.y, x, y) < (ENGINE_RADIUS[o.kind] || 24) + (ENGINE_RADIUS.ram || 28));
+        && [o, o.post].some((p) => p && dist(p.x, p.y, x, y) < (ENGINE_RADIUS[o.kind] || 24) + (ENGINE_RADIUS[s.kind] || 28)));
       if (!crowded) return { x, y };
     }
   }

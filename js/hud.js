@@ -359,7 +359,7 @@ export function updateHud(g, uiState = {}) {
     if (prev.personaShow !== true) {
       prev.personaShow = true;
       refs.personaRow.classList.remove('hidden');
-      refs.personaRow.classList.toggle('nerve', !['RAGE', 'SOULS', 'OUTRAGE', 'GRACE', 'APPLAUSE'].includes(meter.label));
+      refs.personaRow.classList.toggle('nerve', !['RAGE', 'SOULS', 'OUTRAGE', 'GRACE', 'APPLAUSE', 'GRUDGES', 'POWDER', 'GLORY'].includes(meter.label));
       refs.personaRow.classList.toggle('grace', meter.label === 'GRACE' || meter.label === 'APPLAUSE');
       refs.personaRow.classList.toggle('souls', meter.label === 'SOULS');
     }

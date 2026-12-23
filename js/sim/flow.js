@@ -44,7 +44,8 @@ export function sizeClass(u) {
  * tower's round deck meets a straight wall-walk).
  */
 const SURFACES = {
-  inv0: { corner: 3.5, solid: (g, x, y) => invaderSolidAt(g, x, y) || !!(g.castle.causeway && inCausewayWall(g.castle, x, y, 3)) },
+  // (a cannon that stands is in the way like masonry: sim/dwarfs.js)
+  inv0: { corner: 3.5, solid: (g, x, y) => invaderSolidAt(g, x, y) || !!(g.guns && g.guns.some((s) => Math.abs(s.x - x) < 11 && Math.abs(s.y - y) < 11)) || !!(g.castle.causeway && inCausewayWall(g.castle, x, y, 3)) },
   inv1: { corner: 2, solid: (g, x, y) => !layer1Walkable(g, x, y) },
   def0: { corner: 2, solid: (g, x, y) => !isOnCourtyardFloor(g.castle, x, y, 8) || inClosedGate(g.castle, x, y, 2) },
   def1: { corner: 2, solid: (g, x, y) => !isOnRampartSurface(g.castle, x, y, g.breached, 5) },

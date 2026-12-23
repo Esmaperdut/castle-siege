@@ -16,13 +16,14 @@
 //   slam    { r, dmg, push } what its landing does to those around it
 //   bombs   { n, r, dmg, load } it never lands: a bomb over each of n of them, then home to load
 // So: a Pegasus is { floor: 0 }, a Griffin's leap { floor: 1, reach }, a Steam-Copter { bombs }.
-import { WORLD_W, WORLD_H, resolveDefenderMovement } from '../castles.js';
+import { WORLD_W, WORLD_H } from '../castles.js';
 import { bodyRadius, MOVE } from '../config.js';
 import { clamp, dist } from '../utils.js';
 import { emitBurst, emitRing } from '../particles.js';
 import { sfxAt, setFacing, nearestLiveKeep } from './state.js';
 import { inCourtyard } from './movement.js';
 import { applyDamage, endAttack, fireProjectile } from './combat.js';
+import { knockBack } from './knock.js';
 import { FCELL, FCOLS, fineGrid, sizeClass } from './flow.js';
 
 export const AIR = 2;
@@ -132,7 +133,7 @@ export function updateFlight(g, u, dt) {
   const fly = u.cfg.fly;
   if (!fly) return false;
   if (!u.air) {
-    if (landing(u, g)) { knock(g, u, dt); u.state = 'idle'; return true; }
+    if (landing(u, g)) { u.state = 'idle'; return true; }
     if (u.climbing || u.descending || u.ladderId || u.towerId) return false;
     if (!u.routing) {
       if (g.time < (u._flyAt || 0) || (fly.reach && !u.entered)) return false;
@@ -171,7 +172,8 @@ export function updateFlight(g, u, dt) {
   if (Math.abs(dx) > 6) setFacing(g, u, dx < 0 ? -1 : 1);
   u.state = 'walk';
   if (d > 0.01) { u.x += dx / d * step; u.y += dy / d * step; }
-  if (d - step > 3 && !(a.home && offMap(u))) return true;
+  // (a bomb needn't fall on his head: several copters over one man don't jostle for the same spot)
+  if (d - step > (fly.bombs && !a.home ? fly.bombs.r * 0.5 : 3) && !(a.home && offMap(u))) return true;
 
   // there
   if (a.home) {
@@ -205,26 +207,13 @@ function land(g, u, fly) {
   sfxAt(g, u, fly.slam ? 'giantStomp' : 'landing');
   if (!fly.slam) return;
   g.hitstop = Math.max(g.hitstop, 0.03);
-  u._knocked = [];
   const hit = (d) => {
     if (!alive(d) || d.layer !== u.layer || dist(u.x, u.y, d.x, d.y) > fly.slam.r) return;
-    u._knocked.push(d);
+    knockBack(g, u, d, fly.slam.push);
     applyDamage(g, { ref: d, kind: 'unit' }, fly.slam.dmg * g.diff.dmgMul, u.type);
   };
   g.defenderGrid.forEachInRadius(u.x, u.y, fly.slam.r, hit);
   hit(g.commander);
-}
-
-/** Those thrown back by its landing: away from it, as far as the floor they stand on goes. */
-function knock(g, u, dt) {
-  if (!u._knocked) return;
-  const v = 2 * u.cfg.fly.slam.push * (1 - (g.time - u.landT) / LANDED) / LANDED;
-  for (const d of u._knocked) {
-    if (!alive(d) || d.layer !== u.layer || d === g.commander) continue; // (the player's own man stands)
-    const dx = d.x - u.x, dy = d.y - u.y, l = Math.hypot(dx, dy) || 1;
-    const to = resolveDefenderMovement(g.castle, d.x, d.y, d.layer, d.x + dx / l * v * dt, d.y + dy / l * v * dt, g.breached);
-    if (to.layer === d.layer) { d.x = to.x; d.y = to.y; }
-  }
 }
 
 /** Shot down: it drops to the ground below. */

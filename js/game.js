@@ -15,6 +15,7 @@ import {
 import { attachAudio } from './sim/events.js';
 import { initUndeadRules } from './sim/undead.js';
 import { initLilyRules } from './sim/lily.js';
+import { initDwarfRules } from './sim/dwarfs.js';
 
 /** Change a battle rule mid-siege (pause menu). */
 export function setBattleRule(g, key, value) {
@@ -30,6 +31,7 @@ export function createGame(opts) {
   });
   initUndeadRules(g); // infection and bursting Hulks (only ever fire for undead units)
   initLilyRules(g); // peasants who run when their crowd breaks
+  initDwarfRules(g); // kegs that go off, and the king's book
   // "battle-ready" start: the castle's opening garrison is already on the walls
   if (opts && opts.garrison === 'ready' && g.castle.garrison) placeGarrison(g);
   return g;

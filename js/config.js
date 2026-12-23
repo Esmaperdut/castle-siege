@@ -125,7 +125,7 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4 },
     blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
@@ -241,7 +241,7 @@ export const INVADERS = {
   ...LILY_UNITS,
 
   // ------------------------------------------------------------ THE GRUDGE HOLD (dwarfs)
-  // Art and first-guess stats only: no warlord fields these yet (js/dwarfMeta.js says what is missing).
+  // Led by the warlords in js/dwarfDirectors.js; its cannon and its powder: js/sim/dwarfs.js.
   ...DWARF_UNITS,
 
   // ------------------------------------------------------------ THE UNDEAD HOST
@@ -293,7 +293,7 @@ export const INVADERS = {
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
@@ -309,6 +309,19 @@ export const LILY_SIEGE = {
   },
   ram: {
     hp: 440, bounty: 26, rollSpeed: 43, segDmg: 42, cycle: 1.9,
+  },
+};
+
+// The dwarfs' engines: the Iron Ladder, the Rolling Hold and the Forge Ram. Iron: slower and tougher.
+// (Their Great Cannon is SIEGE.cannon: nobody else has one.)
+export const DWARF_SIEGE = {
+  ladder: { hp: 290, bounty: 9, carrySpeed: 54, climbDur: 5.2, capacity: 3, carriers: 2, carrierType: 'dwarf_warrior' },
+  tower: {
+    hp: 1050, bounty: 48, rollSpeed: 31, arrowResist: 0.6,
+    escortType: 'dwarf_warrior', escortHeavyType: 'dwarf_hammer',
+  },
+  ram: {
+    hp: 520, bounty: 28, rollSpeed: 38, segDmg: 46, cycle: 2.0,
   },
 };
 
@@ -382,7 +395,18 @@ export const SIEGE = {
     id: 'ram', hp: 385, bounty: 24, rollSpeed: 48, cycle: 1.70, segDmg: 34,
     speedMul: 0.775, cycleMul: 1.225, radius: 28,
   },
+  // the dwarfs' Great Cannon (js/sim/dwarfs.js). range: px back from the wall's foot, the furthest with
+  // room; cycle: s from shot to shot with two men, shot: s of it the shot and its recoil take, fireAt:
+  // the share of those before the powder catches; segDmg for the wall, dmg for those within splash px
+  cannon: {
+    id: 'cannon', hp: 300, bounty: 40, rollSpeed: 30, radius: 24, body: 16, arrowResist: 0.6,
+    range: [150, 130, 110, 90, 70, 52], cycle: 8, shot: 3.2, fireAt: 0.12, segDmg: 54, dmg: 18, splash: 27,
+  },
 };
+
+/** Who fills an army's siege towers, and what is shouted when the bridge comes down. */
+export const TOWER_CREW = { human: 'invader_raider', ork: 'ork_savage', undead: 'undead_skeleton', lily: 'lily_footman', dwarf: 'dwarf_warrior' };
+export const TOWER_OPENS = { human: 'SIEGE TOWER DOCKED', ork: 'DA JAW DROPS!', undead: 'THE COFFIN-LID FALLS!', lily: 'THE PAVILION OPENS!', dwarf: 'THE HOLD IS OPEN!' };
 
 // ---------------------------------------------------------------- enemy warlords (directors)
 export const DIRECTORS = [
@@ -481,6 +505,36 @@ export const DIRECTORS = [
       'APPLAUSE grows with time and with every man his flyers kill, and drops when you shoot one down. At 100%: THE SKY FALLS, a flight of Pegasus dives at your yard.',
     ],
   },
+  {
+    id: 'hargrim', name: 'King Hargrim Grudgekeeper', short: 'HARGRIM', tag: 'Dwarf · The Book of Grudges', faction: 'dwarf',
+    desc: 'A very old king with a very long book. Every dwarf you kill is written down against the wall where he fell, and that wall is where the next assault goes. In the end he comes to collect in person.',
+    lore: [
+      'YOU choose where he attacks: each assault goes to the wall with the most dwarfs written against it, and he reads the bill aloud first.',
+      'A wall that is breached is PAID, and its page is torn out.',
+      'GRUDGES fill with every dwarf killed, more for the heavy ones. At 100%: THE FIRST KING WAKES, and a Stone Ancestor walks to the wall that owes most.',
+      'KING HARGRIM joins the last assault. Dwarfs killed near him make all the others hit harder: shoot him, or fight his army away from him.',
+    ],
+  },
+  {
+    id: 'brunna', name: 'Brunna Blackpowder', short: 'BRUNNA', tag: 'Dwarf · The Long Bombard', faction: 'dwarf',
+    desc: 'A master engineer, cheerful and nearly deaf. She sees no reason to come near a wall that she can shoot down from over there. When it falls, everybody goes in.',
+    lore: [
+      'GREAT CANNONS stop far from the wall and shoot it down, with the men on it. They all aim at the SAME wall until it falls.',
+      'A cannon without its crew is silent. Longbowmen on the wall, better on a tower, can just reach them. Crossbows can not.',
+      'POWDER fills faster the more cannons are manned, and spills when you break one. At 100%: BROADSIDE, three quick shots from every cannon, and copters.',
+      'The breach is her signal: her foot waits for it, and then comes all at once. Keep masons, and men behind that wall.',
+    ],
+  },
+  {
+    id: 'skarn', name: 'Skarn the Oathless', short: 'SKARN', tag: 'Dwarf · A Good Death', faction: 'dwarf',
+    desc: 'He broke his oath, so he owes the gods a good death, and he has brought friends who owe them one too. Charming, tireless, and delighted to meet you.',
+    lore: [
+      'BERSERKERS on ladders at two or three walls, very fast for dwarfs. The more wounded they are, the faster they strike.',
+      'TUNNELLERS run to the wall with powder kegs. Shoot them on the way and the keg goes off among his own.',
+      'GLORY fills when a berserker dies in a proper fight, blade to blade; being shot is a shame, and drains it. At 100%: THE LAST OATH, all of them in a fury and a fresh pack behind.',
+      'So: bows and bolts for the berserkers, and oil. Every fair duel you give him is one more song.',
+    ],
+  },
 ];
 
 export function getDirector(id) {
@@ -491,8 +545,8 @@ export function getDirector(id) {
 // Controls how courtyard infiltrators split between rampart/tower clearing,
 // courtyard garrison combat, and direct Keep rushes by Warlord & insideCount tier:
 //   low (1–10 inside), mid (11–20), flood (20+). Each pair is [rampartShare, keepShare].
-export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton', 'lily_peasant', 'lily_footman']);
-export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman', 'lily_knight']);
+export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton', 'lily_peasant', 'lily_footman', 'dwarf_berserker']);
+export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman', 'lily_knight', 'dwarf_hammer']);
 
 export const BREACH_DOCTRINES = {
   vesper: {
@@ -576,6 +630,30 @@ export const BREACH_DOCTRINES = {
     flood: [0.30, 0.30],
     bark: 'The stairs, the stairs! For those with feet! I\'ll take the air, it\'s twice as neat!',
   },
+  hargrim: {
+    cap: 8,
+    heavyClimbs: true,
+    low: [0.25, 0],
+    mid: [0.30, 0.25],
+    flood: [0.20, 0.45],
+    bark: 'Up those stairs. Somebody up there owes me for a ladder.',
+  },
+  brunna: {
+    cap: 8,
+    heavyClimbs: false,
+    low: [0.20, 0],
+    mid: [0.25, 0.30],
+    flood: [0.20, 0.45],
+    bark: 'WHAT? STAIRS? YES, LOVELY STAIRS! GO UP THEM!',
+  },
+  skarn: {
+    cap: 12,
+    heavyClimbs: false,
+    low: [0.45, 0],
+    mid: [0.45, 0.15],
+    flood: [0.35, 0.30],
+    bark: 'Up the stairs! It is a much better view to die with!',
+  },
 };
 
 export function getBreachDoctrine(directorId) {
@@ -631,12 +709,14 @@ export const BODY_RADIUS = {
   undead_rider: 15, undead_wraith: 9, undead_hulk: 20,
   lily_peasant: 6.5, lily_footman: 9.5, lily_bowman: 7.5, lily_knight: 11, lily_maiden: 8,
   lily_tourney: 15, lily_pegasus: 15, lily_griffin: 19.5, dwarf_copter: 17,
+  dwarf_warrior: 9, dwarf_gunner: 8, dwarf_hammer: 10, dwarf_berserker: 8.5, dwarf_miner: 9, dwarf_crew: 8,
+  dwarf_ancestor: 19, dwarf_king: 19,
   invader_raider: 9.5, invader_archer: 8.5, invader_knight: 11,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,
 };
 const WINGS = 1.8; // in the air (layer 2) its wings are out: it takes this much more room
-export function bodyRadius(u) { return (BODY_RADIUS[u.type] || 8) * (u.layer === 2 ? WINGS : 1); }
+export function bodyRadius(u) { return (BODY_RADIUS[u.type] || (u.type === 'cannon' ? SIEGE.cannon.body : 8)) * (u.layer === 2 ? WINGS : 1); }
 
 // Movement mass: who gives way when bodies press together. The lighter of two
 // overlapping units takes most of the separation (a goblin makes room for a giant, never the
@@ -648,6 +728,8 @@ export const UNIT_MASS = {
   undead_wraith: 1.5, undead_rider: 3, undead_hulk: 5,
   lily_peasant: 1, lily_footman: 1.5, lily_bowman: 1.2, lily_knight: 2.5, lily_maiden: 1.2,
   lily_tourney: 3, lily_pegasus: 3, lily_griffin: 5,
+  dwarf_warrior: 2, dwarf_gunner: 1.5, dwarf_hammer: 3, dwarf_berserker: 2, dwarf_miner: 2, dwarf_crew: 1.5,
+  dwarf_ancestor: 7, dwarf_king: 5,
   invader_raider: 1.5, invader_archer: 1.2, invader_knight: 2.5,
   defender_shieldbearer: 3, defender_halberdier: 2.5, defender_longbowman: 1.5,
   defender_crossbowman: 1.5, defender_mason: 1.5, defender_commander: 4,

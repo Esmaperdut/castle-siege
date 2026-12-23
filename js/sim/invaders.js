@@ -43,6 +43,9 @@ import { ringHasRoom, ringRadius, takeRoom, leaveRoom } from './slots.js';
 import { wayToFoe, wayToPlace } from './crowd.js';
 import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
 import { LILY_UNIT_TYPES } from '../lilyMeta.js';
+import { DWARF_UNIT_TYPES } from '../dwarfMeta.js';
+import { serveCannon, setKeg, grudgeMul } from './dwarfs.js';
+import { knockBack } from './knock.js';
 import { updateLilyTraits } from './lily.js';
 import { updateFlight, fallFromAir } from './flight.js';
 import { shapeInvader } from './unitShape.js';
@@ -51,19 +54,19 @@ import { shapeInvader } from './unitShape.js';
 
 function isHorde(inv) {
   const f = inv && inv.cfg && inv.cfg.faction;
-  return f === 'ork' || f === 'undead' || f === 'lily';
+  return f === 'ork' || f === 'undead' || f === 'lily' || f === 'dwarf';
 }
 
 export function hitPhaseOf(type) {
-  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type] || UNDEAD_UNIT_TYPES[type] || LILY_UNIT_TYPES[type];
+  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type] || UNDEAD_UNIT_TYPES[type] || LILY_UNIT_TYPES[type] || DWARF_UNIT_TYPES[type];
   return m ? m.hitPhase : 0.5;
 }
 
 /** Lands a melee blow from an invader on a unit target (mob courage, cleave, stomp). */
 function invaderStrikeUnit(g, inv, target) {
   const heavy = inv.type === 'invader_knight' || inv.type === 'ork_black' || inv.type === 'ork_troll' || inv.type === 'ork_giant' || inv.type === 'ork_boyz'
-    || inv.type === 'undead_rider' || inv.type === 'undead_hulk' || (inv.cfg.faction === 'lily' && inv.dmg >= 15);
-  let dmg = inv.dmg * (isOrk(inv) ? orkDamageMul(g, inv) : 1);
+    || inv.type === 'undead_rider' || inv.type === 'undead_hulk' || ((inv.cfg.faction === 'lily' || inv.cfg.faction === 'dwarf') && inv.dmg >= 15);
+  let dmg = inv.dmg * (isOrk(inv) ? orkDamageMul(g, inv) : grudgeMul(g, inv));
   // wolf riders: the first bite after a run is a pounce
   if (inv.cfg.pounce) {
     if ((inv._runDist || 0) >= inv.cfg.pounce.dist) {
@@ -72,10 +75,14 @@ function invaderStrikeUnit(g, inv, target) {
     inv._runDist = 0;
   }
   emitBurst(g.fx, target.x, target.y - 12, { count: 5, kind: 'spark', color: '#ffd9a0', speed: 90, life: 0.25, size: 1.8 });
-  sfxAt(g, inv, inv.type === 'ork_giant' || inv.type === 'ork_troll' || inv.type === 'undead_hulk' || inv.type === 'lily_griffin' ? 'orkSmash' : 'clang', heavy);
+  sfxAt(g, inv, inv.type === 'ork_giant' || inv.type === 'ork_troll' || inv.type === 'undead_hulk' || inv.type === 'lily_griffin' || inv.type === 'dwarf_ancestor' ? 'orkSmash' : 'clang', heavy);
   applyDamage(g, target, dmg, inv.type);
   if (target.ref && target.ref.cfg && !target.ref.cfg.ranged) noteMeleeHit(g, target.ref, inv);
   if (isHorde(inv)) orkMeleeExtras(g, inv, target, dmg);
+  if (inv.cfg.shove && target.ref) {
+    inv._blows = (inv._blows || 0) + 1;
+    if (inv._blows % inv.cfg.shove.every === 0) knockBack(g, inv, target.ref, inv.cfg.shove.push);
+  }
   // Shroud Reaper: the scythe reaps life back
   if (inv.cfg.reap && inv.hp > 0) inv.hp = Math.min(inv.maxHp, inv.hp + dmg * inv.cfg.reap);
 }
@@ -906,7 +913,7 @@ function shootWoodenGate(g, inv, dt, approach = true) {
     fireProjectile(g, inv, { x: np.x + 4, y: aimY, entity: null, kind: 'ground' }, proj, inv.dmg, {
       faction: 'invader', ownerType: inv.type, arc: inv.cfg.arrowArc, targetKind: 'segment', segId: ig.id,
     });
-    sfxAt(g, inv, proj === 'greenbolt' ? 'shamanZap' : 'bowTwang', 'foe');
+    sfxAt(g, inv, proj === 'greenbolt' ? 'shamanZap' : proj === 'shot' ? 'gunShot' : 'bowTwang', 'foe');
   }
   return true;
 }
@@ -935,7 +942,7 @@ function updateArcher(g, inv, dt) {
         poison: inv.cfg.poison || null,
         chill: inv.cfg.chill || null,
       });
-      sfxAt(g, inv, proj === 'greenbolt' ? 'shamanZap' : 'bowTwang', 'foe');
+      sfxAt(g, inv, proj === 'greenbolt' ? 'shamanZap' : proj === 'shot' ? 'gunShot' : 'bowTwang', 'foe');
     }
     return;
   }
@@ -1285,6 +1292,7 @@ export function updateInvader(g, inv, dt) {
 
   if (inv.towerId) {
     const tower = getSiege(g, inv.towerId);
+    if (tower && tower.kind === 'cannon' && tower.state !== 'destroyed') { serveCannon(g, inv, tower, dt); return; }
     if (tower && !tower.remove && tower.state !== 'destroyed' && tower.state === 'approach') {
       const dv = dirVec(tower.dir);
       const pv = { x: -dv.y, y: dv.x };
@@ -1797,6 +1805,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
   // Giants reach over the parapet and swat rampart defenders instead of stone.
   const swat = inv.cfg.reachUp ? giantRampartTarget(g, inv) : null;
   const np = wallStrikePoint(g, seg, inv.x, inv.y);
+  if (inv.cfg.keg && !inv.kegSet) { setKeg(g, inv, seg, np); return; }
   const faceX = swat ? swat.x : np.x;
   if (faceX < inv.x - 2) setFacing(g, inv, -1);
   else if (faceX > inv.x + 2) setFacing(g, inv, 1);
