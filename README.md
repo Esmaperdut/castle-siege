@@ -5,7 +5,7 @@ Hold a fortress for **4:00** until the Relief Army arrives — or watch the Keep
 
 Everything you see is generated at runtime, and nearly everything you hear: Canvas 2D vector art, a seeded-PRNG
 baked terrain canvas, and Web Audio synthesis, plus recorded
-voices (`assets/sound`, see its CREDITS.md). **No PNGs, no fonts, no CDNs, no build step.**
+voices, instruments and blows (`assets/sound`, see its CREDITS.md). **No PNGs, no fonts, no CDNs, no build step.**
 
 ## Run it
 
@@ -149,6 +149,7 @@ js/hud.js             canvas HUD: threat/timer/keep bar, recruit cards, aura pan
 js/audio.js           the one audio object: first-click start, remembered volumes
 js/sound/engine.js    the mix: alarms first, a budget for everyday blows, the rest as a battle roar
 js/sound/recipes.js   how every sound is made (rendered once in a worker, js/sound/dsp.js)
+js/sound/orchestra.js horns, bells and drums: recorded, or generated when the recordings are missing
 js/sound/music.js     music written as it plays, bar by bar, from the state of the siege
 js/sound/scenery.js   the music's instruments and the air of each castle
 tests/sound-lab.html  listening page: old against new, on real recorded battles
