@@ -8,14 +8,31 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 const btn = (text, fn) => { const b = el('button', '', text); b.type = 'button'; b.addEventListener('click', fn); return b; };
 
 let live = null; // { ac, engine, old }: opened on the first click, as browsers require
+const ears = {}; // the same engine twice: with the recordings, and all generated
+let recorded = true;
 async function open() {
-  if (!live) {
-    const ac = new AudioContext();
-    live = { ac, engine: createEngine(ac), old: createClassic({ ctx: ac }) };
-    for (const m of await bank()) live.engine.load(m);
+  if (!live) { const ac = new AudioContext(); live = { ac, old: createClassic({ ctx: ac }) }; }
+  const which = recorded;
+  const sounds = await bank(which);
+  if (!ears[which]) {
+    const e = ears[which] = createEngine(live.ac);
+    for (const m of sounds) e.load(m);
   }
+  live.engine = ears[recorded] || ears[which];
   await live.ac.resume();
   return live;
+}
+
+for (const b of document.querySelectorAll('[data-recorded]')) {
+  b.addEventListener('click', () => {
+    stop();
+    recorded = b.dataset.recorded === 'true';
+    for (const x of document.querySelectorAll('[data-recorded]')) x.classList.toggle('on', x === b);
+    const name = b.textContent;
+    b.textContent = 'PREPARING…'; // a few seconds, the first time only
+    b.disabled = true;
+    bank(recorded).finally(() => { b.textContent = name; b.disabled = false; });
+  });
 }
 
 // ---------------------------------------------------------------- whole battles
@@ -129,9 +146,9 @@ function battleCard(b) {
 const GROUPS = [
   ['Alarms', [
     ['Surge warning, human', 'Four seconds ahead, from the side it announces', 'surgeWarn', [['W'], 'human']],
-    ['Surge, human', 'Horn, drums and a recorded crowd', 'surgeLaunch', [['W'], 'human']],
-    ['Surge warning, orks', 'War drums and a low horn', 'surgeWarn', [['E'], 'ork']],
-    ['Surge, orks', 'Drums, horn and the mob (recorded voices)', 'surgeLaunch', [['E'], 'ork']],
+    ['Surge, human', 'Recorded horns, drums and crowd', 'surgeLaunch', [['W'], 'human']],
+    ['Surge warning, orks', 'War drums and a recorded conch horn', 'surgeWarn', [['E'], 'ork']],
+    ['Surge, orks', 'Drums, conch horn and the mob', 'surgeLaunch', [['E'], 'ork']],
     ['Surge warning, undead', 'A bell and the recorded choir', 'surgeWarn', [['N'], 'undead']],
     ['Surge, undead', 'Two tolls and the recorded choir', 'surgeLaunch', [['N'], 'undead']],
     ['Tunnel about to open', 'New: about 3 seconds before goblins climb out, from where they dig', 'tunnelDig', []],
@@ -140,7 +157,7 @@ const GROUPS = [
     ['A siege tower comes', 'New: as it enters the field', 'engineSeen', ['tower']],
     ['A ram comes', 'New: as it enters the field', 'engineSeen', ['ram']],
     ['Wall about to fall', 'New: under a quarter of its strength', 'wallCritical', []],
-    ['Breach', 'The wall is down', 'breach', []],
+    ['Breach', 'The wall is down; now with recorded brick and gravel', 'breach', []],
     ['Breach closed', 'Your masons shut the gap', 'breachClosed', []],
     ['Wall saved', 'New: a wall that nearly fell is strong again', 'wallSaved', []],
     ['Commander down', 'Was the same sound as any goblin; now his own cry', 'commanderDown', []],
@@ -152,6 +169,12 @@ const GROUPS = [
     ['The enemy routs', 'Was the surge horn; now your men cheer', 'rout', []],
     ['Victory', 'Your men cheer', 'victory', []],
     ['Defeat', '', 'defeat', []],
+  ]],
+  ['Soldiers call out (recorded; only from where a soldier stands, at most every 6 seconds)', [
+    ['"Here!": the wall is about to fall', 'New: just after the wall\'s own alarm', 'callHere', ['defender_shieldbearer']],
+    ['"No!": the wall is down', 'New', 'callNo', ['defender_halberdier']],
+    ['"Whoa!": the enemy is on the wall', 'New: when climbers reach a stretch that was free', 'callWhoa', ['defender_longbowman']],
+    ['Glad: the assault has passed', 'New', 'callGlad', ['defender_crossbowman']],
   ]],
   ['Your own hand', [
     ['Shieldbearer', 'Recruited: he answers', 'recruit', ['defender_shieldbearer']],
@@ -171,9 +194,9 @@ const GROUPS = [
     ['Ram on a gate', '', 'ramImpact', ['gate']],
     ['Ram on a wall', '', 'ramImpact', ['wall']],
     ['Ladder hooks on', '', 'ladderHook', []],
-    ['Ladder destroyed', '', 'engineDown', ['ladder']],
+    ['Ladder destroyed', 'Now a recorded crate breaking', 'engineDown', ['ladder']],
     ['Siege tower opens', '', 'bridgeDrop', []],
-    ['Tower or ram destroyed', '', 'engineDown', ['tower']],
+    ['Tower or ram destroyed', 'Now a recorded ship and barrel breaking', 'engineDown', ['tower']],
     ['Troll or Hulk blow', '', 'orkSmash', []],
     ['Giant stomps', '', 'giantStomp', []],
     ['Giant falls', '', 'giantFall', []],
@@ -183,11 +206,11 @@ const GROUPS = [
     ['Inner gate opens', '', 'gateOpen', []],
   ]],
   ['The fight', [
-    ['Blade on blade', '', 'clang', [false]],
-    ['Heavy blow', '', 'clang', [true]],
+    ['Blade on blade', 'Now with recorded steel', 'clang', [false]],
+    ['Heavy blow', 'Now with recorded steel', 'clang', [true]],
     ['Hacking at stone', 'Was nearly half of all you heard', 'axeHit', ['wall']],
     ['Hacking at a gate', '', 'axeHit', ['gate']],
-    ['Bow', '', 'bowTwang', []],
+    ['Bow', 'Now with the arrow landing', 'bowTwang', []],
     ['Crossbow', '', 'crossbowSnap', []],
     ['A man falls', 'Recorded voice', 'unitDeath', ['human']],
     ['An ork falls', 'Recorded voice', 'unitDeath', ['ork', 'ork_savage']],
@@ -223,7 +246,7 @@ const GROUPS = [
 // [label, note, what plays until it is pressed again: a mood of the music, or the air of a castle]
 const LOOPS = [
   ['Music (it is written as it plays, so press twice and hear another piece)', [
-    ['Title theme', 'Lute, strings, horn and flute', { mood: 'title', army: 'human' }],
+    ['Title theme', 'Harp, strings, horn and recorder', { mood: 'title', army: 'human' }],
     ['Before the storm', 'Between surges; in a match it plays about half the time and leaves the rest to the wind', { mood: 'calm', army: 'human' }],
     ['Before the storm, orks', 'Camp drums out in the dark', { mood: 'calm', army: 'ork', lord: 'gorgrak' }],
     ['Before the storm, undead', 'Strings and a far bell', { mood: 'calm', army: 'undead', lord: 'vaelith' }],

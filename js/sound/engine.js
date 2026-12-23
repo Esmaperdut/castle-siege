@@ -6,7 +6,6 @@
 //  - never touches the simulation: it only reads, so matches and replays stay identical.
 // Budgets run on real time, so 5x speed sounds busy, not like a machine gun.
 
-import { INSTRUMENTS } from './scenery.js';
 import { createMusic } from './music.js';
 import { lightningAt } from '../stormAmbient.js';
 
@@ -43,6 +42,9 @@ const fall = (fac, type = '') => (/goblin/.test(type) ? 'fallGob' : /troll/.test
 const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36 };
 const MOOD = { rage: 'Rage', glee: 'Glee' };
 const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : !THROAT[who] ? null : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
+// each trade shouts as it answers when recruited
+const PITCH = { defender_shieldbearer: 0.92, defender_longbowman: 1.08, defender_crossbowman: 1.02, defender_halberdier: 0.86, defender_mason: 0.96 };
+const pitchOf = (type) => PITCH[type] || 1;
 const RECRUIT = {
   defender_shieldbearer: 'recruitShield', defender_longbowman: 'recruitBow', defender_crossbowman: 'recruitCrossbow',
   defender_halberdier: 'recruitHalberd', defender_mason: 'recruitMason',
@@ -94,6 +96,10 @@ export const CUES = {
   finalAssault: { s: () => 'finalCall', gap: 5, duck: [-8, 2.6], far: 0 },
   engineSeen: { s: (kind) => (kind === 'tower' ? 'towerComes' : 'ramComes'), gap: 3, far: 4 },
   breachClosed: { s: () => 'breachClosed', duck: [-4, 0.8], far: 2 },
+  callHere: { s: () => 'callHere', far: 5, rate: pitchOf },
+  callNo: { s: () => 'callNo', far: 5, rate: pitchOf },
+  callWhoa: { s: () => 'callWhoa', far: 5, rate: pitchOf },
+  callGlad: { s: () => 'callGlad', far: 5, rate: pitchOf },
   wallCritical: { s: () => 'wallCritical', gap: 3, duck: [-6, 0.9], far: 2 },
   wallSaved: { s: () => 'wallSaved', gap: 3, far: 2 },
   heartbeat: { s: () => 'heartbeat', far: 0 },
@@ -122,13 +128,20 @@ const SURGE_S = 24;   // how long a surge call keeps the music up by itself
 const SETTLE_S = 9;   // quiet needed before the music steps down
 const THUNDER_S = 20; // at least this long between two thunders
 const WARNING_S = 4;  // a surge is announced this long ahead (SURGE_TELEGRAPH)
+const CALL_S = 6;     // soldiers call out at most this often, and
+const CLIMB_S = 18;   // about the same stretch of wall only after it was free this long
 const BUILD_S = 1.2;  // at high game speeds what is left is too short for a build-up
 
 /** What the engine reads of a match: called once a frame, never changes anything. */
 export function readGame(g) {
   const c = g.commander;
   const segs = [];
-  for (const s of g.castle.segments) segs.push([s.id, g.breached.has(s.id) ? 0 : g.segmentHp[s.id] / s.maxHp, s.x + s.w / 2, s.y + s.h / 2]);
+  for (const s of g.castle.segments) {
+    // a soldier there who could call out, and whether the enemy is up on it
+    const by = (u, m) => u.x > s.x - m && u.x < s.x + s.w + m && u.y > s.y - m && u.y < s.y + s.h + m && u.state !== 'death' && !u.remove;
+    const man = g.defenders.find((d) => by(d, 70));
+    segs.push([s.id, g.breached.has(s.id) ? 0 : g.segmentHp[s.id] / s.maxHp, s.x + s.w / 2, s.y + s.h / 2, man ? man.type : null, g.invaders.some((u) => u.layer === 1 && by(u, 12))]);
+  }
   // rams and towers on their way: how close each is to the wall it wants, 0 to 1
   const engines = [];
   for (const e of g.sieges) {
@@ -222,7 +235,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
 
   // ------------------------------------------------------------ the bank
   const beds = {};
-  function load({ name, i, data, sr }) {
+  function load({ name, i, data, sr, note: m = 0 }) {
     if (name === 'courtyard' && sr !== ctx.sampleRate) { // a convolver takes only the context's own rate
       const k = sr / ctx.sampleRate;
       data = data.map((d) => Float32Array.from({ length: Math.floor(d.length / k) - 1 }, (_, n) => {
@@ -235,7 +248,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     data.forEach((d, c) => b.copyToChannel(d, c));
     if (name === 'courtyard') { room.buffer = b; return; }
     if (name.startsWith('amb')) { airs[name.slice(3).toLowerCase()] = b; blow(); return; }
-    if (name.startsWith('music.')) { (instruments[name.slice(6)] ||= []).push({ b, m: INSTRUMENTS[name.slice(6)].notes[i] }); return; }
+    if (name.startsWith('music.')) { (instruments[name.slice(6)] ||= []).push({ b, m }); return; }
     if (name.startsWith('bed')) { startBed(name.slice(3).toLowerCase(), b); return; }
     (bank[name] ||= [])[i] = b;
   }
@@ -300,13 +313,18 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
 
   // ------------------------------------------------------------ the music
   const instruments = {};
-  function note(name, midi, at, dur, vol) {
+  const lastTake = {};
+  /** swell: grows from nothing to its full level over the note. */
+  function note(name, midi, at, dur, vol, swell = false) {
     const set = instruments[name];
     if (!set) return;
     const drum = set[0].m === 0;
-    let v = set[0];
-    if (drum) v = set[Math.floor(random() * set.length)];
-    else for (const x of set) if (Math.abs(x.m - midi) < Math.abs(v.m - midi)) v = x;
+    let far = Infinity;
+    for (const x of set) far = Math.min(far, Math.abs(x.m - midi));
+    const takes = drum ? set : set.filter((x) => Math.abs(x.m - midi) === far);
+    let k = Math.floor(random() * takes.length);
+    if (takes.length > 1 && takes[k] === lastTake[name]) k = (k + 1) % takes.length; // two takes of a note take turns
+    const v = lastTake[name] = takes[k];
     const src = ctx.createBufferSource();
     src.buffer = v.b;
     src.playbackRate.value = drum ? 0.97 + random() * 0.06 : Math.pow(2, (midi - v.m) / 12);
@@ -315,6 +333,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     const g = gain(vol);
     src.connect(g); g.connect(stage);
     src.start(at);
+    if (swell) { g.gain.setValueAtTime(vol * 0.03, at); g.gain.exponentialRampToValueAtTime(vol, at + dur); }
     if (!drum && dur < len) { // let go of the note: plucked and struck ones ring on a little
       const rel = name === 'lute' || name === 'chime' ? 0.25 : name === 'pad' ? 0.35 : 0.09;
       g.gain.setValueAtTime(vol, at + dur);
@@ -347,7 +366,12 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     else if (t - warnAt < 6 || heat > 0.25 || t - keepHitAt < 8 || s.segs.some((x) => x[1] <= 0)) want = 'tension';
     const up = MOODS.indexOf(want) - MOODS.indexOf(mood);
     if (up >= 0) lowerSince = t;
-    return up >= 0 || t - lowerSince > SETTLE_S ? want : mood; // rises at once, settles slowly
+    if (up < 0 && t - lowerSince <= SETTLE_S) return mood; // rises at once, settles slowly
+    if (mood === 'surge' && up < 0 && s.keep > 0.5 && s.segs.every((x) => x[1] > 0)) { // it held: someone is glad of it
+      const at = s.segs.find((x) => x[4] && !x[5]);
+      if (at) callOut('callGlad', at[4], at[2], at[3], t);
+    }
+    return want;
   }
   function sing(want, t, who = army, lord = warlord) {
     if (want !== mood && (want === 'off' || mood === 'off' || mood === 'title' || want === 'title')) {
@@ -418,7 +442,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       if (!clock) src.onended = () => { pan.disconnect(); send.disconnect(); };
     } else if (!clock) src.onended = () => pan.disconnect();
     ends.push(t + b.duration / src.playbackRate.value);
-    src.start(t);
+    src.start(t + (e.delay || 0));
     if (cue.hold) held[name] = g;
     recent.push({ t, sound: name, event: e.name || '', x: e.x === undefined ? null : Math.round(e.x), y: e.y === undefined ? null : Math.round(e.y) });
     if (recent.length > 160) recent.splice(0, 80);
@@ -432,7 +456,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   let duckTo = 1;
   function duck(d, hold, onBeat) {
     const t = now();
-    let to = db(d);
+    let to = db(cfg.night ? d * 1.7 : d); // night mode lifts what is quiet, so the battle goes lower for an alarm
     if (t < duckUntil && to >= duckTo) { // already lower for something bigger: stay there until both are over
       to = duckTo;
       hold = Math.max(hold, duckUntil - t);
@@ -537,11 +561,22 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const level = { melee: 0, hack: 0, roar: 0 };
   let army = 'human'; // whose voices the roar is made of
 
+  const climbs = new Map(); // segment id -> when the enemy was last up on it
+  let calledAt = -99;
+  function callOut(name, man, x, y, t, delay = 0) {
+    if (!man || t - calledAt < CALL_S) return; // nobody there, or someone has just called
+    if (fire({ name, args: [man], x, y, delay }, CUES[name])) calledAt = t;
+  }
+
   function watch(s, t) {
-    for (const [id, hp, x, y] of s.segs) {
+    for (const [id, hp, x, y, man, climbed] of s.segs) {
       const low = walls.get(id);
-      if (hp <= 0) { walls.set(id, 'down'); continue; } // breached: its own alarm has rung
-      if (!low && hp < 0.25) { walls.set(id, 'low'); fire({ name: 'wallCritical', x, y }, CUES.wallCritical); }
+      if (climbed) {
+        if (t - (climbs.get(id) ?? -99) > CLIMB_S) callOut('callWhoa', man, x, y, t);
+        climbs.set(id, t);
+      }
+      if (hp <= 0) { if (low !== 'down') callOut('callNo', man, x, y, t, 0.9); walls.set(id, 'down'); continue; } // breached: its own alarm has rung
+      if (!low && hp < 0.25) { walls.set(id, 'low'); fire({ name: 'wallCritical', x, y }, CUES.wallCritical); callOut('callHere', man, x, y, t, 0.75); }
       else if (low && hp > 0.6) { walls.delete(id); fire({ name: 'wallSaved', x, y }, CUES.wallSaved); }
     }
     // the Keep in danger: a heartbeat, only while it is really being hit
@@ -644,7 +679,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       walls.clear(); queue = []; beat = 0; keepWas = 1; keepHitAt = -99; combo.n = 0;
       for (const k in level) { level[k] = 0; energy[k] = 0; lean[k] = 0; }
       for (const k in lastAt) delete lastAt[k];
-      surgeAt = warnAt = -99;
+      surgeAt = warnAt = calledAt = -99;
+      climbs.clear();
       surgeLeft = null; striking = false; won = false;
       seen.clear(); wheels = 0;
     },

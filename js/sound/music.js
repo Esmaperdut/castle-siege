@@ -147,6 +147,7 @@ export function createMusic({ play, random = Math.random }) {
         part = null; restBars = 0;
         play('pad', 38, t + 0.05, left, 0.6);
         play('pad', 45, t + 0.05, left, 0.45);
+        play('roll', 38, t + 0.05, left - 0.15, 1, true); // recorded timpani, if they are there
       }
       while (climb.next < t + AHEAD && climb.next < end - 0.12) { // a breath of silence before the blow
         const u = Math.max(0, Math.min(1, 1 - (end - climb.next) / climb.total));

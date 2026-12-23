@@ -4,6 +4,7 @@
 // How each sound is made: js/sound/recipes.js.
 
 import { createEngine, readGame, DEFAULTS } from './sound/engine.js';
+import { loadRecordings, cutClips } from './sound/clips.js';
 
 const LS_AUDIO = 'kr_audio';
 
@@ -30,12 +31,12 @@ export function createAudio() {
 
   const take = (m) => { if (engine) engine.load(m); else waiting.push(m); };
   function renderHere() { // no module workers: render in small slices between frames
-    Promise.all([import('./sound/recipes.js'), import('./sound/clips.js').then((m) => m.loadClips())]).then(([{ bankJobs }, clips]) => {
-      const jobs = bankJobs(clips);
+    Promise.all([import('./sound/recipes.js'), loadRecordings()]).then(([{ bankJobs }, all]) => {
+      const jobs = bankJobs(cutClips(all));
       const step = () => {
         const j = jobs.shift();
         if (!j) return;
-        take({ name: j.name, i: j.i, ...j.run() });
+        take({ name: j.name, i: j.i, note: j.note, ...j.run() });
         setTimeout(step, 4);
       };
       step();
@@ -45,7 +46,12 @@ export function createAudio() {
     try {
       const w = new Worker(new URL('./sound/bankWorker.js', import.meta.url), { type: 'module' });
       let any = false;
-      w.onmessage = (e) => { any = true; if (e.data.done) w.terminate(); else take(e.data); };
+      w.onmessage = (e) => {
+        any = true;
+        if (e.data.ready) loadRecordings().then((all) => w.postMessage(all, all ? [all.buffer] : []));
+        else if (e.data.done) w.terminate();
+        else take(e.data);
+      };
       w.onerror = () => { w.terminate(); if (!any) renderHere(); };
     } catch (e) { renderHere(); }
   }

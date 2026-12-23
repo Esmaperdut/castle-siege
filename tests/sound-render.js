@@ -1,21 +1,22 @@
 // Renders battles offline with the old or the new sound engine, for tests/sound-lab.html and
 // tests/sound-check.mjs. Battles are real recorded ones (tests/sound-battles.json).
 import { createEngine } from '../js/sound/engine.js';
+import { loadRecordings } from '../js/sound/clips.js';
 import { kWeight } from '../js/sound/dsp.js';
 import { createClassic } from './classic-audio.js';
 
 export const RATE = 44100;
 
-/** The sound bank, rendered once in the game's own worker. */
-let bankP = null;
-export function bank() {
-  bankP ||= new Promise((ok, no) => {
+/** The sound bank, rendered once in the game's own worker; with the recordings or all generated. */
+const banks = {};
+export function bank(recorded = true) {
+  banks[recorded] ||= new Promise((ok, no) => {
     const out = [];
     const w = new Worker(new URL('../js/sound/bankWorker.js', import.meta.url), { type: 'module' });
-    w.onmessage = (e) => { if (e.data.done) { w.terminate(); ok(out); } else out.push(e.data); };
+    w.onmessage = (e) => { if (e.data.ready) (recorded ? loadRecordings() : Promise.resolve(null)).then((all) => w.postMessage(all, all ? [all.buffer] : [])); else if (e.data.done) { w.terminate(); ok(out); } else out.push(e.data); };
     w.onerror = no;
   });
-  return bankP;
+  return banks[recorded];
 }
 
 /** What the old game played for each of today's events. */
@@ -33,7 +34,7 @@ export function oldCalls(e) {
     case 'surgeLaunch': return [['horn', true]];
     case 'gateShut': case 'caveIn': return [['ramImpact']];
     case 'gateOpen': return [['axeHit']];
-    case 'commanderHurt': case 'wallCritical': case 'wallSaved': case 'heartbeat': case 'bark': case 'tunnelDig': case 'caveInStart': case 'caveInStopped': case 'finalAssault': case 'engineSeen': return []; // were silent
+    case 'commanderHurt': case 'wallCritical': case 'wallSaved': case 'heartbeat': case 'bark': case 'tunnelDig': case 'caveInStart': case 'caveInStopped': case 'finalAssault': case 'engineSeen': case 'callHere': case 'callNo': case 'callWhoa': case 'callGlad': return []; // were silent
     default: return [[e.name, ...a]];
   }
 }
