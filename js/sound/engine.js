@@ -73,6 +73,11 @@ export const CUES = {
   orkSmash: { s: () => 'smash', k: 'heavy', bed: ['melee', 3] },
   ramImpact: { s: (kind) => (kind === 'gate' ? 'ramGate' : 'ramWall'), k: 'heavy', far: 5 },
   giantStomp: { s: () => 'stomp', k: 'heavy', far: 4 },
+  landing: { s: () => 'stomp', k: 'heavy', db: -7, gap: 0.3 }, // (a flyer comes down)
+  cannonShot: { s: () => 'smash', k: 'heavy', far: 4, rate: () => 0.6 },
+  blast: { s: () => 'smash', k: 'heavy', db: -2, far: 4, rate: () => 0.78 },
+  gunShot: { s: () => 'smash', k: 'shots', db: -10, bed: ['melee', 0.4], rate: () => 1.7 },
+  blessing: { s: () => 'coinAura', k: 'magic', gap: 1 },
   ladderHook: { s: () => 'ladderHook', k: 'heavy' },
   bridgeDrop: { s: () => 'bridgeDrop', k: 'heavy', far: 3 },
   engineDown: { s: (kind) => (kind === 'ladder' ? 'ladderBreak' : 'engineBreak'), k: 'heavy', far: 3 },
@@ -156,7 +161,7 @@ export function readGame(g) {
   // rams and towers on their way: how close each is to the wall it wants, 0 to 1
   const engines = [];
   for (const e of g.sieges) {
-    if ((e.kind !== 'ram' && e.kind !== 'tower') || e.state !== 'approach' || e.remove || !e.entered) continue;
+    if ((e.kind !== 'ram' && e.kind !== 'tower' && e.kind !== 'cannon') || e.state !== 'approach' || e.remove || !e.entered) continue;
     const to = g.segmentById.get(e.segId);
     const d = to ? Math.hypot(to.x + to.w / 2 - e.x, to.y + to.h / 2 - e.y) : 400;
     engines.push([e.id, e.kind, e.x, e.y, clamp(1 - (d - 60) / 460, 0, 1)]);

@@ -3,7 +3,7 @@
 // Shared by the sim (where a trooper steps off) and the renderer (where it is drawn), so
 // nobody jumps when the bridge comes down.
 
-export const ENGINE_SIZE = { ladder: 1.2, tower: 1.2, ram: 1.2 };
+export const ENGINE_SIZE = { ladder: 1.2, tower: 1.2, ram: 1.2, cannon: 1 };
 
 const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 // [toward the wall, along the wall] from the deck's centre, at size 1, in the order they run

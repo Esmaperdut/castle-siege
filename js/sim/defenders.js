@@ -5,7 +5,7 @@
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
   isOnCourtyardFloor, isOnRampartSurface, pointInRect,
-  getZoneAt, getZoneById, isPointInZone, waterSpeedMul, hasSplitGround, groundZoneBelow,
+  getZoneAt, getZoneById, isPointInZone, inClosedGate, waterSpeedMul, hasSplitGround, groundZoneBelow,
   musterPointOf,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
@@ -14,7 +14,7 @@ import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from 
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
 import { bodyGap } from './bodies.js';
-import { courtSide, isReachableGroundInvader, isOnBattlefield } from './movement.js';
+import { courtSide, isReachableGroundInvader, isOnBattlefield, isInsideNavBounds } from './movement.js';
 import { joined, findDefenderPath, hasGridLOS, findGridPath, cellCentreNear } from './nav.js';
 import { flowToward, surfaceOf } from './flow.js';
 import { ringRadius } from './slots.js';
@@ -50,7 +50,7 @@ function postGap(g, d, forType, gap = bodyGap(g)) {
   return bodyRadius({ type: forType }) + bodyRadius(d) + Math.max(0, gap);
 }
 
-export function findPostSpot(g, x, y, layer, area = null, forType = null, gap = bodyGap(g)) {
+export function findPostSpot(g, x, y, layer, area = null, forType = null, gap = bodyGap(g), onWay = false) {
   const margin = layer === 1 ? 5 : 8;
   const isSpotFree = (px, py) => {
     for (const d of g.defenders) {
@@ -58,7 +58,9 @@ export function findPostSpot(g, x, y, layer, area = null, forType = null, gap = 
       if (dist(d.postX, d.postY, px, py) < postGap(g, d, forType, gap)) return false;
     }
     return isWalkableForDefender(g.castle, px, py, layer, g.breached, margin, false)
-      && (!area || isPointInZone(g.castle, area, px, py, 2));
+      && !(layer === 0 && inClosedGate(g.castle, px, py, 2))
+      && (!area || isPointInZone(g.castle, area, px, py, 2))
+      && (!onWay || hasGridLOS(layer ? g.nav.defL1 : g.nav.defL0, px, py, px, py)); // (its cell of the map is open)
   };
 
   // Priority 1: inside a watchtower multiplier zone, keep all placements inside
@@ -114,9 +116,14 @@ export function findPostSpot(g, x, y, layer, area = null, forType = null, gap = 
   return null;
 }
 
-/** A new post for one who lost his to a breach: shoulder to shoulder if what is left is that crowded. */
+/**
+ * A new post for one who lost his to a breach: shoulder to shoulder if what is left is that crowded,
+ * and on ground he can walk to (not on a sliver of wall left standing between two gaps).
+ */
 export function newPostNear(g, x, y, layer, area, forType) {
-  return findPostSpot(g, x, y, layer, area, forType) || findPostSpot(g, x, y, layer, area, forType, 0);
+  g.nav.ensureBuilt(g);
+  return findPostSpot(g, x, y, layer, area, forType, bodyGap(g), true) || findPostSpot(g, x, y, layer, area, forType, 0, true)
+    || findPostSpot(g, x, y, layer, area, forType, 0);
 }
 
 export function isZoneUnit(cfg) {
@@ -432,12 +439,13 @@ function assignFronts(g, Z, defs, all) {
   }
 }
 
-/** Those who keep their own place in the yard: bowmen at their posts, waiting masons, the commander while he stands. */
+/** Those who keep their own place in the yard: bowmen at their posts, masons (at work: where they work), the commander while he stands. */
 function posted(g, Z) {
   const out = [];
   for (const o of g.defenders) {
     if (o.state === 'death' || o.remove || o.postLayer !== Z.layer || !(o.cfg.ranged || o.cfg.repair)) continue;
-    out.push({ who: o, type: o.type, ...homeOf(o) });
+    const at = o.cfg.repair && o.attacking ? { x: o.x, y: o.y } : homeOf(o);
+    out.push({ who: o, type: o.type, ...at });
   }
   const c = g.commander;
   if (!c.dead && c.layer === Z.layer && c.state === 'idle') out.push({ who: c, type: 'defender_commander', x: c.x, y: c.y });
@@ -1184,7 +1192,7 @@ function acquireTarget(g, d, range) {
 
   g.invaderGrid.forEachInRadius(d.x, d.y, range + 6, (inv) => {
     if (inv.insideTower) return;
-    if (!isOnBattlefield(inv.x, inv.y, 4)) return;
+    if (inv.layer === 2 ? !isInsideNavBounds(inv.x, inv.y, 0) : !isOnBattlefield(inv.x, inv.y, 4)) return;
     if (!cfg.ranged) {
       // the platform edge cuts both ways: melee on it strikes down at attackers at its foot
       if (d.layer === 1 && inv.layer === 0 && g.castle.keepPlatform && rectDist(inv.x, inv.y, g.castle.keepPlatform) < 14) {
@@ -1200,6 +1208,7 @@ function acquireTarget(g, d, range) {
     } else if (d.type === 'defender_longbowman') {
       if (inv.role === 'archer') bonus += inv.type === 'ork_shaman' ? 120 : 95;
       if (inv.role === 'carrier') bonus += 85;
+      if (inv.layer === 2) bonus += 95; // (only arrows and bolts reach it up there)
       if (inv.climbing) bonus += 70;
     } else if (d.type === 'defender_halberdier') {
       if (inv.climbing) bonus += 60;
@@ -1566,7 +1575,7 @@ function findOilCluster(g, d, oilCfg) {
   let nearestD = oilCfg.beneathRange;
 
   g.invaderGrid.forEachInRadius(d.x, d.y, oilCfg.triggerRange, (inv) => {
-    if (n >= 6 || inv.insideTower) return;
+    if (n >= 6 || inv.insideTower || inv.layer === 2) return;
     if (d.layer === 0 && inv.layer !== 0) return;
     const dd = dist(d.x, d.y, inv.x, inv.y);
     n++;

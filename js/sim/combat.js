@@ -2,11 +2,12 @@
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
 import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut } from '../castles.js';
-import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, INVADERS, MORALE, UNIT_WALL_DMG_MUL, wallDmgMul } from '../config.js';
+import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, TOWER_CREW, INVADERS, MORALE, UNIT_WALL_DMG_MUL, wallDmgMul } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
 import { newPostNear } from './defenders.js';
+import { blastWall } from './dwarfs.js';
 import {
   nid, sfxAt, getSegment, getSlot, getInvader, engineOnBreach,
   addGold, toast, endMatch,
@@ -14,7 +15,7 @@ import {
 } from './state.js';
 import { dropIntoBreach } from './movement.js';
 
-const PROJ_SPEED = { arrow: 430, bolt: 540, oil: 250, greenbolt: 300, gravearrow: 400 };
+const PROJ_SPEED = { bomb: 95, shot: 820, ball: 460, arrow: 430, bolt: 540, oil: 250, greenbolt: 300, gravearrow: 400 };
 const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, greenbolt: 0.42, gravearrow: 0.28 };
 
 // =====================================================================
@@ -76,11 +77,14 @@ export function siegeStrikePoint(s) {
 // =====================================================================
 //  projectiles
 // =====================================================================
+/** Px a flyer is above the ground it is over. */
+const highOf = (u) => (u && u.air ? u.air.h : 0);
+
 export function fireProjectile(g, from, aim, kind, dmg, opts = {}) {
   const sx = from.x;
-  const sy = from.y - 16;
+  const sy = from.y - 16 - highOf(from);
   const ex = aim.x;
-  const ey = aim.y - 10;
+  const ey = aim.y - 10 - highOf(aim.entity);
   const d = Math.max(12, dist(sx, sy, ex, ey));
   const speed = PROJ_SPEED[kind] || 420;
   g.projectiles.push({
@@ -89,10 +93,11 @@ export function fireProjectile(g, from, aim, kind, dmg, opts = {}) {
     faction: opts.faction || 'defender',
     sx, sy, ex, ey, x: sx, y: sy, z: 0,
     t: 0,
-    dur: d / speed,
+    dur: opts.dur || d / speed,
     arc: d * (opts.arc !== undefined ? opts.arc : (ARROW_ARC[kind] || 0.3)),
     dmg,
     splash: opts.splash || 0,
+    hurt: opts.hurt || 0,
     poison: opts.poison || null,
     chill: opts.chill || null,
     pierce: opts.pierce || null,
@@ -122,7 +127,7 @@ export function updateProjectiles(g, dt) {
     if (p.targetRef) {
       if (isAliveTarget(p.targetRef)) {
         p.ex = p.targetRef.x;
-        p.ey = p.targetRef.y - 10;
+        p.ey = p.targetRef.y - 10 - highOf(p.targetRef);
       } else {
         p.targetRef = null;
       }
@@ -153,7 +158,7 @@ export function projectileImpact(g, p) {
     sfxAt(g, { x: p.ex, y: p.ey }, 'oilSplash');
 
     g.invaderGrid.forEachInRadius(p.ex, p.ey, r, (inv) => {
-      if (inv.insideTower) return;
+      if (inv.insideTower || inv.layer === 2) return;
       applyDamage(g, { ref: inv, kind: 'unit' }, p.dmg, 'oil', p.auraBonus);
     });
     for (const s of g.sieges) {
@@ -167,6 +172,8 @@ export function projectileImpact(g, p) {
     return;
   }
 
+  if (p.kind === 'ball' || p.kind === 'keg') { blastWall(g, p); return; }
+
   // arrows loosed at a wooden gate thud into its timbers
   if (p.segId) {
     if (!g.breached.has(p.segId)) {
@@ -179,12 +186,13 @@ export function projectileImpact(g, p) {
 
   const t = p.targetRef;
   if (p.faction === 'invader' && isAliveTarget(t) && t.cfg && t.cfg.ranged) noteShot(g, t, p.owner);
-  if (p.kind === 'greenbolt') {
-    // Shaman bolt: bursts in a green splash that hurts every defender caught in it.
-    const r = p.splash || 28;
-    emitRing(g.fx, p.ex, p.ey, { r0: 4, r1: r, life: 0.4, color: 'rgba(130, 240, 80, 0.9)', width: 3 });
-    emitBurst(g.fx, p.ex, p.ey - 4, { count: 12, kind: 'ember', color: '#8cff5a', speed: 100, life: 0.45, size: 2.2, gravity: 40 });
-    sfxAt(g, { x: p.ex, y: p.ey }, 'greenBurst');
+  if (p.kind === 'greenbolt' || p.kind === 'bomb') {
+    // Shaman bolt or flyer's bomb: it bursts, and hurts every defender caught in it.
+    const r = p.splash || 28, green = p.kind === 'greenbolt';
+    emitRing(g.fx, p.ex, p.ey, { r0: 4, r1: r, life: 0.4, color: green ? 'rgba(130, 240, 80, 0.9)' : 'rgba(255, 170, 60, 0.95)', width: 3 });
+    emitBurst(g.fx, p.ex, p.ey - 4, { count: 12, kind: 'ember', color: green ? '#8cff5a' : '#ffb43c', speed: 100, life: 0.45, size: 2.2, gravity: 40 });
+    if (!green) emitBurst(g.fx, p.ex, p.ey - 4, { count: 7, kind: 'smoke', color: '#6b5a45', speed: 45, life: 0.9, size: 5, gravity: -10 });
+    sfxAt(g, { x: p.ex, y: p.ey }, green ? 'greenBurst' : 'oilSplash');
     const hit = new Set();
     if (isAliveTarget(t)) {
       applyDamage(g, { ref: t, kind: 'unit' }, p.dmg, p.ownerType);
@@ -192,11 +200,11 @@ export function projectileImpact(g, p) {
     }
     g.defenderGrid.forEachInRadius(p.ex, p.ey, r, (d) => {
       if (hit.has(d) || d.state === 'death' || d.remove) return;
-      applyDamage(g, { ref: d, kind: 'unit' }, p.dmg * 0.6, p.ownerType);
+      applyDamage(g, { ref: d, kind: 'unit' }, p.dmg * (green ? 0.6 : 1), p.ownerType);
     });
     const c = g.commander;
     if (!hit.has(c) && !c.dead && dist(p.ex, p.ey, c.x, c.y) <= r) {
-      applyDamage(g, { ref: c, kind: 'unit' }, p.dmg * 0.6, p.ownerType);
+      applyDamage(g, { ref: c, kind: 'unit' }, p.dmg * (green ? 0.6 : 1), p.ownerType);
     }
     return;
   }
@@ -260,6 +268,13 @@ export function damageInvader(g, inv, amount, sourceType = null, auraBonus = fal
       inv.burnT = inv.cfg.burnStops;
     }
   }
+  if (inv.ward > 0) { // a Maiden's blessing takes the blow first
+    const took = Math.min(inv.ward, amount);
+    inv.ward -= took;
+    amount -= took;
+    emitBurst(g.fx, inv.x, inv.y - 14, { count: 3, kind: 'spark', color: '#ffe484', speed: 60, life: 0.3, size: 1.8 });
+    if (!(amount > 0)) return;
+  }
   g.stats.damageDealt += Math.min(Math.max(0, inv.hp), Math.max(0, amount));
   inv.hp -= amount;
   inv.flash = 1;
@@ -318,13 +333,13 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
       );
     }
     const fac = inv.cfg && inv.cfg.faction;
-    const bones = !!(inv.cfg && inv.cfg.reassemble);
+    const bones = !!(inv.cfg && (inv.cfg.reassemble || inv.cfg.stone));
     emitBurst(g.fx, inv.x, inv.y - 12, bones
-      ? { count: 8, kind: 'debris', color: '#e6dcc0', speed: 90, life: 0.5, size: 1.9, gravity: 220 }
+      ? { count: 8, kind: 'debris', color: inv.cfg.stone ? '#8d929b' : '#e6dcc0', speed: 90, life: 0.5, size: 1.9, gravity: 220 }
       : { count: 9, kind: 'blood', color: fac === 'ork' ? '#4f6a1e' : fac === 'undead' ? '#4a5a2a' : '#a8322a', speed: 80, life: 0.45, size: 2.2, gravity: 150 });
     sfxAt(g, inv, 'unitDeath', fac, inv.type);
     sfxAt(g, inv, 'coin', auraKill);
-    g.events.emit('invaderDeath', { inv });
+    g.events.emit('invaderDeath', { inv, sourceType });
     if (inv.cfg && inv.cfg.topple) giantTopple(g, inv);
   }
 }
@@ -415,9 +430,9 @@ export function damageCommander(g, amount) {
 
 export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) {
   if (s.state === 'destroyed' || s.remove) return;
-  const towerResist = s.arrowResist !== undefined ? s.arrowResist : SIEGE.tower.arrowResist;
-  if (s.kind === 'tower' && towerResist && (sourceType === 'defender_longbowman' || sourceType === 'invader_archer')) {
-    amount *= (1 - towerResist);
+  const resist = s.arrowResist !== undefined ? s.arrowResist : SIEGE[s.kind].arrowResist;
+  if (resist && (sourceType === 'defender_longbowman' || sourceType === 'invader_archer')) {
+    amount *= (1 - resist);
   }
   g.stats.damageDealt += Math.min(Math.max(0, s.hp), Math.max(0, amount));
   s.hp -= amount;
@@ -469,7 +484,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
     if ((s.squadQueue && s.squadQueue.length) || s.squadLeft > 0) {
       const rem = (s.squadQueue && s.squadQueue.length)
         ? s.squadQueue.splice(0)
-        : Array(s.squadLeft).fill('invader_raider');
+        : Array(s.squadLeft).fill(TOWER_CREW[s.faction || 'human']);
       s.squadLeft = 0;
       for (const uType of rem) {
         const bounty = Math.round((INVADERS[uType]?.bounty || 6) * g.diff.goldMul);

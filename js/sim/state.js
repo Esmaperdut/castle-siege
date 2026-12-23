@@ -388,7 +388,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
   };
 
   g.onSurgeTelegraph = (surge) => {
-    g.surgeWarn = { name: surge.name, sides: surge.sides, t: SURGE_TELEGRAPH };
+    g.surgeWarn = { name: surge.name, sides: surge.sides, t: surge.warn || SURGE_TELEGRAPH };
     sfx(g, 'surgeWarn', surge.sides, g.faction);
     g.events.emit('surgeTelegraph', surge);
   };
