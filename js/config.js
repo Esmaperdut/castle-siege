@@ -587,6 +587,17 @@ export const UNIT_MASS = {
   defender_crossbowman: 1.5, defender_mason: 1.5, defender_commander: 4,
 };
 export function unitMass(u) { return UNIT_MASS[u.type] || 2; }
+
+/**
+ * What an attacker is worth in a fight, in raiders: how long it lasts times how hard it hits, from
+ * its own numbers above (a goblin 0.5, a knight 1.8, a troll 5, a hulk 6.5).
+ */
+export function worthOf(u) {
+  const c = INVADERS[u.type], r = INVADERS.invader_raider;
+  if (!c) return 1;
+  const might = (e) => Math.sqrt(e.hp * (e.dmg || 0) / (e.atkDur || 1) * (e.cleave || 1));
+  return Math.max(0.4, might(c) / might(r));
+}
 export const MOVE = {
   holdMul: 4, // a standing unit's mass multiplier
   // flow-field size classes by body radius: needed clearance from masonry (px)
