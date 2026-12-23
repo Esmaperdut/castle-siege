@@ -41,3 +41,10 @@ export function taper(ctx, p, w0, w1, col, belly = 0, crest = null, bellyCol = '
   C.forEach((c) => aFill(ctx, c, crest, 1.1)); const o = [...L, ...R]; aFill(ctx, o, col, 1.8);
   if (belly) { const q = [], r = []; B.forEach(([x, y, nx, ny, w]) => { q.push(x + nx * belly * w * 0.86, y + ny * belly * w * 0.86); r.unshift(x + nx * belly * w * 0.2, y + ny * belly * w * 0.2); }); trace(ctx, [...q, ...r]); ctx.fillStyle = bellyCol; ctx.fill(); }
 }
+/** The binding fails: each piece [pivot x, y, shift x, y, turn, delay, draw] drops on its own. */
+export function crumble(ctx, p, pieces) {
+  for (const [px, py, sx, sy, turn, delay, draw] of pieces) {
+    const t = Math.max(0, Math.min(1, (p - delay) / 0.42)), hop = t >= 1 ? Math.abs(Math.sin(Math.min(1, (p - delay - 0.42) / 0.16) * Math.PI)) * 1.8 : 0;
+    ctx.save(); ctx.translate(px + sx * easeOutCubic(t), py + sy * t * t - hop); ctx.rotate(turn * easeOutCubic(t)); ctx.translate(-px, -py); draw(); ctx.restore();
+  }
+}

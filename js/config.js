@@ -9,6 +9,7 @@ import { SUNLESS_UNITS } from './sunlessMeta.js';
 import { DROWNED_UNITS } from './drownedMeta.js';
 import { GROVE_UNITS } from './groveMeta.js';
 import { NOON_UNITS } from './noonMeta.js';
+import { TOMB_UNITS } from './tombMeta.js';
 
 // ---------------------------------------------------------------- loop / match
 export const FIXED_DT = 1 / 60;
@@ -269,6 +270,10 @@ export const INVADERS = {
   // Art and first-guess stats only (js/noonMeta.js says what is missing).
   ...NOON_UNITS,
 
+  // ------------------------------------------------------------ THE PATIENT DYNASTY (the dead of the desert)
+  // Art and first-guess stats only (js/tombMeta.js says what is missing).
+  ...TOMB_UNITS,
+
   // ------------------------------------------------------------ THE UNDEAD HOST
   // Faction rule: skeletons that are SHOT down (arrows, bolts) fall into a bone pile and
   // REASSEMBLE a few seconds later at half health (once). Blades, halberds, boiling oil,
@@ -329,6 +334,7 @@ export const SUNLESS_TYPES = Object.keys(SUNLESS_UNITS);
 export const DROWNED_TYPES = Object.keys(DROWNED_UNITS);
 export const GROVE_TYPES = Object.keys(GROVE_UNITS);
 export const NOON_TYPES = Object.keys(NOON_UNITS);
+export const TOMB_TYPES = Object.keys(TOMB_UNITS);
 
 // The Lily Kingdom's engines: the Oak Ladder, the Pavilion Tower and the Unicorn Ram.
 export const LILY_SIEGE = {

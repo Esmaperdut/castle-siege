@@ -6,7 +6,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
-import { mix, disc, gait, blow, arm, pole, along } from './leanKit.js';
+import { mix, disc, gait, blow, arm, pole, along, crumble } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, seg, aFill, aHatch, aLimb, aSlash, inkCurve } = WOODCUT_KIT;
 const BONE = '#f4efde', BONE_D = '#cfc9b4';
@@ -50,13 +50,6 @@ function skull(ctx, x, y, s, c, o = {}) {
 }
 const headOf = (ctx, k, c, v, x = 0.8) => skull(ctx, x, -23.4, 0.8, c, { crack: v === 1, rot: k.isWalk ? Math.sin(k.phase * TAU * 2) * 0.05 : Math.sin(k.time * 1.7 + k.seed) * 0.05, gape: k.isAtk ? 1.4 * Math.sin(k.phase * Math.PI) : 0 });
 
-/** The binding fails: each piece [pivot x, y, shift x, y, turn, delay, draw] drops on its own. */
-function crumble(ctx, p, pieces) {
-  for (const [px, py, sx, sy, turn, delay, draw] of pieces) {
-    const t = Math.max(0, Math.min(1, (p - delay) / 0.42)), hop = t >= 1 ? Math.abs(Math.sin(Math.min(1, (p - delay - 0.42) / 0.16) * Math.PI)) * 1.8 : 0;
-    ctx.save(); ctx.translate(px + sx * easeOutCubic(t), py + sy * t * t - hop); ctx.rotate(turn * easeOutCubic(t)); ctx.translate(-px, -py); draw(); ctx.restore();
-  }
-}
 /** Falling skeleton: legs fold, ribs tip over backwards, his gear clatters, the skull rolls off last. */
 function fallApart(ctx, k, v, gear) {
   const up = (f) => () => { ctx.save(); ctx.translate(0, -3.4); f(); ctx.restore(); };
