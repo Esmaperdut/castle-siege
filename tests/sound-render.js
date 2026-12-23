@@ -33,11 +33,11 @@ export function oldCalls(e) {
     case 'surgeLaunch': return [['horn', true]];
     case 'gateShut': case 'caveIn': return [['ramImpact']];
     case 'gateOpen': return [['axeHit']];
-    case 'commanderHurt': case 'wallCritical': case 'wallSaved': case 'heartbeat': case 'bark': return []; // were silent
+    case 'commanderHurt': case 'wallCritical': case 'wallSaved': case 'heartbeat': case 'bark': case 'tunnelDig': case 'caveInStart': case 'caveInStopped': case 'finalAssault': case 'engineSeen': return []; // were silent
     default: return [[e.name, ...a]];
   }
 }
-export const ALARMS = new Set(['surgeWarn', 'surgeLaunch', 'breach', 'keepFallen', 'commanderDown', 'rout', 'defeat', 'victory']);
+export const ALARMS = new Set(['surgeWarn', 'surgeLaunch', 'finalAssault', 'caveInStart', 'breach', 'keepFallen', 'commanderDown', 'rout', 'defeat', 'victory']);
 
 // same luck every time, so a clip sounds the same on every load
 function luck() { let s = 12345; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }

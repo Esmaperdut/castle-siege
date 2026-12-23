@@ -103,6 +103,8 @@ export function createAudio() {
     },
     /** The castle chosen on the title screen: its air is heard behind the theme. */
     setPlace(biome) { place = biome; if (engine) engine.setPlace(biome); },
+    /** What was heard in the last seconds, or null if there is no sound yet. */
+    recent() { return engine ? engine.recent() : null; },
     /** Once a drawn frame. */
     frame(game, { paused: p = false, speed = 1 } = {}) {
       if (!engine) return;

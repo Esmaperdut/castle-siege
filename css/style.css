@@ -1295,3 +1295,12 @@ h2 {
   user-select: all;
 }
 .btn-ghost.btn-xs { font-size: 0.9em; padding: 0.25em 0.7em; }
+
+/* "that sounded wrong" (N): a short note, over the pause panel too */
+.sound-mark {
+  position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); z-index: 60;
+  padding: 0.35em 0.9em; border: 1px solid #8f7440; border-radius: 0.4em;
+  background: rgba(14, 15, 20, 0.92); color: #f0ca72; font-size: 0.8em; letter-spacing: 0.08em;
+  pointer-events: none;
+}
+.sound-mark.hidden { display: none; }

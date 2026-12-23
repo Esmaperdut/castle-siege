@@ -24,6 +24,7 @@ Then open <http://localhost:8765> in a desktop browser (1280×720 or larger reco
 | `W A S D` | Move the Commander — courtyard (layer 0), interior staircases, ramparts & watchtowers (layer 1) |
 | `1`–`5` | Station a defender — the beacon auto-snaps to the nearest free, walkable spot around the Commander (no more "post too crowded" failures) |
 | `M` / `P` / `R` / `G` | Mute · Pause · Restart · Debug overlay + geometry |
+| `N` | "That sounded wrong": keeps the moment and the last sounds, in the match log and on `tests/sound-lab.html` |
 | `Enter` / `Esc` | Start / rematch · menu |
 
 Stationed defenders are not statues: their patrol zone is the same radius as the

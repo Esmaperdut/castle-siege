@@ -1,14 +1,15 @@
 // js/sound/recipes.js
 // Every sound of the game, as a recipe: { n: how many variations, lvl: loudness of its loudest
 // 100 ms in dB, make(r, i) }. `lvl` is the mix: alarms sit around -14, single blows around -31.
-// Everything with a pitch is in D, so horns, bells and coins agree with each other.
+// Everything with a pitch is in D, and what is heard during a match keeps to the music's D minor (no
+// F sharp, no B), so horns, bells and coins agree with it. Only rout and victory, when it stops, are major.
 
 import { SR, rand, buf, modal, noise, thump, pluck, debris, brass, voice, bell, drum, creak, clip, finish, half } from './dsp.js';
 import { INSTRUMENTS, BACKGROUNDS, DISTANT } from './scenery.js';
 import { CLIP_RATE } from './clips.js';
 
 const D2 = 73.42; const A2 = 110; const D3 = 146.83; const F3 = 174.61; const G3 = 196; const A3 = 220;
-const D4 = 293.66; const Fs4 = 369.99; const A4 = 440; const D5 = 587.33; const Fs5 = 739.99; const A5 = 880;
+const D4 = 293.66; const F4 = 349.23; const Fs4 = 369.99; const G4 = 392; const A4 = 440; const D5 = 587.33; const Fs5 = 739.99; const A5 = 880;
 
 const metal = (b, d, r) => [1, 1.52, 2.21, 2.83, 3.64].map((k, i) => [b * k * r.in(0.985, 1.015), [0.55, 1, 0.55, 0.3, 0.16][i], d / (1 + i * 0.35)]);
 const wood = (b, d, r) => [1, 2.1, 3.4, 4.9].map((k, i) => [b * k * r.in(0.96, 1.04), [1, 0.55, 0.3, 0.14][i], d / (1 + i * 0.5)]);
@@ -36,9 +37,9 @@ export const RECIPES = {
   }, lp: 2200 },
   recruitShield: { n: 2, lvl: -23, make(r) { const o = buf(1.1); modal(o, 0, wood(170, 0.05, r)); modal(o, 0.005, metal(520, 0.09, r), 0.3); thump(o, 0, { f0: 150, f1: 85, dur: 0.14, gain: 0.7 }); strum(o, 0.09, r, D3, 0.6); strum(o, 0.2, r, A3, 0.6); return o; } },
   recruitBow: { n: 2, lvl: -23, make(r) { const o = buf(1.1); creak(o, 0, r, { dur: 0.13, rate: [50, 110], modes: [620, 1300], gain: 0.25, d: 0.006 }); pluck(o, 0.13, r, { f: 104, dur: 0.15, gain: 0.8, damp: 0.95 }); strum(o, 0.12, r, D4, 0.55); strum(o, 0.23, r, A4, 0.5); return o; } },
-  recruitCrossbow: { n: 2, lvl: -23, make(r) { const o = buf(1.1); for (let i = 0; i < 4; i++) modal(o, i * 0.035, metal(1500 + i * 60, 0.008, r), 0.35); modal(o, 0.16, wood(300, 0.03, r), 0.9); strum(o, 0.12, r, D4, 0.55); strum(o, 0.23, r, Fs4, 0.5); return o; } },
+  recruitCrossbow: { n: 2, lvl: -23, make(r) { const o = buf(1.1); for (let i = 0; i < 4; i++) modal(o, i * 0.035, metal(1500 + i * 60, 0.008, r), 0.35); modal(o, 0.16, wood(300, 0.03, r), 0.9); strum(o, 0.12, r, D4, 0.55); strum(o, 0.23, r, F4, 0.5); return o; } },
   recruitHalberd: { n: 2, lvl: -23, make(r) { const o = buf(1.1); modal(o, 0, stone(230, 0.04, r)); thump(o, 0, { f0: 140, f1: 70, dur: 0.16, gain: 0.9 }); modal(o, 0.03, metal(980, 0.16, r), 0.22); strum(o, 0.09, r, D3, 0.6); strum(o, 0.2, r, D4, 0.5); return o; } },
-  recruitMason: { n: 2, lvl: -23, make(r) { const o = buf(1.1); for (const t of [0, 0.11]) { modal(o, t, metal(860, 0.03, r), 0.4); modal(o, t, stone(420, 0.02, r), 0.7); } strum(o, 0.16, r, Fs4, 0.5); strum(o, 0.27, r, A4, 0.5); return o; } },
+  recruitMason: { n: 2, lvl: -23, make(r) { const o = buf(1.1); for (const t of [0, 0.11]) { modal(o, t, metal(860, 0.03, r), 0.4); modal(o, t, stone(420, 0.02, r), 0.7); } strum(o, 0.16, r, F4, 0.5); strum(o, 0.27, r, A4, 0.5); return o; } },
 
   // ------------------------------------------------------------ the general fight
   clang: { n: 12, lvl: -31, lp: 6500, make(r) { const o = buf(0.42); modal(o, 0, metal(r.in(820, 1500), r.in(0.045, 0.085), r), 0.8); noise(o, 0, r, { dur: r.in(0.03, 0.06), gain: 0.5, f0: r.in(2200, 3200), f1: 1600 }); thump(o, 0, { f0: 230, f1: 130, dur: 0.07, gain: 0.7 }); return o; } },
@@ -92,8 +93,39 @@ export const RECIPES = {
   commanderDown: { n: 1, lvl: -12, make(r) { const o = buf(3.6); drum(o, 0, r, { f: 52, gain: 1.4, d: 0.35 }); drum(o, 0.55, r, { f: 48, gain: 0.9, d: 0.35 }); bell(o, 0, D3, 0.45, 1.3); brass(o, 0.05, r, { f: D3, to: D3 * 0.94, dur: 1.1, gain: 0.55, bright: 0.35 }); brass(o, 1.05, r, { f: A2, to: A2 * 0.97, dur: 1.7, gain: 0.55, bright: 0.25, rel: 0.9 }); return o; } },
   commanderBack: { n: 1, lvl: -18, make(r) { const o = buf(2); fanfare(o, r, [[0, A3, 0.28], [0.24, D4, 0.95]], { bright: 0.4, rel: 0.5 }); bell(o, 0.24, D5, 0.18, 0.7); return o; } },
   wallCritical: { n: 3, lvl: -17, lp: 5500, make(r) { const o = buf(1.9); creak(o, 0, r, { dur: 0.8, rate: [22, 48], modes: [150, 290, 460], gain: 0.6, d: 0.022 }); debris(o, 0.1, r, { dur: 1.1, n: 22, lo: 380, hi: 1700, gain: 0.35 }); bell(o, 0.05, A4, 0.42, 0.42); bell(o, 0.33, A4, 0.42, 0.55); return o; } },
-  wallSaved: { n: 1, lvl: -21, make() { const o = buf(1.7); [[0, D4], [0.09, Fs4], [0.18, A4], [0.27, D5]].forEach(([t, f]) => modal(o, t, [[f, 0.8, 0.3], [f * 2.002, 0.35, 0.18], [f * 3.01, 0.12, 0.08]])); return o; } },
-  breachClosed: { n: 1, lvl: -18, make(r) { const o = buf(2.3); ramBody(o, r, 0, 0.7); for (const t of [0.14, 0.26]) modal(o, t, wood(250, 0.03, r), 0.6); [[0.34, D4], [0.44, Fs4], [0.54, A4], [0.66, D5]].forEach(([t, f]) => modal(o, t, [[f, 0.6, 0.38], [f * 2.002, 0.28, 0.2], [f * 3.01, 0.1, 0.1]])); return o; } },
+  // picks and claws under your feet, ever faster, until the ground gives
+  tunnel: { n: 3, lvl: -18, lp: 4200, make(r) {
+    const o = buf(3);
+    let t = 0.02;
+    while (t < 2.5) { const u = t / 2.5; noise(o, t, r, { dur: r.in(0.05, 0.09), gain: 0.35 + 0.5 * u, f0: r.in(700, 1100), f1: r.in(1500, 2100), q: 1.3, att: 0.012 }); modal(o, t + 0.05, stone(r.in(300, 480), 0.02, r), 0.3 + 0.4 * u); t += r.in(0.8, 1.15) * (0.26 - 0.15 * u); }
+    noise(o, 0, r, { dur: 2.8, gain: 1, type: 'lp', f0: 70, f1: 190, att: 1.6 });
+    debris(o, 0.5, r, { dur: 2.3, n: 26, lo: 300, hi: 1300, gain: 0.35, skew: 0.7 });
+    thump(o, 2.35, { f0: 95, f1: 45, dur: 0.45, gain: 0.8 });
+    return o;
+  } },
+  // six seconds to kill the sappers: the ground growls and the beats close in
+  rumble: { n: 1, lvl: -16, lp: 3500, make(r) {
+    const o = buf(6.3);
+    noise(o, 0, r, { dur: 6.2, gain: 1.1, type: 'lp', f0: 60, f1: 170, att: 3.5 });
+    [0, 1, 2, 2.9, 3.7, 4.35, 4.85, 5.25, 5.55, 5.8].forEach((t, i) => thump(o, t, { f0: 92, f1: 44, dur: 0.4, gain: 0.55 + i * 0.07, drive: 2 }));
+    for (const t of [0.6, 2.3, 3.6, 4.6, 5.3]) creak(o, t, r, { dur: 0.6, rate: [24, 60], modes: [140, 290, 520], gain: 0.3, d: 0.02 });
+    debris(o, 0.3, r, { dur: 5.8, n: 60, lo: 260, hi: 1400, gain: 0.3, skew: 0.6 });
+    return o;
+  } },
+  // every enemy is on the field: your own horns answer, the castle bell behind them
+  finalCall: { n: 1, lvl: -13, make(r) {
+    const o = buf(4.6);
+    fanfare(o, r, [[0, D3, 0.3], [0.28, A3, 0.3], [0.56, D4, 0.34], [0.88, A4, 2.4]], { bright: 0.5, players: 4, rel: 0.9 });
+    fanfare(o, r, [[0.88, D3, 2.4, 0.8], [0.9, D4, 2.3, 0.55]], { bright: 0.42, rel: 0.9 });
+    for (const [t, g] of [[0, 0.7], [0.28, 0.6], [0.56, 0.8], [0.88, 1.2], [1.6, 0.6], [1.95, 0.7], [2.3, 1]]) drum(o, t, r, { f: 58, gain: g, d: 0.28 });
+    for (const t of [0.88, 1.95, 3]) bell(o, t, D4, 0.3, 1.2);
+    return o;
+  } },
+  // the first you hear of an engine: a siege tower groans, a ram's log swings in its chains
+  towerComes: { n: 3, lvl: -21, lp: 3200, make(r) { const o = buf(2.6); creak(o, 0, r, { dur: 1.1, rate: [14, 34], modes: [118, 240, 410], gain: 0.7, d: 0.03 }); creak(o, 1.05, r, { dur: 0.9, rate: [30, 12], modes: [150, 300, 560], gain: 0.5, d: 0.025 }); thump(o, 0.95, { f0: 90, f1: 42, dur: 0.6, gain: 1.1 }); noise(o, 0, r, { dur: 2.4, gain: 0.8, type: 'lp', f0: 130, f1: 80, att: 0.5 }); return o; } },
+  ramComes: { n: 3, lvl: -21, lp: 3600, make(r) { const o = buf(2.2); for (const t of [0.05, 0.75, 1.4]) { modal(o, t, wood(r.in(92, 104), 0.1, r), 0.7); thump(o, t, { f0: 105, f1: 52, dur: 0.3, gain: 0.8 }); for (let i = 0; i < 4; i++) modal(o, t + r.in(0, 0.12), metal(r.in(900, 1500), 0.02, r), 0.12); } creak(o, 0.2, r, { dur: 1.3, rate: [22, 38], modes: [230, 460], gain: 0.35, d: 0.015 }); return o; } },
+  wallSaved: { n: 1, lvl: -21, make() { const o = buf(1.7); [[0, D4], [0.09, G4], [0.18, A4], [0.27, D5]].forEach(([t, f]) => modal(o, t, [[f, 0.8, 0.3], [f * 2.002, 0.35, 0.18], [f * 3.01, 0.12, 0.08]])); return o; } },
+  breachClosed: { n: 1, lvl: -18, make(r) { const o = buf(2.3); ramBody(o, r, 0, 0.7); for (const t of [0.14, 0.26]) modal(o, t, wood(250, 0.03, r), 0.6); [[0.34, D4], [0.44, G4], [0.54, A4], [0.66, D5]].forEach(([t, f]) => modal(o, t, [[f, 0.6, 0.38], [f * 2.002, 0.28, 0.2], [f * 3.01, 0.1, 0.1]])); return o; } },
   heartbeat: { n: 2, lvl: -20, lp: 1400, make() { const o = buf(0.9); thump(o, 0, { f0: 100, f1: 52, dur: 0.24, gain: 1, drive: 3 }); thump(o, 0.24, { f0: 88, f1: 46, dur: 0.3, gain: 0.75, drive: 3 }); return o; } },
   keepFallen: { n: 1, lvl: -10, lp: 7000, make(r) { const o = buf(5); const b = RECIPES.breach.make(r); for (let i = 0; i < b.length; i++) o[i] += b[i] * 0.8; bell(o, 0.7, D3, 0.7, 1.5); bell(o, 2.1, D3, 0.6, 1.6); return o; } },
 
@@ -220,6 +252,12 @@ function scatter(o, sec, r, names, n) {
 export const LOOPS = {
   bedMelee: { lvl: -24, lp: 3200, sec: 7, fill(o, r) { scatter(o, 7, r, ['clang', 'clang', 'clangHeavy', 'hackWood', 'fallMan'], 150); } },
   bedHack: { lvl: -24, lp: 2400, sec: 6.1, fill(o, r) { scatter(o, 6.1, r, ['hackStone', 'hackStone', 'hackWood'], 95); } },
+  // rams and towers on the move: wheels over stones, axles that complain
+  bedWheels: { lvl: -24, lp: 2400, sec: 7.3, fill(o, r) {
+    for (let t = 0; t < 7.2; t += r.in(0.1, 0.26)) { modal(o, t, wood(r.in(95, 170), 0.04, r), r.in(0.1, 0.45)); if (r() < 0.4) modal(o, t, stone(r.in(260, 420), 0.015, r), 0.2); }
+    for (let i = 0; i < 5; i++) creak(o, i * 1.45 + r.in(0, 0.5), r, { dur: r.in(0.5, 1), rate: [r.in(16, 30), r.in(20, 40)], modes: [r.in(180, 260), r.in(420, 620)], gain: 0.4, d: 0.018 });
+    for (let t = 0; t < 7; t += 0.7) noise(o, t, r, { dur: 1.1, gain: 0.8, type: 'lp', f0: 120, f1: 90, att: 0.4 });
+  } },
   // many throats far off: noise through moving vowels
   bedRoar: { lvl: -24, lp: 2600, sec: 8.3, fill(o, r) {
     for (let k = 0; k < 46; k++) {

@@ -19,7 +19,7 @@ async function open() {
 }
 
 // ---------------------------------------------------------------- whole battles
-const MARKS = { surgeWarn: ['surge warning', '#e8a838'], surgeLaunch: ['surge', '#e8553a'], breach: ['breach', '#ff9a7a'], breachClosed: ['breach closed', '#7dd3fc'], commanderDown: ['Commander down', '#ff5a5a'], commanderBack: ['Commander back', '#f0ca72'], defeat: ['defeat', '#ff5a5a'] };
+const MARKS = { surgeWarn: ['surge warning', '#e8a838'], surgeLaunch: ['surge', '#e8553a'], breach: ['breach', '#ff9a7a'], breachClosed: ['breach closed', '#7dd3fc'], caveInStart: ['ground rumbles', '#d8c08a'], finalAssault: ['final assault', '#f0ca72'], commanderDown: ['Commander down', '#ff5a5a'], commanderBack: ['Commander back', '#f0ca72'], defeat: ['defeat', '#ff5a5a'] };
 let playing = null;
 function stop() { if (playing) playing.stop(); endLoop(); }
 
@@ -134,6 +134,11 @@ const GROUPS = [
     ['Surge, orks', 'Drums, horn and the mob (recorded voices)', 'surgeLaunch', [['E'], 'ork']],
     ['Surge warning, undead', 'A bell and the recorded choir', 'surgeWarn', [['N'], 'undead']],
     ['Surge, undead', 'Two tolls and the recorded choir', 'surgeLaunch', [['N'], 'undead']],
+    ['Tunnel about to open', 'New: about 3 seconds before goblins climb out, from where they dig', 'tunnelDig', []],
+    ['The ground rumbles', 'New: six seconds to kill the sappers', 'caveInStart', []],
+    ['Final assault', 'New: every enemy is on the field; your own horns answer', 'finalAssault', []],
+    ['A siege tower comes', 'New: as it enters the field', 'engineSeen', ['tower']],
+    ['A ram comes', 'New: as it enters the field', 'engineSeen', ['ram']],
     ['Wall about to fall', 'New: under a quarter of its strength', 'wallCritical', []],
     ['Breach', 'The wall is down', 'breach', []],
     ['Breach closed', 'Your masons shut the gap', 'breachClosed', []],
@@ -223,6 +228,9 @@ const LOOPS = [
     ['Before the storm, orks', 'Camp drums out in the dark', { mood: 'calm', army: 'ork', lord: 'gorgrak' }],
     ['Before the storm, undead', 'Strings and a far bell', { mood: 'calm', army: 'undead', lord: 'vaelith' }],
     ['Tension', 'A surge is announced, or a breach stands open', { mood: 'tension', army: 'human', lord: 'ironmaw' }],
+    ['A surge builds and breaks, orks', 'New: a drum roll climbs for four seconds; the first beat lands with the charge', { surge: true, army: 'ork', lord: 'gorgrak' }],
+    ['A surge builds and breaks, undead', 'New', { surge: true, army: 'undead', lord: 'vaelith' }],
+    ['A surge builds and breaks, human', 'New', { surge: true, army: 'human', lord: 'ironmaw' }],
     ['Assault: Ironmaw', 'Each warlord has his own call', { mood: 'surge', army: 'human', lord: 'ironmaw' }],
     ['Assault: Vesper', '', { mood: 'surge', army: 'human', lord: 'vesper' }],
     ['Assault: Gorgrak', '', { mood: 'surge', army: 'ork', lord: 'gorgrak' }],
@@ -231,6 +239,9 @@ const LOOPS = [
     ['Assault: Ulka', '', { mood: 'surge', army: 'ork', lord: 'ulka' }],
     ['Assault: Vaelith', '', { mood: 'surge', army: 'undead', lord: 'vaelith' }],
     ['The Keep is falling', 'While the Keep is hit under 35%', { mood: 'last', army: 'human' }],
+  ]],
+  ['Engines on the move', [
+    ['A tower rolls up from the west', 'New: clearer and fuller the closer it gets to your wall', { rolls: true }],
   ]],
   ['The air of each castle', [
     ['Stonekeep', 'Meadow wind and birds', { place: 'plains' }],
@@ -247,7 +258,10 @@ let marks = {};
 try { marks = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { /* none yet */ }
 function writeOut() {
   const of = (v) => Object.keys(marks).filter((k) => marks[k] === v);
-  $('out').value = Object.keys(marks).length ? `KEEP: ${of('keep').join(', ') || '-'}\nCHANGE: ${of('change').join(', ') || '-'}` : '';
+  let moments = [];
+  try { moments = JSON.parse(localStorage.getItem('kr_sound_moments') || '[]'); } catch (e) { /* none yet */ }
+  const said = moments.map((m) => `SOUNDED WRONG: ${m.id || `${m.castle} ${m.director}`} at ${m.t} s, music ${m.mood}: ${m.sounds.slice(-8).map(([ago, n]) => `${n} -${ago}s`).join(', ')}`);
+  $('out').value = [Object.keys(marks).length ? `KEEP: ${of('keep').join(', ') || '-'}\nCHANGE: ${of('change').join(', ') || '-'}` : '', ...said].filter(Boolean).join('\n');
 }
 
 function soundRow([label, note, name, args]) {
@@ -284,8 +298,23 @@ function loopRow([label, note, what]) {
     b.textContent = 'STOP';
     let on = true;
     engine.lead(what.army || 'human', what.lord);
+    engine.reset();
     engine.setPlace(what.place || null);
-    const tick = () => { if (!on) return; engine.frame(null, { scene: what.mood || 'off' }); requestAnimationFrame(tick); };
+    const t0 = performance.now();
+    let told = 0;
+    const tick = () => {
+      if (!on) return;
+      const s = (performance.now() - t0) / 1000;
+      if (what.surge) {
+        if (told === 0 && s > 5) { told = 1; engine.event({ name: 'surgeWarn', args: [['W'], what.army] }); }
+        if (told === 1 && s > 9) { told = 2; engine.event({ name: 'surgeLaunch', args: [['W'], what.army] }); }
+        engine.frame(null, { scene: told === 2 ? 'surge' : 'tension' });
+      } else if (what.rolls) {
+        const u = Math.min(1, s / 14);
+        engine.frame({ cx: 640, cy: 360, keep: 1, segs: [], over: true, engines: [[1, 'tower', 40 + 340 * u, 360, u]] });
+      } else engine.frame(null, { scene: what.mood || 'off' });
+      requestAnimationFrame(tick);
+    };
     looping = () => { on = false; looping = null; b.textContent = 'PLAY'; engine.setPlace(null); engine.frame(null, { scene: 'off' }); };
     tick();
   });

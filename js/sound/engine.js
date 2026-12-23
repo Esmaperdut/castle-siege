@@ -86,8 +86,13 @@ export const CUES = {
   // alarms
   defenderDeath: { s: () => 'fallOurs', gap: 0.25, far: 5 },
   giantFall: { s: () => 'giantFall', duck: [-6, 1.2], far: 2 },
-  caveIn: { s: () => 'caveIn', duck: [-6, 1], far: 2 },
+  caveIn: { s: () => 'caveIn', duck: [-6, 1], far: 2, stops: 'rumble' },
   breach: { s: () => 'breach', duck: [-9, 1.6], far: 2 },
+  tunnelDig: { s: () => 'tunnel', gap: 0.5, duck: [-5, 1], far: 3 },
+  caveInStart: { s: () => 'rumble', duck: [-6, 1.2], far: 2, hold: true },
+  caveInStopped: { s: () => 'wallSaved', far: 2, stops: 'rumble' },
+  finalAssault: { s: () => 'finalCall', gap: 5, duck: [-8, 2.6], far: 0 },
+  engineSeen: { s: (kind) => (kind === 'tower' ? 'towerComes' : 'ramComes'), gap: 3, far: 4 },
   breachClosed: { s: () => 'breachClosed', duck: [-4, 0.8], far: 2 },
   wallCritical: { s: () => 'wallCritical', gap: 3, duck: [-6, 0.9], far: 2 },
   wallSaved: { s: () => 'wallSaved', gap: 3, far: 2 },
@@ -96,7 +101,7 @@ export const CUES = {
   commanderBack: { s: () => 'commanderBack', duck: [-4, 0.6], far: 0 },
   keepFallen: { s: () => 'keepFallen', duck: [-12, 2.4], far: 0 },
   surgeWarn: { s: call('warn'), gap: 1, duck: [-7, 1.4], far: 0, sides: true },
-  surgeLaunch: { s: call('go'), gap: 1, duck: [-8, 1.8], far: 0, sides: true },
+  surgeLaunch: { s: call('go'), gap: 1, duck: [-8, 1.8], far: 0, sides: true, onBeat: true },
   rout: { s: () => 'rout', duck: [-8, 1.6], far: 0 },
   victory: { s: () => 'victory', duck: [-18, 5], far: 0 },
   defeat: { s: () => 'defeat', duck: [-18, 5], far: 0 },
@@ -104,7 +109,7 @@ export const CUES = {
 
 // if the recordings did not load
 const STANDIN = { fallGob: 'fallOrk', fallTroll: 'fallOrk' };
-const SCALE = [0, 2, 4, 7, 9, 12, 14, 16]; // coins climb a D major pentatonic on quick kills
+const SCALE = [0, 3, 5, 7, 10, 12, 15, 17]; // coins climb the music's own scale on quick kills: D F G A C
 const COMBO_S = 1.5;
 const MAX_VOICES = 44;
 export const DEFAULTS = { master: 0.8, battle: 1, alerts: 1, music: 1, scenery: 1, night: false, muted: false };
@@ -116,13 +121,24 @@ const MOODS = ['calm', 'tension', 'surge', 'last'];
 const SURGE_S = 24;   // how long a surge call keeps the music up by itself
 const SETTLE_S = 9;   // quiet needed before the music steps down
 const THUNDER_S = 20; // at least this long between two thunders
+const WARNING_S = 4;  // a surge is announced this long ahead (SURGE_TELEGRAPH)
+const BUILD_S = 1.2;  // at high game speeds what is left is too short for a build-up
 
 /** What the engine reads of a match: called once a frame, never changes anything. */
 export function readGame(g) {
   const c = g.commander;
   const segs = [];
   for (const s of g.castle.segments) segs.push([s.id, g.breached.has(s.id) ? 0 : g.segmentHp[s.id] / s.maxHp, s.x + s.w / 2, s.y + s.h / 2]);
-  return { cx: c.x, cy: c.y, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
+  // rams and towers on their way: how close each is to the wall it wants, 0 to 1
+  const engines = [];
+  for (const e of g.sieges) {
+    if ((e.kind !== 'ram' && e.kind !== 'tower') || e.state !== 'approach' || e.remove || !e.entered) continue;
+    const to = g.segmentById.get(e.segId);
+    const d = to ? Math.hypot(to.x + to.w / 2 - e.x, to.y + to.h / 2 - e.y) : 400;
+    engines.push([e.id, e.kind, e.x, e.y, clamp(1 - (d - 60) / 460, 0, 1)]);
+  }
+  const surge = g.director && g.director.surges ? g.director.surges.find((x) => x.telegraphed && !x.launched) : null;
+  return { cx: c.x, cy: c.y, engines, surgeIn: surge ? surge.at - g.director.elapsed : null, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
 }
 
 /**
@@ -170,7 +186,9 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const music = gain(0);
   const hush = gain(1); // lets the music die away between the title, a match and its end
   const musicSend = gain(0.3);
-  hush.connect(music); music.connect(ducker); music.connect(musicSend);
+  const musicDucker = gain(1); // dips with the battle, but only half as far for a surge call: its first beat must be felt
+  let stage = gain(1); // the piece now playing; a new one gets its own, so that the old can fade by itself
+  stage.connect(hush); hush.connect(music); music.connect(musicDucker); musicDucker.connect(calm); music.connect(musicSend);
   const scenery = gain(0);
   scenery.connect(ducker);
   const clicks = gain(1); // menu sounds stay clear while the battle is muffled by the pause
@@ -295,7 +313,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     const len = v.b.duration / src.playbackRate.value;
     vol *= db(MOOD_DB[mood] || 0);
     const g = gain(vol);
-    src.connect(g); g.connect(hush);
+    src.connect(g); g.connect(stage);
     src.start(at);
     if (!drum && dur < len) { // let go of the note: plucked and struck ones ring on a little
       const rel = name === 'lute' || name === 'chime' ? 0.25 : name === 'pad' ? 0.35 : 0.09;
@@ -305,18 +323,28 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     }
     if (!clock) src.onended = () => g.disconnect();
   }
+  function newStage(t, fade) {
+    stage.gain.setTargetAtTime(0, t, fade);
+    const old = stage;
+    if (!clock) setTimeout(() => old.disconnect(), 6000);
+    stage = gain(1);
+    stage.connect(hush);
+  }
   const composer = createMusic({ play: note, random });
   let mood = 'off';
   let lowerSince = 0;
   let surgeAt = -99;
   let warnAt = -99;
+  let surgeLeft = null; // game seconds until the announced surge
+  let striking = false; // it broke since the last frame
+  let won = false;      // the enemy routs: the fanfares have the field
   let warlord = null;
   function feel(s, t, heat) {
-    if (s.over) return 'off';
+    if (s.over || won) return 'off';
     let want = 'calm';
     if (s.keep < 0.35 && t - keepHitAt < 12) want = 'last';
     else if (t - surgeAt < SURGE_S || heat > 0.8) want = 'surge';
-    else if (t - warnAt < 6 || heat > 0.25 || s.segs.some((x) => x[1] <= 0)) want = 'tension';
+    else if (t - warnAt < 6 || heat > 0.25 || t - keepHitAt < 8 || s.segs.some((x) => x[1] <= 0)) want = 'tension';
     const up = MOODS.indexOf(want) - MOODS.indexOf(mood);
     if (up >= 0) lowerSince = t;
     return up >= 0 || t - lowerSince > SETTLE_S ? want : mood; // rises at once, settles slowly
@@ -329,6 +357,17 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       if (want !== 'off') hush.gain.setValueAtTime(1, Math.max(t, singFrom));
     }
     mood = want;
+    const playing = want !== 'off' && want !== 'title' && want !== 'last' && t >= singFrom;
+    if (striking && playing) { newStage(t, 0.04); composer.strike(t); }
+    striking = false;
+    if (surgeLeft !== null && playing) {
+      const left = surgeLeft / Math.max(0.1, speed);
+      if (composer.climbing || left > BUILD_S) {
+        if (!composer.climbing) newStage(t, 0.35);
+        composer.build(t, left);
+        return;
+      }
+    }
     if (want === 'off' || t >= singFrom) composer.tick(t, want, who, lord);
   }
   let singFrom = 0;
@@ -344,6 +383,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     last[name] = i;
     return have[i];
   }
+  const held = {};   // long sounds that something may cut short
+  const recent = []; // the latest single sounds, for the player's "that sounded wrong"
   const nearness = (e) => (e.x === undefined ? 1 : clamp(1 - (Math.hypot(e.x - ref.x, e.y - ref.y) - 60) / 520, 0, 1));
   const panOf = (x) => clamp((x - CX) / (W / 2), -1, 1) * 0.75;
 
@@ -378,24 +419,34 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     } else if (!clock) src.onended = () => pan.disconnect();
     ends.push(t + b.duration / src.playbackRate.value);
     src.start(t);
+    if (cue.hold) held[name] = g;
+    recent.push({ t, sound: name, event: e.name || '', x: e.x === undefined ? null : Math.round(e.x), y: e.y === undefined ? null : Math.round(e.y) });
+    if (recent.length > 160) recent.splice(0, 80);
     heard.played++;
     heard.by[name] = (heard.by[name] || 0) + 1;
-    if (cue.duck) duck(cue.duck[0], cue.duck[1]);
+    if (cue.duck) duck(cue.duck[0], cue.duck[1], cue.onBeat);
     return true;
   }
 
   let duckUntil = 0;
   let duckTo = 1;
-  function duck(d, hold) {
+  function duck(d, hold, onBeat) {
     const t = now();
-    const to = db(d);
-    if (t < duckUntil && to >= duckTo) return; // already lower for something bigger
+    let to = db(d);
+    if (t < duckUntil && to >= duckTo) { // already lower for something bigger: stay there until both are over
+      to = duckTo;
+      hold = Math.max(hold, duckUntil - t);
+    }
     duckTo = to;
     duckUntil = t + hold;
     const p = ducker.gain;
     p.cancelScheduledValues(t);
     p.setTargetAtTime(to, t, 0.03);
     p.setTargetAtTime(1, t + hold, 0.35);
+    const m = musicDucker.gain;
+    m.cancelScheduledValues(t);
+    m.setTargetAtTime(onBeat ? Math.sqrt(to) : to * 0.8, t, 0.03);
+    m.setTargetAtTime(1, t + hold * 0.7, 0.3);
   }
 
   // ------------------------------------------------------------ what happens in the battle
@@ -407,8 +458,10 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     const cue = CUES[e.name];
     if (!cue) return;
     heard.asked++;
-    if (e.name === 'surgeLaunch') surgeAt = now();
-    if (e.name === 'surgeWarn') warnAt = now();
+    if (e.name === 'surgeLaunch') { surgeAt = now(); surgeLeft = null; striking = true; }
+    if (e.name === 'finalAssault') surgeAt = now(); // the horns first, the music on its next bar
+    if (e.name === 'surgeWarn') { warnAt = now(); surgeLeft = WARNING_S; }
+    if (e.name === 'rout') won = true;
     if (cue.k) queue.push(e);
     else fire(e, cue);
   }
@@ -434,6 +487,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     }
     if (cue.rate) opt.rate = cue.rate(...args);
     if (cue.foe && args[0] === 'foe') opt.db = cue.foe;
+    if (cue.stops && held[cue.stops]) held[cue.stops].gain.setTargetAtTime(0, t, 0.12);
     if (!voicePlay(cue.s(...args), e, cue, opt)) return false;
     lastAt[e.name] = t;
     return true;
@@ -499,6 +553,24 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     }
   }
 
+  // rams and towers: announced as they come into sight, then heard rolling nearer
+  const seen = new Map(); // engine id -> where it was
+  let wheels = 0;
+  let wheelsPan = 0;
+  function engines(list, t, dt) {
+    let near = 0;
+    let pan = 0;
+    for (const [id, kind, x, y, close] of list) {
+      const was = seen.get(id);
+      if (!was) { seen.set(id, { x, y, at: t }); fire({ name: 'engineSeen', args: [kind], x, y }, CUES.engineSeen); continue; }
+      if (Math.hypot(x - was.x, y - was.y) > 0.5) { was.x = x; was.y = y; was.at = t; }
+      if (t - was.at < 0.6 && 0.2 + 0.8 * close > near) { near = 0.2 + 0.8 * close; pan = panOf(x); }
+    }
+    wheels += (near - wheels) * (1 - Math.exp(-dt / 0.5));
+    if (near) wheelsPan += (pan - wheelsPan) * (1 - Math.exp(-dt / 0.4));
+  }
+
+  let activeAt = 0;
   /** s: what readGame() returns, or null. scene: 'title', or a mood to hold (listening page). */
   function frame(s, { paused = false, speed: sp = 1, scene = 'off' } = {}) {
     const t = now();
@@ -508,6 +580,14 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     if (s && !paused) watch(s, t);
     const dt = lastFrame === null ? 0.016 : clamp(t - lastFrame, 0, 0.25);
     lastFrame = t;
+    if (!paused) {
+      activeAt = t;
+      engines((s && s.engines) || [], t, dt);
+      if (surgeLeft !== null) {
+        surgeLeft = s && s.surgeIn != null ? s.surgeIn : surgeLeft - dt * speed;
+        if (surgeLeft < -1.5) surgeLeft = null; // it never came
+      }
+    }
     const share = 1 - Math.exp(-dt / 0.9);
     for (const k in level) {
       // events a second, smoothed: rises with the fight, dies away in a second or two
@@ -523,6 +603,12 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       bedAt = t;
       bed('melee', level.melee, 26, -4.5, t);
       bed('hack', level.hack, 30, -8, t);
+      if (beds.wheels) {
+        const w = beds.wheels;
+        w.g.gain.setTargetAtTime(wheels < 0.02 || paused ? 0 : db(-6 - 16 * (1 - wheels)), t, 0.2);
+        w.lp.frequency.setTargetAtTime(400 + 1800 * wheels, t, 0.3);
+        w.pan.pan.setTargetAtTime(wheelsPan, t, 0.3);
+      }
       const roar = level.roar + 0.25 * level.melee + 0.1 * level.hack;
       const mob = army === 'ork' && beds.roarork;
       const dead = army === 'undead' && beds.roardead;
@@ -559,6 +645,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       for (const k in level) { level[k] = 0; energy[k] = 0; lean[k] = 0; }
       for (const k in lastAt) delete lastAt[k];
       surgeAt = warnAt = -99;
+      surgeLeft = null; striking = false; won = false;
+      seen.clear(); wheels = 0;
     },
     /** Whose music it is: decides the drums, the scale and the call that announces a surge. */
     lead(faction, lord) { army = faction; warlord = lord; },
@@ -576,6 +664,14 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     },
     afar,
     get mood() { return mood; },
+    /** What was heard in the last seconds before now (or before the pause), newest last. */
+    recent(sec = 8) {
+      return {
+        mood, night: cfg.night, speed,
+        beds: Object.fromEntries([...Object.entries(level), ['wheels', wheels]].map(([k, v]) => [k, +v.toFixed(2)])),
+        sounds: recent.filter((x) => x.t > activeAt - sec && x.t <= activeAt + 0.1).map(({ t, ...x }) => ({ ago: +(activeAt - t).toFixed(2), ...x })),
+      };
+    },
     get ready() { return Object.keys(bank).length; },
   };
 }

@@ -49,6 +49,8 @@ export function createMusic({ play, random = Math.random }) {
   let parts = 0;       // how many since the mood began
   let restBars = 0;
   let fresh = true;
+  let climb = null;    // the build-up to an announced surge
+  let hit = false;     // the next bar is the surge breaking
 
   /** A melody of eight bars from one two-bar idea: said, answered, said again, brought home. */
   function melody(prog, lo, hi) {
@@ -137,9 +139,30 @@ export function createMusic({ play, random = Math.random }) {
   }
 
   return {
+    /** A surge breaks in `left` seconds: called every frame until it does. A drum roll and strings that climb. */
+    build(t, left) {
+      const end = t + left;
+      if (!climb) {
+        climb = { next: t + 0.05, total: Math.max(left, 0.1), i: 0 };
+        part = null; restBars = 0;
+        play('pad', 38, t + 0.05, left, 0.6);
+        play('pad', 45, t + 0.05, left, 0.45);
+      }
+      while (climb.next < t + AHEAD && climb.next < end - 0.12) { // a breath of silence before the blow
+        const u = Math.max(0, Math.min(1, 1 - (end - climb.next) / climb.total));
+        const i = climb.i++;
+        if (i % 2 === 0 || u > 0.45) play('taiko', 0, climb.next + rnd(0, 0.01), 1, 0.1 + 0.75 * u * u);
+        play('short', [38, 38, 41, 43, 45, 48, 50, 53, 57][Math.floor(u * 8.99)] + (i % 2 ? 12 : 0), climb.next, 0.16, 0.2 + 0.6 * u);
+        climb.next += BEAT / 4;
+      }
+    },
+    /** The surge breaks now: a new bar on this very beat. */
+    strike(t) { climb = null; part = null; mood = ''; restBars = 0; next = t; hit = true; },
+    get climbing() { return !!climb; },
     get mood() { return restBars > 0 ? 'rest' : mood; },
     tick(t, want, army, warlord) {
-      if (want === 'off') { mood = 'off'; part = null; next = null; restBars = 0; return; }
+      climb = null;
+      if (want === 'off') { hit = false; mood = 'off'; part = null; next = null; restBars = 0; return; }
       if (next === null || next < t - 1) next = t + 0.12; // first bar, or the page was asleep
       if (t + AHEAD < next) return;
       if (want !== mood) { mood = want; part = null; parts = 0; restBars = 0; fresh = true; }
@@ -148,6 +171,7 @@ export function createMusic({ play, random = Math.random }) {
       if (fresh && mood === 'calm') { fresh = false; restBars = 1; next += BAR; return; }
       fresh = false;
       if (!part) { part = compose(army, warlord); bar = 0; }
+      if (hit) { hit = false; for (const ins of ['taiko', 'taiko', 'frame']) play(ins, 0, next, 1, 1); play('chime', 62, next, 6, 0.5); play('short', 38, next, 0.5, 1); }
       writeBar(next, army);
       next += BAR;
       if (++bar === 8) {

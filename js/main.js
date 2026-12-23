@@ -117,7 +117,7 @@ function legendItems() {
   });
   items.push(
     ['Shift', 'Show Ranges'], ['[ ]', 'Game Speed'], ['C', 'Codex'],
-    ['M', 'Mute'], ['P', 'Pause'], ['R', 'Restart'], ['G', 'Debug overlay'],
+    ['M', 'Mute'], ['N', 'That sounded wrong'], ['P', 'Pause'], ['R', 'Restart'], ['G', 'Debug overlay'],
   );
   return items;
 }
@@ -669,6 +669,27 @@ function toggleMute() {
   if (!muted) audio.uiClick();
 }
 
+// N: "that sounded wrong". Keeps the moment and what was just heard, in the match log and in this
+// browser (tests/sound-lab.html lists them). Nothing in the match changes.
+const LS_MOMENTS = 'kr_sound_moments';
+let markTimer = 0;
+function markSound() {
+  const heard = audio.recent();
+  if (!game || !heard) return;
+  const { master, battle, alerts, music, scenery, muted } = audio.settings;
+  matchLog.mark(game, 'sound', { ...heard, volumes: { master, battle, alerts, music, scenery, muted } });
+  try {
+    const list = JSON.parse(localStorage.getItem(LS_MOMENTS) || '[]');
+    list.push({ id: matchLog.id, castle: game.castle.id, director: game.directorId, t: Math.round(game.time * 10) / 10, mood: heard.mood, sounds: heard.sounds.map((x) => [x.ago, x.sound]) });
+    localStorage.setItem(LS_MOMENTS, JSON.stringify(list.slice(-30)));
+  } catch (e) { /* private mode */ }
+  const el = document.getElementById('soundMark');
+  el.textContent = 'SOUND MOMENT MARKED';
+  show(el, true);
+  clearTimeout(markTimer);
+  markTimer = setTimeout(() => show(el, false), 1400);
+}
+
 function buildPaceToggle() {
   for (const b of document.querySelectorAll('.pace-btn[data-pace]')) {
     b.addEventListener('click', () => {
@@ -962,6 +983,10 @@ function handlePress(code) {
   }
   if (code === 'KeyM') {
     toggleMute();
+    return;
+  }
+  if (code === 'KeyN') {
+    markSound();
     return;
   }
   if (code === 'KeyP' || code === 'Escape') {

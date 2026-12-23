@@ -767,6 +767,7 @@ function grubnakPersona(director, g, rand) {
       return;
     }
     st.tunnels.push({ x: p.x, y: p.y, t: delay, puffT: 0, spawn, segId: seg.id });
+    sfxAt(g, p, 'tunnelDig');
     emitPopup(g.fx, p.x, p.y - 20, 'TUNNEL!', '#d8c08a', 11, { priority: true });
     emitRing(g.fx, p.x, p.y, { r0: 4, r1: 30, life: 0.8, color: 'rgba(150, 120, 80, 0.9)', width: 3 });
   }
@@ -798,6 +799,7 @@ function grubnakPersona(director, g, rand) {
 
   function startCaveIn(seg) {
     st.caveIn = { segId: seg.id, t: 6, puffT: 0 };
+    sfxAt(g, { x: seg.x + seg.w * 0.5, y: seg.y + seg.h * 0.5 }, 'caveInStart');
     st.dig = 0;
     const name = SIDE_NAMES[seg.side] || seg.side;
     g.surgeWarn = { name: `CAVE-IN! ${seg.name} — kill the sappers!`, sides: [seg.side], t: 6 };
@@ -813,6 +815,7 @@ function grubnakPersona(director, g, rand) {
     const cx = seg.x + seg.w * 0.5;
     const cy = seg.y + seg.h * 0.5;
     if (!sapperDigNear(seg)) {
+      sfxAt(g, { x: cx, y: cy }, 'caveInStopped');
       emitPopup(g.fx, cx, cy - 24, 'TUNNEL COLLAPSED — SAFE!', '#b8e0a0', 12, { priority: true });
       toast(g, 'CAVE-IN STOPPED', 'No sappers left to finish the shaft', '#b8e0a0');
       say('fizzle', { force: true, mood: 'grumble' });

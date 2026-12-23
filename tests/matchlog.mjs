@@ -42,6 +42,15 @@ console.log(`code: ${code.branch}@${code.commit}${code.dirty && code.dirty.lengt
   + `${code.hash ? `  (js ${code.hash}: node tests/replay.mjs ${id})` : '  (no replay: recorded before code snapshots)'}  port ${meta.port}`);
 console.log(`${snaps.length} snapshots, ${snaps.length ? snaps[0].t : 0}-${snaps.length ? snaps[snaps.length - 1].t : 0} s; marks: ${marks.map((m) => `${m.what || m.kind + ':' + m.result}@${m.t}`).join(', ') || 'none'}`);
 
+// moments the player marked with N: "that sounded wrong"
+for (const m of marks.filter((x) => x.what === 'sound')) {
+  const n = {};
+  for (const x of m.sounds || []) n[x.sound] = (n[x.sound] || 0) + 1;
+  console.log(`sounded wrong @${m.t}  music ${m.mood}  speed ${m.speed}${m.night ? '  night' : ''}  beds ${JSON.stringify(m.beds)}`);
+  console.log(`  ${(m.sounds || []).map((x) => `-${x.ago}s ${x.sound}`).join(', ')}`);
+  console.log(`  counts ${JSON.stringify(n)}  volumes ${JSON.stringify(m.volumes)}`);
+}
+
 // per-unit track: [t, x, y, layer, row]
 const tracks = new Map();
 for (const s of snaps) {

@@ -242,6 +242,7 @@ export function stepGame(g, dt) {
   if (!g.finalStand && spawnDone) {
     g.finalStand = true;
     if (rem > ROUT_THRESHOLD) {
+      sfx(g, 'finalAssault');
       toast(g, 'FINAL ASSAULT ON THE FIELD!', `Break the assault — survivors rout at ${ROUT_THRESHOLD} or fewer (${rem} left)`, '#f0ca72');
     }
   }
