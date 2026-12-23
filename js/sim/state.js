@@ -70,6 +70,13 @@ export function noteMeleeHit(g, d, inv) {
   d._hitFrom = Math.hypot(inv.x - d.x, inv.y - d.y);
 }
 
+/** Bowman `d` was hit by a shot of `inv`'s: he shoots back at the first to hit him, until that one stops. */
+export function noteShot(g, d, inv) {
+  if (d._shotBy && d._shotBy !== inv && g.time - d._shotT < 4) return;
+  d._shotBy = inv;
+  d._shotT = g.time;
+}
+
 /** How far defender `d` may strike `foe` by fighting back (0 = not fighting back). */
 export function fightBackReach(g, d, foe) {
   if (!foe || d._hitBy !== foe.id || g.time - (d._hitT ?? -9) > FIGHT_BACK_S) return 0;
@@ -217,6 +224,9 @@ export function nearestLiveKeep(g, x, y) {
   return best || g.keeps[0];
 }
 
+/** Where a defender goes when he has nothing to do: his post, or for a mason his place behind a breach. */
+export const homeOf = (d) => (d.cfg.repair && d._guard) || { x: d.postX, y: d.postY };
+
 export function setFacing(g, u, f) {
   if (u.facing === f) return;
   if (u !== g.commander && g.time - (u._faceAt ?? -1) < 0.14) return;
@@ -305,6 +315,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     segmentHp,
     rebuildProgress,
     repairBuckets: {},
+    patched: {}, // breaches the masons shut with timber, until mended whole
     segDmg,
     breached: new Set(),
     // every hold (one Keep on most maps): own HP, door and income; g.keepHp/keepMaxHp are the totals

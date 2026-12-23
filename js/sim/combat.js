@@ -10,7 +10,7 @@ import { newPostNear } from './defenders.js';
 import {
   nid, sfx, getSegment, getSlot, getInvader, engineOnBreach,
   addGold, toast, endMatch,
-  keepStateOf, liveKeeps, syncKeepTotals,
+  keepStateOf, liveKeeps, syncKeepTotals, noteShot,
 } from './state.js';
 import { dropIntoBreach } from './movement.js';
 
@@ -96,6 +96,7 @@ export function fireProjectile(g, from, aim, kind, dmg, opts = {}) {
     poison: opts.poison || null,
     chill: opts.chill || null,
     pierce: opts.pierce || null,
+    owner: from,
     targetRef: aim.entity || null,
     targetKind: opts.targetKind || (aim.kind === 'siege' ? 'siege' : 'unit'),
     segId: opts.segId || null,
@@ -177,6 +178,7 @@ export function projectileImpact(g, p) {
   }
 
   const t = p.targetRef;
+  if (p.faction === 'invader' && isAliveTarget(t) && t.cfg && t.cfg.ranged) noteShot(g, t, p.owner);
   if (p.kind === 'greenbolt') {
     // Shaman bolt: bursts in a green splash that hurts every defender caught in it.
     const r = p.splash || 28;
@@ -613,6 +615,7 @@ export function damageSegment(g, segId, amount) {
   if (next <= 0) {
     g.breached.add(segId);
     if (g.rebuildProgress) g.rebuildProgress[segId] = 0;
+    delete g.patched[segId];
     if (g.repairBuckets) delete g.repairBuckets[`${segId}:rebuild`];
     if (g.nav) g.nav.markDirty();
     evacuateBreachedRampart(g, seg);

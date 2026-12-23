@@ -32,7 +32,7 @@ function unitShape(fields) {
 
 const INVADERS = unitShape([
   '_x0', '_y0', '_held', '_heldT', '_hdx', '_hdy', '_prog', '_pace', '_legs', '_leanX', '_leanY', '_side', '_sideT',
-  '_giveUpId', '_giveUpT', '_outUntil', '_squeezeT', '_netT', '_netX', '_netY', '_wedged', '_waitT',
+  '_giveUpId', '_giveUpT', '_outUntil', '_waitFor', '_past', '_cameBy', '_squeezeT', '_netT', '_netX', '_netY', '_wedged', '_waitT',
   'hackWait', '_room', '_roomT', '_roomX', '_roomY', '_wantX', '_wantY', '_wedgeX',
   '_wedgeY', '_wedgeT', '_wedgeAt', '_steerVx', '_steerVy', '_steerAt', '_animX',
   '_animY', '_animV', 'animState',
@@ -56,7 +56,7 @@ const INVADERS = unitShape([
 // ('garrison' first: the garrison's units are made with it, the others get it here)
 const DEFENDERS = unitShape([
   '_x0', '_y0', '_held', '_heldT', '_hdx', '_hdy', '_prog', '_pace', '_legs', '_side', '_sideT', '_wedged',
-  '_squeezeT', '_steerAt', '_netT', '_netX', '_netY', '_shoveV', '_shoveT', '_shoveX', '_shoveY', '_yieldT', '_workT', '_foughtT', '_front', '_frontT', '_cameBy', '_slipSide', '_slipT',
+  '_squeezeT', '_steerAt', '_netT', '_netX', '_netY', '_shoveV', '_shoveT', '_shoveX', '_shoveY', '_yieldT', '_workT', '_workId', '_foughtT', '_front', '_frontT', '_leftKey', '_leftT', '_guard', '_waitFor', '_past', '_shotBy', '_shotT', '_slipSide', '_slipT',
   'garrison', 'routeT', 'stuckT', '_animX', '_animY', '_animV', 'animState', '_combatTargetPt',
   '_faceAt', 'repairRoute', 'repairWalk', '_hitBy', '_hitT', '_hitFrom', 'activeRepairId',
   'repairSegId', 'repairNavVer', 'chillT', 'chillMul', '_repairKeepId',

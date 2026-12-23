@@ -1,8 +1,8 @@
 // js/breachArt.js
 // Woodcut art for destroyed walls and gates: a collapsed section with broken, stepped wall
 // ends, a rubble talus spilling out of both faces and fallen merlons; gates add smashed door
-// leaves, splinters and a bent iron grate. The image stays the same while masons rebuild;
-// only drawRebuildTag shows their progress.
+// leaves, splinters and a bent iron grate. The masons shut it with timber laid over that image
+// (drawTimberPatch); drawWallBar shows a wall's strength.
 
 import { WALL_FACE_H, breachInsets } from './castles.js';
 
@@ -270,34 +270,73 @@ export function drawBreachRubble(ctx, castle, seg) {
   ctx.restore();
 }
 
-/** Rebuild notice, centred on the breach,
- *  drawn as a parchment ribbon with an engraved azure label and a progress fill along its foot.
- *  An open breach has no marker: the rubble says it all. */
-export function drawRebuildTag(ctx, seg, pct) {
-  const cx = seg.x + seg.w / 2, cy = seg.y + seg.h / 2;
-  const label = `REBUILD ${Math.round(pct * 100)}%`;
+/**
+ * The masons' timber patch over a breach: palisade stakes on the outer face and a plank deck
+ * behind them, laid from both broken ends to the middle. `k` 0..1 = how much is laid.
+ * `stone` 0..1 = how much of it masonry has replaced since, again from the ends.
+ */
+export function drawTimberPatch(ctx, castle, seg, k, stone = 0) {
+  if (k <= 0) return;
+  const pal = PAL[castle.biome] || PAL.plains;
+  const { L, T, face, m } = frameFor(seg);
+  const rng = mulberry32(seg.x * 13 + seg.y * 7 + 3);
+  const ins = breachInsets(seg), W = 8, n = Math.max(2, Math.round((L - ins[0] - ins[1] + 6) / W)), w = (L - ins[0] - ins[1] + 6) / n, u0 = ins[0] - 3;
+  const laid = k * n / 2, gone = stone * n / 2;
   ctx.save();
-  ctx.font = 'bold 8.5px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const w = Math.max(56, ctx.measureText(label).width + 16), h = 16;
-  const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2;
-  // ribbon tails
-  for (const s of [-1, 1]) {
-    const ex = s < 0 ? x0 : x1;
-    inkPoly(ctx, [ex, y0 + 3, ex + s * 7, y0 + 3, ex + s * 4, cy + 2, ex + s * 7, y1 + 1, ex, y1 + 1], '#c9b98f', 1);
+  ctx.transform(...m);
+  const v0 = Math.max(4, face), v1 = T - 2;
+  for (let i = 0; i < n; i++) {
+    const e = Math.min(i, n - 1 - i);
+    const j = [rng(), rng(), rng(), rng()];
+    if (e >= laid || e < gone) continue;
+    const u = u0 + i * w, last = k < 1 && e + 1 > laid ? laid - e : 1;
+    // deck plank across the wall's thickness (the one being laid is still short)
+    const a = v0 + j[0] * 3, b = a + (v1 + j[1] * 3 - a) * last;
+    ctx.fillStyle = 'rgba(23, 17, 10, 0.3)';
+    ctx.fillRect(u + 1.4, a + 1.6, w - 0.6, b - a);
+    const deck = rectPts(u + 0.3, a, w - 0.6, b - a);
+    inkPoly(ctx, deck, j[2] < 0.5 ? pal.woodL : pal.wood, 1.2);
+    hatch(ctx, deck, 3.4, 0.22, 0.12, 0.6);
+    // pointed stake on the outer face
+    const y0 = -5 - j[3] * 3, y1 = v0 + 3;
+    inkPoly(ctx, [u + 0.8, y1, u + 0.8, y0 + 5, u + w / 2, y0, u + w - 0.8, y0 + 5, u + w - 0.8, y1], j[2] < 0.5 ? pal.wood : pal.woodL, 1.3);
   }
-  ctx.fillStyle = 'rgba(23, 17, 10, 0.35)';
-  ctx.fillRect(x0 + 1.5, y0 + 2, w, h);
-  inkPoly(ctx, [x0, y0, x1, y0, x1, y1, x0, y1], '#eadfc0', 1.3);
-  // progress fill along the foot of the ribbon
-  ctx.fillStyle = '#2c4b80';
-  ctx.fillRect(x0 + 2, y1 - 4, (w - 4) * pct, 2.4);
-  ctx.strokeStyle = 'rgba(23, 17, 10, 0.6)';
-  ctx.lineWidth = 0.6;
-  ctx.strokeRect(x0 + 2, y1 - 4, w - 4, 2.4);
-  ctx.fillStyle = '#2c4b80';
-  ctx.fillText(label, cx, cy - 1.2);
+  // cross beams, spiked down
+  const beams = (a, b) => {
+    if (b - a < 6) return;
+    for (const v of [v0 + (v1 - v0) * 0.28, v0 + (v1 - v0) * 0.78]) {
+      inkPoly(ctx, rectPts(a, v - 2, b - a, 4.2), pal.wood, 1.2);
+      ctx.fillStyle = '#3a3a3e';
+      for (let u = a + 4; u < b - 2; u += w * 2) ctx.fillRect(u, v - 0.8, 1.8, 1.8);
+    }
+  };
+  const p = Math.floor(laid) * w, q = gone * w, end = u0 + n * w;
+  if (k >= 1) beams(u0 + q, end - q);
+  else { beams(u0 + q, u0 + p); beams(end - p, end - q); }
   ctx.restore();
 }
 
+/**
+ * A wall's or gate's strength: one slim bar along its yard side, where nobody fights while it
+ * stands, over everyone. A breach being closed shows the same bar filling up to the notch
+ * (`notch`: the share of strength at which it is shut again).
+ */
+export function drawWallBar(ctx, seg, pct, { notch = 0, time = 0 } = {}) {
+  const across = seg.side === 'N' || seg.side === 'S';
+  const len = Math.max(40, Math.min(76, (across ? seg.w : seg.h) * 0.62)), H = 6;
+  const cx = seg.x + seg.w / 2, cy = seg.y + seg.h / 2, off = H / 2 + 1;
+  ctx.save();
+  if (seg.side === 'N') ctx.translate(cx, seg.y + seg.h - 9); // (on the parapet: masons stand close below it)
+  else if (seg.side === 'S') ctx.translate(cx, seg.y - off);
+  else { ctx.translate(seg.side === 'W' ? seg.x + seg.w + off : seg.x - off, cy); ctx.rotate(-Math.PI / 2); }
+  const low = pct < 0.25 && !notch;
+  const col = notch ? '#6fa8dc' : pct > 0.5 ? '#6cc05c' : pct > 0.25 ? '#f0ab35' : '#e2493a';
+  if (low) { ctx.fillStyle = `rgba(226, 73, 58, ${(0.35 + 0.3 * Math.sin(time * 8)).toFixed(3)})`; ctx.fillRect(-len / 2 - 4, -H / 2 - 4, len + 8, H + 8); }
+  ctx.fillStyle = '#17110a'; ctx.fillRect(-len / 2 - 1.6, -H / 2 - 1.6, len + 3.2, H + 3.2);
+  ctx.fillStyle = '#efe4c6'; ctx.fillRect(-len / 2 - 0.6, -H / 2 - 0.6, len + 1.2, H + 1.2);
+  ctx.fillStyle = '#3a3026'; ctx.fillRect(-len / 2, -H / 2, len, H);
+  ctx.fillStyle = col; ctx.fillRect(-len / 2, -H / 2, len * pct, H);
+  ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(-len / 2, -H / 2, len * pct, 1.6);
+  if (notch) { ctx.fillStyle = '#efe4c6'; ctx.fillRect(-len / 2 + len * notch - 0.9, -H / 2 - 2.6, 1.8, H + 5.2); }
+  ctx.restore();
+}

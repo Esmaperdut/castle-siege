@@ -3,10 +3,11 @@
 // geometry debug overlay, and deterministic PRNG helper shared with js/woodcutTerrain.js.
 
 import { WALL_FACE_H } from './castles.js';
-import { drawBreachRubble } from './breachArt.js';
+import { BREACH_SHUT } from './config.js';
+import { drawBreachRubble, drawTimberPatch } from './breachArt.js';
 
 const _rubbleCache = new WeakMap();
-/** The breach art (js/breachArt.js) baked once per segment; it never changes while rebuilding. */
+/** The breach art (js/breachArt.js) baked once per segment; the masons' timber is drawn over it. */
 function getBakedRubble(castle, seg) {
   let bySeg = _rubbleCache.get(castle);
   if (!bySeg) {
@@ -158,11 +159,13 @@ function drawHornDamage(ctx, k, kPct, time) {
  * Draws dynamic per-frame castle visuals on top of the baked map:
  * - Waving royal blue Keep flag
  * - Progressive wall/gate cracks (<70% and <35% HP)
- * - Collapsed rubble section (js/breachArt.js) when segment HP === 0
+ * - Collapsed rubble section (js/breachArt.js) when segment HP === 0, the timber masons lay
+ *   over it, and the stone that replaces the timber
+ * (Health bars are drawn over the units: see drawWallBars in js/render.js)
  */
 export function drawCastleDynamic(ctx, castle, state = {}) {
   const {
-    time = 0, segmentHp = {}, breached = null,
+    time = 0, segmentHp = {}, breached = null, rebuildProgress = {}, patched = {},
     keepHpPct = 1, keepHit = false,
   } = state;
   // 1. Segment cracks and open breaches
@@ -174,9 +177,24 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
 
     ctx.save();
     if (isBreached) {
-      // Collapsed section; it looks the same while masons rebuild (progress is the HUD tag)
+      // Collapsed section, with as much timber over it as the masons have laid
       const baked = getBakedRubble(castle, seg);
       ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
+      drawTimberPatch(ctx, castle, seg, Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT)));
+    } else if (patched[seg.id]) {
+      // shut with timber: the stronger it gets, the more of it is stone again, from both ends
+      // (an inner gate is an opening with doors: it keeps its timber until it is whole)
+      const stone = seg.inner ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT));
+      const baked = getBakedRubble(castle, seg);
+      const across = seg.side === 'N' || seg.side === 'S';
+      const cut = (stone * (across ? seg.w : seg.h)) / 2;
+      const spill = stone > 0 ? 0 : baked.pad;
+      ctx.beginPath();
+      if (across) ctx.rect(seg.x + cut - spill, seg.y - baked.pad, seg.w - 2 * (cut - spill), baked.h);
+      else ctx.rect(seg.x - baked.pad, seg.y + cut - spill, baked.w, seg.h - 2 * (cut - spill));
+      ctx.clip();
+      ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
+      drawTimberPatch(ctx, castle, seg, 1, stone);
     } else {
       // Progressive stone cracks
       const cx = seg.x + seg.w * 0.5;
@@ -199,15 +217,6 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
         ctx.lineTo(cx + 16, cy + 2);
       }
       ctx.stroke();
-
-      // Tiny clean HP bar on damaged segment
-      const bw = 42;
-      const bx = cx - bw * 0.5;
-      const by = seg.y - 8;
-      ctx.fillStyle = 'rgba(20, 16, 12, 0.78)';
-      ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
-      ctx.fillStyle = pct > 0.5 ? '#5cb85c' : pct > 0.25 ? '#e8a838' : '#d9483b';
-      ctx.fillRect(bx, by, bw * pct, 4);
     }
     ctx.restore();
   }

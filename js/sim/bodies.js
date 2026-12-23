@@ -4,7 +4,7 @@
 // takes all the wishes of the tick and settles them together:
 //   1. bodies never overlap (one gap, the BODY SPACING rule);
 //   2. a unit held up stands behind the one ahead (the way round is the crowd map's to find,
-//      sim/crowd.js);
+//      sim/crowd.js); two that wait for one another turn their shoulders and pass;
 //   3. where the two sides meet it is one contest per front: all who press on it, however deep,
 //      against all who stand in it, and the line as a whole gives ground by the difference;
 //   4. the legs follow the body: walking or standing by its real pace, whatever the AI says.
@@ -12,6 +12,7 @@ import { bodyRadius, unitMass, MOVE } from '../config.js';
 import { resolveDefenderMovement, isOnCourtyardFloor, isOnRampartSurface, isPointInZone, getZoneById } from '../castles.js';
 import { crowdMayPlace, roomOf } from './movement.js';
 import { openFor } from './flow.js';
+import { homeOf } from './state.js';
 
 export const BODY = {
   gap: 4,          // px always kept between two bodies (g.rules.bodyGap overrides it)
@@ -99,16 +100,17 @@ const defendersSide = (g) => ({
     if (zone && !(d.zoneTarget && d.zoneTarget.crossSeam) && !isPointInZone(g.castle, zone, x, y, 12) && isPointInZone(g.castle, zone, d._x0, d._y0, 12)) return false;
     const t = d.attacking && d._combatTargetPt;
     // at rest the line spreads out only as far as each still counts as at his post
-    if (!t && !d.zoneTarget && Math.hypot(x - d.postX, y - d.postY) > Math.max(HOME, Math.hypot(d._x0 - d.postX, d._y0 - d.postY))) return false;
+    const h = homeOf(d);
+    if (!t && !d.zoneTarget && Math.hypot(x - h.x, y - h.y) > Math.max(HOME, Math.hypot(d._x0 - h.x, d._y0 - h.y))) return false;
     return !t || Math.hypot(x - t.x, y - t.y) <= Math.max(t.maxR, Math.hypot(d._x0 - t.x, d._y0 - t.y));
   },
   comfort: () => 0,
   firm: (d) => !!(d.cfg.ranged || d.cfg.repair), // at his post, or at work on a wall
   speed: (d) => (d.cfg && d.cfg.marchSpeed) || 78,
   stall: { t: 0.5, d: 12 },
-  // a friend in the way on a narrow wall-walk: he squeezes past
+  // a friend in the way on a narrow wall-walk, or of a guard going to his place: he squeezes past
   unstick(d, t) {
-    if (t < 0.35 || (d.zoneTarget && !(d.route && d.route.length))) return false; // (in the line he waits behind the others)
+    if (t < 0.35 || (d.zoneTarget && d.zoneTarget.kind !== 'guard' && !(d.route && d.route.length))) return false; // (in the line he waits behind the others)
     d._squeezeT = g.time + 0.4;
     return true;
   },
@@ -149,6 +151,8 @@ function settleSide(g, us, side, dt, presses) {
     if (LEN[i]) { HX[i] = dx / len; HY[i] = dy / len; }
     CMF[i] = side.comfort(u);
     SQ[i] = g.time < (u._squeezeT || 0) ? 1 : 0;
+    if (!SQ[i]) u._past = null;
+    if (!u._held) u._waitFor = null;
   }
 
   // neighbours, found once a tick
@@ -179,7 +183,13 @@ function settleSide(g, us, side, dt, presses) {
   // who may shoulder j aside: a much heavier walker, and one let out of a crowd (below)
   const shoulders = (i, j) => !us[j].attacking && (M[i] >= M[j] * B.shoulder || g.time < (us[i]._outUntil || 0));
 
-  const opposed = (i, j) => LEN[i] && LEN[j] && HX[i] * HX[j] + HY[i] * HY[j] < -0.3;
+  const opposed = (i, j) => LEN[i] && LEN[j] && (HX[i] * HX[j] + HY[i] * HY[j] < -0.3 || us[i]._past === us[j].id || us[j]._past === us[i].id);
+  // does the one i waits for wait, in the end, for i? Then neither would ever move
+  const waitsOnMe = (i, a) => {
+    let u = us[a];
+    for (let k = 0; u && u._held && k < 12; k++) { if (u === us[i]) return true; u = u._waitFor; }
+    return false;
+  };
 
   // the bodies ahead of i that stand, or are held up themselves, within `more` px of touching
   const ahead = (i, more, cone = AHEAD) => {
@@ -219,8 +229,13 @@ function settleSide(g, us, side, dt, presses) {
     if (u._held) {
       const turned = u._hdx * HX[i] + u._hdy * HY[i] < 0.2;
       let a = turned ? -1 : ahead(i, B.restart + CMF[i], u._wedged ? WEDGED : AHEAD);
-      // two crowds have met and stopped face to face: these two turn their shoulders and swap
-      if (a >= 0 && side.swaps && g.time - u._heldT > 1 && opposed(i, a)) {
+      u._waitFor = a >= 0 ? us[a] : null;
+      const mutual = a >= 0 && g.time - u._heldT > 0.5 && waitsOnMe(i, a);
+      if (mutual && !side.swaps) { u._squeezeT = g.time + 0.6; u._held = false; u._prog = 1; stand[i] = 0; SQ[i] = 1; a = -1; }
+      // two crowds have met and stopped face to face, or two wait for one another: these two
+      // turn their shoulders and swap
+      if (a >= 0 && side.swaps && (mutual || (g.time - u._heldT > 1 && opposed(i, a)))) {
+        u._past = us[a].id;
         for (const q of [i, a]) { us[q]._squeezeT = g.time + 0.8; us[q]._held = false; us[q]._prog = 1; stand[q] = 0; SQ[q] = 1; }
         a = -1;
       }

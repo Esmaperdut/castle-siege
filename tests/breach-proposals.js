@@ -1,15 +1,17 @@
 // tests/breach-proposals.js
-// Breach art review page: every castle's destroyed walls/gates, open and being rebuilt,
+// Breach art review page: every castle's destroyed walls/gates, open, being shut and mended,
 // drawn with the real game code (js/terrain.js + js/breachArt.js).
 
 import { bakeAnyCastleBase } from '../js/artStyle.js';
 import { drawCastleDynamic } from '../js/terrain.js';
-import { drawRebuildTag } from '../js/breachArt.js';
+import { drawWallBar } from '../js/breachArt.js';
+import { BREACH_SHUT } from '../js/config.js';
 import { CASTLES, WALL_FACE_H } from '../js/castles.js';
 
 // ------------------------------------------------------------------ page
 const CASES = [
   ['greyhorn', 'wall_west', 'Greyhorn · west wall'],
+  ['greyhorn', 'inner_gate', 'Greyhorn · inner gate'],
   ['stonekeep', 'south_gate', 'Stonekeep · south gate'],
   ['stonekeep', 'west_wall', 'Stonekeep · west wall'],
   ['ironcrag', 'south_wall', 'Ironcrag · south wall'],
@@ -17,7 +19,7 @@ const CASES = [
   ['frostmarch', 'east_gate', 'Frostmarch · east gate'],
   ['riverwatch', 'west_gate', 'Riverwatch · west gate'],
 ];
-const COLS = ['Breach', 'Rebuild 50%'];
+const COLS = ['Breach', 'Being shut', 'Shut with timber', 'Mended to 70%'];
 const CW = 276, CH = 210, HEAD = 26, LEFT = 0;
 const bases = {};
 const base = (id) => bases[id] || (bases[id] = bakeAnyCastleBase(CASTLES[id], 2));
@@ -47,10 +49,13 @@ function cell(col, row, t) {
   ctx.translate(-wx, -wy);
   ctx.drawImage(base(cid), 0, 0, 1280 * 2, 720 * 2, 0, 0, 1280, 720);
   const hp = {}; for (const s of castle.segments) hp[s.id] = s.maxHp;
-  hp[seg.id] = 0;
-  const rebuild = col === 1 ? 0.5 : 0;
-  drawCastleDynamic(ctx, castle, { time: t, segmentHp: hp, breached: new Set([seg.id]) });
-  if (rebuild) drawRebuildTag(ctx, seg, rebuild);
+  const open = col < 2, pct = [0, BREACH_SHUT * 0.6, BREACH_SHUT, 0.7][col];
+  hp[seg.id] = open ? 0 : pct * seg.maxHp;
+  drawCastleDynamic(ctx, castle, {
+    time: t, segmentHp: hp, breached: new Set(open ? [seg.id] : []),
+    rebuildProgress: { [seg.id]: open ? pct * seg.maxHp : 0 }, patched: { [seg.id]: !open },
+  });
+  if (col) drawWallBar(ctx, seg, pct, { notch: open ? BREACH_SHUT : 0, time: t });
   ctx.restore();
   if (col === 0) {
     ctx.fillStyle = '#f1e2b8'; ctx.font = 'bold 12px Georgia, serif'; ctx.textAlign = 'left';

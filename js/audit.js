@@ -13,7 +13,7 @@ import {
 } from './castles.js';
 import { engineSolidAt, pointInCliffs, isInBreachPass } from './game.js';
 import { findGridPath, hasGridLOS } from './sim/nav.js';
-import { engineOnBreach } from './sim/state.js';
+import { engineOnBreach, homeOf } from './sim/state.js';
 
 function inRect(x, y, r, pad = 0) {
   return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
@@ -197,7 +197,8 @@ export function geometryViolations(g) {
       push('defender-out-of-zone', 'defender', d, `outside assigned ${zone.id} at (${Math.round(d.x)},${Math.round(d.y)})`);
       continue;
     }
-    const drift = Math.hypot(d.x - d.postX, d.y - d.postY);
+    const home = homeOf(d);
+    const drift = Math.hypot(d.x - home.x, d.y - home.y);
     if (drift <= (zone ? 24 : AURA_RADIUS + 24)) continue;
     let threat = assistingAcrossSeam;
     // (he waits where he last fought or worked a few seconds before he walks back: LINGER and

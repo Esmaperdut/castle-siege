@@ -8,7 +8,7 @@
 //   6 projectiles, particles, popups, surge arrows
 
 import { drawInnerGateLeaves } from './gorgeTerrain.js';
-import { drawRebuildTag } from './breachArt.js';
+import { drawWallBar } from './breachArt.js';
 import { isOnStair, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
 import {
   drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
@@ -22,7 +22,7 @@ import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
 import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
 import { drawParticles, drawPopups } from './particles.js';
-import { POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
+import { BREACH_SHUT, SCRATCHED, POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
 import { clamp } from './utils.js';
 
 function hpColor(pct) {
@@ -953,13 +953,13 @@ function drawRangePreview(ctx, g, uiState) {
   }
 }
 
-/** Rebuild progress tag on breaches being repaired. An open breach needs no marker. */
-function drawBreachMarkers(ctx, g) {
-  if (!g.breached.size || !g.rebuildProgress) return;
+/** The strength of every damaged wall and gate; at a breach, only while masons are closing it. */
+function drawWallBars(ctx, g) {
   for (const seg of g.castle.segments) {
-    if (!g.breached.has(seg.id)) continue;
-    const prog = g.rebuildProgress[seg.id] || 0;
-    if (prog > 0) drawRebuildTag(ctx, seg, Math.min(1, prog / seg.maxHp));
+    const open = g.breached.has(seg.id);
+    const pct = (open ? g.rebuildProgress[seg.id] || 0 : g.segmentHp[seg.id]) / seg.maxHp;
+    if (open ? pct <= 0 || !g.defenders.some((d) => d.activeRepairId === seg.id && d.state !== 'death') : pct > SCRATCHED) continue;
+    drawWallBar(ctx, seg, pct, { notch: open ? BREACH_SHUT : 0, time: g.time });
   }
 }
 
@@ -1073,13 +1073,14 @@ export function renderWorld(ctx, g, uiState = null) {
     segmentHp: g.segmentHp,
     breached: g.breached,
     rebuildProgress: g.rebuildProgress,
+    patched: g.patched,
     keepHpPct: g.keepHp / g.keepMaxHp,
     keepHit: !!g.keepHit,
   });
   // inner gates (Greyhorn Deep): open until attacked, then shut
   if (g.castle.innerWard) {
     for (const s of g.castle.segments) {
-      if (!s.inner || g.breached.has(s.id)) continue;
+      if (!s.inner || g.breached.has(s.id) || g.patched[s.id]) continue;
       drawInnerGateLeaves(ctx, s, !!(g.closedGates && g.closedGates.has(s.id)), g.segmentHp[s.id] / s.maxHp);
     }
   }
@@ -1195,7 +1196,7 @@ export function renderWorld(ctx, g, uiState = null) {
   for (const zh of zoneHighlights) {
     drawZoneBanner(ctx, zh.zone, zh.label, zh.stroke, zh.alpha);
   }
-  drawBreachMarkers(ctx, g);
+  drawWallBars(ctx, g);
 
   // ---- 6. projectiles, particles, popups, surge arrows -----------------
   for (const p of g.projectiles) {

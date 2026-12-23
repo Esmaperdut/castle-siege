@@ -70,8 +70,8 @@ export const KEEP_ASSAULT = {
 // morale:    defenders take up to +MORALE.dmg damage as walls and yards are lost (sim/pressure.js)
 // bountyMul: share of the gold paid for each kill (0.5 to 1 in 0.05 steps)
 // bodyGap: px always kept between two bodies (negative: they may overlap that much); sim/bodies.js
-// holdOpenings: soldiers in a yard defend its breaches, stairs and failing walls, each as many as
-//              its enemies need; off: each goes for the nearest enemy (assignFronts, sim/defenders.js)
+// holdOpenings: soldiers in a yard defend its breaches, stairs and walls under attack, the next man
+//              always where they are most outnumbered; off: each goes for the nearest enemy (assignFronts, sim/defenders.js)
 export const BATTLE_RULES = { rangedCut: 0, morale: false, bountyMul: 1, bodyGap: 4, holdOpenings: true };
 export const BODY_GAP_RANGE = [-10, 10];
 export const RANGED_CUTS = [0, 0.2, 0.4];
@@ -86,6 +86,14 @@ export const POST_RADIUS = 9;
 // Their patrol/defense zone is the same radius as the Commander's aura: they can
 // roam anywhere within it around their locked post.
 export const POST_LEASH = { range: 115, maxDrift: 115, stopMelee: 4, stopRangedFrac: 0.62 };
+
+// ---------------------------------------------------------------- repairs
+// Masons shut a breach with timber at this share of the wall's strength; from then on it is a
+// damaged wall like any other, and stone replaces the timber as they mend it.
+export const BREACH_SHUT = 0.3;
+// Above this share of its strength a wall, gate or keep is only scratched: no health bar, and no
+// mason sets out for it (one already at it mends it whole).
+export const SCRATCHED = 0.97;
 
 // ---------------------------------------------------------------- defenders
 // key: hotkey digit. range is in world px. atkDur is one full swing cycle in seconds.
@@ -130,7 +138,7 @@ export const DEFENDERS = {
     id: 'defender_mason', hotkey: '5', name: 'Castle Mason', cost: 150,
     hp: 210, dmg: 7, range: 26, atkDur: 1.20, ranged: false, cleave: 1,
     marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 13.6, rebuildStep: 34.4, keepRepairAmount: 8,
-    blurb: 'Master builder. Serves the full castle from the courtyard, prioritizing unattended breach rebuilds before repairing damaged walls & the Keep.',
+    blurb: 'Master builder. Works wherever no enemy is near: closes breaches with timber, then mends walls, gates & the Keep.',
   },
 };
 

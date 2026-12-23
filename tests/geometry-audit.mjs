@@ -384,8 +384,8 @@ try {
     }
   }
 
-  // MAS — mason rebuild with occupants in the hole: they get pushed strictly
-  // outside (never inward), and no collision eject is involved
+  // MAS — a mason leaves a breach alone while enemies are in it; once they are gone he shuts it
+  // with timber at BREACH_SHUT of its strength, and nobody is ever moved by it
   {
     const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege' });
     g.director.nextTrickle = 1e9; g.director.pending.length = 0;
@@ -405,15 +405,18 @@ try {
       for (const v of A.violations(gg)) viol.push({ t: +t.toFixed(1), ...v });
       for (const v of tele(gg)) viol.push({ t: +t.toFixed(1), ...v });
     };
-    let rebuiltAt = null;
+    let rebuiltAt = null, workedAmongThem = false, shutHp = 0;
+    const HELD = 15; // s the raiders hold the gap
     for (let t = 0; t < 70; t += DT) {
+      if (t > HELD) for (const inv of held) inv.remove = true;
+      else if (g.rebuildProgress.south_gate > 0) workedAmongThem = true;
       if (g.breached.has('south_gate')) {
         for (let i = 0; i < held.length; i++) {
           const inv = held[i];
           if (inv.state === 'death' || inv.remove) continue;
-          inv.x = 606 + i * 22; inv.y = 524; // occupy the breach rect until the rebuild lands
+          inv.x = 606 + i * 22; inv.y = 524; // occupy the breach
         }
-      } else if (rebuiltAt === null) rebuiltAt = +t.toFixed(1);
+      } else if (rebuiltAt === null) { rebuiltAt = +t.toFixed(1); shutHp = g.segmentHp.south_gate / seg.maxHp; }
       A.stepGameSeconds(g, DT);
       if (Math.round(t / DT) % 6 === 0) sweepGeo(g, t);
       if (rebuiltAt !== null && t > rebuiltAt + 2) break;
@@ -421,8 +424,10 @@ try {
     const inRect4 = (inv) => inv.x >= seg.x - 4 && inv.x <= seg.x + seg.w + 4 && inv.y >= seg.y - 4 && inv.y <= seg.y + seg.h + 4;
     const stillInside = held.filter((inv) => !inv.remove && inv.state !== 'death' && inRect4(inv)).length;
     const pushedInward = held.filter((inv) => !inv.remove && inv.state !== 'death' && inv.inCourt).length;
-    out.MAS = { rebuiltAt, stillInside, pushedInward, eject: g.ejectCount, viol: census(viol), sample: viol.slice(0, 4) };
+    out.MAS = { rebuiltAt, shutHp: +shutHp.toFixed(2), workedAmongThem, stillInside, pushedInward, eject: g.ejectCount, viol: census(viol), sample: viol.slice(0, 4) };
     if (rebuiltAt === null) out.MAS_FAIL = 'mason never rebuilt the breach';
+    if (workedAmongThem || (rebuiltAt !== null && rebuiltAt < HELD)) out.MAS_FAIL = 'mason worked in a breach full of enemies';
+    if (rebuiltAt !== null && Math.abs(shutHp - 0.3) > 0.03) out.MAS_FAIL = 'breach not shut at 30% strength';
     if (stillInside > 0) out.MAS_FAIL = 'invader left inside the rebuilt breach rect';
     if (pushedInward > 0) out.MAS_FAIL = 'rebuild pushed an invader inward into the courtyard';
   }
@@ -1104,6 +1109,7 @@ try {
   // ---- Phase 4.5 pathing, full-rebuild breach, 2-deep walls & tower priority ----
   {
     // 1. Courtyard Shieldbearer behind intact west_gate never moonwalks or attacks outside raiders
+    // (he may step to his place in the half circle behind the gate: walking is wrong only on the spot)
     const g1 = A.createGame({ castleId: 'ironcrag', difficultyId: 'siege', seed: 451 });
     g1.director.nextTrickle = 1e9; g1.director.pending.length = 0;
     g1.commander.x = 408; g1.commander.y = 360; g1.commander.layer = 0;
@@ -1120,13 +1126,14 @@ try {
     const extHp0 = ext.map((r) => r.hp);
     let walkFrames = 0;
     for (let t = 0; t < 6; t += DT) {
+      const bx = sb.x, by = sb.y;
       A.stepGameSeconds(g1, DT);
-      if (sb.state === 'walk') walkFrames++;
+      if (sb.state === 'walk' && Math.hypot(sb.x - bx, sb.y - by) < 0.1) walkFrames++;
     }
     const outsideDamaged = ext.some((r, i) => r.hp < extHp0[i]);
-    const noWallMoonwalk = walkFrames === 0 && !outsideDamaged;
+    const noWallMoonwalk = walkFrames <= 2 && !outsideDamaged && sb.x > 392;
 
-    // 2. Breached gate remains open mid-rebuild until 100% progress, then seals & pushes out
+    // 2. Breached gate remains open while masons lay the timber, is shut at 30%, then mended whole
     const g2 = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 452 });
     g2.director.nextTrickle = 1e9; g2.director.pending.length = 0;
     A.damageSegment(g2, 'south_gate', 9999);
@@ -1137,9 +1144,10 @@ try {
     g2.commander.x = 640; g2.commander.y = 414;
     let sawPartialOpen = false;
     let enteredDuringRebuild = false;
-    let sealedAt100 = false;
+    let shutAt30 = false;
+    let mendedOn = false;
     let probe = null;
-    for (let t = 0; t < 45; t += DT) {
+    for (let t = 0; t < 100; t += DT) {
       A.stepGameSeconds(g2, DT);
       // the probe only proves the way open: the mason it brushes past must live to finish
       for (const m of g2.defenders) if (m.type === 'defender_mason') m.hp = m.maxHp;
@@ -1157,12 +1165,12 @@ try {
         enteredDuringRebuild = true;
         probe.remove = true; // it has proved the way open: it is not here to kill the mason
       }
-      if (!g2.breached.has('south_gate') && g2.segmentHp.south_gate === sg.maxHp) {
-        sealedAt100 = true;
-        break;
+      if (!g2.breached.has('south_gate')) {
+        if (Math.abs(g2.segmentHp.south_gate / sg.maxHp - 0.3) < 0.03) shutAt30 = true;
+        if (g2.segmentHp.south_gate > sg.maxHp * 0.6) { mendedOn = true; break; } // (the first attackers come before it is whole)
       }
     }
-    const breachStaysOpenUntilFullRebuild = sawPartialOpen && enteredDuringRebuild && sealedAt100;
+    const breachOpenUntilShutThenMended = sawPartialOpen && enteredDuringRebuild && shutAt30 && mendedOn;
 
     // 3. Walls allow 2-deep front-to-back placement for precision ranged defenders
     const g3 = A.createGame({ castleId: 'ironcrag', difficultyId: 'siege', seed: 453 });
@@ -1202,13 +1210,13 @@ try {
 
     out.P4_5 = {
       noWallMoonwalk,
-      breachStaysOpenUntilFullRebuild,
+      breachOpenUntilShutThenMended,
       twoDeepWalls,
       towerMultiplierPriority,
       layer1NoBreachCross,
     };
     if (!noWallMoonwalk) out.P4_5_FAIL = 'Courtyard defender moonwalked or attacked through intact gate';
-    else if (!breachStaysOpenUntilFullRebuild) out.P4_5_FAIL = 'Breached gate failed open-until-100%-rebuild check';
+    else if (!breachOpenUntilShutThenMended) out.P4_5_FAIL = 'Breached gate failed the open-until-shut-at-30%-then-mended check';
     else if (!twoDeepWalls) out.P4_5_FAIL = '2-deep front-to-back wall positioning failed';
     else if (!towerMultiplierPriority) out.P4_5_FAIL = 'Watchtower multiplier priority stationing failed';
     else if (!layer1NoBreachCross) out.P4_5_FAIL = 'layer1Walkable still allows crossing open breach';
@@ -1235,7 +1243,7 @@ try {
       meleeHuntsDockedLadder = lad.hp < hp0 || lad.state === 'destroyed';
     }
 
-    // 2. Castle Mason repair discipline (ignores nearby raiders while rebuilding breach; repairs Keep when walls whole)
+    // 2. Castle Mason repair discipline (keeps away from a breach with a raider at it, shuts it once he is gone; repairs Keep when walls whole)
     let masonRepairDiscipline = false;
     {
       const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 502 });
@@ -1248,10 +1256,12 @@ try {
       const mas = g.defenders.find((d) => d.type === 'defender_mason');
       mas.route = []; mas.x = 640; mas.y = 480; mas.layer = 0; mas.postX = 640; mas.postY = 480;
       const r = A.spawnInvader(g, 'invader_raider', 'road_s', 'assault');
-      r.x = 610; r.y = 465; r.inCourt = true;
       const rHp0 = r.hp;
-      for (let t = 0; t < 4; t += DT) A.stepGameSeconds(g, DT);
-      const ignoredRaiderForRepair = r.hp === rHp0 && (g.rebuildProgress.south_gate || 0) > 0;
+      for (let t = 0; t < 4; t += DT) { r.x = 640; r.y = 520; r.chaseCd = 1e9; A.stepGameSeconds(g, DT); }
+      const keptAway = r.hp === rHp0 && !g.rebuildProgress.south_gate && Math.hypot(mas.x - 640, mas.y - 480) > 40;
+      r.remove = true;
+      for (let t = 0; t < 5; t += DT) A.stepGameSeconds(g, DT);
+      const waitedThenWorked = keptAway && (g.rebuildProgress.south_gate || 0) > 0;
 
       // Now seal walls and damage Keep: Mason should mend Keep
       const gk = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 503 });
@@ -1264,7 +1274,7 @@ try {
       gk.keeps[0].hp -= 100;
       const k0 = gk.keeps[0].hp;
       for (let t = 0; t < 3; t += DT) A.stepGameSeconds(gk, DT);
-      masonRepairDiscipline = ignoredRaiderForRepair && gk.keeps[0].hp > k0;
+      masonRepairDiscipline = waitedThenWorked && gk.keeps[0].hp > k0;
     }
 
     // 3. Crossbowman has lower base damage/DPS than Longbowman, yet crushes Knights & Armored Towers via multipliers
@@ -2241,7 +2251,7 @@ try {
     const maxFlips = Math.max(0, ...flips.values());
     if (maxFlips > 4) stabOk = false;
 
-    // Mason diminishing-returns 3x rebuild cap (1 vs 8 vs 12 Masons)
+    // Mason diminishing-returns 3x cap, from breach to whole again (1 vs 8 vs 12 Masons)
     const runMasonTiming = (nMasons) => {
       const g = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 19 });
       silenceDirector(g);
@@ -2266,12 +2276,12 @@ try {
       }
       const stationed = g.defenders.length;
       let elapsed = 0;
-      for (let t = 0; t < 45; t += DT) {
+      for (let t = 0; t < 120; t += DT) {
         A.stepGameSeconds(g, DT);
         elapsed = t;
-        if (!g.breached.has(seg.id)) break;
+        if (g.segmentHp[seg.id] >= seg.maxHp) break;
       }
-      return { stationed, rebuilt: !g.breached.has(seg.id), time: +elapsed.toFixed(2) };
+      return { stationed, rebuilt: g.segmentHp[seg.id] >= seg.maxHp, time: +elapsed.toFixed(2) };
     };
     const m1 = runMasonTiming(1);
     const m8 = runMasonTiming(8);
@@ -2280,7 +2290,7 @@ try {
     const ratio12 = m12.time > 0 ? +(m1.time / m12.time).toFixed(2) : 0;
     const masonCapOk = m1.stationed === 1 && m8.stationed === 8 && m12.stationed === 12 &&
       m1.rebuilt && m8.rebuilt && m12.rebuilt &&
-      m1.time >= 22.0 &&
+      m1.time >= 50 &&
       ratio8 >= 2.60 && ratio8 <= 3.20 &&
       ratio12 >= 2.60 && ratio12 <= 3.20 &&
       Math.abs(m8.time - m12.time) <= 0.35;
@@ -2375,7 +2385,7 @@ try {
       A.damageSegment(gB, 'south_gate', 450); // intact ~50% HP
       const bSg0 = gB.segmentHp.south_gate;
       for (let t = 0; t < 7; t += DT) A.stepGameSeconds(gB, DT);
-      const spreadToDamaged = (gB.rebuildProgress.north_gate || 0) > 100 && gB.segmentHp.south_gate > bSg0;
+      const spreadToDamaged = ((gB.rebuildProgress.north_gate || 0) > 100 || !gB.breached.has('north_gate')) && gB.segmentHp.south_gate > bSg0;
 
       // (c) Mason summoned on walls/towers homes in the courtyard and stays on courtyard when idle
       const gC = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 104 });
