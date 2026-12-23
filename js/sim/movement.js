@@ -16,7 +16,7 @@ import {
   hasGridLOS, findGridPath, findEnginePath, findEnginePathAvoiding, findInvaderPath, CELL, COLS, ROWS,
 } from './nav.js';
 import { bodyRadius } from '../config.js';
-import { crowdField, downField } from './crowd.js';
+import { crowdField, downField, openWay } from './crowd.js';
 import { flowToward } from './flow.js';
 
 // Last resort after the sideways probes: a unit whose steering gets nowhere this frame and
@@ -25,12 +25,14 @@ import { flowToward } from './flow.js';
 // cell the grid calls blocked); it walks to the centre of the nearest open cell. (A unit
 // merely slowed by a crowd still moves each frame and is left alone.)
 function unwedge(g, u, grid, toward, prevX, prevY, speed, dt) {
-  if (u._wedgeX == null || Math.hypot(u.x - u._wedgeX, u.y - u._wedgeY) > 2 || g.time - (u._wedgeAt || 0) > 0.2) {
+  if (u._held || u._wedgeX == null || Math.hypot(u.x - u._wedgeX, u.y - u._wedgeY) > 2 || g.time - (u._wedgeAt || 0) > 0.2) {
     u._wedgeX = u.x; u._wedgeY = u.y; u._wedgeT = 0;
   }
   u._wedgeAt = g.time;
   u._wedgeT += dt;
-  if (u._wedgeT < 0.5 || !grid || Math.hypot(u.x - prevX, u.y - prevY) >= 0.05) return;
+  // (one rocking on the spot for long, with nobody holding it up, is wedged all the same)
+  const rocks = Math.hypot(u.x - prevX, u.y - prevY) >= 0.05;
+  if (u._wedgeT < (rocks ? 2 : 0.5) || !grid) return;
   const cx = (u.x / CELL) | 0;
   const cy = (u.y / CELL) | 0;
   let bx = 0;
@@ -42,10 +44,11 @@ function unwedge(g, u, grid, toward, prevX, prevY, speed, dt) {
       const px = x * CELL + CELL / 2;
       const py = y * CELL + CELL / 2;
       const d = Math.hypot(px - u.x, py - u.y);
+      if (rocks && d <= 1.5) { u._wedgeT = 0; return; } // (it has got there: on with its own way)
       if (d > 1.5 && d < bestD) { bestD = d; bx = px; by = py; }
     }
   }
-  if (bestD < Infinity) toward(g, u, bx, by, speed, dt);
+  if (bestD < Infinity) { u.x = prevX; u.y = prevY; toward(g, u, bx, by, speed, dt); }
 }
 
 export function isOnBattlefield(x, y, margin = 4) {
@@ -1018,6 +1021,16 @@ export function nearestStairTop(g, inv) {
   return best || anyBest;
 }
 
+/** One on the stair, or at the end of it, right in front of `u` as it comes along: it waits its turn. */
+function stairBlocked(g, u, st, to) {
+  const dx = to.x - u.x, dy = to.y - u.y, d = Math.hypot(dx, dy) || 1, r = bodyRadius(u);
+  return g.invaders.some((q) => {
+    if (q === u || q.remove || q.state === 'death' || (q.descending ? q.descending.dir !== st.dir || q.descending.traveled < st.traveled : q.layer !== (st.dir === 'up' ? 1 : 0) || q.climbing)) return false;
+    const qx = q.x - u.x, qy = q.y - u.y, qd = Math.hypot(qx, qy);
+    return qd < r + bodyRadius(q) && qx * dx + qy * dy > 0.4 * qd * d;
+  });
+}
+
 export function stepDescent(g, inv, dt) {
   const st = inv.descending;
   const up = st.dir === 'up';
@@ -1028,6 +1041,8 @@ export function stepDescent(g, inv, dt) {
     st.totalDist = Math.max(1, dist(inv.x, inv.y, endPt.x, endPt.y));
     st.traveled = 0;
   }
+  // (nobody waits there for ever: after a while it pushes in among them)
+  if ((st.waited || 0) < 2 && stairBlocked(g, inv, st, endPt)) { st.waited = (st.waited || 0) + dt; inv.state = 'idle'; return; }
   st.traveled = Math.min(st.totalDist, st.traveled + inv.speed * dt);
   const t = st.traveled / st.totalDist;
   const prevX = inv.x;
@@ -1321,7 +1336,8 @@ function offWall(seg, lat, depth) {
 
 /**
  * How `inv` closes up to this wall or gate: straight at the stone once it is at its foot, or
- * down the crowd map to wherever the front is still free, or in behind those who stand there.
+ * down the crowd map to wherever the front is still free, or in behind those who stand there. The
+ * map only brings it to the crowd: once stopped in it, it has its place, and presses straight on.
  * Null outside the crowd's ground (the wall's flow brings it there).
  */
 export function wayToWall(g, seg, inv) {
@@ -1349,8 +1365,17 @@ export function wayToWall(g, seg, inv) {
     { x0: Math.min(p.x, q.x), y0: Math.min(p.y, q.y), x1: Math.max(p.x, q.x), y1: Math.max(p.y, q.y) },
     (x, y) => { const at = offWall(seg, clamp(horiz ? x : y, b.min, b.max), contact); return Math.hypot(at.x - x, at.y - y) < 12; },
     (x, y) => { const l = horiz ? x : y; return lanes.some((a) => Math.abs(l - a) < LADDER_LANE_HALF) || !ownGround(g, seg, l, x, y); });
-  return downField(f, inv.x, inv.y, inv._wantX || 0, inv._wantY || 0) || (d < 60 ? { x: dx / d, y: dy / d } : null);
+  const way = downField(f, inv.x, inv.y, inv._wantX || 0, inv._wantY || 0);
+  if (inv._inCrowd === seg.id) {
+    // (unless the way to a free place lies quite open)
+    if (!way || (openWay(f, inv.x, inv.y, way) > d + 16 && mayPress(g, inv, dx / d * 2, dy / d * 2))) return { x: dx / d, y: dy / d };
+    inv._inCrowd = null;
+  }
+  return way || (d < 60 ? { x: dx / d, y: dy / d } : null);
 }
+
+/** Can it go that way at all, if only sliding along the stone? */
+const mayPress = (g, u, x, y) => crowdMayPlace(g, u, u.x + x, u.y + y) || (Math.abs(x) > 0.5 && crowdMayPlace(g, u, u.x + x, u.y)) || (Math.abs(y) > 0.5 && crowdMayPlace(g, u, u.x, u.y + y));
 
 /** How far out the crowd standing at this wall reaches now (0 with nobody there). */
 export function crowdDepth(g, seg) {

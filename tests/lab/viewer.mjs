@@ -37,9 +37,9 @@ export class Eye {
       if (u.side === 'a') {
         if (u.still > 6 && !u.busy && !u.ranged) {
           if (!live[u.c]) this.hit('jam', u, t); else if (u.still > 20) this.hit('long wait', u, t);
-          // room ahead: free ground between it and what it is after
-          let g = null, gd = 1e9; for (const s of this.segs) { if (u.layer || broken.has(s.id)) continue; const q = near(s, u); if (q.d < gd) { gd = q.d; g = q; } } let foe = null; around(u, 160, (q, d) => { if (q.side === 'd' && d - q.r < gd) { gd = d - q.r; g = q; foe = q; } });
-          if (g && gd < 150) { const ux = (g.x - u.x) / (gd + (foe ? foe.r : 0) || 1), uy = (g.y - u.y) / (gd + (foe ? foe.r : 0) || 1); let room = gd - u.r; around(u, 160, (q) => { const f = (q.x - u.x) * ux + (q.y - u.y) * uy, s = Math.abs((q.y - u.y) * ux - (q.x - u.x) * uy); if (f > 0 && s < (u.r + q.r) * 0.9) room = Math.min(room, f - q.r - u.r); }); if (room > 26) this.hit('gap ahead', u, t, room.toFixed(0) + 'px'); }
+          // room ahead: free ground between it and what it is after, wide enough for its body and the gap it keeps
+          let g = null, gd = 1e9; for (const s of this.segs) { if (u.layer || broken.has(s.id) || (u.seg !== undefined && u.seg !== s.id)) continue; const q = near(s, u); if (q.d < gd) { gd = q.d; g = q; } } let foe = null; around(u, 160, (q, d) => { if (q.side === 'd' && d - q.r < gd) { gd = d - q.r; g = q; foe = q; } });
+          if (g && gd < 150 && (!this.clear || this.clear(u, g))) { const ux = (g.x - u.x) / (gd + (foe ? foe.r : 0) || 1), uy = (g.y - u.y) / (gd + (foe ? foe.r : 0) || 1); let room = gd - u.r; around(u, 160, (q) => { const f = (q.x - u.x) * ux + (q.y - u.y) * uy, s = Math.abs((q.y - u.y) * ux - (q.x - u.x) * uy); if (f > 0 && s < u.r + q.r + 4) room = Math.min(room, f - q.r - u.r); }); if (room > 26) this.hit('gap ahead', u, t, room.toFixed(0) + 'px'); }
         }
       } else if (!u.ranged && !/mason/.test(u.type) && u.still > 3 && !u.busy) { let f = null; around(u, 50, (q, d) => { if (q.side !== 'a' || !q.free || f) return; let free = true; around(u, d, (w) => { const k = ((w.x - u.x) * (q.x - u.x) + (w.y - u.y) * (q.y - u.y)) / d; if (w !== q && k > 0 && Math.abs((w.x - u.x) * (q.y - u.y) - (w.y - u.y) * (q.x - u.x)) / d < (u.r + w.r) * 0.9) free = false; }); if (free) f = d; }); if (f) this.hit('looks on', u, t, f.toFixed(0) + 'px'); }
       // side by side with a foe and neither strikes

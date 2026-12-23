@@ -758,6 +758,30 @@ function defenderParts(g) {
   return nav._parts;
 }
 
+/** Can a defender get from one place to the other as things stand, over floors and staircases? */
+export function joined(g, ax, ay, aLayer, bx, by, bLayer) {
+  g.nav.ensureBuilt(g);
+  const { comp } = defenderParts(g);
+  const at = (L, x, y) => {
+    const i = findNearestWalkableCell(L ? g.nav.defL1 : g.nav.defL0, Math.max(0, Math.min(COLS - 1, (x / CELL) | 0)), Math.max(0, Math.min(ROWS - 1, (y / CELL) | 0)), 4);
+    return i < 0 ? 0 : comp[L][i];
+  };
+  return at(aLayer, ax, ay) === at(bLayer, bx, by);
+}
+
+/** The middle of the walkable cell (x, y) is in, or of one right beside it; null if there is none. */
+export function cellCentreNear(g, x, y, layer) {
+  g.nav.ensureBuilt(g);
+  const grid = layer ? g.nav.defL1 : g.nav.defL0, cx = (x / CELL) | 0, cy = (y / CELL) | 0;
+  let best = null, bd = Infinity;
+  for (let j = Math.max(0, cy - 1); j <= Math.min(ROWS - 1, cy + 1); j++) for (let i = Math.max(0, cx - 1); i <= Math.min(COLS - 1, cx + 1); i++) {
+    if (!grid[cellIdx(i, j)]) continue;
+    const px = (i + 0.5) * CELL, py = (j + 0.5) * CELL, d = Math.hypot(px - x, py - y);
+    if (d < bd) { bd = d; best = { x: px, y: py }; }
+  }
+  return best;
+}
+
 /** The walkable cell centre nearest (tx, ty) in the part of the ground (sx, sy) stands on. */
 function nearestReachable(g, sx, sy, sLayer, tx, ty, tLayer) {
   const parts = defenderParts(g);
@@ -769,7 +793,8 @@ function nearestReachable(g, sx, sy, sLayer, tx, ty, tLayer) {
   if (parts.near.has(key)) return parts.near.get(key);
   let best = null;
   let bestD = Infinity;
-  for (let L = 0; L < 2; L++) {
+  // (on the floor it was bound for, if any of that can be reached: not up on a wall over the yard)
+  for (const L of parts.comp[tLayer].includes(part) ? [tLayer] : [0, 1]) {
     const c = parts.comp[L];
     for (let i = 0; i < COLS * ROWS; i++) {
       if (c[i] !== part) continue;

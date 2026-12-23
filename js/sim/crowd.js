@@ -6,6 +6,7 @@
 // when that is shorter than waiting behind them, and otherwise closes up behind them. Whether it
 // fits is for sim/bodies.js alone to say: held up behind someone, it has arrived.
 import { bodyRadius, MOVE } from '../config.js';
+import { hasGridLOS } from './nav.js';
 import { FCELL, FCOLS, FROWS, fineGrid, sizeClass } from './flow.js';
 
 const REFRESH = 0.25;             // s a field stands before it is laid again
@@ -132,6 +133,9 @@ export function downField(f, x, y, hx = 0, hy = 0, look = 14) {
   return { x: sx / l, y: sy / l, cost: here };
 }
 
+/** Px to the goal that way once past its own body (which the map counts too): as long as the walk, if nobody stands on it. */
+export const openWay = (f, x, y, way) => 24 + costAt(f, x + way.x * 24, y + way.y * 24);
+
 const PLACE_BOX = 240; // px round a place its field covers
 
 /** Which way `u` walks to a place (a stair's foot), round those who stand on the way; null further off, or once there. */
@@ -139,7 +143,19 @@ export function wayToPlace(g, u, key, p, surf) {
   if (Math.abs(p.x - u.x) > PLACE_BOX - 12 || Math.abs(p.y - u.y) > PLACE_BOX - 12 || Math.hypot(p.x - u.x, p.y - u.y) < 28) return null;
   const f = crowdField(g, u, key, { x0: p.x - PLACE_BOX, y0: p.y - PLACE_BOX, x1: p.x + PLACE_BOX, y1: p.y + PLACE_BOX },
     (x, y) => Math.hypot(x - p.x, y - p.y) < 18, null, surf);
-  return downField(f, u.x, u.y, u._wantX || 0, u._wantY || 0);
+  const way = downField(f, u.x, u.y, u._wantX || 0, u._wantY || 0);
+  // (as at a wall: stopped behind one who is in the queue, or is at the foot of it, it has its place there)
+  const o = u._held ? u._waitFor : null;
+  if (o && (o._inCrowd === key || Math.hypot(p.x - o.x, p.y - o.y) < 28)) u._inCrowd = key;
+  // (and one turned back by them, soon after it was before: no pacing up and down behind the queue)
+  if (way && way.x * (u._wantX || 0) + way.y * (u._wantY || 0) < -0.3) {
+    if (g.time - (u._turnT ?? -9) < 3) u._inCrowd = key;
+    u._turnT = g.time;
+  }
+  if (u._inCrowd !== key || !way) return way;
+  const dx = p.x - u.x, dy = p.y - u.y, d = Math.hypot(dx, dy);
+  if (openWay(f, u.x, u.y, way) < d + 16 || !hasGridLOS(g.nav.invGround, u.x, u.y, p.x, p.y)) { u._inCrowd = null; return way; }
+  return { x: dx / d, y: dy / d };
 }
 
 const FOE_BOX = 110; // px round a foe its field covers

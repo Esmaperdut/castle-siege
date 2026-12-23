@@ -20,8 +20,8 @@ export const BODY = {
   stopAt: 0.35,    // held below this share of its pace, it stops behind the body ahead
   restart: 8,      // px that must open ahead before it walks on
   sweeps: 4,
-  standPush: 0.6,  // px a tick a standing body gives way, at most
-  shoulder: 2.5,   // a walker this many times heavier shoulders a standing one aside
+  standPush: 0.3,  // px a tick a standing body gives way, at most
+  shoulder: 4,     // a walker this many times heavier shoulders a standing one aside (trolls and giants, among goblins)
 };
 // The weight a crowd passes forward, body to body, onto its own fighters. Weights are UNIT_MASS.
 export const SHOVE = {
@@ -109,7 +109,9 @@ const defendersSide = (g) => ({
   speed: (d) => (d.cfg && d.cfg.marchSpeed) || 78,
   stall: { t: 0.5, d: 12 },
   // a friend in the way on a narrow wall-walk, or of a guard going to his place: he squeezes past
+  // (one cut off from his post has nowhere to get past them to)
   unstick(d, t) {
+    if (d.route && d.route.target) return false;
     if (t < 0.35 || (d.zoneTarget && d.zoneTarget.kind !== 'guard' && !(d.route && d.route.length))) return false; // (in the line he waits behind the others)
     d._squeezeT = g.time + 0.4;
     return true;
@@ -137,7 +139,7 @@ function settleSide(g, us, side, dt, presses) {
   const n = us.length;
   const F = () => new Float64Array(n);
   const X = F(), Y = F(), X0 = F(), Y0 = F(), R = F(), M = F(), W = F(), HX = F(), HY = F(), LEN = F(), CMF = F();
-  const stand = new Uint8Array(n), SQ = new Uint8Array(n); // SQ: squeezing past the others
+  const stand = new Uint8Array(n), SQ = new Uint8Array(n), LAD = new Uint8Array(n); // SQ: squeezing past the others; LAD: carries a ladder
   let maxR = 0;
   for (let i = 0; i < n; i++) {
     const u = us[i];
@@ -151,6 +153,7 @@ function settleSide(g, us, side, dt, presses) {
     if (LEN[i]) { HX[i] = dx / len; HY[i] = dy / len; }
     CMF[i] = side.comfort(u);
     SQ[i] = g.time < (u._squeezeT || 0) ? 1 : 0;
+    LAD[i] = u.carrying && u.ladderId ? 1 : 0;
     if (!SQ[i]) u._past = null;
     if (!u._held) u._waitFor = null;
   }
@@ -183,7 +186,9 @@ function settleSide(g, us, side, dt, presses) {
   // who may shoulder j aside: a much heavier walker, and one let out of a crowd (below)
   const shoulders = (i, j) => !us[j].attacking && (M[i] >= M[j] * B.shoulder || g.time < (us[i]._outUntil || 0));
 
-  const opposed = (i, j) => LEN[i] && LEN[j] && (HX[i] * HX[j] + HY[i] * HY[j] < -0.3 || us[i]._past === us[j].id || us[j]._past === us[i].id);
+  // (one on its way through a knot of others at work passes them all, not only the first)
+  const through = (i, j) => SQ[i] && us[i]._past != null && us[j].attacking;
+  const opposed = (i, j) => through(i, j) || through(j, i) || LEN[i] && LEN[j] && (HX[i] * HX[j] + HY[i] * HY[j] < -0.3 || us[i]._past === us[j].id || us[j]._past === us[i].id);
   // does the one i waits for wait, in the end, for i? Then neither would ever move
   const waitsOnMe = (i, a) => {
     let u = us[a];
@@ -224,7 +229,7 @@ function settleSide(g, us, side, dt, presses) {
 
   for (let i = 0; i < n; i++) {
     const u = us[i];
-    if (u.carrying && u.ladderId) { u._held = false; continue; }
+    if (LAD[i]) { u._held = false; continue; }
     if (!LEN[i]) { u._held = false; u._prog = 1; u._netT = null; continue; }
     if (u._held) {
       const turned = u._hdx * HX[i] + u._hdy * HY[i] < 0.2;
@@ -234,7 +239,9 @@ function settleSide(g, us, side, dt, presses) {
       if (mutual && !side.swaps) { u._squeezeT = g.time + 0.6; u._held = false; u._prog = 1; stand[i] = 0; SQ[i] = 1; a = -1; }
       // two crowds have met and stopped face to face, or two wait for one another: these two
       // turn their shoulders and swap
-      if (a >= 0 && side.swaps && (mutual || (g.time - u._heldT > 1 && opposed(i, a)))) {
+      // (and one stopped behind another at work there goes past him: a bowman, or anybody if it is
+      // bound for a stair or a ladder)
+      if (a >= 0 && side.swaps && (mutual || (g.time - u._heldT > 1 && (opposed(i, a) || (us[a].attacking && (LEAVING.has(u.dbg) || (us[a].role === 'archer' && u.role !== 'archer'))))))) {
         u._past = us[a].id;
         for (const q of [i, a]) { us[q]._squeezeT = g.time + 0.8; us[q]._held = false; us[q]._prog = 1; stand[q] = 0; SQ[q] = 1; }
         a = -1;
@@ -296,21 +303,38 @@ function settleSide(g, us, side, dt, presses) {
 
   for (let i = 0; i < n; i++) {
     const u = us[i];
-    W[i] = (u.carrying && u.ladderId) || (stand[i] && side.firm(u)) ? 0 : 1 / (M[i] * (stand[i] ? 2 * MOVE.holdMul : 1));
+    W[i] = LAD[i] || (stand[i] && side.firm(u)) ? 0 : 1 / (M[i] * (stand[i] ? 2 * MOVE.holdMul : 1));
   }
   const PX = Float64Array.from(X), PY = Float64Array.from(Y);
   for (let s = 0; s < B.sweeps; s++) {
     for (let k = 0; k < PA.length; k++) {
       const i = PA[k], j = PB[k];
       let want = side.want && stand[i] && stand[j] ? side.want(us[i], us[j], R[i] + R[j]) : touch(i, j);
-      if (SQ[i] || SQ[j]) { if (!side.swaps) continue; if (opposed(i, j)) want *= SWAP; }
+      if (SQ[i] || SQ[j]) {
+        // (past one who stands or comes the other way, never into one going the same way)
+        if (!side.swaps && !(LEN[i] && LEN[j] && HX[i] * HX[j] + HY[i] * HY[j] > 0.3)) continue;
+        if (opposed(i, j)) want *= SWAP;
+      }
       let dx = X[i] - X[j], dy = Y[i] - Y[j];
       const d2 = dx * dx + dy * dy;
       if (d2 >= want * want || want <= 0) continue;
       let d = Math.sqrt(d2);
       if (d < 0.05) { const t = (us[i].id * 1.618 + us[j].id * 2.718) % 6.283; dx = Math.cos(t); dy = Math.sin(t); d = 1; }
       let wi = W[i], wj = W[j];
+      // (two at one and the same post make room for each other, however firm they stand)
+      if (!wi && !wj && !LAD[i] && !LAD[j] && d < 0.6 * (R[i] + R[j])) { wi = W[i] = 1 / M[i]; wj = W[j] = 1 / M[j]; }
       if (!wi && !wj) continue;
+      // a ladder comes through: men step aside for it, they aren't swept along before it
+      if (LAD[i] !== LAD[j]) {
+        const c = LAD[i] ? i : j, m = LAD[i] ? j : i;
+        if (LEN[c]) {
+          const rx = X[m] - X[c], ry = Y[m] - Y[c];
+          const lat = ry * HX[c] - rx * HY[c], f = rx * HX[c] + ry * HY[c];
+          const off = (Math.sqrt(want * want - f * f) - Math.abs(lat)) * (lat > 0 || (lat === 0 && us[m].id & 1) ? 1 : -1);
+          X[m] -= HY[c] * off; Y[m] += HX[c] * off;
+          continue;
+        }
+      }
       // a much heavier walker shoulders a standing one aside
       if (wj && LEN[i] && !us[i]._held && stand[j] && shoulders(i, j)) wj = Math.max(wj, 1 / M[j]);
       else if (wi && LEN[j] && !us[j]._held && stand[i] && shoulders(j, i)) wi = Math.max(wi, 1 / M[i]);
@@ -340,7 +364,7 @@ function settleSide(g, us, side, dt, presses) {
       if (cl < 0.03) cx = cy = 0;
       // a walker may be stopped or turned aside by the others, never carried backwards (but a
       // ladder's carriers, who don't stop, do clear their way)
-      const onward = LEN[i] && !u._held && !near[i].some((j) => us[j].carrying && us[j].ladderId);
+      const onward = LEN[i] && !u._held && !near[i].some((j) => LAD[j]);
       if (onward) {
         const back = (PX[i] + cx - X0[i]) * HX[i] + (PY[i] + cy - Y0[i]) * HY[i];
         if (back < 0) { cx -= HX[i] * back; cy -= HY[i] * back; }
@@ -374,9 +398,13 @@ const NO_FOES = { I: [], D: [], S: [] };
 /** Walk or stand by the body's real pace, with a little memory so the pose never flickers. */
 function followLegs(u, x0, y0, speed, dt) {
   if (u.attacking) { u._pace = 0; return; }
-  const pace = Math.hypot(u.x - x0, u.y - y0) / (speed * dt);
-  u._pace = (u._pace ?? 1) + (pace - (u._pace ?? 1)) * Math.min(1, dt / 0.2);
-  const on = u._pace > (u._legs ? 0.15 : 0.35) && !(u.state === 'idle' && pace < 0.15); // (one that has arrived stops at once)
+  const full = speed * dt, pace = Math.hypot(u.x - x0, u.y - y0) / full, slow = 46 / speed;
+  // (where it gets to: jostled to and fro on the spot is no walking)
+  const k = Math.min(1, dt / 0.3);
+  u._paceX = (u._paceX || 0) * (1 - k) + (u.x - x0) / full * k;
+  u._paceY = (u._paceY || 0) * (1 - k) + (u.y - y0) / full * k;
+  u._pace = Math.hypot(u._paceX, u._paceY);
+  const on = u._pace > (u._legs ? 0.15 : 0.3) * slow && !(u.state === 'idle' && pace < 0.15 * slow); // (one that has arrived stops at once)
   if (u.state === 'walk' && on) u.animT -= dt * Math.min(2.1, Math.max(0.7, speed / 46)) * (1 - Math.min(1, u._pace));
   u._legs = on;
   if (u.state === 'walk' || u.state === 'idle') u.state = on ? 'walk' : 'idle';
