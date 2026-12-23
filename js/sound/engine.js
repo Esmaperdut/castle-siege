@@ -3,6 +3,7 @@
 //  - always plays alarms, and dips the battle under them;
 //  - gives everyday sounds a budget per kind, spent on what is nearest the Commander;
 //  - pours the rest into a battle roar that swells with the fight and leans to where it is;
+//  - remembers what was heard: over a long session everyday sounds step back, alarms never do;
 //  - never touches the simulation: it only reads, so matches and replays stay identical.
 // Budgets run on real time, so 5x speed sounds busy, not like a machine gun.
 
@@ -89,7 +90,7 @@ export const CUES = {
   defenderDeath: { s: () => 'fallOurs', gap: 0.25, far: 5 },
   giantFall: { s: () => 'giantFall', duck: [-6, 1.2], far: 2 },
   caveIn: { s: () => 'caveIn', duck: [-6, 1], far: 2, stops: 'rumble' },
-  breach: { s: () => 'breach', duck: [-9, 1.6], far: 2 },
+  breach: { s: () => 'breach', duck: [-12, 1.6], far: 2 },
   tunnelDig: { s: () => 'tunnel', gap: 0.5, duck: [-5, 1], far: 3 },
   caveInStart: { s: () => 'rumble', duck: [-6, 1.2], far: 2, hold: true },
   caveInStopped: { s: () => 'wallSaved', far: 2, stops: 'rumble' },
@@ -109,8 +110,8 @@ export const CUES = {
   surgeWarn: { s: call('warn'), gap: 1, duck: [-7, 1.4], far: 0, sides: true },
   surgeLaunch: { s: call('go'), gap: 1, duck: [-8, 1.8], far: 0, sides: true, onBeat: true },
   rout: { s: () => 'rout', duck: [-8, 1.6], far: 0 },
-  victory: { s: () => 'victory', duck: [-18, 5], far: 0 },
-  defeat: { s: () => 'defeat', duck: [-18, 5], far: 0 },
+  victory: { s: () => 'victory', duck: [-18, 5], far: 0, hold: true },
+  defeat: { s: () => 'defeat', duck: [-18, 5], far: 0, hold: true },
 };
 
 // if the recordings did not load
@@ -130,6 +131,16 @@ const THUNDER_S = 20; // at least this long between two thunders
 const WARNING_S = 4;  // a surge is announced this long ahead (SURGE_TELEGRAPH)
 const CALL_S = 6;     // soldiers call out at most this often, and
 const CLIMB_S = 18;   // about the same stretch of wall only after it was free this long
+// a long session: how soon the ear is tired, how soon rested, and what is done about it
+const TIRE_S = 3000;  // about this long in battle until fully tired (longer when little happens)
+const REST_S = 900;   // and this long on the title screen or in the pause until fresh again
+const EASE_DB = -4;   // then the battle loses this much of its highs,
+const EASE_LEVEL = -1.5; // and this much altogether
+const WORN = { hits: 1, hack: 1, shots: 1, coins: 1, work: 1, falls: 0.7 }; // kinds that step back by themselves
+const WORN_MAX = 4;   // dB at most, for a sound heard many hundred times
+const FORGET_S = 1200; // how slowly the count of what was heard fades
+const HORN_S = 150;   // tried again sooner than this, a match opens without its horn
+const PAUSE_S = 20;   // a pause longer than this fades to a whisper
 const BUILD_S = 1.2;  // at high game speeds what is left is too short for a build-up
 
 /** What the engine reads of a match: called once a frame, never changes anything. */
@@ -162,7 +173,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const now = () => (clock ? clock.t : ctx.currentTime);
   const cfg = { ...DEFAULTS, ...settings };
   const bank = Object.create(null);
-  const last = Object.create(null); // of each sound: the variation heard last
+  const last = Object.create(null); // of each sound: the variations heard last
   const lastAt = Object.create(null);
   const purse = {};
   const heard = { asked: 0, played: 0, by: Object.create(null) };
@@ -191,7 +202,10 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const alerts = gain(cfg.alerts * ALERT_TRIM);
   const ducker = gain(1);
   const calm = gain(1); // pause: the battle steps back
-  battle.connect(ducker); ducker.connect(calm); calm.connect(sum);
+  const ease = ctx.createBiquadFilter(); // takes the edge off a long session
+  ease.type = 'highshelf'; ease.frequency.value = 3200; ease.gain.value = 0;
+  const easeLevel = gain(1);
+  battle.connect(ease); ease.connect(easeLevel); easeLevel.connect(ducker); ducker.connect(calm); calm.connect(sum);
   alerts.connect(sum);
   // music and the castle's own air: both step back for alarms and in the pause, like the battle
   const MUSIC_TRIM = db(-3);
@@ -349,6 +363,25 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     stage = gain(1);
     stage.connect(hush);
   }
+  // ------------------------------------------------------------ the listener's ear
+  let tired = 0; // 0 fresh .. 1: kept from match to match
+  let easedAt = -9;
+  const worn = Object.create(null); // sound -> [times heard, fading with the minutes; when last]
+  function wear(name, kind, t) {
+    if (!WORN[kind]) return 0;
+    const w = worn[name] ||= [0, t];
+    w[0] = w[0] * Math.exp((w[1] - t) / FORGET_S) + 1;
+    w[1] = t;
+    return -Math.min(WORN_MAX, 1.5 * Math.log2(1 + w[0] / 200)) * WORN[kind];
+  }
+  function listen(t, dt, fighting, heat) {
+    tired = clamp(tired + (fighting ? dt * (0.4 + 0.8 * Math.min(1, heat)) / TIRE_S : -dt / REST_S), 0, 1);
+    if (t - easedAt < 2) return;
+    easedAt = t;
+    ease.gain.setTargetAtTime(EASE_DB * tired, t, 1);
+    easeLevel.gain.setTargetAtTime(db(EASE_LEVEL * tired), t, 1);
+  }
+
   const composer = createMusic({ play: note, random });
   let mood = 'off';
   let lowerSince = 0;
@@ -368,12 +401,13 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     if (up >= 0) lowerSince = t;
     if (up < 0 && t - lowerSince <= SETTLE_S) return mood; // rises at once, settles slowly
     if (mood === 'surge' && up < 0 && s.keep > 0.5 && s.segs.every((x) => x[1] > 0)) { // it held: someone is glad of it
+      composer.held();
       const at = s.segs.find((x) => x[4] && !x[5]);
       if (at) callOut('callGlad', at[4], at[2], at[3], t);
     }
     return want;
   }
-  function sing(want, t, who = army, lord = warlord) {
+  function sing(want, t, well = true) {
     if (want !== mood && (want === 'off' || mood === 'off' || mood === 'title' || want === 'title')) {
       if (mood !== 'off') { singFrom = t + 1.6; composer.tick(t, 'off'); } // the old piece fades first
       hush.gain.cancelScheduledValues(t);
@@ -392,7 +426,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
         return;
       }
     }
-    if (want === 'off' || t >= singFrom) composer.tick(t, want, who, lord);
+    if (want === 'off' || t >= singFrom) composer.tick(t, want, { army, warlord, place, well, tired });
   }
   let singFrom = 0;
 
@@ -402,10 +436,13 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     if (!v) return null;
     const have = v.filter(Boolean);
     if (!have.length) return null;
-    let i = Math.floor(random() * have.length);
-    if (have.length > 1 && i === last[name]) i = (i + 1) % have.length; // never the same twice running
-    last[name] = i;
-    return have[i];
+    // never one of those heard last, up to half of them
+    const was = last[name] ||= [];
+    const free = have.filter((b) => !was.includes(b));
+    const b = free[Math.floor(random() * free.length)];
+    was.push(b);
+    while (was.length > Math.min(5, have.length / 2)) was.shift();
+    return b;
   }
   const held = {};   // long sounds that something may cut short
   const recent = []; // the latest single sounds, for the player's "that sounded wrong"
@@ -424,7 +461,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     src.buffer = b;
     src.playbackRate.value = (opt.rate || 1) * (cue.combo || alarm ? 1 : Math.pow(2, (random() - 0.5) * 0.18));
     const far = cue.far === undefined ? 11 : cue.far;
-    const g = gain(db((cue.db || 0) + (opt.db || 0) - far * (1 - near) + (alarm || cue.combo ? 0 : (random() - 0.5) * 4)));
+    const g = gain(db((cue.db || 0) + (opt.db || 0) + wear(name, cue.k, t) - far * (1 - near) + (alarm || cue.combo ? 0 : (random() - 0.5) * 4)));
     let node = src;
     if (!alarm) { // distance takes the edge off, not only the level
       const lp = ctx.createBiquadFilter();
@@ -492,7 +529,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
 
   function fire(e, cue) {
     const t = now();
-    if (cue.gap && t - (lastAt[e.name] ?? -9) < cue.gap) return false;
+    if (cue.gap && t - (lastAt[e.name] ?? -9) < cue.gap * (cue.k === 'voices' ? 1 + tired : 1)) return false;
     if (cue.underCall && t - (lastAt.surgeLaunch ?? -9) < 1.5) return false; // the surge call already roars or tolls
     const args = e.args || [];
     const opt = {};
@@ -523,7 +560,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     for (const e of queue) (by[CUES[e.name].k] ||= []).push(e);
     queue = [];
     const all = purse.all ||= { n: TOTAL.burst, t };
-    all.n = Math.min(TOTAL.burst, all.n + (t - all.t) * TOTAL.rate);
+    all.n = Math.min(TOTAL.burst, all.n + (t - all.t) * TOTAL.rate * (1 - 0.25 * tired));
     all.t = t;
     for (const kind of ORDER) {
       if (!by[kind]) continue;
@@ -564,7 +601,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const climbs = new Map(); // segment id -> when the enemy was last up on it
   let calledAt = -99;
   function callOut(name, man, x, y, t, delay = 0) {
-    if (!man || t - calledAt < CALL_S) return; // nobody there, or someone has just called
+    if (!man || t - calledAt < CALL_S * (1 + tired)) return; // nobody there, or someone has just called
     if (fire({ name, args: [man], x, y, delay }, CUES[name])) calledAt = t;
   }
 
@@ -606,8 +643,10 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   }
 
   let activeAt = 0;
-  /** s: what readGame() returns, or null. scene: 'title', or a mood to hold (listening page). */
-  function frame(s, { paused = false, speed: sp = 1, scene = 'off' } = {}) {
+  let pausedAt = null; // since when, until it has faded
+  let openedAt = -999;
+  /** s: what readGame() returns, or null. scene: 'title', or a mood to hold (listening page; well: the walls hold). */
+  function frame(s, { paused = false, speed: sp = 1, scene = 'off', well = true } = {}) {
     const t = now();
     speed = sp || 1;
     if (s) { ref = { x: s.cx, y: s.cy }; }
@@ -633,7 +672,12 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     }
     const heat = Math.max(level.melee / 18, level.hack / 26);
     if (!paused || !s) scenes(s, t, heat);
-    sing(!s ? scene : paused ? mood : feel(s, t, heat), t);
+    listen(t, dt, s && !s.over && !paused, heat);
+    if (pausedAt !== null && paused && t - pausedAt > PAUSE_S) { // forgotten in the pause: away it goes
+      calm.gain.setTargetAtTime(0.04, t, 4);
+      pausedAt = null;
+    }
+    sing(!s ? scene : paused ? mood : feel(s, t, heat), t, s ? s.keep > 0.6 && s.segs.every((x) => x[1] > 0) : well);
     if (t - bedAt > 0.08) {
       bedAt = t;
       bed('melee', level.melee, 26, -4.5, t);
@@ -670,7 +714,9 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     get settings() { return { ...cfg }; },
     setPaused(on) {
       const t = now();
+      pausedAt = on ? t : null;
       pauseLp.frequency.setTargetAtTime(on ? 520 : 18000, t, 0.08);
+      calm.gain.cancelScheduledValues(t);
       calm.gain.setTargetAtTime(on ? 0.35 : 1, t, 0.1);
     },
     /** A new match: forget the last one's walls, combos and roar. */
@@ -683,6 +729,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       climbs.clear();
       surgeLeft = null; striking = false; won = false;
       seen.clear(); wheels = 0;
+      for (const k in held) { held[k].gain.setTargetAtTime(0, now(), 0.2); delete held[k]; } // the last fanfare makes way
+      composer.begin();
     },
     /** Whose music it is: decides the drums, the scale and the call that announces a surge. */
     lead(faction, lord) { army = faction; warlord = lord; },
@@ -690,8 +738,11 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     setPlace(biome) { place = AFAR[biome] ? biome : null; afarAt = 0; blow(); },
     /** The match opens: a horn, then the wind alone, then the music. */
     open() {
-      sing('off', now());
-      const b = pickVariant('opening');
+      const t = now();
+      const again = t - openedAt < HORN_S;
+      openedAt = t;
+      sing('off', t);
+      const b = again ? null : pickVariant('opening');
       if (!b) return;
       const src = ctx.createBufferSource();
       src.buffer = b;
@@ -699,11 +750,22 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       src.start(now() + 0.5);
     },
     afar,
+    /** A surge beaten off, for the listening page. */
+    held() { composer.held(); },
+    /** The player was away this many seconds, out of hearing. */
+    rested(sec) { tired = clamp(tired - sec / REST_S, 0, 1); for (const k in worn) worn[k][0] *= Math.exp(-sec / FORGET_S); },
+    /** As if this much of a long session had passed, 0 to 1. */
+    age(u) {
+      tired = u; easedAt = -9;
+      for (const k in worn) delete worn[k];
+      if (u) for (const n of ['clang', 'clangHeavy', 'hackWood', 'hackStone', 'bow', 'crossbow', 'coin', 'coinAura', 'hammer', 'fallMan', 'fallOrk', 'fallGob', 'fallBones']) worn[n] = [1100 * u, now()];
+    },
+    get tired() { return tired; },
     get mood() { return mood; },
     /** What was heard in the last seconds before now (or before the pause), newest last. */
     recent(sec = 8) {
       return {
-        mood, night: cfg.night, speed,
+        mood, night: cfg.night, speed, tired: +tired.toFixed(2),
         beds: Object.fromEntries([...Object.entries(level), ['wheels', wheels]].map(([k, v]) => [k, +v.toFixed(2)])),
         sounds: recent.filter((x) => x.t > activeAt - sec && x.t <= activeAt + 0.1).map(({ t, ...x }) => ({ ago: +(activeAt - t).toFixed(2), ...x })),
       };
