@@ -263,6 +263,8 @@ h2 {
 .codex-card.rat .codex-card-title { color: #dba9e0; }
 .codex-card.sunless { border-color: rgba(238, 75, 147, 0.5); }
 .codex-card.sunless .codex-card-title { color: #ff9cc6; }
+.codex-card.drowned { border-color: rgba(74, 143, 140, 0.65); }
+.codex-card.drowned .codex-card-title { color: #ffac7e; }
 .codex-note { margin: 0 0 0.8em; }
 .codex-lore { margin: 0.3em 0 0; padding-left: 1.1em; font-size: 0.64em; line-height: 1.35; color: #d8ccb0; }
 .codex-lore li { margin-bottom: 0.15em; }

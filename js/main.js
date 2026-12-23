@@ -21,7 +21,8 @@ import { LILY_UNIT_TYPES } from './lilyMeta.js';
 import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
 import { RAT_UNIT_TYPES } from './ratMeta.js';
 import { SUNLESS_UNIT_TYPES } from './sunlessMeta.js';
-import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES } from './config.js';
+import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
+import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES, DROWNED_TYPES } from './config.js';
 import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
 import { matchLog } from './matchLog.js';
@@ -145,7 +146,7 @@ function paintCodexPortrait(cvP, type, size) {
   cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
   cx.fill();
   drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
-  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : SUNLESS_UNIT_TYPES[type] ? 'rgba(238, 75, 147, 0.7)' : 'rgba(240, 202, 114, 0.55)';
+  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : SUNLESS_UNIT_TYPES[type] ? 'rgba(238, 75, 147, 0.7)' : DROWNED_UNIT_TYPES[type] ? 'rgba(242, 122, 72, 0.7)' : 'rgba(240, 202, 114, 0.55)';
   cx.lineWidth = 1.2;
   cx.beginPath();
   cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
@@ -194,6 +195,16 @@ const ART_ONLY = {
       engineCard('Fallen Star Ram', 'Poles under pale hides. Its log ends in a burning piece of the sky.', 'Same size as every other ram'),
     ],
   },
+  drowned: {
+    types: DROWNED_TYPES,
+    note: 'Elves whose city sank, and the dragons they found below it. They hit first and hard, and they break easily. Prince Nerion has not come ashore yet, so you will not meet them in battle.',
+    engines: [
+      engineCard('Great Anchor', 'Throws a ship\'s anchor into the wall and winds the chain, slowly, until that piece of wall comes down.', 'Only the Drowned Court has one'),
+      engineCard('Boarding Ladder', 'Two ship\'s spars bound in orange rope, with small anchors for hooks.', 'Same size as every other ladder'),
+      engineCard('Stern Tower', 'The back end of a warship on wheels: lit cabin windows, lanterns, and a folded dragon\'s wing at each side.', 'Same size as every other tower'),
+      engineCard('Dragonwing Ram', 'Two dragon\'s wings for a roof. Its log ends in a carved dragon\'s head.', 'Same size as every other ram'),
+    ],
+  },
 };
 const CODEX_TABS = [
   { id: 'garrison', label: 'Garrison' },
@@ -204,6 +215,7 @@ const CODEX_TABS = [
   { id: 'dwarf', label: 'Grudge Hold' },
   { id: 'rat', label: 'Undercity' },
   { id: 'sunless', label: 'Sunless' },
+  { id: 'drowned', label: 'Drowned Court' },
   { id: 'warlords', label: 'Warlords' },
   { id: 'controls', label: 'Controls' },
 ];
