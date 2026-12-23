@@ -36,13 +36,18 @@ const ORDER = ['own', 'heavy', 'voices', 'falls', 'hits', 'coins', 'shots', 'mag
 // name of the event -> what to play. s: sound (or a function of the event's arguments),
 // k: kind (none = an alarm, always played), db: level, bed: what an unheard one adds to the roar,
 // gap: least seconds between two, duck: dip of the battle [dB, seconds], far: dB lost far away
-const FALL = { ork: 'fallOrk', undead: 'fallBones' };
-const fall = (fac, type = '') => (/goblin/.test(type) ? 'fallGob' : /troll/.test(type) ? 'fallTroll' : /giant/.test(type) ? null : // (his own fall is an alarm)
+const FALL = { ork: 'fallOrk', undead: 'fallBones', dwarf: 'fallDwarf' };
+const FALL_AS = { lily_maiden: 'fallMaiden', lily_tourney: 'fallHorse', lily_pegasus: 'fallHorse', dwarf_copter: 'copterCrash' };
+// the great ones are heard whatever else is going on
+const GREAT = { lily_griffin: 'fallGriffin', dwarf_ancestor: 'fallStone', dwarf_king: 'fallKing' };
+const fall = (fac, type = '') => FALL_AS[type] || (/goblin/.test(type) ? 'fallGob' : /troll/.test(type) ? 'fallTroll' : /giant/.test(type) ? null : // (his own fall is an alarm)
    FALL[fac] || 'fallMan');
-// each warlord's throat: how far the ork voice is lowered or raised
-const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36 };
+// each warlord's throat: how far the voice (an ork's, or a man's) is lowered or raised
+const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86 };
+const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn']);
+const SPEAKS = { ysolde: 'barkMere', brunna: 'barkSteam' }; // no voice of their own: a harp and a choir, a steam whistle
 const MOOD = { rage: 'Rage', glee: 'Glee' };
-const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : !THROAT[who] ? null : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
+const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : SPEAKS[who] ? SPEAKS[who] : !THROAT[who] ? null : MANLY.has(who) ? `barkMan${MOOD[mood] || 'Say'}` : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
 // each trade shouts as it answers when recruited
 const PITCH = { defender_shieldbearer: 0.92, defender_longbowman: 1.08, defender_crossbowman: 1.02, defender_halberdier: 0.86, defender_mason: 0.96 };
 const pitchOf = (type) => PITCH[type] || 1;
@@ -50,7 +55,8 @@ const RECRUIT = {
   defender_shieldbearer: 'recruitShield', defender_longbowman: 'recruitBow', defender_crossbowman: 'recruitCrossbow',
   defender_halberdier: 'recruitHalberd', defender_mason: 'recruitMason',
 };
-const call = (when) => (sides, faction) => when + (faction === 'ork' ? 'Ork' : faction === 'undead' ? 'Undead' : 'Human');
+const HOST = { ork: 'Ork', undead: 'Undead', lily: 'Lily', dwarf: 'Dwarf' };
+const call = (when) => (sides, faction) => when + (HOST[faction] || 'Human');
 export const CUES = {
   clang: { s: (heavy) => (heavy ? 'clangHeavy' : 'clang'), k: 'hits', bed: ['melee', 1] },
   axeHit: { s: (kind) => (kind === 'gate' ? 'hackWood' : 'hackStone'), k: 'hack', bed: ['hack', 1] },
@@ -73,14 +79,21 @@ export const CUES = {
   orkSmash: { s: () => 'smash', k: 'heavy', bed: ['melee', 3] },
   ramImpact: { s: (kind) => (kind === 'gate' ? 'ramGate' : 'ramWall'), k: 'heavy', far: 5 },
   giantStomp: { s: () => 'stomp', k: 'heavy', far: 4 },
-  landing: { s: () => 'stomp', k: 'heavy', db: -7, gap: 0.3 }, // (a flyer comes down)
-  cannonShot: { s: () => 'smash', k: 'heavy', far: 4, rate: () => 0.6 },
-  blast: { s: () => 'smash', k: 'heavy', db: -2, far: 4, rate: () => 0.78 },
-  gunShot: { s: () => 'smash', k: 'shots', db: -10, bed: ['melee', 0.4], rate: () => 1.7 },
-  blessing: { s: () => 'coinAura', k: 'magic', gap: 1 },
+  // the Lily Kingdom's flyers: heard as they take wing, from where they will land; then as they land
+  takeWing: { s: (type) => (type === 'lily_griffin' ? 'griffinCry' : 'takeWing'), k: 'heavy', gap: 0.35, far: 4 },
+  landing: { s: (type) => (type === 'lily_griffin' ? 'griffinLand' : 'landWing'), k: 'heavy', gap: 0.2, far: 5 },
+  shotDown: { s: (type) => (type === 'dwarf_copter' ? 'engineBreak' : 'stomp'), k: 'heavy', db: -5, gap: 0.2, far: 5 },
+  blessing: { s: () => 'blessing', k: 'magic', gap: 1.5 },
+  crowdRuns: { s: () => 'crowdRuns', k: 'voices', gap: 7, far: 5 },
+  // the Grudge Hold's powder
+  cannonShot: { s: () => 'cannonShot', k: 'heavy', far: 4 },
+  blast: { s: () => 'blast', k: 'heavy', far: 4 },
+  bombBurst: { s: () => 'bombBurst', k: 'heavy', gap: 0.12, far: 6 },
+  gunShot: { s: () => 'gunShot', k: 'shots', bed: ['melee', 0.4] },
+  kegFuse: { s: () => 'kegFuse', k: 'heavy', gap: 0.5, far: 6 },
   ladderHook: { s: () => 'ladderHook', k: 'heavy' },
   bridgeDrop: { s: () => 'bridgeDrop', k: 'heavy', far: 3 },
-  engineDown: { s: (kind) => (kind === 'ladder' ? 'ladderBreak' : 'engineBreak'), k: 'heavy', far: 3 },
+  engineDown: { s: (kind) => (kind === 'ladder' ? 'ladderBreak' : kind === 'cannon' ? 'cannonBreak' : 'engineBreak'), k: 'heavy', far: 3 },
   stoneCrumble: { s: () => 'crumble', k: 'heavy' },
   gateShut: { s: () => 'gateShut', k: 'heavy', gap: 0.5 },
   gateOpen: { s: () => 'gateOpen', k: 'heavy', gap: 0.5 },
@@ -93,6 +106,9 @@ export const CUES = {
   uiClick: { s: () => 'ui', k: 'own', gap: 0.04, far: 0, ui: true },
   // alarms
   defenderDeath: { s: () => 'fallOurs', gap: 0.25, far: 5 },
+  greatFall: { s: (fac, type) => GREAT[type], duck: [-5, 0.9], far: 3 },
+  // the great moment of a warlord of the later armies: his whole meter, spent at once
+  warlordPower: { s: (who) => `power${who[0].toUpperCase()}${who.slice(1)}`, gap: 2, duck: [-7, 1.6], far: 0 },
   giantFall: { s: () => 'giantFall', duck: [-6, 1.2], far: 2 },
   caveIn: { s: () => 'caveIn', duck: [-6, 1], far: 2, stops: 'rumble' },
   breach: { s: () => 'breach', duck: [-12, 1.6], far: 2 },
@@ -100,7 +116,7 @@ export const CUES = {
   caveInStart: { s: () => 'rumble', duck: [-6, 1.2], far: 2, hold: true },
   caveInStopped: { s: () => 'wallSaved', far: 2, stops: 'rumble' },
   finalAssault: { s: () => 'finalCall', gap: 5, duck: [-8, 2.6], far: 0 },
-  engineSeen: { s: (kind) => (kind === 'tower' ? 'towerComes' : 'ramComes'), gap: 3, far: 4 },
+  engineSeen: { s: (kind) => (kind === 'tower' ? 'towerComes' : kind === 'cannon' ? 'cannonComes' : 'ramComes'), gap: 3, far: 4 },
   breachClosed: { s: () => 'breachClosed', duck: [-4, 0.8], far: 2 },
   callHere: { s: () => 'callHere', far: 5, rate: pitchOf },
   callNo: { s: () => 'callNo', far: 5, rate: pitchOf },
@@ -121,6 +137,7 @@ export const CUES = {
 
 // if the recordings did not load
 const STANDIN = { fallGob: 'fallOrk', fallTroll: 'fallOrk' };
+const CHEST = { dwarf: 0.84 }; // the roar of men, lowered to a dwarf's chest
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17]; // coins climb the music's own scale on quick kills: D F G A C
 const COMBO_S = 1.5;
 const MAX_VOICES = 44;
@@ -133,7 +150,7 @@ const MOODS = ['calm', 'tension', 'surge', 'last'];
 const SURGE_S = 24;   // how long a surge call keeps the music up by itself
 const SETTLE_S = 9;   // quiet needed before the music steps down
 const THUNDER_S = 20; // at least this long between two thunders
-const WARNING_S = 4;  // a surge is announced this long ahead (SURGE_TELEGRAPH)
+const WARNING_S = 4;  // the music climbs this long before a surge (some warlords announce it sooner)
 const CALL_S = 6;     // soldiers call out at most this often, and
 const CLIMB_S = 18;   // about the same stretch of wall only after it was free this long
 // a long session: how soon the ear is tired, how soon rested, and what is done about it
@@ -166,8 +183,16 @@ export function readGame(g) {
     const d = to ? Math.hypot(to.x + to.w / 2 - e.x, to.y + to.h / 2 - e.y) : 400;
     engines.push([e.id, e.kind, e.x, e.y, clamp(1 - (d - 60) / 460, 0, 1)]);
   }
+  // knights at the gallop, and copters in the air
+  const riders = [];
+  const copters = [];
+  for (const u of g.invaders) {
+    if (u.state === 'death' || u.remove || !u.entered) continue;
+    if (u.type === 'lily_tourney' && u.state === 'walk') riders.push([u.x, u.y]);
+    else if (u.type === 'dwarf_copter' && u.air) copters.push([u.x, u.y]);
+  }
   const surge = g.director && g.director.surges ? g.director.surges.find((x) => x.telegraphed && !x.launched) : null;
-  return { cx: c.x, cy: c.y, engines, surgeIn: surge ? surge.at - g.director.elapsed : null, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
+  return { cx: c.x, cy: c.y, engines, riders, copters, surgeIn: surge ? surge.at - g.director.elapsed : null, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
 }
 
 /**
@@ -279,8 +304,10 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     const pan = ctx.createStereoPanner();
     src.connect(lp); lp.connect(g); g.connect(pan); pan.connect(battle);
     src.start(now());
-    beds[key] = { lp, g, pan };
+    beds[key] = { lp, g, pan, src };
+    chest();
   }
+  const chest = () => { if (beds.roar) beds.roar.src.playbackRate.value = CHEST[army] || 1; };
 
   // ------------------------------------------------------------ the castle's own air
   const airs = {};
@@ -401,7 +428,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     let want = 'calm';
     if (s.keep < 0.35 && t - keepHitAt < 12) want = 'last';
     else if (t - surgeAt < SURGE_S || heat > 0.8) want = 'surge';
-    else if (t - warnAt < 6 || heat > 0.25 || t - keepHitAt < 8 || s.segs.some((x) => x[1] <= 0)) want = 'tension';
+    else if (t - warnAt < 6 || surgeLeft !== null || heat > 0.25 || t - keepHitAt < 8 || s.segs.some((x) => x[1] <= 0)) want = 'tension';
     const up = MOODS.indexOf(want) - MOODS.indexOf(mood);
     if (up >= 0) lowerSince = t;
     if (up < 0 && t - lowerSince <= SETTLE_S) return mood; // rises at once, settles slowly
@@ -425,13 +452,13 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     striking = false;
     if (surgeLeft !== null && playing) {
       const left = surgeLeft / Math.max(0.1, speed);
-      if (composer.climbing || left > BUILD_S) {
+      if (composer.climbing || (left > BUILD_S && surgeLeft <= WARNING_S && t - warnAt > 0.3)) {
         if (!composer.climbing) newStage(t, 0.35);
         composer.build(t, left);
         return;
       }
     }
-    if (want === 'off' || t >= singFrom) composer.tick(t, want, { army, warlord, place, well, tired });
+    if (want === 'off' || t >= singFrom) composer.tick(t, want, { army, warlord, place, well, tired, coming: surgeLeft !== null });
   }
   let singFrom = 0;
 
@@ -521,6 +548,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const combo = { n: 0, t: -9 };
 
   function event(e) {
+    if (e.name === 'unitDeath' && GREAT[(e.args || [])[1]]) e = { ...e, name: 'greatFall' };
     const cue = CUES[e.name];
     if (!cue) return;
     heard.asked++;
@@ -536,6 +564,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     const t = now();
     if (cue.gap && t - (lastAt[e.name] ?? -9) < cue.gap * (cue.k === 'voices' ? 1 + tired : 1)) return false;
     if (cue.underCall && t - (lastAt.surgeLaunch ?? -9) < 1.5) return false; // the surge call already roars or tolls
+    if ((e.name === 'ramImpact' || e.name === 'blast') && t - (lastAt.breach ?? -9) < 0.25) return false; // the blow that broke the wall is in the breach's own sound
     const args = e.args || [];
     const opt = {};
     if (cue.sides) { // the call comes from the side it announces
@@ -647,6 +676,17 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     if (near) wheelsPan += (pan - wheelsPan) * (1 - Math.exp(-dt / 0.4));
   }
 
+  // the same for a gallop and for copters: how many, how near, where
+  const passing = { gallop: { v: 0, pan: 0, full: 5, top: -6 }, rotor: { v: 0, pan: 0, full: 2, top: -10 } };
+  function pass(key, list, t, dt) {
+    const p = passing[key];
+    let sum = 0;
+    let x = 0;
+    for (const [px, py] of list || []) { const w = 0.2 + 0.8 * nearness({ x: px, y: py }); sum += w; x += w * panOf(px); }
+    p.v += (clamp(sum / p.full, 0, 1) - p.v) * (1 - Math.exp(-dt / 0.4));
+    if (sum) p.pan += (x / sum - p.pan) * (1 - Math.exp(-dt / 0.3));
+  }
+
   let activeAt = 0;
   let pausedAt = null; // since when, until it has faded
   let openedAt = -999;
@@ -662,6 +702,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     if (!paused) {
       activeAt = t;
       engines((s && s.engines) || [], t, dt);
+      pass('gallop', s && s.riders, t, dt);
+      pass('rotor', s && s.copters, t, dt);
       if (surgeLeft !== null) {
         surgeLeft = s && s.surgeIn != null ? s.surgeIn : surgeLeft - dt * speed;
         if (surgeLeft < -1.5) surgeLeft = null; // it never came
@@ -692,6 +734,14 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
         w.g.gain.setTargetAtTime(wheels < 0.02 || paused ? 0 : db(-6 - 16 * (1 - wheels)), t, 0.2);
         w.lp.frequency.setTargetAtTime(400 + 1800 * wheels, t, 0.3);
         w.pan.pan.setTargetAtTime(wheelsPan, t, 0.3);
+      }
+      for (const k in passing) {
+        const b = beds[k];
+        if (!b) continue;
+        const p = passing[k];
+        b.g.gain.setTargetAtTime(p.v < 0.01 || paused ? 0 : db(p.top - 3 * tired - 14 * (1 - Math.sqrt(p.v))), t, 0.15);
+        b.lp.frequency.setTargetAtTime(700 + 2100 * p.v, t, 0.3);
+        b.pan.pan.setTargetAtTime(p.pan, t, 0.2);
       }
       const roar = level.roar + 0.25 * level.melee + 0.1 * level.hack;
       const mob = army === 'ork' && beds.roarork;
@@ -727,18 +777,19 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     /** A new match: forget the last one's walls, combos and roar. */
     reset(faction = army) {
       army = faction;
+      chest();
       walls.clear(); queue = []; beat = 0; keepWas = 1; keepHitAt = -99; combo.n = 0;
       for (const k in level) { level[k] = 0; energy[k] = 0; lean[k] = 0; }
       for (const k in lastAt) delete lastAt[k];
       surgeAt = warnAt = calledAt = -99;
       climbs.clear();
       surgeLeft = null; striking = false; won = false;
-      seen.clear(); wheels = 0;
+      seen.clear(); wheels = 0; passing.gallop.v = passing.rotor.v = 0;
       for (const k in held) { held[k].gain.setTargetAtTime(0, now(), 0.2); delete held[k]; } // the last fanfare makes way
       composer.begin();
     },
     /** Whose music it is: decides the drums, the scale and the call that announces a surge. */
-    lead(faction, lord) { army = faction; warlord = lord; },
+    lead(faction, lord) { army = faction; warlord = lord; chest(); },
     /** The castle whose air is heard (its biome), or null. */
     setPlace(biome) { place = AFAR[biome] ? biome : null; afarAt = 0; blow(); },
     /** The match opens: a horn, then the wind alone, then the music. */
@@ -771,7 +822,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     recent(sec = 8) {
       return {
         mood, night: cfg.night, speed, tired: +tired.toFixed(2),
-        beds: Object.fromEntries([...Object.entries(level), ['wheels', wheels]].map(([k, v]) => [k, +v.toFixed(2)])),
+        beds: Object.fromEntries([...Object.entries(level), ['wheels', wheels], ['gallop', passing.gallop.v], ['rotor', passing.rotor.v]].map(([k, v]) => [k, +v.toFixed(2)])),
         sounds: recent.filter((x) => x.t > activeAt - sec && x.t <= activeAt + 0.1).map(({ t, ...x }) => ({ ago: +(activeAt - t).toFixed(2), ...x })),
       };
     },

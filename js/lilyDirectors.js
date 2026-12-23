@@ -90,7 +90,7 @@ function valmontPersona(director, g, rand) {
     update(dt) {
       c.add(dt * 0.3);
       c.tick(dt, 14, (n) => {
-        sfx(g, 'orkRoar', false);
+        sfx(g, 'warlordPower', 'valmont');
         toast(g, 'GRAND CHARGE!', `Lances ride at the ${SIDE[st.gate]} gate`, '#f0a596');
         c.say('charge', { force: true, mood: 'rage' });
         director.scheduleWave({ side: st.gate, type: 'lily_tourney', role: 'assault', count: 3 + Math.min(4, n), gap: 0.35 });
@@ -181,7 +181,7 @@ function ysoldePersona(director, g, rand) {
       emitBurst(g.fx, u.x, u.y - 20, { count: 3, kind: 'ember', color: '#bfeaf2', speed: 30, life: 0.9, size: 2, gravity: -60 });
       n++;
     }
-    sfx(g, 'blessing');
+    sfx(g, 'warlordPower', 'ysolde');
     toast(g, 'A MIRACLE!', `${n} of her faithful are healed and blessed`, '#9fdcea');
     c.say('miracle', { force: true, mood: 'rage' });
   }
@@ -285,7 +285,7 @@ function perrinPersona(director, g, rand) {
     update(dt) {
       c.add(dt * 1.5);
       c.tick(dt, 14, (n) => {
-        sfx(g, 'orkRoar', false);
+        sfx(g, 'warlordPower', 'perrin');
         toast(g, 'THE SKY FALLS!', 'Pegasus Knights dive at your courtyard. Archers, look up!', '#cfe3f2');
         c.say('falls', { force: true, mood: 'rage' });
         fly(2 + Math.min(3, n));

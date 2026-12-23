@@ -1,7 +1,7 @@
 // js/sound/scenery.js
 // The instruments of the music and the background of each castle, as recipes like those in recipes.js.
 import { SR, buf, modal, noise, thump, pluck, debris, brass, bell, drum, creak, clip } from './dsp.js';
-import { blow, beat } from './orchestra.js';
+import { blow, beat, anvil } from './orchestra.js';
 import { CLIP_RATE } from './clips.js';
 
 const TAU = Math.PI * 2;
@@ -62,6 +62,7 @@ export const INSTRUMENTS = {
   taiko: { notes: [0, 0, 0], lvl: -20, lp: 3000, make(r) { const o = buf(1.1); drum(o, 0, r, { f: r.in(50, 53), gain: 1, d: 0.26, slap: 0.35 }); return o; } },
   frame: { notes: [0, 0, 0], lvl: -25, lp: 4000, make(r) { const o = buf(0.6); drum(o, 0, r, { f: r.in(94, 100), gain: 1, d: 0.11, slap: 0.5 }); return o; } },
   tick: { notes: [0, 0, 0], lvl: -31, lp: 6000, make(r) { const o = buf(0.15); modal(o, 0, [[r.in(720, 800), 1, 0.012], [r.in(1700, 1900), 0.5, 0.007]]); noise(o, 0, r, { dur: 0.03, gain: 0.3, f0: 3000 }); return o; } },
+  anvil: { notes: [0, 0, 0], lvl: -27, lp: 7000, make(r) { const o = buf(1); anvil(o, 0, r, 1, r.in(585, 590)); return o; } },
 };
 
 // the same instruments recorded: one buffer for each take; several of one note take turns
@@ -85,6 +86,7 @@ export const RECORDED_INSTRUMENTS = {
   frame: { notes: [0, 0, 0], lvl: -25, lp: 5200, make(r, m, i, c) { const o = buf(0.75); clip(o, 0, c[`ins/frame${i + 1}`], CLIP_RATE, { gain: 1, rel: 0.2 }); return o; } },
   tick: { notes: [0, 0, 0], lvl: -31, lp: 7000, make(r, m, i, c) { const o = buf(0.5); clip(o, 0, c[`ins/snare${i + 1}`], CLIP_RATE, { gain: 1, rel: 0.25 }); return o; } },
   roll: { notes: [38], lvl: -22, lp: 3000, make(r, m, i, c) { const o = buf(6.6); clip(o, 0, c['ins/roll'], CLIP_RATE, { rate: Math.pow(2, (38 - 42) / 12), gain: 1, rel: 0.4 }); return o; } },
+  anvil: INSTRUMENTS.anvil,
 };
 
 // ---------------------------------------------------------------- castle backgrounds

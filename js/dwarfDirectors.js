@@ -86,7 +86,7 @@ function hargrimPersona(director, g, rand) {
       c.add(dt * 0.2);
       c.tick(dt, 20, () => {
         const side = owes();
-        sfx(g, 'orkRoar', true);
+        sfx(g, 'warlordPower', 'hargrim');
         toast(g, 'THE FIRST KING WAKES!', `A Stone Ancestor walks to your ${SIDE[side]} wall`, '#ffcf8a');
         c.say('wakes', { force: true, mood: 'rage' });
         director.scheduleWave({ side, type: 'dwarf_ancestor', role: 'assault', count: 1 });
@@ -188,7 +188,7 @@ function brunnaPersona(director, g, rand) {
       c.add(dt * (0.35 + 0.8 * Math.min(3, manned())));
       c.tick(dt, 14, (n) => {
         for (const s of g.sieges) if (s.kind === 'cannon' && s.state === 'attack' && s.carrierIds.length) s.salvo = 3;
-        sfx(g, 'orkRoar', false);
+        sfx(g, 'warlordPower', 'brunna');
         toast(g, 'BROADSIDE!', manned() ? 'Every cannon fires three times. Off that wall!' : 'Steam-Copters over the ramparts', '#ffcf8a');
         c.say('broadside', { force: true, mood: 'rage' });
         director.scheduleWave({ side: front(), type: 'dwarf_copter', role: 'assault', count: Math.min(3, n), gap: 1.2 });
@@ -278,7 +278,7 @@ function skarnPersona(director, g, rand) {
       c.add(dt * 0.45);
       c.tick(dt, 14, (n) => {
         for (const u of g.invaders) if (isDwarf(u) && u.state !== 'death' && !u.remove && u.entered) frenzy(u, 9, 1.35, 1.25);
-        sfx(g, 'orkRoar', true);
+        sfx(g, 'warlordPower', 'skarn');
         toast(g, 'THE LAST OATH!', 'His whole army is in a fury, and a fresh pack is coming', '#ffb08a');
         c.say('oath', { force: true, mood: 'rage' });
         director.scheduleWave({ side: weak(director)[0], type: 'dwarf_berserker', role: 'assault', count: 4 + Math.min(4, n), gap: 0.3 });

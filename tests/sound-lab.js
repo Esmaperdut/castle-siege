@@ -165,11 +165,16 @@ const GROUPS = [
     ['Surge, orks', 'Drums, conch horn and the mob', 'surgeLaunch', [['E'], 'ork']],
     ['Surge warning, undead', 'A bell and the recorded choir', 'surgeWarn', [['N'], 'undead']],
     ['Surge, undead', 'Two tolls and the recorded choir', 'surgeLaunch', [['N'], 'undead']],
+    ['Surge warning, Lily Kingdom', 'New army: bright horns; Duke Valmont\'s comes 10 seconds ahead', 'surgeWarn', [['W'], 'lily']],
+    ['Surge, Lily Kingdom', 'New army: horns, horses and men', 'surgeLaunch', [['W'], 'lily']],
+    ['Surge warning, Grudge Hold', 'New army: three anvil blows and a low horn, 7 seconds ahead', 'surgeWarn', [['E'], 'dwarf']],
+    ['Surge, Grudge Hold', 'New army: a marching drum, anvils, deep voices', 'surgeLaunch', [['E'], 'dwarf']],
     ['Tunnel about to open', 'New: about 3 seconds before goblins climb out, from where they dig', 'tunnelDig', []],
     ['The ground rumbles', 'New: six seconds to kill the sappers', 'caveInStart', []],
     ['Final assault', 'New: every enemy is on the field; your own horns answer', 'finalAssault', []],
     ['A siege tower comes', 'New: as it enters the field', 'engineSeen', ['tower']],
     ['A ram comes', 'New: as it enters the field', 'engineSeen', ['ram']],
+    ['A Great Cannon comes', 'New army: iron wheels', 'engineSeen', ['cannon']],
     ['Wall about to fall', 'New: under a quarter of its strength', 'wallCritical', []],
     ['Breach', 'The wall is down; now with recorded brick and gravel', 'breach', []],
     ['Breach closed', 'Your masons shut the gap', 'breachClosed', []],
@@ -183,6 +188,43 @@ const GROUPS = [
     ['The enemy routs', 'Was the surge horn; now your men cheer', 'rout', []],
     ['Victory', 'Your men cheer', 'victory', []],
     ['Defeat', '', 'defeat', []],
+  ]],
+  ['The Lily Kingdom (new army)', [
+    ['Grand Charge (Valmont)', 'His meter is full: horns over a gallop coming nearer', 'warlordPower', ['valmont']],
+    ['A Miracle (Ysolde)', 'Harp, bells and choir', 'warlordPower', ['ysolde']],
+    ['The Sky Falls (Perrin)', 'A quick high horn and many wings', 'warlordPower', ['perrin']],
+    ['A Pegasus takes wing', 'About 2 seconds before it lands, from where it will land', 'takeWing', ['lily_pegasus']],
+    ['A Pegasus lands', '', 'landing', ['lily_pegasus']],
+    ['A Griffin takes wing', 'The same warning, louder: get your men off that spot', 'takeWing', ['lily_griffin']],
+    ['A Griffin lands', '', 'landing', ['lily_griffin']],
+    ['A Griffin falls', '', 'unitDeath', ['lily', 'lily_griffin']],
+    ['A knight falls with his horse', '', 'unitDeath', ['lily', 'lily_tourney']],
+    ['A Maiden blesses', 'Her soldiers take less harm', 'blessing', []],
+    ['A Maiden falls', 'Her chalice on the stones', 'unitDeath', ['lily', 'lily_maiden']],
+    ['A crowd runs away', 'You killed half of it quickly', 'crowdRuns', []],
+    ['Valmont speaks', '', 'bark', ['normal', 'valmont']],
+    ['Valmont rages', '', 'bark', ['rage', 'valmont']],
+    ['Perrin laughs', '', 'bark', ['glee', 'perrin']],
+    ['Ysolde speaks', 'I have no woman\'s voice, so a harp and a choir speak for her', 'bark', ['normal', 'ysolde']],
+  ]],
+  ['The Grudge Hold (new army)', [
+    ['The First King Wakes (Hargrim)', 'Stone grinds, then walks', 'warlordPower', ['hargrim']],
+    ['Broadside (Brunna)', 'A steam whistle: get off that wall', 'warlordPower', ['brunna']],
+    ['The Last Oath (Skarn)', 'Axes on shields and a shout', 'warlordPower', ['skarn']],
+    ['Great Cannon fires', '', 'cannonShot', []],
+    ['The ball hits the wall', 'Powder kegs too', 'blast', []],
+    ['Great Cannon destroyed', '', 'engineDown', ['cannon']],
+    ['Handgun', '', 'gunShot', []],
+    ['A keg\'s fuse', 'At the foot of your wall', 'kegFuse', []],
+    ['A copter\'s bomb', '', 'bombBurst', []],
+    ['A copter is hit', 'Its boiler goes', 'unitDeath', ['dwarf', 'dwarf_copter']],
+    ['A dwarf falls', 'The same recorded men, lower', 'unitDeath', ['dwarf', 'dwarf_warrior']],
+    ['A Stone Ancestor falls', '', 'unitDeath', ['dwarf', 'dwarf_ancestor']],
+    ['King Hargrim falls', '', 'unitDeath', ['dwarf', 'dwarf_king']],
+    ['Hargrim speaks', '', 'bark', ['normal', 'hargrim']],
+    ['Hargrim rages', '', 'bark', ['rage', 'hargrim']],
+    ['Skarn laughs', '', 'bark', ['glee', 'skarn']],
+    ['Brunna speaks', 'She is nearly deaf, so she uses the steam whistle', 'bark', ['normal', 'brunna']],
   ]],
   ['Soldiers call out (recorded; only from where a soldier stands, at most every 6 seconds)', [
     ['"Here!": the wall is about to fall', 'New: just after the wall\'s own alarm', 'callHere', ['defender_shieldbearer']],
@@ -275,10 +317,13 @@ const LOOPS = [
     ['Before the storm', 'Between surges; in a match it plays about half the time and leaves the rest to the wind', { mood: 'calm', army: 'human' }],
     ['Before the storm, orks', 'Camp drums out in the dark', { mood: 'calm', army: 'ork', lord: 'gorgrak' }],
     ['Before the storm, undead', 'Strings and a far bell', { mood: 'calm', army: 'undead', lord: 'vaelith' }],
+    ['Before the storm, Grudge Hold', 'New army: anvils under the hill', { mood: 'calm', army: 'dwarf', lord: 'hargrim' }],
     ['Tension', 'A surge is announced, or a breach stands open', { mood: 'tension', army: 'human', lord: 'ironmaw' }],
     ['A surge builds and breaks, orks', 'New: a drum roll climbs for four seconds; the first beat lands with the charge', { surge: true, army: 'ork', lord: 'gorgrak' }],
     ['A surge builds and breaks, undead', 'New', { surge: true, army: 'undead', lord: 'vaelith' }],
     ['A surge builds and breaks, human', 'New', { surge: true, army: 'human', lord: 'ironmaw' }],
+    ['A surge builds and breaks, Lily Kingdom', 'New army', { surge: true, army: 'lily', lord: 'valmont' }],
+    ['A surge builds and breaks, Grudge Hold', 'New army', { surge: true, army: 'dwarf', lord: 'hargrim' }],
     ['Assault: Ironmaw', 'Each warlord has his own call', { mood: 'surge', army: 'human', lord: 'ironmaw' }],
     ['Assault: Vesper', '', { mood: 'surge', army: 'human', lord: 'vesper' }],
     ['Assault: Gorgrak', '', { mood: 'surge', army: 'ork', lord: 'gorgrak' }],
@@ -286,9 +331,17 @@ const LOOPS = [
     ['Assault: Grubnak', '', { mood: 'surge', army: 'ork', lord: 'grubnak' }],
     ['Assault: Ulka', '', { mood: 'surge', army: 'ork', lord: 'ulka' }],
     ['Assault: Vaelith', '', { mood: 'surge', army: 'undead', lord: 'vaelith' }],
+    ['Assault: Valmont', 'New army: a gallop on the small drums', { mood: 'surge', army: 'lily', lord: 'valmont' }],
+    ['Assault: Ysolde', 'New army', { mood: 'surge', army: 'lily', lord: 'ysolde' }],
+    ['Assault: Perrin', 'New army', { mood: 'surge', army: 'lily', lord: 'perrin' }],
+    ['Assault: Hargrim', 'New army: a slow march, with an anvil', { mood: 'surge', army: 'dwarf', lord: 'hargrim' }],
+    ['Assault: Brunna', 'New army', { mood: 'surge', army: 'dwarf', lord: 'brunna' }],
+    ['Assault: Skarn', 'New army', { mood: 'surge', army: 'dwarf', lord: 'skarn' }],
     ['The Keep is falling', 'While the Keep is hit under 35%; new: your song, slow, on the horn', { mood: 'last', army: 'human' }],
   ]],
   ['Engines on the move', [
+    ['Knights at the gallop', 'New army: louder the more there are, and the nearer', { rolls: 'riders' }],
+    ['Copters overhead', 'New army', { rolls: 'copters' }],
     ['A tower rolls up from the west', 'New: clearer and fuller the closer it gets to your wall', { rolls: true }],
   ]],
   ['The air of each castle', [
@@ -360,7 +413,9 @@ function loopRow([label, note, what]) {
         engine.frame(null, { scene: told === 2 ? 'surge' : 'tension' });
       } else if (what.rolls) {
         const u = Math.min(1, s / 14);
-        engine.frame({ cx: 640, cy: 360, keep: 1, segs: [], over: true, engines: [[1, 'tower', 40 + 340 * u, 360, u]] });
+        const x = 40 + 340 * u;
+        const s0 = { cx: 640, cy: 360, keep: 1, segs: [], over: true };
+        engine.frame(what.rolls === true ? { ...s0, engines: [[1, 'tower', x, 360, u]] } : { ...s0, [what.rolls]: [0, 1, 2, 3, 4].slice(0, what.rolls === 'copters' ? 2 : 5).map((k) => [x - k * 12, 360 + k * 9]) });
       } else if (what.held) {
         if (!told && s > 10) { told = 1; engine.held(); }
         engine.frame(null, { scene: told ? 'calm' : 'surge' });
@@ -401,7 +456,7 @@ $('copy').addEventListener('click', async () => { try { await navigator.clipboar
 writeOut();
 bank(); // start rendering the sounds at once
 const clips = await (await fetch('sound-battles.json')).json();
-const cards = clips.map(battleCard);
+const cards = [...clips.slice(4), ...clips.slice(0, 4)].map(battleCard); // the newest first
 $('battles').append(...cards);
 if (!new URLSearchParams(location.search).has('bare')) for (const c of cards) await c.prepare();
 document.body.dataset.ready = '1';

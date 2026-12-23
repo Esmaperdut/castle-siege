@@ -155,6 +155,7 @@ export function updateFlight(g, u, dt) {
       const dx = u.x - goal.to.x, dy = u.y - goal.to.y, d = Math.hypot(dx, dy) || 1, far = Math.max(d, fly.speed * NOTICE);
       u.x = goal.to.x + dx / d * far; u.y = goal.to.y + dy / d * far;
     }
+    if (!fly.bombs && !u.routing) sfxAt(g, { x: u.air.to.x, y: u.air.to.y }, 'takeWing', u.type); // (heard from where it will land)
     u._meleeTargetId = null;
     endAttack(u);
   }
@@ -216,7 +217,7 @@ function land(g, u, fly) {
   if (u.layer === 1) { u.onRampart = true; u.rampartRaidUntil = g.time + 12; }
   emitRing(g.fx, u.x, u.y, { r0: 8, r1: fly.slam ? fly.slam.r : 26, life: 0.5, color: 'rgba(205, 180, 130, 0.9)', width: fly.slam ? 4 : 2.5 });
   emitBurst(g.fx, u.x, u.y, { count: fly.slam ? 14 : 7, kind: 'dust', color: '#d8cba6', speed: fly.slam ? 110 : 70, life: 0.6, size: 4, gravity: 40 });
-  sfxAt(g, u, fly.slam ? 'giantStomp' : 'landing');
+  sfxAt(g, u, 'landing', u.type);
   if (!fly.slam) return;
   g.hitstop = Math.max(g.hitstop, 0.03);
   const hit = (d) => {
@@ -236,5 +237,5 @@ export function fallFromAir(g, u, dt) {
   a.h = Math.max(0, a.h - a.fall * dt);
   if (a.h > 0) return;
   emitBurst(g.fx, u.x, u.y, { count: 10, kind: 'dust', color: '#d8cba6', speed: 80, life: 0.6, size: 4, gravity: 40 });
-  sfxAt(g, u, 'landing');
+  sfxAt(g, u, 'shotDown', u.type);
 }

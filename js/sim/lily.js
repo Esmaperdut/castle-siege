@@ -57,6 +57,8 @@ export function initLilyRules(g) {
       o.panicCd = r.again;
       ran++;
     }
-    if (ran) emitPopup(g.fx, inv.x, inv.y - 34, 'THEY RUN!', '#9fe6a0', 11);
+    if (!ran) return;
+    emitPopup(g.fx, inv.x, inv.y - 34, 'THEY RUN!', '#9fe6a0', 11);
+    sfxAt(g, inv, 'crowdRuns');
   });
 }

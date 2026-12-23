@@ -192,7 +192,7 @@ export function projectileImpact(g, p) {
     emitRing(g.fx, p.ex, p.ey, { r0: 4, r1: r, life: 0.4, color: green ? 'rgba(130, 240, 80, 0.9)' : 'rgba(255, 170, 60, 0.95)', width: 3 });
     emitBurst(g.fx, p.ex, p.ey - 4, { count: 12, kind: 'ember', color: green ? '#8cff5a' : '#ffb43c', speed: 100, life: 0.45, size: 2.2, gravity: 40 });
     if (!green) emitBurst(g.fx, p.ex, p.ey - 4, { count: 7, kind: 'smoke', color: '#6b5a45', speed: 45, life: 0.9, size: 5, gravity: -10 });
-    sfxAt(g, { x: p.ex, y: p.ey }, green ? 'greenBurst' : 'oilSplash');
+    sfxAt(g, { x: p.ex, y: p.ey }, green ? 'greenBurst' : 'bombBurst');
     const hit = new Set();
     if (isAliveTarget(t)) {
       applyDamage(g, { ref: t, kind: 'unit' }, p.dmg, p.ownerType);

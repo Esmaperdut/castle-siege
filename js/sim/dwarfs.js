@@ -47,7 +47,7 @@ export function setKeg(g, u, seg, at) {
   u.fleeT = k.fuse;
   const d = dirVec(seg.approachDir); // (straight away from the wall)
   u._fleeFrom = { x: u.x + d.x * 40, y: u.y + d.y * 40 };
-  sfxAt(g, u, 'oilHiss');
+  sfxAt(g, u, 'kegFuse');
 }
 
 // ------------------------------------------------------------------ the king

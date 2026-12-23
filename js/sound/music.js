@@ -58,6 +58,9 @@ const SUNG = { flute: 0.6, lute: 1.25, horn: 0.5 };
 const ARPS = [[0, 1, 2, 1, 3, 2, 1, 2], [0, 2, 1, 2, 3, 2, 1, 0], [0, 1, 2, 3, 2, 1, 2, 1], [0, 2, 3, 2, 1, 2, 3, 1]];
 const RHYTHMS = [[[0, 2], [2, 1], [3, 1], [4, 3]], [[0, 1.5], [1.5, 0.5], [2, 2], [4, 1], [5, 2.5]], [[0.5, 0.5], [1, 1], [2, 2], [4, 1.5], [5.5, 2]], [[0, 3], [3, 1], [4, 2.5]], [[0, 1], [1, 1], [2, 1.5], [3.5, 0.5], [4, 3]], [[1, 1], [2, 1], [3, 1], [4, 2], [6, 1.5]]];
 
+// who else plays a warlord's call, under or over the horn: [instrument, how far up, how loud]
+const WITH = { ysolde: ['flute', 12, 0.5], perrin: ['flute', 0, 0.55], valmont: ['horn', -12, 0.4], hargrim: ['horn', 12, 0.4], brunna: ['short', 0, 0.7], skarn: ['horn', -12, 0.5] };
+
 // drums by army, a few ways each: beat -> [taiko, frame, tick], one bar
 const DRUMS = {
   human: [{ taiko: [[0, 1], [1.5, 0.5], [2, 0.8], [3.5, 0.55]], frame: [[1, 0.8], [3, 0.8], [3.75, 0.5]], tick: [[0.5, 0.6], [1.5, 0.5], [2.5, 0.6], [3.25, 0.4]] },
@@ -68,6 +71,14 @@ const DRUMS = {
   { taiko: [[0, 1], [1.5, 0.8], [2, 0.6], [3, 1], [3.75, 0.7]], frame: [[0.75, 0.5], [1, 0.6], [2.5, 0.6]], tick: [] }],
   undead: [{ taiko: [[0, 1], [2.5, 0.6]], frame: [[2, 0.5]], tick: [] },
   { taiko: [[0, 1], [1.5, 0.45], [3, 0.6]], frame: [], tick: [] }],
+  // the Lily Kingdom rides: a gallop on the small drums
+  lily: [{ taiko: [[0, 0.9], [2, 0.7]], frame: [[1, 0.6], [3, 0.7]], tick: [[0, 0.6], [0.5, 0.4], [0.75, 0.55], [1, 0.6], [1.5, 0.4], [1.75, 0.55], [2, 0.6], [2.5, 0.4], [2.75, 0.55], [3, 0.6], [3.5, 0.4], [3.75, 0.55]] },
+  { taiko: [[0, 0.95], [2.75, 0.5], [3, 0.7]], frame: [[1, 0.6], [2, 0.7]], tick: [[0, 0.6], [0.5, 0.45], [0.75, 0.6], [2, 0.6], [2.5, 0.45], [2.75, 0.6], [3.5, 0.5]] },
+  { taiko: [[0, 0.9], [1.5, 0.5], [2, 0.7]], frame: [[1, 0.65], [2.5, 0.45], [3, 0.65]], tick: [[0.5, 0.45], [0.75, 0.6], [1, 0.5], [2.5, 0.45], [2.75, 0.6], [3, 0.5], [3.75, 0.5]] }],
+  // the dwarfs march and work: slow, on the beat, an anvil in between
+  dwarf: [{ taiko: [[0, 1], [2, 0.95]], frame: [[1, 0.6], [3, 0.6], [3.5, 0.4]], tick: [], anvil: [[1, 0.8], [3, 0.8]] },
+  { taiko: [[0, 1], [1, 0.6], [2, 1], [3, 0.6]], frame: [[2.5, 0.45]], tick: [], anvil: [[1, 0.8], [2.5, 0.5], [3, 0.7]] },
+  { taiko: [[0, 1], [2, 0.9], [3, 0.7]], frame: [[1, 0.6]], tick: [], anvil: [[1, 0.8], [1.5, 0.5], [3, 0.8], [3.5, 0.55]] }],
 };
 
 export function createMusic({ play, random = Math.random }) {
@@ -119,7 +130,7 @@ export function createMusic({ play, random = Math.random }) {
     return out;
   }
 
-  function compose({ army, warlord, place }) {
+  function compose({ army, warlord, place, coming }) {
     const book = army === 'ork' ? { ...PROGRESSIONS, ...ORK } : PROGRESSIONS;
     const prog = pickNew(`${mood}${army === 'ork'}`, book[mood] || book.calm);
     const dress = DRESS[place] || DRESS.plains;
@@ -132,9 +143,9 @@ export function createMusic({ play, random = Math.random }) {
     if (mood === 'title') { if (parts % 2) { p.prog = SONG_CHORDS; p.sing = melody(p.prog, 62, 76); p.lead = 'flute'; } else { song(); if (parts % 4 === 0) { p.sing = [...shift(SONG, 0), ...shift(SONG, 16)]; p.lead = 'horn'; } } }
     else if (mood === 'calm' && (!sung || random() < 0.35)) song();
     else if (mood === 'calm' && army !== 'ork' && random() < 0.55) { p.sing = melody(prog, 62, army === 'undead' ? 72 : 76); p.lead = 'flute'; }
-    else if (mood === 'tension' && random() < 0.35) { p.sing = theme(warlord, [0]); p.lead = army === 'ork' ? 'warhorn' : 'horn'; }
+    else if (mood === 'tension' && (coming || random() < 0.35)) { p.sing = theme(warlord, [0]); p.call = warlord; p.lead = army === 'ork' ? 'warhorn' : 'horn'; }
     else if (mood === 'surge') { p.thin = parts % 3 === 2; if (!p.thin) {
-      p.sing = theme(warlord, [0, 2]); p.lead = army === 'ork' ? 'warhorn' : 'horn';
+      p.sing = theme(warlord, [0, 2]); p.call = warlord; p.lead = army === 'ork' ? 'warhorn' : 'horn';
       p.answer = [...shift(SONG.slice(0, 6), 8), ...shift(SONG.slice(6), 16)]; // (its second half already begins two bars in)
       p.prog = [prog[0], prog[1], 'Dm', 'C', prog[0], prog[1], 'Bb', 'Dm'];
     } }
@@ -186,6 +197,8 @@ export function createMusic({ play, random = Math.random }) {
     if (p.sing) for (const [b, l, m] of p.sing) if (b >= bar * 4 && b < bar * 4 + 4) {
       note(p.lead, b - bar * 4, m, l * 0.96, mood === 'surge' ? 0.9 : mood === 'tension' && !p.held ? 0.55 : SUNG[p.lead] || 0.55);
       if (p.home && p.under === 'bells' && b % 2 === 0) note('chime', b - bar * 4, m, 3, 0.1);
+      const w = WITH[p.call];
+      if (w) note(w[0], b - bar * 4, m + w[1], l * 0.96, w[2] * (mood === 'surge' ? 1 : 0.6));
       if (p.held) note('flute', b - bar * 4, m + 12, l * 0.96, 0.4);
     }
     // while the walls hold, your side answers the warlord
@@ -209,15 +222,21 @@ export function createMusic({ play, random = Math.random }) {
         note('pad', 0, root, 4.4, 0.42); note('pad', 0, ch[2], 4.4, 0.32);
         if (bar % 4 === 0) note('chime', 0, 62, 6, 0.35);
         if (bar % 4 === 2) note('pad', 1, pick([69, 70, 65]), 3, 0.22);
+      } else if (army === 'dwarf') { // under the hill they are still at work
+        note('pad', 0, 38, 4.4, 0.6); note('pad', 0, ch[2], 4.4, 0.22);
+        for (const b of pick([[0, 1.5, 3], [0.5, 2], [1, 1.5, 3]])) note('anvil', b, 0, 1, rnd(0.16, 0.34));
+        if (bar % 2 === 0) note('taiko', 0, 0, 1, 0.3);
+        if (random() < 0.7) note('lute', pick([0, 1, 2]), root, 3, 0.7);
       } else beneath(p.under, p, ch, root, tones, note);
     } else if (mood === 'tension') {
       note('pad', 0, root, 4.4, 0.4);
       for (let i = 0; i < 8; i++) note('short', i / 2, root - (root > 45 ? 12 : 0) + (i % 4 === 3 ? 7 : 0), 0.45, i % 4 === 0 ? 0.6 : 0.36);
       for (const [b, v] of [[0, 0.7], [2.5, 0.4], [3, 0.55]]) note('frame', b, 0, 1, v);
       if (bar % 4 === 3) note('taiko', 3, 0, 1, 0.4);
+      if (army === 'dwarf' && bar % 2) note('anvil', 3, 0, 1, 0.3);
     } else if (mood === 'surge') {
       const d = p.drums;
-      for (const ins of ['taiko', 'frame', 'tick']) for (const [b, v] of d[ins]) if (!p.thin || ins !== 'taiko' || b === 0) note(ins, b, 0, 1, v * rnd(0.85, 1));
+      for (const ins of ['taiko', 'frame', 'tick', 'anvil']) for (const [b, v] of d[ins] || []) if (!p.thin || ins !== 'taiko' || b === 0) note(ins, b, 0, 1, v * rnd(0.85, 1));
       if (bar % 8 === 7) for (const b of [2, 2.5, 3, 3.25, 3.5, 3.75]) note('taiko', b, 0, 1, 0.4 + b * 0.12);
       const low = root > 45 ? root - 12 : root;
       for (let i = 0; i < 8; i++) { note('short', i / 2, i % 2 ? low + 12 : low, 0.4, i % 4 === 0 ? 0.8 : 0.5); if (!p.thin && i % 2 === 0) note('short', i / 2, ch[1], 0.4, 0.4); }
@@ -258,7 +277,7 @@ export function createMusic({ play, random = Math.random }) {
     /** A surge was beaten off: the song, as soon as the music steps down. */
     held() { relief = true; },
     get mood() { return restBars > 0 ? 'rest' : mood; },
-    /** who: { army, warlord } of the enemy, place: the castle's biome, well: the walls hold,
+    /** who: { army, warlord } of the enemy, coming: a surge is announced, place: the castle's biome, well: the walls hold,
      *  tired: 0 to 1, how long the player has been listening; the music rests longer then. */
     tick(t, want, who = {}) {
       const tired = who.tired || 0;

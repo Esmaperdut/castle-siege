@@ -1,7 +1,7 @@
 // js/sound/orchestra.js
 // Horns, bells and drums for the recipes: recorded ones when the recordings are there, otherwise
 // the generated ones of dsp.js. Both take the same arguments and come out equally loud.
-import { SR, brass, bell, drum, punch } from './dsp.js';
+import { SR, brass, bell, drum, punch, modal, noise, thump } from './dsp.js';
 import { CLIP_RATE } from './clips.js';
 
 const midi = (f) => 69 + 12 * Math.log2(f / 440);
@@ -65,4 +65,10 @@ export function beat(o, t, r, opt = {}) {
   const k = `ins/drum${1 + Math.floor(r() * 3)}`;
   hold(o, t, k, { rate: f / 62 * r.in(0.97, 1.03), gain: gain * 0.7, dur: 1, att: 0.001, level: LIKE.drum });
   hold(o, t, 'ins/deep', { rate: f / 50, gain: gain * 0.6, dur: 1.3, rel: 0.7, att: 0.001, level: LIKE.drum });
+}
+/** Dwarf iron: a hammer on an anvil in D. */
+export function anvil(o, t, r, g = 1, f = 587.33) {
+  modal(o, t, [[f, 0.8, 0.2], [f * 2.002, 0.5, 0.14], [f * 3.005, 0.4, 0.09], [f * 5.43, 0.2, 0.04]], g);
+  noise(o, t, r, { dur: 0.02, gain: g * 0.6, f0: 3200, q: 0.6 });
+  thump(o, t, { f0: 190, f1: 95, dur: 0.1, gain: g * 0.6 });
 }
