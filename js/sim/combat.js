@@ -6,7 +6,7 @@ import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, 
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
-import { findPostSpot } from './defenders.js';
+import { newPostNear } from './defenders.js';
 import {
   nid, sfx, getSegment, getSlot, getInvader, engineOnBreach,
   addGold, toast, endMatch,
@@ -566,7 +566,7 @@ function evacuateBreachedRampart(g, seg) {
       let pt = safeBreachEvacPt(g, seg, d.postX, d.postY);
       // every post of the breached run lands on the same point beside the gap: give each
       // its own free spot there, or neighbours share a post and shove each other forever
-      const free = findPostSpot(g, pt.x, pt.y, pt.layer, null, d.type);
+      const free = newPostNear(g, pt.x, pt.y, pt.layer, null, d.type);
       if (free) pt = { x: free.x, y: free.y, layer: pt.layer };
       d.postX = pt.x;
       d.postY = pt.y;

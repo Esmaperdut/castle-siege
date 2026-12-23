@@ -59,8 +59,8 @@ export function applyCrowdPressure(g, dt) {
     const per = share * dt / (inv.cfg.atkDur || 1);
     // the wall or gate it is waiting at (an inner gate, past the outer wall it was sent to)
     const waitSeg = inv._hackSeg || inv.segId;
-    // waiting its turn: queued behind the line, or in the second row with a short weapon
-    if ((inv.hackWait || inv.dbg === 'hack-backrow') && waitSeg && !g.breached.has(waitSeg)) {
+    // waiting its turn in the crowd packed at it
+    if (inv.hackWait && waitSeg && !g.breached.has(waitSeg)) {
       const seg = getSegment(g, waitSeg);
       if (seg && rectDist(inv.x, inv.y, seg) <= SEG_REACH) {
         acc.seg[seg.id] = (acc.seg[seg.id] || 0) + per * (inv.cfg.chip || 0) * g.diff.dmgMul * wallDmgMul(inv.cfg);

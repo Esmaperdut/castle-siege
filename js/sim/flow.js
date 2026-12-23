@@ -11,7 +11,7 @@
 // upstream it can see) and blended between cells, so units turn smoothly instead of in
 // 45-degree steps, and a goal in plain sight is walked to in a straight line.
 
-import { WORLD_W, WORLD_H, inCausewayWall, isOnCourtyardFloor, isOnRampartSurface, inClosedGate } from '../castles.js';
+import { WORLD_W, WORLD_H, inCausewayWall, besideKeep, isOnCourtyardFloor, isOnRampartSurface, inClosedGate } from '../castles.js';
 import { bodyRadius, MOVE } from '../config.js';
 import { invaderSolidAt, layer1Walkable } from './movement.js';
 
@@ -54,6 +54,8 @@ const SURFACES = {
 export function surfaceOf(u) {
   return (u && u.postLayer !== undefined ? 'def' : 'inv') + (u && u.layer === 1 ? 1 : 0);
 }
+
+const BESIDE = [10, 17, 27]; // px beside a hold's wall each size class keeps (its widest body)
 
 /** Fine grid of a surface for the current castle state: clearance (px) from each cell centre to its edge. */
 export function fineGrid(g, surf = 'inv0') {
@@ -100,7 +102,13 @@ export function fineGrid(g, surf = 'inv0') {
   }
   // centre-to-centre distance minus half a cell: at least the distance to the masonry's edge
   const clear = new Float32Array(FN);
-  for (let i = 0; i < FN; i++) clear[i] = d[i] === 0 ? -1 : d[i] - FCELL * 0.5;
+  for (let i = 0; i < FN; i++) {
+    clear[i] = d[i] === 0 ? -1 : d[i] - FCELL * 0.5;
+    if (surf !== 'inv0' || clear[i] < 0) continue;
+    // beside a hold a body needs its whole width: open only to the classes that fit
+    const s = besideKeep(g.castle, (i % FCOLS + 0.5) * FCELL, (((i / FCOLS) | 0) + 0.5) * FCELL);
+    for (let c = 2; c >= 0; c--) if (s < BESIDE[c]) clear[i] = Math.min(clear[i], MOVE.classClear[c] - 0.1);
+  }
   nav.fineS[surf] = { ver: nav.version, g, surf, solid: S.solid, clear, points: new Map(), builds: 0, buildTick: -1 };
   return nav.fineS[surf];
 }

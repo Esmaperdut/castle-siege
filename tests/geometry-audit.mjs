@@ -73,7 +73,7 @@ await page.waitForTimeout(500);
 
 let report;
 try {
-  report = await page.evaluate(() => {
+  report = await page.evaluate(async () => {
   // these scenarios exercise the human host: unpinned ('random') games draw
   // from the human warlords only, exactly as before the ork warlords existed
   const A = { ...window.__KR_AUDIT_API__, createGame: (o) => window.__KR_AUDIT_API__.createGame({ faction: 'human', ...o }) };
@@ -958,9 +958,9 @@ try {
       const xb = gx.defenders.find((d) => d.type === 'defender_crossbowman');
       xb.route = []; xb.x = 640; xb.y = 446; xb.layer = 0; xb.postX = 640; xb.postY = 446;
       const rClose = A.spawnInvader(gx, 'invader_raider', 'road_s', 'assault');
-      rClose.x = 640; rClose.y = 380; rClose.inCourt = true; rClose.chaseCd = 999;
+      rClose.x = 640; rClose.y = 380; rClose.inCourt = true;
       const kFar = A.spawnInvader(gx, 'invader_knight', 'road_s', 'assault');
-      kFar.x = 760; kFar.y = 446; kFar.inCourt = true; kFar.chaseCd = 999;
+      kFar.x = 760; kFar.y = 446; kFar.inCourt = true;
       const rHp0 = rClose.hp, kHp0 = kFar.hp;
       for (let t = 0; t < 2.2; t += DT) A.stepGameSeconds(gx, DT);
       const xbowPriority = kFar.hp < kHp0 && rClose.hp === rHp0;
@@ -1149,7 +1149,8 @@ try {
         if (!probe) {
           probe = A.spawnInvader(g2, 'invader_raider', 'road_s', 'assault');
           // beside the mason at work in the gap, not straight into it (it would stop to fight him)
-          probe.x = 604; probe.y = 582; probe.chaseCd = 1e9;
+          probe.x = 604; probe.y = 582;
+          probe.cfg = { ...probe.cfg, range: 0 }; // (it can't strike him, so it goes on past)
         }
       }
       if (probe && !probe.remove && probe.inCourt && g2.breached.has('south_gate')) {
@@ -1247,7 +1248,7 @@ try {
       const mas = g.defenders.find((d) => d.type === 'defender_mason');
       mas.route = []; mas.x = 640; mas.y = 480; mas.layer = 0; mas.postX = 640; mas.postY = 480;
       const r = A.spawnInvader(g, 'invader_raider', 'road_s', 'assault');
-      r.x = 610; r.y = 465; r.inCourt = true; r.chaseCd = 999;
+      r.x = 610; r.y = 465; r.inCourt = true;
       const rHp0 = r.hp;
       for (let t = 0; t < 4; t += DT) A.stepGameSeconds(g, DT);
       const ignoredRaiderForRepair = r.hp === rHp0 && (g.rebuildProgress.south_gate || 0) > 0;
@@ -1474,9 +1475,9 @@ try {
       s1.route = []; s1.x = 620; s1.y = 176; s1.layer = 1; s1.postX = 620; s1.postY = 176; s1.postLayer = 1; s1.zoneId = 'wall_n';
       s2.route = []; s2.x = 660; s2.y = 176; s2.layer = 1; s2.postX = 660; s2.postY = 176; s2.postLayer = 1; s2.zoneId = 'wall_n';
       const rL = A.spawnInvader(gw, 'invader_raider', 'road_n', 'assault');
-      rL.x = 530; rL.y = 176; rL.layer = 1; rL.onRampart = true; rL.chaseCd = 999;
+      rL.x = 530; rL.y = 176; rL.layer = 1; rL.onRampart = true;
       const rR = A.spawnInvader(gw, 'invader_raider', 'road_n', 'assault');
-      rR.x = 750; rR.y = 176; rR.layer = 1; rR.onRampart = true; rR.chaseCd = 999;
+      rR.x = 750; rR.y = 176; rR.layer = 1; rR.onRampart = true;
       const rL0 = rL.hp, rR0 = rR.hp;
       for (let t = 0; t < 4.5; t += DT) A.stepGameSeconds(gw, DT);
       const wallSplit = rL.hp < rL0 && rR.hp < rR0;
@@ -1493,9 +1494,9 @@ try {
       c1.route = []; c1.x = 620; c1.y = 446; c1.layer = 0; c1.postX = 620; c1.postY = 446; c1.postLayer = 0; c1.zoneId = 'courtyard';
       c2.route = []; c2.x = 660; c2.y = 446; c2.layer = 0; c2.postX = 660; c2.postY = 446; c2.postLayer = 0; c2.zoneId = 'courtyard';
       const rW = A.spawnInvader(gc, 'invader_raider', 'road_w', 'assault');
-      rW.x = 490; rW.y = 360; rW.inCourt = true; rW.chaseCd = 999;
+      rW.x = 490; rW.y = 360; rW.inCourt = true;
       const rE = A.spawnInvader(gc, 'invader_raider', 'road_e', 'assault');
-      rE.x = 790; rE.y = 360; rE.inCourt = true; rE.chaseCd = 999;
+      rE.x = 790; rE.y = 360; rE.inCourt = true;
       const rW0 = rW.hp, rE0 = rE.hp;
       for (let t = 0; t < 5.5; t += DT) A.stepGameSeconds(gc, DT);
       const courtSplit = rW.hp < rW0 && rE.hp < rE0;
@@ -2786,8 +2787,13 @@ try {
       }
       const wide = { maxHackers, viol: v.length, eject: gg.ejectCount, segDmg: Math.round(gg.segDmg.south_gate || 0) };
       // the front row stands against the stone and the second row strikes only with a long
-      // weapon (the wall contact line): 7 at once at Stonekeep's south gate, not the 8 of old
-      wideGateAssaultOk = wide.viol === 0 && wide.eject === 0 && wide.maxHackers >= 7;
+      // weapon (the wall contact line): at least 70% of the bodies that fit side by side along
+      // the gate's front (7 of 10 at the boyz' old 9.5 px, 5 of 7 at the 14 px of their new art)
+      const { wideAssaultBounds } = await import('/js/sim/movement.js');
+      const { BODY_RADIUS } = await import('/js/config.js');
+      const front = wideAssaultBounds(gg, gg.castle.segments.find((s) => s.id === 'south_gate'));
+      wide.fits = Math.floor((front.max - front.min) / (2 * BODY_RADIUS.ork_boyz + 2)) + 1;
+      wideGateAssaultOk = wide.viol === 0 && wide.eject === 0 && wide.maxHackers >= Math.ceil(wide.fits * 0.7);
       wideGateDiag = { wide };
     }
 

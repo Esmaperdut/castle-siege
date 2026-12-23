@@ -332,6 +332,7 @@ function kChanceOrk(g) {
 
 const CARRY_SLACK = 10;   // px a carrier may trail its place before the ladder waits for it
 const CARRY_LET_GO = 3;   // s a carrier held fast short of its place lets go of the ladder
+const CARRY_WAIT = 1;     // s the ladder waits for one carrier trailing its place, at most
 /**
  * A carrier's place on its ladder: beside it (alternate sides, pairs further back), or, where
  * stone stands there or between it and the ladder (the thin causeway parapet the ladder has
@@ -449,7 +450,12 @@ export function updateSiege(g, s, dt) {
       // bound for an inner wall and the way in has closed (its breach rebuilt): another wall
       if (s.inward && !inwardReachable(g, s, slot) && reslotLadder(g, s)) return;
       const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
-      const lagging = carriers.some((c) => { const p = carryPlace(g, s, c); return dist(c.x, c.y, p.x, p.y) > CARRY_SLACK; });
+      // it waits for a carrier trailing its place, but never long: one that hasn't caught up
+      // within CARRY_WAIT (blocked, jostled by the crowd) catches up as the ladder goes on
+      const lagging = carriers.some((c) => {
+        const p = carryPlace(g, s, c);
+        return dist(c.x, c.y, p.x, p.y) > CARRY_SLACK && (c._carryTrailT || 0) < CARRY_WAIT;
+      });
       const arrived = !lagging && engineAdvance(g, s, gp, dt);
       const tr = s.trail || (s.trail = []);
       const last = tr[tr.length - 1];
@@ -465,7 +471,7 @@ export function updateSiege(g, s, dt) {
         const d0 = dist(c.x, c.y, p.x, p.y);
         const spd = Math.max(c.speed, s.rollSpeed * 1.5);
         // far behind (knocked back, round an obstacle): find the way; close: step straight in
-        if (d0 > 24 && c.entered) invaderNavigateTo(g, c, p.x, p.y, spd, dt, 0.25);
+        if (d0 > 24 && c.entered) invaderNavigateTo(g, c, p.x, p.y, spd, dt);
         else invaderToward(g, c, p.x, p.y, spd, dt);
         const d1 = dist(c.x, c.y, p.x, p.y);
         const moved = Math.hypot(c.x - x0, c.y - y0) > 0.05;
@@ -473,6 +479,7 @@ export function updateSiege(g, s, dt) {
         // while: the others carry on
         const held = d1 > CARRY_SLACK && d1 > d0 - c.speed * dt * 0.25;
         c._carryLagT = held ? (c._carryLagT || 0) + dt : 0;
+        c._carryTrailT = d1 > CARRY_SLACK ? (c._carryTrailT || 0) + dt : 0;
         if (c._carryLagT > CARRY_LET_GO) { c.carrying = false; c.ladderId = null; continue; }
         if (!c.entered && isInsideNavBounds(c.x, c.y, 16)) c.entered = true;
         c.state = moved ? 'walk' : 'idle';
@@ -561,6 +568,10 @@ export function updateSiege(g, s, dt) {
         s.state = 'docked';
         s.dir = slot.approachDir;
         s.path = null;
+        // its bridge down, it keeps half its life (the same share of it it had)
+        const mul = SIEGE.tower.dockedHpMul ?? 1;
+        s.maxHp = Math.max(1, Math.round(s.maxHp * mul));
+        s.hp = Math.min(s.maxHp, Math.max(1, s.hp * mul));
         const hookPt = computeDockHookPoint(g.castle, slot, 14);
         s.rampartX = hookPt.x;
         s.rampartY = hookPt.y;

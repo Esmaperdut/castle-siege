@@ -9,14 +9,16 @@ import {
   musterPointOf,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
-import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, bodyRadius } from '../config.js';
+import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, bodyRadius, unitMass } from '../config.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach } from './state.js';
-import { computeSeparation, wallStandPoint, invaderSolidAt, isReachableGroundInvader, isOnBattlefield, isInBreachGap } from './movement.js';
+import { bodyGap } from './bodies.js';
+import { wallStandPoint, invaderSolidAt, isReachableGroundInvader, isOnBattlefield } from './movement.js';
 import { findDefenderPath, hasGridLOS, findGridPath, CELL } from './nav.js';
-import { flowToward, openFor } from './flow.js';
-import { claimMeleeSlot, holdMeleeSlot } from './slots.js';
+import { flowToward, surfaceOf } from './flow.js';
+import { ringRadius } from './slots.js';
+import { wayToFoe } from './crowd.js';
 import { inLineOfFire, unitHigh, siegeHigh } from './lineOfFire.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
@@ -24,29 +26,36 @@ import {
 } from './combat.js';
 
 const POST_RINGS = [0, 14, 18, 24, 30, 38, 46, 56, 68, 82, 98, 114];
+const POST_STEP = 2; // px: posts are sought this finely, so that whatever the BODY SPACING no room is lost
 const POST_ANGLES = 24;
 
 /** An idle melee defender within this distance of its post counts as home. */
+const MASON_STAYS = 4; // s a mason waits at a mended wall before he goes home
+const YIELD = 0.8; // s a soldier shoved back waits before he closes with the enemy again
 const HOME_RADIUS = 24;
+// As many go to a threat as it takes, not the whole garrison: from further off than JOIN_NEAR a
+// soldier only sets out while fewer than `mostFor` are on it; the rest hold their ground.
+const JOIN_NEAR = 90;
+const mostFor = (t) => (t.capacity > 1 ? t.capacity * 2 : 2);
+const LINGER = 4; // s a soldier stays where he last fought before he walks back to his post
 
 // area (optional): a zone the spot must lie in — the commander's own wall or yard, so a
 // full platform doesn't spill recruits onto a wall across the yard
 // Two posts keep their units' body radii apart (BODY_RADIUS): bowmen pack closer,
 // shieldbearers and halberdiers get more room. An unknown recruit counts as radius 8.
-function postGap(d, forType) {
-  return bodyRadius({ type: forType }) + bodyRadius(d);
+function postGap(g, d, forType, gap = bodyGap(g)) {
+  return bodyRadius({ type: forType }) + bodyRadius(d) + Math.max(0, gap);
 }
 
-export function findPostSpot(g, x, y, layer, area = null, forType = null) {
+export function findPostSpot(g, x, y, layer, area = null, forType = null, gap = bodyGap(g)) {
   const margin = layer === 1 ? 5 : 8;
   const isSpotFree = (px, py) => {
-    if (!isWalkableForDefender(g.castle, px, py, layer, g.breached, margin, false)) return false;
-    if (area && !isPointInZone(g.castle, area, px, py, 2)) return false;
     for (const d of g.defenders) {
       if (d.state === 'death' || d.remove) continue;
-      if (dist(d.postX, d.postY, px, py) < postGap(d, forType)) return false;
+      if (dist(d.postX, d.postY, px, py) < postGap(g, d, forType, gap)) return false;
     }
-    return true;
+    return isWalkableForDefender(g.castle, px, py, layer, g.breached, margin, false)
+      && (!area || isPointInZone(g.castle, area, px, py, 2));
   };
 
   // Priority 1: inside a watchtower multiplier zone, keep all placements inside
@@ -60,8 +69,8 @@ export function findPostSpot(g, x, y, layer, area = null, forType = null) {
         const maxR = Math.max(4, tower.r - 7);
         let best = null;
         let bestD = Infinity;
-        for (let dy = -maxR; dy <= maxR; dy += 4) {
-          for (let dx = -maxR; dx <= maxR; dx += 4) {
+        for (let dy = -maxR; dy <= maxR; dy += POST_STEP) {
+          for (let dx = -maxR; dx <= maxR; dx += POST_STEP) {
             const px = tower.x + dx;
             const py = tower.y + dy;
             if (getTowerBonusAt(g.castle, px, py).towerId !== tb.towerId) continue;
@@ -74,26 +83,23 @@ export function findPostSpot(g, x, y, layer, area = null, forType = null) {
       }
     }
 
-    // Priority 2: on ramparts, try 2-deep front-to-back lane slot at same wall station
+    // Priority 2: on ramparts, the next rank at the same wall station
     if (isSpotFree(x, y)) return { x, y };
     for (const r of g.castle.ramparts) {
       if (!pointInRect(x, y, r, 0)) continue;
       const horiz = r.w > r.h;
-      let best = null;
-      let bestD = Infinity;
-      for (const off of [14, -14, 16, -16, 28, -28, 30, -30, 38, -38]) {
-        const px = horiz ? x : clamp(x + off, r.x + margin, r.x + r.w - margin);
-        const py = horiz ? clamp(y + off, r.y + margin, r.y + r.h - margin) : y;
-        if (!isSpotFree(px, py)) continue;
-        const dd = dist(x, y, px, py);
-        if (dd < bestD) { bestD = dd; best = { x: px, y: py }; }
+      for (let off = 1; off <= 40; off++) {
+        for (const o of [off, -off]) {
+          const px = horiz ? x : x + o;
+          const py = horiz ? y + o : y;
+          if (pointInRectPad(px, py, r, -margin) && isSpotFree(px, py)) return { x: px, y: py };
+        }
       }
-      if (best) return best;
     }
   }
 
   // Priority 3: dense symmetric circular search
-  for (const r of POST_RINGS) {
+  for (let r = 0; r <= 114; r += POST_STEP) {
     const steps = r === 0 ? 1 : POST_ANGLES;
     for (let i = 0; i < steps; i++) {
       const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
@@ -103,6 +109,11 @@ export function findPostSpot(g, x, y, layer, area = null, forType = null) {
     }
   }
   return null;
+}
+
+/** A new post for one who lost his to a breach: shoulder to shoulder if what is left is that crowded. */
+export function newPostNear(g, x, y, layer, area, forType) {
+  return findPostSpot(g, x, y, layer, area, forType) || findPostSpot(g, x, y, layer, area, forType, 0);
 }
 
 export function isZoneUnit(cfg) {
@@ -173,7 +184,7 @@ function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null, forType =
     if (!isWalkableForDefender(g.castle, px, py, zone.layer, g.breached, margin, false)) return false;
     if (!isPointInZone(g.castle, zone, px, py, 2)) return false;
     for (const d of activeDefs) {
-      if (dist(d.postX, d.postY, px, py) < postGap(d, forType)) return false;
+      if (dist(d.postX, d.postY, px, py) < postGap(g, d, forType)) return false;
     }
     return true;
   };
@@ -229,102 +240,6 @@ function findZoneGuardSpot(g, zone, nearX, nearY, excludeDefId = null, forType =
   return findPostSpot(g, nearX, nearY, zone.layer, zone, forType);
 }
 
-/**
- * Computes tactical formation slots (D2) for melee defenders intercepting
- * foes in a wall breach crescent or fanning out around a shared attacker.
- */
-function computeCombatStandPoint(g, d, zt, zone, pt) {
-  if (!zt || zt.isSiege) return pt;
-
-  if (d.layer === 0 && g.breached && g.breached.size > 0) {
-    let breachSeg = null;
-    for (const segId of g.breached) {
-      const s = getSegment(g, segId);
-      if (s && pointInRectPad(pt.x, pt.y, s, 14)) { breachSeg = s; break; }
-    }
-    if (breachSeg) {
-      const group = [];
-      for (const u of g.defenders) {
-        if (u.state === 'death' || u.remove || u.layer !== 0 || !isZoneCombatUnit(u.cfg)) continue;
-        if (u.route && u.route.length) continue;
-        const uzt = u.zoneTarget;
-        if (uzt && uzt.ref && !uzt.isSiege && pointInRectPad(uzt.ref.x, uzt.ref.y, breachSeg, 14)) {
-          group.push(u.id);
-        }
-      }
-      if (group.length > 0) {
-        group.sort((a, b) => a - b);
-        const idx = Math.max(0, group.indexOf(d.id));
-        const horiz = breachSeg.approachDir === 'down' || breachSeg.approachDir === 'up';
-        const span = Math.max(24, (horiz ? breachSeg.w : breachSeg.h) - 20);
-        const maxFront = Math.max(3, Math.min(4, Math.floor(span / 24) + 1));
-        const frontCount = Math.min(maxFront, group.length);
-
-        const toWorld = (lat, dep) => {
-          const cx = breachSeg.x + breachSeg.w * 0.5;
-          const cy = breachSeg.y + breachSeg.h * 0.5;
-          switch (breachSeg.approachDir) {
-            case 'down': return { x: clamp(cx + lat, breachSeg.x + 8, breachSeg.x + breachSeg.w - 8), y: breachSeg.y + breachSeg.h + dep };
-            case 'up': return { x: clamp(cx + lat, breachSeg.x + 8, breachSeg.x + breachSeg.w - 8), y: breachSeg.y - dep };
-            case 'right': return { x: breachSeg.x + breachSeg.w + dep, y: clamp(cy + lat, breachSeg.y + 8, breachSeg.y + breachSeg.h - 8) };
-            case 'left': return { x: breachSeg.x - dep, y: clamp(cy + lat, breachSeg.y + 8, breachSeg.y + breachSeg.h - 8) };
-            default: return pt;
-          }
-        };
-
-        let cand;
-        if (idx < frontCount) {
-          const t = frontCount === 1 ? 0 : (idx / (frontCount - 1)) * 2 - 1;
-          const halfSpan = Math.min(span * 0.5, Math.max(24, (frontCount - 1) * 14));
-          const lat = t * halfSpan;
-          const dep = 12 + (1 - t * t) * 10;
-          cand = toWorld(lat, dep);
-        } else {
-          const rank2 = idx - frontCount;
-          const lat = clamp((rank2 % 2 === 0 ? -1 : 1) * (18 + Math.floor(rank2 / 2) * 24), -span * 0.5, span * 0.5);
-          cand = toWorld(lat, 34);
-        }
-        if (isOnCourtyardFloor(g.castle, cand.x, cand.y, 8) && isPointInZone(g.castle, zone, cand.x, cand.y, 12)) {
-          return cand;
-        }
-        const fb = toWorld(0, 14);
-        if (isOnCourtyardFloor(g.castle, fb.x, fb.y, 8) && isPointInZone(g.castle, zone, fb.x, fb.y, 12)) {
-          return fb;
-        }
-      }
-    }
-  }
-
-  // Fan out multiple defenders targeting the same attacker
-  const peerIds = [];
-  for (const u of g.defenders) {
-    if (u.state === 'death' || u.remove || u.layer !== d.layer || !isZoneCombatUnit(u.cfg)) continue;
-    if (u.route && u.route.length) continue;
-    if (u.zoneTargetKey === zt.key) peerIds.push(u.id);
-  }
-  if (peerIds.length > 1) {
-    peerIds.sort((a, b) => a - b);
-    const slotIdx = Math.max(0, peerIds.indexOf(d.id));
-    const standR = Math.max(12, d.cfg.range - 6);
-    if (d.layer === 0) {
-      const angs = [0, 0.85, -0.85, 1.7, -1.7];
-      const baseAng = Math.atan2(d.y - pt.y, d.x - pt.x);
-      const a = baseAng + angs[slotIdx % angs.length];
-      const cx = pt.x + Math.cos(a) * standR;
-      const cy = pt.y + Math.sin(a) * standR;
-      if (isOnCourtyardFloor(g.castle, cx, cy, 8) && isPointInZone(g.castle, zone, cx, cy, 12)) {
-        return { x: cx, y: cy };
-      }
-    } else if (d.layer === 1) {
-      const sgn = slotIdx % 2 === 0 ? 1 : -1;
-      const latOff = sgn * (slotIdx === 0 ? 0 : 18 * Math.ceil(slotIdx / 2));
-      const rx = clamp(pt.x + latOff, pt.x - 30, pt.x + 30);
-      if (isOnRampartSurface(g.castle, rx, pt.y, g.breached, 5)) return { x: rx, y: pt.y };
-    }
-  }
-  return pt;
-}
-
 function findAdjacentSeamTarget(g, Z, d) {
   if (!Z || Z.layer !== 1 || d.layer !== 1) return null;
   g.nav.ensureBuilt(g);
@@ -370,6 +285,107 @@ function findAdjacentSeamTarget(g, Z, d) {
 function unitReach(g, d, ref, base) {
   const r = base + reachBonus(g, ref);
   return Math.max(r, fightBackReach(g, d, ref));
+}
+
+const WEAK = 0.15;   // a wall or gate with less of its strength left is about to open...
+const MENDED = 0.25; // ... and once guarded, until masons bring it back to this
+const AT_WALL = 130; // px: attackers this near an opening's outer side are at it
+const GUARD_R = 48;  // px from an opening's inner mouth its guard stands
+const FRONT_HOLD = 3; // s a soldier stays with a front before he may be sent to another
+/** How many soldiers an attacker takes: one, and more for the heavy (a troll 2-3, a giant 4). */
+const needOf = (u) => Math.max(1, unitMass(u) / 2);
+
+/**
+ * The yard is defended by its openings. Each breach, and each wall or gate about to fall, is a
+ * front; every enemy inside belongs to the one he came in by. Breaches get their men first, as
+ * many as their enemies take; then the walls about to fall; and whoever is left stands behind
+ * the nearest breach. A soldier belongs to a front, not to an enemy, so nobody runs across the
+ * yard after one man: at his front he fights whoever is nearest, or guards its mouth.
+ */
+function assignFronts(g, Z, defs, threats) {
+  const fronts = new Map();
+  const front = (key, x, y, open) => { let q = fronts.get(key); if (!q) fronts.set(key, q = { key, x, y, open, foes: [], need: 0, men: [], live: false }); return q; };
+  const held = new Set(defs.map((d) => d._front));
+  for (const s of g.castle.segments) {
+    const e = s.entryPoint;
+    if (!e || !isPointInZone(g.castle, Z, e.x, e.y, 8)) continue;
+    const open = g.breached.has(s.id);
+    if (!open && g.segmentHp[s.id] >= s.maxHp * (held.has(s.id) ? MENDED : WEAK)) continue;
+    let at = 0;
+    for (const u of g.invaders) if (u.layer === 0 && u.entered && !u.inCourt && u.state !== 'death' && !u.remove && dist(u.x, u.y, s.dockPoint.x, s.dockPoint.y) < AT_WALL) at++;
+    const q = front(s.id, e.x, e.y, open);
+    q.live = at > 0;
+    if (!open) q.need = Math.min(at, 6);
+  }
+  const ways = [...fronts.values()].filter((q) => q.open);
+  for (const st of g.castle.stairs || []) if (isPointInZone(g.castle, Z, st.botPt.x, st.botPt.y, 8)) ways.push({ key: `stair:${st.id}`, x: st.botPt.x, y: st.botPt.y, stair: true });
+  for (const t of threats) {
+    let best = null, bd = Infinity;
+    const u = t.ref;
+    if (u._cameBy) best = ways.find((q) => q.key === u._cameBy) || null;
+    if (!best) for (const q of ways) { const d = dist(q.x, q.y, t.x, t.y); if (d < bd) { bd = d; best = q; } }
+    if (!best) best = { key: 'yard', x: t.x, y: t.y, stair: true };
+    u._cameBy = best.key;
+    const q = front(best.key, best.x, best.y, true);
+    q.foes.push(t); q.need += needOf(u); q.live = true;
+  }
+  const live = [...fronts.values()].filter((q) => q.live);
+  const cost = (d, q) => dist(d.x, d.y, q.x, q.y) + (d.postLayer === Z.layer ? dist(d.postX, d.postY, q.x, q.y) : 0);
+  const send = (d, q) => {
+    const was = d._front && fronts.get(d._front);
+    if (was) { const i = was.men.indexOf(d); if (i >= 0) was.men.splice(i, 1); }
+    if (d._front !== q.key) { d._front = q.key; d._frontT = g.time; }
+    q.men.push(d);
+  };
+  let free = [];
+  for (const d of defs) { const q = d._front && fronts.get(d._front); if (q && q.live) q.men.push(d); else { d._front = null; free.push(d); } }
+  // breaches first, then what is about to fall; from the men with nothing to do, then the spare ones
+  for (const wave of [live.filter((q) => q.open), live.filter((q) => !q.open)]) {
+    for (;;) {
+      let bq = null, bdf = null, bc = Infinity;
+      for (const q of wave) {
+        if (q.men.length >= q.need) continue;
+        for (const d of free) { const c = cost(d, q); if (c < bc) { bc = c; bq = q; bdf = d; } }
+        if (free.length) continue;
+        for (const o of live) {
+          if (o === q || (o.open || !q.open ? o.men.length - 1 < o.need : false)) continue;
+          for (const d of o.men) { if (g.time - (d._frontT || 0) < FRONT_HOLD || d.attacking) continue; const c = cost(d, q); if (c < bc) { bc = c; bq = q; bdf = d; } }
+        }
+      }
+      if (!bq) break;
+      free = free.filter((d) => d !== bdf);
+      send(bdf, bq);
+    }
+  }
+  const open = live.filter((q) => q.open);
+  for (const d of free) {
+    let bq = null, bc = Infinity;
+    for (const q of open) { const c = cost(d, q); if (c < bc) { bc = c; bq = q; } }
+    if (bq) send(d, bq); else { d.zoneTarget = null; d.zoneTargetKey = null; }
+  }
+  // at each front: every man the nearest enemy who still needs one (his own as long as he lives);
+  // the rest close up if the fight is near, or guard the mouth
+  const set = (d, t) => { t.assigned++; d.zoneTargetKey = t.key; d.zoneTarget = { key: t.key, ref: t.ref, kind: t.kind, x: t.x, y: t.y, isSiege: false, uncovered: false }; };
+  for (const q of live) {
+    const left = [];
+    for (const d of q.men) {
+      const own = q.foes.find((t) => t.key === d.zoneTargetKey) || q.foes.find((t) => fightBackReach(g, d, t.ref) > 0);
+      if (own) set(d, own); else left.push(d);
+    }
+    left.sort((a, b) => dist(a.x, a.y, q.x, q.y) - dist(b.x, b.y, q.x, q.y));
+    for (const d of left) {
+      let bt = null, bc = Infinity;
+      for (const t of q.foes) {
+        const dd = dist(d.x, d.y, t.x, t.y);
+        if (t.assigned >= mostFor(t) && dd > JOIN_NEAR) continue;
+        const c = dd + t.assigned * 40;
+        if (c < bc && findInZonePath(g, Z, d.x, d.y, t.x, t.y)) { bc = c; bt = t; }
+      }
+      if (bt) { set(d, bt); continue; }
+      d.zoneTargetKey = `g:${q.key}`;
+      d.zoneTarget = { key: d.zoneTargetKey, ref: { id: q.key, x: q.x, y: q.y, layer: Z.layer, state: 'guard' }, kind: 'guard', x: q.x, y: q.y, isSiege: false, uncovered: false };
+    }
+  }
 }
 
 export function assignZoneThreats(g) {
@@ -477,6 +493,8 @@ export function assignZoneThreats(g) {
       }
     }
 
+    if (Z.layer === 0 && (!g.rules || g.rules.holdOpenings !== false)) { assignFronts(g, Z, defs, threats); continue; }
+
     if (!threats.length) {
       for (const d of defs) {
         const assist = Z.layer === 1 ? findAdjacentSeamTarget(g, Z, d) : null;
@@ -558,6 +576,7 @@ export function assignZoneThreats(g) {
         for (let ti = 0; ti < threats.length; ti++) {
           const t = threats[ti];
           if (t.antiSiegeOnly && !d.cfg.antiSiege) continue;
+          if (t.assigned >= mostFor(t) && dist(d.x, d.y, t.x, t.y) > JOIN_NEAR) continue;
           const satPenalty = t.assigned === 0
             ? -220
             : (t.assigned < t.capacity ? 55 : 280 + (t.assigned - t.capacity) * 160);
@@ -640,7 +659,8 @@ export function musterDoor(g, x, y, layer) {
     const door = musterPointOf(k.def);
     const route = findDefenderPath(g, door.x, door.y, door.layer, x, y, layer);
     const ok = route && (route.length > 0 || dist(door.x, door.y, x, y) < 24);
-    const len = ok ? routeLen(door.x, door.y, route) : Infinity;
+    // (a door its post can't be reached from right now only if no other can)
+    const len = ok ? routeLen(door.x, door.y, route) + (route.target ? 1e6 : 0) : Infinity;
     if (!best || len < best.len) best = { door, route: ok ? route : null, keep: k, len };
   }
   return best;
@@ -806,6 +826,12 @@ const REPAIR_ARRIVE = 4;
 const REPAIR_REACH = 14;
 
 function finishMarch(g, d) {
+  // (a route held short of a target out of reach never ends at the target: it stands)
+  if (d.route && d.route.target) {
+    d.route.push({ x: d.x, y: d.y, layer: d.layer, hold: true });
+    tickLocomotion(d, 0, false, 0);
+    return;
+  }
   if (d.repairRoute) {
     d.repairRoute = false;
     if (d.repairSegId) d.activeRepairId = d.repairSegId;
@@ -844,7 +870,10 @@ function marchByFlow(g, d, speed, dt) {
   const f = flowToward(g, d, end.x, end.y);
   // within a cell of the field's goal the last stretch is walked straight: a spot can lie in
   // a cell of the 8 px grid that counts as wall, where the field only rocks across a cell edge
-  if (!f.ok || (f.vx === 0 && f.vy === 0) || f.dist < 8) return false;
+  if (!f.ok || (f.vx === 0 && f.vy === 0) || f.dist < 8) {
+    if (f.ok) route.splice(0, j); // (straight to the leg's end, not back to a corner of the route)
+    return false;
+  }
   const stepLen = Math.min(de, speed * (d.layer === 0 ? waterSpeedMul(g.castle, d.x, d.y) : 1) * dt);
   const res = resolveDefenderMovement(g.castle, d.x, d.y, d.layer, d.x + f.vx * stepLen, d.y + f.vy * stepLen, g.breached);
   const moved = Math.hypot(res.x - d.x, res.y - d.y);
@@ -875,8 +904,21 @@ function marchDefender(g, d, dt) {
   const wp = route[0];
   const speed = (d.cfg && d.cfg.marchSpeed) || 78;
 
-  if (!d.repairRoute && d.routeNavVer !== undefined && g.nav && d.routeNavVer !== g.nav.version && !wp.stair) {
-    d.route = findDefenderPath(g, d.x, d.y, d.layer, d.postX, d.postY, d.postLayer);
+  // held short of a target out of reach: it waits at the nearest point it can get to
+  if (route.length === 1 && wp.hold && (wp.layer ?? d.layer) === d.layer && dist(d.x, d.y, wp.x, wp.y) <= 6) {
+    if (g.nav && d.routeNavVer !== g.nav.version && route.target) {
+      const t = route.target; // the ways have changed: try again for where it means to go
+      d.route = findDefenderPath(g, d.x, d.y, d.layer, t.x, t.y, t.layer);
+      d.routeNavVer = g.nav.version;
+    }
+    d.stuckT = 0;
+    d.routeT = 0;
+    tickLocomotion(d, dt, false, 0);
+    return;
+  }
+  if ((!d.repairRoute || route.target) && d.routeNavVer !== undefined && g.nav && d.routeNavVer !== g.nav.version && !wp.stair) {
+    const t = route.target || { x: d.postX, y: d.postY, layer: d.postLayer };
+    d.route = findDefenderPath(g, d.x, d.y, d.layer, t.x, t.y, t.layer);
     d.routeNavVer = g.nav.version;
     d.stuckT = 0;
     return;
@@ -961,7 +1003,7 @@ function marchDefender(g, d, dt) {
     const wedged = d.stuckT > 0.6;
     d.routeT = 0;
     d.stuckT = 0;
-    const end = route[route.length - 1];
+    const end = route.target || route[route.length - 1];
     d.route = findDefenderPath(g, d.x, d.y, d.layer, end.x, end.y, end.layer ?? d.postLayer);
     // the plan assumes the clearance of a cell's centre; a unit wedged off-centre against a
     // corner would replan the same blocked line forever, so it steps to its cell's centre first
@@ -1554,6 +1596,7 @@ export function updateDefender(g, d, dt) {
       if (np.x < d.x - 2) setFacing(g, d, -1);
       else if (np.x > d.x + 2) setFacing(g, d, 1);
       beginAttack(d);
+      d._workT = g.time;
       if (tickAttack(d, dt, UNIT_TYPES.defender_mason.hitPhase)) doRepair(g, d, seg);
       return;
     }
@@ -1612,7 +1655,9 @@ export function updateDefender(g, d, dt) {
       return;
     }
 
-    if (dist(d.x, d.y, d.postX, d.postY) > 6 || d.layer !== d.postLayer) {
+    // (a mason stays at a wall just mended a while: the next blow would call him straight back)
+    if (!(cfg.repair && g.time - (d._workT ?? -99) < MASON_STAYS)
+      && (dist(d.x, d.y, d.postX, d.postY) > 6 || d.layer !== d.postLayer)) {
       d.repairRoute = false;
       d.repairWalk = false;
       d.route = findDefenderPath(g, d.x, d.y, d.layer, d.postX, d.postY, d.postLayer);
@@ -1633,12 +1678,12 @@ export function updateDefender(g, d, dt) {
   const ztAlive = !!(zt && zt.ref && !zt.ref.remove && zt.ref.state !== 'death' && zt.ref.state !== 'destroyed');
 
   if (ztAlive) {
+    d._foughtT = g.time;
     const pt = zt.isSiege ? siegeStrikePoint(zt.ref) : { x: zt.ref.x, y: zt.ref.y, layer: zt.ref.layer };
-    const strikeLimit = zt.isSiege ? siegeMeleeReach(cfg, zt.ref) : unitReach(g, d, zt.ref, range + 6);
+    const strikeLimit = zt.kind === 'guard' ? -1 : zt.isSiege ? siegeMeleeReach(cfg, zt.ref) : unitReach(g, d, zt.ref, range + 6);
     const dd = dist(d.x, d.y, pt.x, pt.y);
 
     if (dd <= strikeLimit) {
-      if (zt.kind === 'unit' && zt.ref.layer === d.layer) holdMeleeSlot(g, d, zt.ref);
       const strikeTarget = { ref: zt.ref, kind: zt.kind, x: pt.x, y: pt.y };
       d._combatTargetPt = { x: pt.x, y: pt.y, maxR: strikeLimit };
       d.targetId = zt.ref.id;
@@ -1661,38 +1706,33 @@ export function updateDefender(g, d, dt) {
       return;
     }
 
-    const stopDist = zt.isSiege
+    const stopDist = zt.kind === 'guard' ? GUARD_R : zt.isSiege
       ? ((zt.ref.kind === 'ladder' || zt.ref.kind === 'tower') ? (cfg.antiSiege ? 15 : 11) : Math.max(10, d.cfg.range - 6))
       : Math.max(8, d.cfg.range - POST_LEASH.stopMelee);
 
-    let standPt = computeCombatStandPoint(g, d, zt, zone, pt);
-    // a soldier fighting a foe takes a place on that foe's ring, in striking reach, as
-    // attackers do round defenders; the formation spot above is only where it waits while
-    // every place on the ring is taken (standing there, out of reach, it left the breach to
-    // the enemy: a loose line some 60 px back from the mouth)
-    if (zt.kind === 'unit' && zt.ref.layer === d.layer) {
-      const slot = claimMeleeSlot(g, d, zt.ref, (x, y) => openFor(g, d, x, y)
-        && (!zone || zt.crossSeam || isPointInZone(g.castle, zone, x, y, 12)), range + 2 + reachBonus(g, zt.ref));
-      if (slot) standPt = slot;
-    }
-    const dStand = dist(d.x, d.y, standPt.x, standPt.y);
+    // he closes with his foe by whichever side of it is open, or closes up behind the friends
+    // already there
+    const foe = zt.kind === 'unit' && zt.ref.layer === d.layer ? zt.ref : null;
 
-    if ((standPt !== pt ? dStand > 4 : dd > stopDist) && zone) {
+    // in a line that is giving ground he holds where he is driven to and lets them come, rather
+    // than stepping forward to be shoved back again
+    const yields = zt.kind === 'unit' && g.time - (d._yieldT ?? -9) < YIELD;
+    if (!yields && (foe || dd > stopDist) && zone) {
       const routeAim = () => {
         let zp = null;
         if (zt.crossSeam && zone.layer === 1) {
           g.nav.ensureBuilt(g);
-          zp = hasGridLOS(g.nav.defL1, d.x, d.y, standPt.x, standPt.y)
-            ? [{ x: standPt.x, y: standPt.y }]
-            : findGridPath(g.nav.defL1, d.x, d.y, standPt.x, standPt.y);
+          zp = hasGridLOS(g.nav.defL1, d.x, d.y, pt.x, pt.y)
+            ? [{ x: pt.x, y: pt.y }]
+            : findGridPath(g.nav.defL1, d.x, d.y, pt.x, pt.y);
         } else {
-          zp = findInZonePath(g, zone, d.x, d.y, standPt.x, standPt.y);
+          zp = findInZonePath(g, zone, d.x, d.y, pt.x, pt.y);
         }
         // a first waypoint right beside it is only the centre of a nearby open cell: aiming
         // at it while a neighbour's spacing pushes back made units rock on a cell edge
         if (zp && zp.length > 1 && dist(d.x, d.y, zp[0].x, zp[0].y) < 12) zp = zp.slice(1);
-        const aimX = zp && zp.length ? zp[0].x : standPt.x;
-        const aimY = zp && zp.length ? zp[0].y : standPt.y;
+        const aimX = zp && zp.length ? zp[0].x : pt.x;
+        const aimY = zp && zp.length ? zp[0].y : pt.y;
         const ad = dist(d.x, d.y, aimX, aimY);
         return ad > 0.5 ? { x: (aimX - d.x) / ad, y: (aimY - d.y) / ad, ad } : null;
       };
@@ -1701,25 +1741,18 @@ export function updateDefender(g, d, dt) {
       // "here" means here (falling back to the coarse route then, which still aimed at the
       // spot's exact point, stepped the soldier off and the field stepped it back, every
       // tick: walking in place)
-      const f = flowToward(g, d, standPt.x, standPt.y);
+      const way = foe && wayToFoe(g, d, foe, ringRadius(d, foe), surfaceOf(d), zt.crossSeam ? '' : zone.id,
+        zt.crossSeam ? null : (x, y) => !isPointInZone(g.castle, zone, x, y, 12));
+      const f = way ? { ok: true, vx: way.x, vy: way.y, dist: dd } : flowToward(g, d, pt.x, pt.y);
       let aim = f.ok && (f.vx !== 0 || f.vy !== 0) ? { x: f.vx, y: f.vy, ad: f.dist, flow: true } : null;
       if (!f.ok) aim = routeAim();
 
       if (aim) {
         const ad = aim.ad;
-        const hx0 = aim.x;
-        const hy0 = aim.y;
-        let hx = hx0;
-        let hy = hy0;
-        if (g.defenderGrid) {
-          const sep = computeSeparation(g, d, g.defenderGrid, 22, 0.55);
-          const vx = hx0 + sep.x;
-          const vy = hy0 + sep.y;
-          const mag = Math.hypot(vx, vy);
-          if (mag > 0.01) { hx = vx / mag; hy = vy / mag; }
-        }
+        const hx = aim.x;
+        const hy = aim.y;
         const speed = 76;
-        const remD = standPt !== pt ? dStand : (dd - stopDist);
+        const remD = foe ? dd : dd - stopDist;
         const stepLen = Math.min(Math.max(ad, remD), speed * dt);
         const alreadyOutside = !isPointInZone(g.castle, zone, d.x, d.y, 12);
 
@@ -1739,18 +1772,8 @@ export function updateDefender(g, d, dt) {
         };
 
         let movedRes = tryStep(hx, hy);
-        if (movedRes && aim.flow && (hx !== hx0 || hy !== hy0)) {
-          // a mate's spacing only bends the way, never undoes it: a step to where the field
-          // points back (a narrow stretch of wall-walk beside a standing archer) is not taken,
-          // or the soldier rocked there between the field and the shove
-          const f2 = flowToward(g, { x: movedRes.x, y: movedRes.y, layer: d.layer, postLayer: d.postLayer, type: d.type }, standPt.x, standPt.y);
-          if (f2.ok && f2.vx * hx + f2.vy * hy < 0) movedRes = null;
-        }
         if (!movedRes && Math.abs(hx) > 0.2) movedRes = tryStep(Math.sign(hx), 0);
         if (!movedRes && Math.abs(hy) > 0.2) movedRes = tryStep(0, Math.sign(hy));
-        if (!movedRes && (hx !== hx0 || hy !== hy0)) {
-          movedRes = tryStep(hx0, hy0);
-        }
         if (!movedRes && aim.flow) {
           // the field's way leaves this soldier's zone: its in-zone route instead
           const ca = routeAim();
@@ -1787,11 +1810,12 @@ export function updateDefender(g, d, dt) {
   d._combatTargetPt = null;
   // "home" is a small area, not a point: the crowd-spacing pass may nudge an idle
   // soldier a few steps off its post without it marching straight back
-  if (!ztAlive && (dist(d.x, d.y, d.postX, d.postY) > HOME_RADIUS || d.layer !== d.postLayer)) {
+  if (!ztAlive && g.time - (d._foughtT ?? -99) > LINGER && (dist(d.x, d.y, d.postX, d.postY) > HOME_RADIUS || d.layer !== d.postLayer)) {
     if (d.layer === 1 && d.postLayer === 1 && zone && !findInZonePath(g, zone, d.x, d.y, d.postX, d.postY)) {
       // Wall is split by a breach between current spot and old guard spot: adopt a local intact post
-      d.postX = d.x;
-      d.postY = d.y;
+      const p = newPostNear(g, d.x, d.y, d.layer, zone, d.type) || d;
+      d.postX = p.x;
+      d.postY = p.y;
     } else {
       d.repairRoute = false;
       d.repairWalk = false;

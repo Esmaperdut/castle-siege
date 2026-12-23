@@ -156,7 +156,7 @@ export function updateOrkTraits(g, inv, dt) {
       const px = inv.x;
       const py = inv.y;
       endAttack(inv);
-      invaderSteer(g, inv, vx, vy, inv.speed * 1.3, dt, 0.4);
+      invaderSteer(g, inv, vx, vy, inv.speed * 1.3, dt);
       if (!isOnBattlefield(inv.x, inv.y, 10)) { inv.x = px; inv.y = py; }
       if (Math.hypot(inv.x - px, inv.y - py) < 0.05) inv.fleeT = 0; // cornered: turn and fight
       if (vx < -1) setFacing(g, inv, -1);

@@ -1,13 +1,14 @@
 // js/sim/step.js
 // Main fixed-timestep simulation step, safety post-passes, and dev test helpers.
 
+import { rememberStarts, solveBodies, solveDefenders } from './bodies.js';
 import { FINAL_WAVE_SECONDS, GOLD_PER_SEC, ROUT_THRESHOLD, WORLD_SPEED } from '../config.js';
 import { getOuterRects, isInTowerFootprint, setClosedGates } from '../castles.js';
 import { updateFx, emitBurst, emitPopup } from '../particles.js';
 import { reapEntities, endMatch, toast, sfx } from './state.js';
 import {
   inCourtyard, invaderSolidAt, engineSolidAt,
-  wallStandPoint, nearestSegmentTo, relaxInvaderCrowds, relaxDefenderCrowds,
+  wallStandPoint, nearestSegmentTo,
 } from './movement.js';
 import { updateCommander, updateBuffs } from './commander.js';
 import { updateDefender, assignZoneThreats } from './defenders.js';
@@ -140,9 +141,11 @@ export function stepGame(g, dt) {
   updateBuffs(g, cmdDt);
 
   assignZoneThreats(g);
+  rememberStarts(g);
   for (const d of g.defenders) updateDefender(g, d, simDt);
   g.defenderGrid.rebuild(g.defenders);
-  relaxDefenderCrowds(g, simDt);
+  solveDefenders(g, simDt);
+  g.defenderGrid.rebuild(g.defenders);
 
   let insideN = 0;
   for (const inv of g.invaders) {
@@ -154,7 +157,8 @@ export function stepGame(g, dt) {
   applyCrowdPressure(g, simDt);
   for (const s of g.sieges) updateSiege(g, s, simDt);
   g.invaderGrid.rebuild(g.invaders);
-  relaxInvaderCrowds(g, simDt);
+  solveBodies(g, simDt);
+  g.invaderGrid.rebuild(g.invaders);
   updateProjectiles(g, simDt);
   for (const d of g.defenders) tickPoison(g, d, simDt, false);
   tickPoison(g, g.commander, simDt, true);

@@ -979,6 +979,17 @@ export function pointInAnyKeep(castle, x, y, pad = 0) {
   return null;
 }
 
+/**
+ * How far (x, y) is sideways from the nearest hold it stands beside (Infinity: not beside one).
+ * A body stands up from its feet: in front of a hold, or behind it, it overlaps nothing; beside
+ * it, it needs its own width.
+ */
+export function besideKeep(castle, x, y) {
+  let s = Infinity;
+  for (const k of getKeeps(castle)) if (y > k.y && y < k.y + k.h) s = Math.min(s, Math.max(k.x - x, x - k.x - k.w));
+  return s;
+}
+
 const SIDE_META = {
   N: { name: 'North Wall', shortName: 'NORTH WALL' },
   S: { name: 'South Wall', shortName: 'SOUTH WALL' },
@@ -1627,7 +1638,7 @@ export function isOnCourtyardFloor(castle, x, y, margin = 8) {
   for (let i = 0; i < probes.length; i++) {
     if (!isInCourtyardArea(castle, x + probes[i][0], y + probes[i][1], 0)) return false;
   }
-  if (pointInAnyKeep(castle, x, y, margin)) return false;
+  if (pointInAnyKeep(castle, x, y, margin) || besideKeep(castle, x, y) < margin + 4) return false;
   return !inWallFoot(castle, x, y, 1);
 }
 

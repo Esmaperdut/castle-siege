@@ -40,7 +40,7 @@ export const CROWD_PRESSURE = 0.2;            // share of a blow each attacker w
 // ---------------------------------------------------------------- commander
 export const COMMANDER = {
   hp: 520,
-  dmg: 24,
+  dmg: 30,
   range: 40,
   atkDur: 0.95,
   speed: 172,
@@ -69,7 +69,11 @@ export const KEEP_ASSAULT = {
 // rangedCut: longbow and crossbow damage cut (one of RANGED_CUTS)
 // morale:    defenders take up to +MORALE.dmg damage as walls and yards are lost (sim/pressure.js)
 // bountyMul: share of the gold paid for each kill (0.5 to 1 in 0.05 steps)
-export const BATTLE_RULES = { rangedCut: 0, morale: false, bountyMul: 1 };
+// bodyGap: px always kept between two bodies (negative: they may overlap that much); sim/bodies.js
+// holdOpenings: soldiers in a yard defend its breaches, stairs and failing walls, each as many as
+//              its enemies need; off: each goes for the nearest enemy (assignFronts, sim/defenders.js)
+export const BATTLE_RULES = { rangedCut: 0, morale: false, bountyMul: 1, bodyGap: 4, holdOpenings: true };
+export const BODY_GAP_RANGE = [-10, 10];
 export const RANGED_CUTS = [0, 0.2, 0.4];
 export const WIDE_ROAD = { lane: 8, row: 18 }; // a group spawning at once: px between lanes, px between ranks
 // tick: s between recounts; stepS: s the applied (and shown) morale takes to move one step
@@ -325,6 +329,9 @@ export const SIEGE = {
   tower: {
     id: 'tower', hp: 913, bounty: 45, rollSpeed: 36.8, bridgeDur: 0.5,
     squad: 4, unloadInterval: 0.35, capacity: 3,
+    // its bridge down on the wall-walk, it keeps half its life: the defenders it lands among
+    // can pull it down
+    dockedHpMul: 1 / 2,
     // from the ground up the inner stair to the deck, then over the bridge to the wall (s)
     stairClimb: 4.5, bridgeWalk: 1.44,
     arrowResist: 0.50, oneEscortSpeedMul: 0.82, noEscortSpeedMul: 0.65, radius: 34,
@@ -533,13 +540,15 @@ export function getDifficulty(id) {
 // time to react). Rolling engines (towers, rams) are not affected.
 export const INVADER_SPEED_MUL = 0.9;
 
-// Physical footprint of each unit (px radius at the feet), used for crowd spacing.
+// Physical footprint of each unit (px radius at the feet): half the width of its body as drawn,
+// shield included; capes, banners and
+// weapons held clear of it left out. Decided by eye: tests/body-sizes.mjs says when the art has changed.
 export const BODY_RADIUS = {
-  ork_night_goblin: 6, ork_forest_goblin: 6, ork_shaman: 8, ork_savage: 9, ork_black: 10,
-  ork_troll: 13, ork_giant: 18, ork_cave_goblin: 6, ork_wolf_rider: 11, ork_boyz: 9.5,
-  undead_skeleton: 7.5, undead_swordsman: 7.5, undead_archer: 7.5, undead_zombie: 8,
-  undead_rider: 12, undead_wraith: 8.5, undead_hulk: 15,
-  invader_raider: 7.5, invader_archer: 7.5, invader_knight: 10,
+  ork_night_goblin: 7.5, ork_forest_goblin: 6.5, ork_shaman: 8.5, ork_savage: 10, ork_black: 11.5,
+  ork_troll: 19.5, ork_giant: 26, ork_cave_goblin: 7.5, ork_wolf_rider: 15, ork_boyz: 11,
+  undead_skeleton: 7.5, undead_swordsman: 8.5, undead_archer: 7.5, undead_zombie: 9,
+  undead_rider: 15, undead_wraith: 9, undead_hulk: 20,
+  invader_raider: 9.5, invader_archer: 8.5, invader_knight: 11,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,
 };
@@ -561,17 +570,8 @@ export function unitMass(u) { return UNIT_MASS[u.type] || 2; }
 export const MOVE = {
   holdMul: 4, // a standing unit's mass multiplier
   // flow-field size classes by body radius: needed clearance from masonry (px)
-  classMaxR: [8, 12, Infinity], classClear: [2, 6, 9],
+  classMaxR: [9.5, 16.5, Infinity], classClear: [2, 6, 9],
 };
-// Crowd spacing: every unit keeps a size-aware personal space so melees stay readable.
-//  open  = spacing on open ground; tight = next to masonry / on ramparts / stairs
-//  (blended per unit by how much free ground surrounds it);
-//  breach = extra squeeze inside a breach gap so passages never block.
-//  space × summed body radii + pad = min distance between two attackers;
-//  defSpace × summed radii = how close an attacker stands to a defender (capped by weapon reach).
-const SP = (space, pad, defSpace) => ({ space, pad, defSpace });
-const CROWD = { open: SP(2.1, 5, 1.35), tight: SP(1.6, 3, 1.25), breach: 0.6, step: 5.5 };
-export function crowdTraits() { return CROWD; }
 // Optional readability add-on: faction-tinted footprint under every unit.
 export const FOOT_MARKERS = false;
 

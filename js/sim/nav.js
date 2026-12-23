@@ -619,8 +619,11 @@ export function findInvaderPath(g, sx, sy, tx, ty) {
  * Dual-layer A* routing for defenders and Masons across Courtyard (layer 0),
  * interior staircases, and Ramparts/Watchtowers (layer 1).
  */
-export function findDefenderPath(g, sx, sy, sLayer, tx, ty, tLayer) {
+export function findDefenderPath(g, sx, sy, sLayer, tx, ty, tLayer, _short = false) {
   g.nav.ensureBuilt(g);
+  // no way there (an inner gate shut, a breach rebuilt): as near as it can get, and it holds
+  // there (marchDefender re-plans when the ways change); never a straight line into a wall
+  const noWay = () => (_short ? holdHere(sx, sy, sLayer, tx, ty, tLayer) : heldShortRoute(g, sx, sy, sLayer, tx, ty, tLayer));
   const startGrid = sLayer === 0 ? g.nav.defL0 : g.nav.defL1;
   const endGrid = tLayer === 0 ? g.nav.defL0 : g.nav.defL1;
 
@@ -661,7 +664,7 @@ export function findDefenderPath(g, sx, sy, sLayer, tx, ty, tLayer) {
       }
       if (bestRoute) return bestRoute;
     }
-    return [{ x: tx, y: ty, layer: tLayer }];
+    return noWay();
   }
 
   let bestRoute = null;
@@ -685,5 +688,98 @@ export function findDefenderPath(g, sx, sy, sLayer, tx, ty, tLayer) {
   }
 
   if (bestRoute) return bestRoute;
-  return [{ x: tx, y: ty, layer: tLayer }];
+  return noWay();
+}
+
+/** A route that stays where it is: the target is out of reach and nothing nearer is. */
+function holdHere(sx, sy, sLayer, tx, ty, tLayer) {
+  const r = [{ x: sx, y: sy, layer: sLayer, hold: true }];
+  r.target = { x: tx, y: ty, layer: tLayer };
+  return r;
+}
+
+/**
+ * The route to the walkable spot nearest (tx, ty) that a defender at (sx, sy) can reach,
+ * ending in a hold point (route.target keeps where it really means to go).
+ */
+function heldShortRoute(g, sx, sy, sLayer, tx, ty, tLayer) {
+  const near = nearestReachable(g, sx, sy, sLayer, tx, ty, tLayer);
+  if (!near || (near.layer === sLayer && Math.hypot(near.x - sx, near.y - sy) < 12)) return holdHere(sx, sy, sLayer, tx, ty, tLayer);
+  const r = findDefenderPath(g, sx, sy, sLayer, near.x, near.y, near.layer, true);
+  const last = r[r.length - 1];
+  if (!last.hold) r.push({ x: near.x, y: near.y, layer: near.layer, hold: true });
+  r.target = { x: tx, y: ty, layer: tLayer };
+  return r;
+}
+
+/**
+ * The defenders' walkable ground split into the parts joined by open ground or a staircase,
+ * worked out once per nav version: comp[layer][cell] = part number (0 = not walkable).
+ */
+function defenderParts(g) {
+  const nav = g.nav;
+  if (nav._parts && nav._parts.ver === nav.version) return nav._parts;
+  const grids = [nav.defL0, nav.defL1];
+  const comp = [new Int32Array(COLS * ROWS), new Int32Array(COLS * ROWS)];
+  const parent = [0];
+  const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+  let next = 1;
+  const q = new Int32Array(COLS * ROWS);
+  for (let L = 0; L < 2; L++) {
+    for (let i0 = 0; i0 < COLS * ROWS; i0++) {
+      if (grids[L][i0] !== 1 || comp[L][i0]) continue;
+      const id = next++;
+      parent[id] = id;
+      let qh = 0, qt = 0;
+      q[qt++] = i0; comp[L][i0] = id;
+      while (qh < qt) {
+        const i = q[qh++];
+        const cx = i % COLS, cy = (i - cx) / COLS;
+        for (let k = 0; k < 4; k++) {
+          const nx = cx + (k === 0 ? 1 : k === 1 ? -1 : 0), ny = cy + (k === 2 ? 1 : k === 3 ? -1 : 0);
+          if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+          const j = cellIdx(nx, ny);
+          if (grids[L][j] === 1 && !comp[L][j]) { comp[L][j] = id; q[qt++] = j; }
+        }
+      }
+    }
+  }
+  // a staircase joins the part at its foot to the part at its top
+  const at = (L, p) => {
+    const i = findNearestWalkableCell(grids[L], Math.max(0, Math.min(COLS - 1, (p.x / CELL) | 0)), Math.max(0, Math.min(ROWS - 1, (p.y / CELL) | 0)), 2);
+    return i < 0 ? 0 : comp[L][i];
+  };
+  for (const st of g.castle.stairs || []) {
+    const a = at(0, st.botPt), b = at(1, st.topPt);
+    if (a && b) parent[find(a)] = find(b);
+  }
+  for (let L = 0; L < 2; L++) for (let i = 0; i < COLS * ROWS; i++) if (comp[L][i]) comp[L][i] = find(comp[L][i]);
+  nav._parts = { ver: nav.version, comp, near: new Map() };
+  return nav._parts;
+}
+
+/** The walkable cell centre nearest (tx, ty) in the part of the ground (sx, sy) stands on. */
+function nearestReachable(g, sx, sy, sLayer, tx, ty, tLayer) {
+  const parts = defenderParts(g);
+  const grid = sLayer === 0 ? g.nav.defL0 : g.nav.defL1;
+  const si = findNearestWalkableCell(grid, Math.max(0, Math.min(COLS - 1, (sx / CELL) | 0)), Math.max(0, Math.min(ROWS - 1, (sy / CELL) | 0)), 4);
+  if (si < 0) return null;
+  const part = parts.comp[sLayer][si];
+  const key = `${part}|${tLayer}|${(tx / CELL) | 0},${(ty / CELL) | 0}`;
+  if (parts.near.has(key)) return parts.near.get(key);
+  let best = null;
+  let bestD = Infinity;
+  for (let L = 0; L < 2; L++) {
+    const c = parts.comp[L];
+    for (let i = 0; i < COLS * ROWS; i++) {
+      if (c[i] !== part) continue;
+      const cx = i % COLS, cy = (i - cx) / COLS;
+      const wx = cx * CELL + CELL * 0.5, wy = cy * CELL + CELL * 0.5;
+      // (the other floor only counts for a little less: nearer on its own floor wins a tie)
+      const d = Math.hypot(wx - tx, wy - ty) + (L === tLayer ? 0 : 8);
+      if (d < bestD) { bestD = d; best = { x: wx, y: wy, layer: L }; }
+    }
+  }
+  parts.near.set(key, best);
+  return best;
 }

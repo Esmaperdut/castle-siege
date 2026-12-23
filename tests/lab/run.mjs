@@ -15,7 +15,7 @@ const scenario = args[0];
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const list = (k, d) => opt(k, d).split(',').filter(Boolean);
 const variants = list('variants', 'base');
-const castles = list('castles', scenario === 'stuck' ? 'stonekeep,ironcrag,riverwatch,emberhold,frostmarch,greyhorn' : 'greyhorn');
+const castles = list('castles', scenario === 'stuck' || scenario === 'motion' ? 'stonekeep,ironcrag,riverwatch,emberhold,frostmarch,greyhorn' : 'greyhorn');
 const diffs = list('diffs', 'siege');
 const dirs = list('dirs', 'ironmaw,gorgrak,vaelith');
 const seeds = list('seeds', '777').map(Number);
@@ -86,6 +86,16 @@ if (scenario === 'stuck') {
   const jo = opt('json', null);
   if (jo) writeFileSync(jo, JSON.stringify(results, null, 1));
   process.exit();
+}
+if (scenario === 'motion') {
+  for (const v of variants) {
+    const R = ok.filter((r) => r.job.variant === v).map((r) => r.res.m); const sum = (k) => R.reduce((s, m) => s + (m[k] || 0), 0);
+    const us = sum('us'); const sid = {}; for (const r of ok) if (r.job.variant === v) for (const [k, n] of Object.entries(r.res.strandedIds)) sid[k] = (sid[k] || 0) + n;
+    const ip = {}; for (const r of ok) if (r.job.variant === v) for (const [k, n] of Object.entries(r.res.ip)) ip[k] = (ip[k] || 0) + n;
+    if (args.includes('--ip')) console.log('  in place by state: ' + Object.entries(ip).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k} ${Math.round(n)}`).join(', '));
+    console.log(`${v.padEnd(10)} waste ${(sum('waste') / us).toFixed(2)} px/s | walking in place ${(100 * sum('inPlace') / sum('walkS')).toFixed(1)}% | reversals ${(60 * sum('rev') / us).toFixed(1)}/min | walk-idle flips ${(60 * sum('flick') / us).toFixed(1)}/min | overlaps ${(sum('pairs') / sum('samples')).toFixed(1)} deep ${(sum('deep') / sum('samples')).toFixed(1)} | stood 25s in a crowd ${sum('queued')}, alone ${sum('stranded')} ${JSON.stringify(sid)} | ${(sum('ms') / sum('ticks')).toFixed(2)} ms/step | first breach ${(sum('breach1') / R.length).toFixed(0)}s breaches ${(sum('breaches') / R.length).toFixed(2)} kills ${(sum('kills') / R.length).toFixed(0)} wallHP ${(sum('hp') / R.length).toFixed(0)} n=${R.length}`);
+  }
+  console.log(`${ok.length} jobs in ${((Date.now() - t0) / 1000).toFixed(0)}s`); process.exit();
 }
 const key = (j) => `${j.variant} | ${j.castle} ${j.diff}`;
 const groups = new Map();

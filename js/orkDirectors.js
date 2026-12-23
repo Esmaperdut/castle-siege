@@ -1093,13 +1093,11 @@ function ulkaPersona(director, g, rand) {
       if (!breached && onMain >= 8) {
         if (altSeg.id !== seg.id && inv.segId !== altSeg.id) {
           inv.segId = altSeg.id;
-          inv.chaseCd = 0;
           n++;
         }
         continue;
       }
       inv.segId = seg.id;
-      inv.chaseCd = 0;
       onMain++;
       n++;
     }

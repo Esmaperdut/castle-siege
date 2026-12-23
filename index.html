@@ -94,11 +94,25 @@
               <button type="button" class="pace-btn" data-rule="morale" data-val="true">ON</button>
             </div>
           </div>
+          <div class="rule-row" title="ON: soldiers in a yard defend its openings: breaches first, as many as their enemies need, then walls and gates below 15%. OFF: each soldier goes for the nearest enemy.">
+            <span class="rule-name">HOLD OPENINGS</span>
+            <div class="pace-group">
+              <button type="button" class="pace-btn" data-rule="holdOpenings" data-val="false">OFF</button>
+              <button type="button" class="pace-btn" data-rule="holdOpenings" data-val="true">ON</button>
+            </div>
+          </div>
           <div class="rule-row" title="Gold paid for each kill (100% = the normal bounty)">
             <span class="rule-name">GOLD PER KILL</span>
             <div class="rule-slider">
               <input id="ruleBounty" type="range" min="50" max="100" step="5" value="100" aria-label="Gold per kill">
               <span id="ruleBountyVal" class="rule-slider-val">100%</span>
+            </div>
+          </div>
+          <div class="rule-row" title="Room every body keeps from the next, however hard the crowd presses (negative: they may overlap that much)">
+            <span class="rule-name">BODY SPACING</span>
+            <div class="rule-slider">
+              <input id="ruleBodyGap" type="range" min="-10" max="10" step="1" value="4" aria-label="Body spacing in pixels">
+              <span id="ruleBodyGapVal" class="rule-slider-val">4 px</span>
             </div>
           </div>
         </div>

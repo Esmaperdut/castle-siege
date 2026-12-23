@@ -25,7 +25,7 @@ import { matchLog } from './matchLog.js';
 import { createResScale, RES_LEVELS } from './resScale.js';
 import {
   FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES,
-  DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS, realSeconds,
+  DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS, BODY_GAP_RANGE, realSeconds,
   GAME_SPEEDS,
 } from './config.js';
 import { fmtClock, fmtGold } from './utils.js';
@@ -573,12 +573,16 @@ function setWorldPace(pace) {
 }
 
 // ---------------------------------------------------------------- battle rules (pause menu)
+const RULES_V = 2; // of the saved battle rules
 function cleanRules(raw) {
   const r = { ...BATTLE_RULES };
   if (raw && typeof raw === 'object') {
     if (typeof raw.morale === 'boolean') r.morale = raw.morale;
+    if (typeof raw.holdOpenings === 'boolean') r.holdOpenings = raw.holdOpenings;
     if (RANGED_CUTS.includes(raw.rangedCut)) r.rangedCut = raw.rangedCut;
     if (Number.isFinite(raw.bountyMul)) r.bountyMul = Math.round(Math.min(1, Math.max(0.5, raw.bountyMul)) * 20) / 20;
+    // (saved before v2: the old default of 2 px, which nobody chose)
+    if (raw.v === RULES_V && Number.isFinite(raw.bodyGap)) r.bodyGap = Math.round(Math.min(BODY_GAP_RANGE[1], Math.max(BODY_GAP_RANGE[0], raw.bodyGap)));
   }
   return r;
 }
@@ -592,13 +596,19 @@ function setBattleRuleUi(key, value) {
     const lbl = document.getElementById('ruleBountyVal');
     if (lbl) lbl.textContent = `${pct}%`;
   }
+  if (key === 'bodyGap') {
+    const slider = document.getElementById('ruleBodyGap');
+    if (slider && Number(slider.value) !== value) slider.value = String(value);
+    const lbl = document.getElementById('ruleBodyGapVal');
+    if (lbl) lbl.textContent = `${value} px`;
+  }
   for (const b of document.querySelectorAll('.pace-btn[data-rule]')) {
     if (b.dataset.rule !== key) continue;
     b.classList.toggle('selected', JSON.parse(b.dataset.val) === value);
   }
   if (game) { setBattleRule(game, key, value); matchLog.act('rule', { key, value }); }
   hudDirty = true;
-  try { localStorage.setItem(LS_RULES, JSON.stringify(battleRules)); } catch (e) { /* private mode */ }
+  try { localStorage.setItem(LS_RULES, JSON.stringify({ ...battleRules, v: RULES_V })); } catch (e) { /* private mode */ }
 }
 
 function buildRulesToggle() {
@@ -614,6 +624,11 @@ function buildRulesToggle() {
   if (slider) {
     slider.addEventListener('input', () => setBattleRuleUi('bountyMul', Number(slider.value) / 100));
     slider.addEventListener('change', () => { slider.blur(); audio.unlock(); audio.uiClick(); });
+  }
+  const gapSlider = document.getElementById('ruleBodyGap');
+  if (gapSlider) {
+    gapSlider.addEventListener('input', () => setBattleRuleUi('bodyGap', Number(gapSlider.value)));
+    gapSlider.addEventListener('change', () => { gapSlider.blur(); audio.unlock(); audio.uiClick(); });
   }
   for (const k of Object.keys(battleRules)) setBattleRuleUi(k, battleRules[k]);
 }

@@ -5,7 +5,7 @@
 import {
   WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, NORTH_FOOT_INSET,
   isInOuterFootprintAsym, isInTowerFootprint, isInCourtyardArea,
-  isOnCourtyardFloor, isOnRampartSurface, resolveDefenderMovement, isPointInZone, getZoneById, pointInAnyKeep, waterSpeedMul, inCausewayWall, inWallStep,
+  pointInAnyKeep, besideKeep, waterSpeedMul, inCausewayWall, inWallStep,
   inWallFoot, innerFaceH,
   breachInsets, inBreachCut,
 } from '../castles.js';
@@ -15,7 +15,8 @@ import { getSegment, setFacing } from './state.js';
 import {
   hasGridLOS, findGridPath, findEnginePath, findEnginePathAvoiding, findInvaderPath, CELL, COLS, ROWS,
 } from './nav.js';
-import { bodyRadius, crowdTraits, unitMass, MOVE } from '../config.js';
+import { bodyRadius } from '../config.js';
+import { crowdField, downField } from './crowd.js';
 import { flowToward } from './flow.js';
 
 // Last resort after the sideways probes: a unit whose steering gets nowhere this frame and
@@ -75,14 +76,6 @@ export function breachedSegs(g) {
   for (const id of g.breached) { const seg = getSegment(g, id); if (seg) list.push(seg); }
   g._breachSegs = { tick: g.tick, time: g.time, size: g.breached.size, list };
   return list;
-}
-
-/** isInBreachGap(g, u.x, u.y, 4) for a unit, remembered while it stands still within a tick. */
-function unitInBreachGap4(g, u) {
-  if (u._bg4T === g.time && u._bg4X === u.x && u._bg4Y === u.y && u._bg4N === (g.breached ? g.breached.size : 0)) return u._bg4;
-  u._bg4 = isInBreachGap(g, u.x, u.y, 4);
-  u._bg4T = g.time; u._bg4X = u.x; u._bg4Y = u.y; u._bg4N = g.breached ? g.breached.size : 0;
-  return u._bg4;
 }
 
 /** Extended breach corridor piercing the padded exterior/interior wall aprons. */
@@ -155,6 +148,9 @@ export function stepToward(g, u, tx, ty, speed, dt) {
 //  invader movement with wall + cliff collision
 // =====================================================================
 /** True when the point lies inside solid castle masonry, watchtower cylinders, Keep, or cliffs. */
+/** Would `u` standing at (x, y) reach into the hold beside it? (one already too close may only move off) */
+const intoKeep = (g, u, x, y) => { const s = besideKeep(g.castle, x, y); return s < bodyRadius(u) && s < besideKeep(g.castle, u.x, u.y) - 0.01; };
+
 export function invaderSolidAt(g, x, y) {
   const c = g.castle;
   if (pointInCliffs(c, x, y, 0)) return true;
@@ -219,7 +215,7 @@ export function invaderToward(g, u, tx, ty, speed, dt) {
   const step = Math.min(d, speed * waterSpeedMul(g.castle, u.x, u.y) * dt);
   const nx = u.x + (dx / d) * step;
   const ny = u.y + (dy / d) * step;
-  const free = (px, py) => !invaderSolidAt(g, px, py) && (!u.entered || isOnBattlefield(px, py, 4));
+  const free = (px, py) => !invaderSolidAt(g, px, py) && !intoKeep(g, u, px, py) && (!u.entered || isOnBattlefield(px, py, 4));
   const p = free(nx, ny) ? { x: nx, y: ny } : free(nx, u.y) ? { x: nx, y: u.y } : free(u.x, ny) ? { x: u.x, y: ny } : null;
   if (p) {
     const vx = (p.x - u.x) / dt;
@@ -232,166 +228,25 @@ export function invaderToward(g, u, tx, ty, speed, dt) {
 }
 
 // =====================================================================
-//  local boids crowd separation & steered locomotion
+//  steered locomotion
 // =====================================================================
-// a walker stuck >1s in a crowd slips between allies at this fraction of normal spacing
-const JAM_SQUEEZE = 0.3;
-const JAM_LIMIT = 1; // seconds of full squeeze before a unit gives up and waits
-
 /**
- * Is there room to step forward along (dirX, dirY)? False while an attacker that isn't
- * walking the same way (standing, fighting, queuing) fills the personal space ahead:
- * a unit queuing behind a crowd waits on this rather than on a timer.
+ * Steers a ground invader along normalized heading (dirX, dirY) (its wish for the
+ * tick: sim/bodies.js then settles it against the other bodies), sliding off masonry corners.
  */
-export function roomAhead(g, u, dirX, dirY) {
-  const len = Math.hypot(dirX, dirY);
-  if (len < 0.001 || !g.invaderGrid) return true;
-  const vx = dirX / len;
-  const vy = dirY / len;
-  const ru = bodyRadius(u);
-  let room = true;
-  g.invaderGrid.forEachInRadius(u.x, u.y, 64, (b) => {
-    if (!room || b === u || b.state === 'death' || b.remove || b.layer !== u.layer || !b.entered) return;
-    if (b.climbing || b.descending || b.insideTower) return;
-    const dx = b.x - u.x;
-    const dy = b.y - u.y;
-    const d = Math.hypot(dx, dy) || 0.05;
-    if ((vx * dx + vy * dy) / d < 0.5) return; // not ahead
-    // one walking our way is the queue moving off, not a blocker
-    if (!b.attacking && g.time - (b._steerAt ?? -1) <= 0.03 && (b._steerVx || 0) * vx + (b._steerVy || 0) * vy > 0.5) return;
-    if (d >= (ru + bodyRadius(b)) * 2.6 + 10) return;
-    if (d < pairMinDist(g, u, b, false) + 4) room = false; // (queue at the spacing standers keep)
-  });
-  return room;
-}
-
-/** Another attacker within normal personal space of u (i.e. u is held up by a crowd). */
-function crowdedAround(g, u) {
-  const tr = crowdTraits();
-  let hit = false;
-  g.invaderGrid.forEachInRadius(u.x, u.y, 60, (o) => {
-    if (hit || o === u || o.state === 'death' || o.remove || o.layer !== u.layer) return;
-    if (Math.hypot(o.x - u.x, o.y - u.y) < (bodyRadius(u) + bodyRadius(o)) * tr.open.space + tr.open.pad + 4) hit = true;
-  });
-  return hit;
-}
-
-function onHackLine(g, u) { return g.time - (u._hackLineT ?? -1) < 0.1; }
-
-export function computeSeparation(g, u, grid, radius = 22, maxForce = 0.65) {
-  let sx = 0;
-  let sy = 0;
-  const tr = crowdTraits();
-  const ru = bodyRadius(u);
-  // defenders hold their posts at the tight spacing so they never jitter
-  const isDef = u.type && u.type.indexOf('defender_') === 0;
-  const uSpace = isDef ? tr.tight.space
-    : (onHackLine(g, u) ? tr.tight.space * tr.breach : spacingFor(g, tr, u).space * lerp(1, JAM_SQUEEZE, u._jam || 0));
-  // (the grid's cells walked directly, in forEachInRadius's order and with its test)
-  const ux = u.x;
-  const uy = u.y;
-  const layer = u.layer;
-  const R = radius + 22 + tr.open.pad * 6;
-  const R2 = R * R;
-  const { buckets, cols, rows, cellSize } = grid;
-  const minCX = Math.max(0, Math.floor((ux - R) / cellSize));
-  const maxCX = Math.min(cols - 1, Math.floor((ux + R) / cellSize));
-  const minCY = Math.max(0, Math.floor((uy - R) / cellSize));
-  const maxCY = Math.min(rows - 1, Math.floor((uy + R) / cellSize));
-  const r0 = radius * 0.6;
-  const sp = uSpace / 1.1;
-  for (let cy = minCY; cy <= maxCY; cy++) {
-    for (let cx = minCX; cx <= maxCX; cx++) {
-      const bucket = buckets[cy * cols + cx];
-      for (let i = 0; i < bucket.length; i++) {
-        const other = bucket[i];
-        const ex = other.x - ux;
-        const ey = other.y - uy;
-        if (ex * ex + ey * ey > R2) continue;
-        if (other === u || other.remove || other.state === 'death') continue;
-        if (other.layer !== layer) continue;
-        if (other.climbing || other.descending || other.insideTower) continue;
-
-        let dx = ux - other.x;
-        let dy = uy - other.y;
-        let d = Math.hypot(dx, dy);
-        if (d < 0.05) {
-          const ang = ((u.id * 1.618 + other.id * 2.718) % (Math.PI * 2));
-          dx = Math.cos(ang);
-          dy = Math.sin(ang);
-          d = 0.05;
-        }
-        const r = Math.max(r0, (ru + bodyRadius(other)) * 1.4 * sp);
-        if (d >= r) continue;
-        const w = 1 - d / r;
-        sx += (dx / d) * w;
-        sy += (dy / d) * w;
-      }
-    }
-  }
-
-  const mag = Math.hypot(sx, sy);
-  if (mag > maxForce && mag > 0) {
-    sx = (sx / mag) * maxForce;
-    sy = (sy / mag) * maxForce;
-  }
-  return { x: sx, y: sy };
-}
-
-function combineHeadingAndSeparation(dirX, dirY, sepX, sepY, sepWeight) {
-  let sx = sepX * sepWeight;
-  let sy = sepY * sepWeight;
-  // Guarantee forward progress along the primary navigation vector so crowds
-  // never stall or cancel out into zero net motion.
-  const dot = sx * dirX + sy * dirY;
-  if (dot < -0.35) {
-    const fix = -0.35 - dot;
-    sx += dirX * fix;
-    sy += dirY * fix;
-  }
-  let vx = dirX + sx;
-  let vy = dirY + sy;
-  const mag = Math.hypot(vx, vy);
-  if (mag > 0.001) {
-    vx /= mag;
-    vy /= mag;
-  } else {
-    vx = dirX;
-    vy = dirY;
-  }
-  return { vx, vy };
-}
-
-/**
- * Steers a ground invader along normalized heading (dirX, dirY) blended with
- * local crowd separation. Falls back to pure heading if separation pushes into a corner.
- */
-export function invaderSteer(g, u, dirX, dirY, speed, dt, sepWeight = 1.0) {
+export function invaderSteer(g, u, dirX, dirY, speed, dt) {
   const hLen = Math.hypot(dirX, dirY);
   if (hLen < 0.001) return false;
   const hx = dirX / hLen;
   const hy = dirY / hLen;
 
-  let vx = hx;
-  let vy = hy;
-  if (sepWeight > 0.01 && g.invaderGrid) {
-    const sep = computeSeparation(g, u, g.invaderGrid, 22, 0.65);
-    if (sep.x !== 0 || sep.y !== 0) {
-      const comb = combineHeadingAndSeparation(hx, hy, sep.x, sep.y, sepWeight);
-      vx = comb.vx;
-      vy = comb.vy;
-    }
-  }
   u._wantX = hx; // where it means to go (its actual step may be bent by the crowd)
   u._wantY = hy;
 
   const prevX = u.x;
   const prevY = u.y;
   const reach = Math.max(12, speed * dt * 2);
-  invaderToward(g, u, u.x + vx * reach, u.y + vy * reach, speed, dt);
-  if (Math.hypot(u.x - prevX, u.y - prevY) < 0.05 && (vx !== hx || vy !== hy)) {
-    invaderToward(g, u, u.x + hx * reach, u.y + hy * reach, speed, dt);
-  }
+  invaderToward(g, u, u.x + hx * reach, u.y + hy * reach, speed, dt);
   // Corner-lip unstick: if axis-aligned heading hits a 1px wall corner lip,
   // probe ±45deg/±60deg tangents, preferring whichever side clears the obstacle ahead.
   if (Math.hypot(u.x - prevX, u.y - prevY) < 0.05) {
@@ -438,30 +293,17 @@ const isWalking = (g, b) => !b.attacking && g.time - (b._steerAt ?? -1) <= 0.03;
 /**
  * Steers a Layer-1 invader along (dirX, dirY) on ramparts/towers/stairs with separation.
  */
-export function layer1Steer(g, u, dirX, dirY, speed, dt, sepWeight = 0.7) {
+export function layer1Steer(g, u, dirX, dirY, speed, dt) {
   const hLen = Math.hypot(dirX, dirY);
   if (hLen < 0.001) return false;
   const hx = dirX / hLen;
   const hy = dirY / hLen;
 
-  let vx = hx;
-  let vy = hy;
-  if (sepWeight > 0.01 && g.invaderGrid) {
-    const sep = computeSeparation(g, u, g.invaderGrid, 20, 0.58);
-    if (sep.x !== 0 || sep.y !== 0) {
-      const comb = combineHeadingAndSeparation(hx, hy, sep.x, sep.y, sepWeight);
-      vx = comb.vx;
-      vy = comb.vy;
-    }
-  }
 
   const prevX = u.x;
   const prevY = u.y;
   const reach = Math.max(12, speed * dt * 2);
-  layer1Toward(g, u, u.x + vx * reach, u.y + vy * reach, speed, dt);
-  if (Math.hypot(u.x - prevX, u.y - prevY) < 0.05 && (vx !== hx || vy !== hy)) {
-    layer1Toward(g, u, u.x + hx * reach, u.y + hy * reach, speed, dt);
-  }
+  layer1Toward(g, u, u.x + hx * reach, u.y + hy * reach, speed, dt);
   // blocked outright (a wedge where a tower's round deck meets a straight wall-walk, where
   // neither axis slides): fan the step out from the heading up to 100 degrees either side
   // and take the first that stands, nearest the heading first
@@ -519,32 +361,21 @@ function clearWalk(g, x1, y1, x2, y2) {
   return true;
 }
 
-/**
- * Walk toward (tx, ty). `queue` = [minD, maxD] makes the walker stand
- * (u.queueWait) instead of shoving into units standing in its way while it is between
- * minD and maxD px from the goal — closer in, it slips between them to its spot.
- */
-export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7, queue = null) {
+/** Walk toward (tx, ty); true once there, or as near as it can get. */
+export function invaderNavigateTo(g, u, tx, ty, speed, dt) {
   const dGoal = dist(u.x, u.y, tx, ty);
   if (dGoal < 1.5) return true;
-  const effSep = isInBreachPass(g, u.x, u.y) ? Math.min(sepWeight, 0.25) : sepWeight;
   u._navTx = tx; u._navTy = ty; u._navT = g.time; // (for traces)
   // shared flow field to the goal: no per-unit route to fall off and re-plan
   const f = flowToward(g, u, tx, ty);
   if (f.ok) {
     u._navPath = null;
-    // a spot already taken by others standing there: stop at the back of them (arrived)
-    if (queue && dGoal >= queue[0] && dGoal < queue[1] && !roomAhead(g, u, f.vx, f.vy)) {
-      u.queueWait = g.time;
-      return queue[1] <= 48; // (a taken spot near the goal counts as reached)
-    }
     if (f.vx === 0 && f.vy === 0) {
       // as near as it can stand (the spot itself is in masonry or too tight for its size)
       u.queueWait = g.time;
       return true;
     }
-    const sw = dGoal < 6 ? 0 : dGoal < 18 ? effSep * 0.45 : effSep;
-    invaderSteer(g, u, f.vx, f.vy, speed, dt, sw);
+    invaderSteer(g, u, f.vx, f.vy, speed, dt);
     return dist(u.x, u.y, tx, ty) < 4;
   }
   // (no field answer: off the fine grid, say) the coarse route
@@ -552,8 +383,7 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7, queu
   g.nav.ensureBuilt(g);
   if (hasGridLOS(g.nav.invGround, u.x, u.y, tx, ty)) {
     u._navPath = null;
-    const sw = dGoal < 6 ? 0 : dGoal < 18 ? effSep * 0.45 : effSep;
-    invaderSteer(g, u, (tx - u.x) / dGoal, (ty - u.y) / dGoal, speed, dt, sw);
+    invaderSteer(g, u, (tx - u.x) / dGoal, (ty - u.y) / dGoal, speed, dt);
     return dist(u.x, u.y, tx, ty) < 4;
   }
 
@@ -587,7 +417,7 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7, queu
   }
 
   if (!u._navPath || !u._navPath.length) {
-    invaderSteer(g, u, (tx - u.x) / dGoal, (ty - u.y) / dGoal, speed, dt, effSep);
+    invaderSteer(g, u, (tx - u.x) / dGoal, (ty - u.y) / dGoal, speed, dt);
     return dist(u.x, u.y, tx, ty) < 4;
   }
 
@@ -607,8 +437,7 @@ export function invaderNavigateTo(g, u, tx, ty, speed, dt, sepWeight = 0.7, queu
     u._navProgT = g.time;
   }
   if (dw >= 1) {
-    const sw = u._navPath.length === 1 && dw < 6 ? 0 : (u._navPath.length === 1 && dw < 18 ? effSep * 0.45 : effSep);
-    invaderSteer(g, u, (wp.x - u.x) / dw, (wp.y - u.y) / dw, speed, dt, sw);
+    invaderSteer(g, u, (wp.x - u.x) / dw, (wp.y - u.y) / dw, speed, dt);
   }
   if (u._navPath.length > 1 && canPopWp(wp, u._navPath[1])) {
     u._navPath.shift();
@@ -1076,11 +905,11 @@ export function layer1Toward(g, u, tx, ty, speed, dt) {
  * Steer a Layer-1 attacker toward (tx, ty) down the rampart flow field.
  * false = no answer this tick (the caller's coarse route).
  */
-export function layer1FlowTo(g, u, tx, ty, speed, dt, sepWeight = 0.65) {
+export function layer1FlowTo(g, u, tx, ty, speed, dt) {
   const f = flowToward(g, u, tx, ty, 'inv1');
   if (!f.ok) return false;
   if (f.vx === 0 && f.vy === 0) { u.queueWait = g.time; return true; } // as near as it can get
-  layer1Steer(g, u, f.vx, f.vy, speed, dt, sepWeight);
+  layer1Steer(g, u, f.vx, f.vy, speed, dt);
   return true;
 }
 
@@ -1140,7 +969,7 @@ export function breachDescent(g, inv, speed, dt) {
     return true;
   }
   inv.dbg = 'rubble-walk';
-  layer1Steer(g, inv, best.f.vx, best.f.vy, speed, dt, 0.65);
+  layer1Steer(g, inv, best.f.vx, best.f.vy, speed, dt);
   return true;
 }
 
@@ -1465,186 +1294,86 @@ export function wallStandPoint(g, seg, inv) {
   return wallPoint(g, seg, spread, depth);
 }
 
-function findNearestFreeLat(occ, targetLat, w, minLat, maxLat) {
-  const lo = minLat + w * 0.5;
-  const hi = maxLat - w * 0.5;
-  if (lo > hi) {
-    const mid = (minLat + maxLat) * 0.5;
-    return occ.length === 0 ? mid : null;
+const LADDER_LANE_HALF = 12; // a ladder's rails (half width 8.5-9.5) plus a hand's breadth
+const CROWD_DEEP = 280;      // px out from the face the crowd at a wall may reach
+const CROWD_WIDE = 130;      // ... and past either end of its front
+
+/** How far along the wall its crowd may spread: past its front, half way to the next wall on that side. */
+function crowdSides(g, seg, b, horiz) {
+  let min = b.min - CROWD_WIDE, max = b.max + CROWD_WIDE;
+  for (const o of g.castle.segments) {
+    if (o.id === seg.id || o.side !== seg.side || o.approachDir !== seg.approachDir || !!o.inner !== !!seg.inner) continue;
+    const o0 = horiz ? o.x : o.y;
+    const o1 = o0 + (horiz ? o.w : o.h);
+    if (o1 <= b.min) min = Math.max(min, (o1 + b.min) / 2);
+    if (o0 >= b.max) max = Math.min(max, (o0 + b.max) / 2);
   }
-  const pref = clamp(targetLat, lo, hi);
-  const fits = (lat) => {
-    const a0 = lat - w * 0.5 + 1;
-    const a1 = lat + w * 0.5 - 1;
-    for (let i = 0; i < occ.length; i++) {
-      if (a0 < occ[i][1] && occ[i][0] < a1) return false;
-    }
-    return true;
-  };
-  if (fits(pref)) return pref;
-  const maxD = maxLat - minLat;
-  for (let delta = 4; delta <= maxD; delta += 4) {
-    const c1 = pref + delta;
-    const c2 = pref - delta;
-    const order = targetLat >= pref ? [c1, c2] : [c2, c1];
-    for (const cand of order) {
-      if (cand >= lo - 0.01 && cand <= hi + 0.01 && fits(clamp(cand, lo, hi))) {
-        return clamp(cand, lo, hi);
-      }
-    }
-  }
-  return null;
+  return { min: Math.min(min, b.min), max: Math.max(max, b.max) };
+}
+
+/** The ground at `lat` along the wall (map coordinate) and `depth` out from its face. */
+function offWall(seg, lat, depth) {
+  const dv = dirVec(seg.approachDir);
+  return seg.approachDir === 'down' || seg.approachDir === 'up'
+    ? { x: lat, y: (seg.approachDir === 'down' ? seg.y : seg.y + seg.h) - dv.y * depth }
+    : { x: (seg.approachDir === 'right' ? seg.x : seg.x + seg.w) - dv.x * depth, y: lat };
 }
 
 /**
- * Assigns each wall-hacker a personal spot along the wall/gate using
- * proximity-matched stable lateral slots across the gate + flanking curtain piers,
- * promoting Rank-1 straight forward without shuffling. Returns { pt, wait }.
+ * How `inv` closes up to this wall or gate: straight at the stone once it is at its foot, or
+ * down the crowd map to wherever the front is still free, or in behind those who stand there.
+ * Null outside the crowd's ground (the wall's flow brings it there).
  */
-const LADDER_LANE_HALF = 12; // a ladder's rails (half width 8.5-9.5) plus a hand's breadth
-
-export function hackSpotFor(g, seg, inv) {
-  if (!g._hackReg) { g._hackReg = new Map(); g._hackLay = new Map(); g._hackSlots = new Map(); }
-  let reg = g._hackReg.get(seg.id);
-  if (!reg) { reg = []; g._hackReg.set(seg.id, reg); }
-  inv._hackClaimT = g.time;
-  inv._hackSeg = seg.id;
-  if (!reg.includes(inv.id)) reg.push(inv.id);
-
-  let lay = g._hackLay.get(seg.id);
+export function wayToWall(g, seg, inv) {
   const horiz = seg.approachDir === 'down' || seg.approachDir === 'up';
-  const centerLat = horiz ? (seg.x + seg.w * 0.5) : (seg.y + seg.h * 0.5);
-
-  if (!lay || lay.t !== g.time || (!lay.spots.has(inv.id) && !lay.wait.has(inv.id))) {
-    if (g._invByIdT !== g.time) { g._invById = new Map(g.invaders.map((u) => [u.id, u])); g._invByIdT = g.time; }
-    // drop claims from units that died or stopped hacking this wall
-    for (let i = reg.length - 1; i >= 0; i--) {
-      const u = g._invById.get(reg[i]);
-      if (!u || u.remove || u.state === 'death' || u._hackSeg !== seg.id || g.time - (u._hackClaimT ?? -9) > 0.3) reg.splice(i, 1);
-    }
-    const spots = new Map();
-    const wait = new Set();
-
-    const b = wideAssaultBounds(g, seg);
-    let prevSlots = g._hackSlots.get(seg.id);
-    if (!prevSlots) { prevSlots = new Map(); g._hackSlots.set(seg.id, prevSlots); }
-
-    // A ladder against this wall (docked, or about to be) owns its strip of the face from
-    // the wall up to its foot: no hacker takes a spot there, and one already on it moves
-    // aside, so only the units going up stand on a ladder.
-    const ladderLanes = [];
-    for (const s of g.sieges) {
-      if (s.kind !== 'ladder' || s.remove || s.state === 'destroyed') continue;
-      if (s.state !== 'docked' && dist(s.x, s.y, s.groundX, s.groundY) > 140) continue;
-      if (Math.abs(wallFaceDist(g, seg, s.groundX, s.groundY)) > 70) continue;
-      const lat = horiz ? s.groundX : s.groundY;
-      if (lat < b.min - LADDER_LANE_HALF || lat > b.max + LADDER_LANE_HALF) continue;
-      ladderLanes.push([lat - LADDER_LANE_HALF, lat + LADDER_LANE_HALF]);
-    }
-    const occ0 = ladderLanes.map((l) => [...l]);
-    const occ1 = ladderLanes.map((l) => [...l]);
-    const keptRank1 = [];
-    const unassigned = [];
-
-    // Keep existing valid slot holders at their lateral positions to prevent shuffling.
-    for (const id of reg) {
-      const u = g._invById.get(id);
-      const w = hackLane(u);
-      const held = prevSlots.get(id);
-      if (held && held.lat >= b.min && held.lat <= b.max) {
-        if (held.rank === 0) {
-          const lat = findNearestFreeLat(occ0, held.lat, w, b.min, b.max);
-          if (lat !== null && Math.abs(lat - held.lat) <= 12) {
-            occ0.push([lat - w * 0.5, lat + w * 0.5]);
-            spots.set(id, { spread: lat - centerLat, lat, rank: 0, w, depth: wallContactDepth(g, seg, u) });
-            continue;
-          }
-        }
-        keptRank1.push({ u, id, w, held });
-      } else {
-        unassigned.push({ u, id, w });
-      }
-    }
-
-    // Promote Rank-1 holders forward if Rank-0 opened up directly ahead of them.
-    const stillRank1 = [];
-    for (const k of keptRank1) {
-      const frontLat = findNearestFreeLat(occ0, k.held.lat, k.w, b.min, b.max);
-      if (frontLat !== null && Math.abs(frontLat - k.held.lat) <= 26) {
-        occ0.push([frontLat - k.w * 0.5, frontLat + k.w * 0.5]);
-        spots.set(k.id, { spread: frontLat - centerLat, lat: frontLat, rank: 0, w: k.w, depth: wallContactDepth(g, seg, k.u) });
-      } else {
-        const backLat = findNearestFreeLat(occ1, k.held.lat, k.w, b.min, b.max);
-        if (backLat !== null && Math.abs(backLat - k.held.lat) <= 14) {
-          occ1.push([backLat - k.w * 0.5, backLat + k.w * 0.5]);
-          spots.set(k.id, { spread: backLat - centerLat, lat: backLat, rank: 1, w: k.w, depth: wallSecondRowDepth(g, seg, k.u) });
-        } else {
-          stillRank1.push(k);
-        }
-      }
-    }
-
-    for (const k of stillRank1) unassigned.push({ u: k.u, id: k.id, w: k.w });
-    // Assign closest units first so frontline attackers don't trek behind latecomers.
-    unassigned.sort((a, c) => wallFaceDist(g, seg, a.u.x, a.u.y) - wallFaceDist(g, seg, c.u.x, c.u.y));
-    for (const item of unassigned) {
-      const uLat = horiz ? item.u.x : item.u.y;
-      const fLat = findNearestFreeLat(occ0, uLat, item.w, b.min, b.max);
-      if (fLat !== null) {
-        occ0.push([fLat - item.w * 0.5, fLat + item.w * 0.5]);
-        spots.set(item.id, { spread: fLat - centerLat, lat: fLat, rank: 0, w: item.w, depth: wallContactDepth(g, seg, item.u) });
-        continue;
-      }
-      const bLat = findNearestFreeLat(occ1, uLat, item.w, b.min, b.max);
-      if (bLat !== null) {
-        occ1.push([bLat - item.w * 0.5, bLat + item.w * 0.5]);
-        spots.set(item.id, { spread: bLat - centerLat, lat: bLat, rank: 1, w: item.w, depth: wallSecondRowDepth(g, seg, item.u) });
-      } else {
-        wait.add(item.id);
-      }
-    }
-
-    prevSlots.clear();
-    for (const [id, sp] of spots.entries()) prevSlots.set(id, sp);
-    lay = { t: g.time, b, spots, wait, back: wallDepths(seg).d1 + 10 };
-    g._hackLay.set(seg.id, lay);
+  const b = wideAssaultBounds(g, seg);
+  const contact = wallContactDepth(g, seg, inv);
+  // the foot of the wall right in front of it (just inside the front's end, for one past it)
+  const lat = horiz ? inv.x : inv.y;
+  const foot = offWall(seg, clamp(lat, b.min + 2, b.max - 2), contact);
+  const dx = foot.x - inv.x, dy = foot.y - inv.y, d = Math.hypot(dx, dy);
+  const dv = dirVec(seg.approachDir);
+  if (d <= 1.5 || (lat > b.min + 1 && lat < b.max - 1 && dx * dv.x + dy * dv.y <= 1.5 && d < 20)) return { x: dv.x, y: dv.y, there: true };
+  if (d <= 14) return { x: dx / d, y: dy / d };
+  const side = crowdSides(g, seg, b, horiz);
+  const p = offWall(seg, side.min, -10), q = offWall(seg, side.max, CROWD_DEEP);
+  const lanes = [];
+  // a ladder against this wall (docked, or about to be) keeps the ground at its foot
+  for (const s of g.sieges) {
+    if (s.kind !== 'ladder' || s.remove || s.state === 'destroyed') continue;
+    if (s.state !== 'docked' && dist(s.x, s.y, s.groundX, s.groundY) > 140) continue;
+    if (Math.abs(wallFaceDist(g, seg, s.groundX, s.groundY)) > 70) continue;
+    lanes.push(horiz ? s.groundX : s.groundY);
   }
-  const spot = lay.spots.get(inv.id);
-  if (spot) {
-    const pt = wallPoint(g, seg, spot.spread, spot.depth);
-    // Blocked on the way to my spot by someone already hacking on it (hackers may
-    // work a little off their own spot)? Swap claims: they keep the spot they
-    // stand on and I take theirs, which is free.
-    if ((inv._jam || 0) >= 1 && dist(inv.x, inv.y, pt.x, pt.y) > 14) {
-      const occ = g.invaders.find((o) => o !== inv && o.dbg === 'hack' && o._hackSeg === seg.id && o.state !== 'death'
-        && dist(o.x, o.y, pt.x, pt.y) < (bodyRadius(o) + bodyRadius(inv)) * 1.2);
-      if (occ) {
-        const prevSlots = g._hackSlots.get(seg.id);
-        const sa = prevSlots && prevSlots.get(inv.id);
-        const sb = prevSlots && prevSlots.get(occ.id);
-        if (sa && sb) {
-          prevSlots.set(inv.id, sb);
-          prevSlots.set(occ.id, sa);
-          g._hackLay.delete(seg.id);
-          inv._jam = 0;
-          return hackSpotFor(g, seg, inv);
-        }
-      }
-    }
-    return { pt, wait: false, rank: spot.rank };
-  }
-  const uLat = horiz ? inv.x : inv.y;
-  const clampedLat = clamp(uLat, lay.b.min, lay.b.max) - centerLat;
-  return { pt: wallPoint(g, seg, clampedLat, lay.back + hackLane(inv) + 10), wait: true };
+  const f = crowdField(g, inv, seg.id,
+    { x0: Math.min(p.x, q.x), y0: Math.min(p.y, q.y), x1: Math.max(p.x, q.x), y1: Math.max(p.y, q.y) },
+    (x, y) => { const at = offWall(seg, clamp(horiz ? x : y, b.min, b.max), contact); return Math.hypot(at.x - x, at.y - y) < 12; },
+    (x, y) => { const l = horiz ? x : y; return lanes.some((a) => Math.abs(l - a) < LADDER_LANE_HALF) || !ownGround(g, seg, l, x, y); });
+  return downField(f, inv.x, inv.y, inv._wantX || 0, inv._wantY || 0) || (d < 60 ? { x: dx / d, y: dy / d } : null);
 }
 
-function projectTangential(mx, my, rx, ry) {
-  const len = Math.hypot(rx, ry);
-  if (len < 0.001) return { x: mx, y: my };
-  const tx = -ry / len;
-  const ty = rx / len;
-  const proj = mx * tx + my * ty;
-  return { x: tx * proj, y: ty * proj };
+/** How far out the crowd standing at this wall reaches now (0 with nobody there). */
+export function crowdDepth(g, seg) {
+  const all = g._wallCrowd || (g._wallCrowd = new Map());
+  let c = all.get(seg.id);
+  if (!c || g.time - c.t > 0.25) {
+    c = { t: g.time, deep: 0 };
+    for (const u of g.invaders) if (u._hackSeg === seg.id && u.layer === 0 && u.state !== 'death' && !u.remove && (u.attacking ? u._meleeAnchor && u._meleeAnchor.segId === seg.id : g.time - (u._waitT ?? -9) < 1)) c.deep = Math.max(c.deep, wallFaceDist(g, seg, u.x, u.y));
+    all.set(seg.id, c);
+  }
+  return c.deep;
+}
+
+/** Ground on this wall's own outer side; looked up once per cell while the masonry stands. */
+function ownGround(g, seg, lat, x, y) {
+  let c = g._ownGround;
+  if (!c || c.ver !== g.nav.version) c = g._ownGround = { ver: g.nav.version, m: new Map() };
+  let m = c.m.get(seg.id);
+  if (!m) { const f = wallPoint(g, seg, 0, wallFaceOffset(seg) + 14); c.m.set(seg.id, m = { cells: new Map(), yard: courtSide(g, f.x, f.y), inner: inCourtyard(g, f.x, f.y) }); }
+  const k = Math.round(x / 4) * 1000 + Math.round(y / 4);
+  let ok = m.cells.get(k);
+  if (ok === undefined) m.cells.set(k, ok = inCourtyard(g, x, y) === m.inner && courtSide(g, x, y) === m.yard);
+  return ok;
 }
 
 const ROOM_DIRS = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
@@ -1692,455 +1421,29 @@ export function roomOf(g, u) {
   return f;
 }
 
-/** Effective spacing for a unit (or a pair: pass both) under the active crowd model. */
-function spacingFor(g, tr, a, b = null) {
-  const f = b ? Math.min(roomOf(g, a), roomOf(g, b)) : roomOf(g, a);
-  return {
-    space: lerp(tr.tight.space, tr.open.space, f),
-    pad: lerp(tr.tight.pad, tr.open.pad, f),
-    defSpace: lerp(tr.tight.defSpace, tr.open.defSpace, f),
-  };
-}
-
-function pairMinDist(g, a, b, passing = true) {
-  const tr = crowdTraits();
-  const f = Math.min(roomOf(g, a), roomOf(g, b));
-  let md = (bodyRadius(a) + bodyRadius(b)) * lerp(tr.tight.space, tr.open.space, f) + lerp(tr.tight.pad, tr.open.pad, f);
-  if (a.layer === 0 && (unitInBreachGap4(g, a) || unitInBreachGap4(g, b))) md *= tr.breach; // squeeze through a breach
-  else if (onHackLine(g, a) || onHackLine(g, b)) md *= tr.breach; // shoulder to shoulder at a wall
-  else if (a.role === 'archer' && b.role === 'archer') md = Math.max(md, 22);
-  md *= lerp(1, JAM_SQUEEZE, Math.max(a._jam || 0, b._jam || 0)); // let a jammed walker squeeze past
-  // the readable spacing is kept between units that move together (both standing, or
-  // walking the same way); any other pair is passing each other, a walker past a stander or
-  // two walkers crossing, and passes at body contact (a troll walking against a milling
-  // crowd was shoved back by every walker it met head-on, over and over)
-  if (passing) {
-    const aW = !a.attacking && g.time - (a._steerAt ?? -1) <= 0.03;
-    const bW = !b.attacking && g.time - (b._steerAt ?? -1) <= 0.03;
-    const together = aW === bW && (!aW || (a._steerVx || 0) * (b._steerVx || 0) + (a._steerVy || 0) * (b._steerVy || 0) > 0.5);
-    if (!together) md = Math.min(md, bodyRadius(a) + bodyRadius(b) + 1);
-  }
-  return md;
-}
-
 /**
- * Post-update soft personal-space relaxation pass across active same-layer attackers.
- * Resolves overlap during static melee fights, wall-hacking, archer volleys, and ladder queues
- * while strictly respecting terrain walkability, forward walk progress, and weapon/hack anchor reach.
+ * May attacker `a` be moved to (nx, ny) by the crowd? Never into masonry or through a wall, and
+ * never out of reach of what it is striking.
  */
-export function relaxInvaderCrowds(g, dt) {
-  if (!g.invaderGrid) return;
-  const tr = crowdTraits();
-  const maxStep = Math.min(tr.step, tr.step * 19 * dt);
-  const searchR = Math.min(96, 36 * tr.open.space + tr.open.pad + 6);
-  // the widest a pair's spacing can ever be (pairMinDist only ever shrinks it, archers aside):
-  // pairs further apart than this are skipped before the costly spacing checks
-  const maxSpace = Math.max(tr.open.space, tr.tight.space);
-  const maxPad = Math.max(tr.open.pad, tr.tight.pad);
-  const { buckets, cols: gCols, rows: gRows, cellSize: cs } = g.invaderGrid;
-  let maxR = 0; // the bulkiest attacker on the field bounds every unit's search
-  for (const u of g.invaders) if (!u.remove && u.state !== 'death') maxR = Math.max(maxR, bodyRadius(u));
-
-  // Each unit's part of the pair test, copied into flat arrays once per pass (the pass reads
-  // every neighbour of every unit, and the units are objects of many shapes, slow to read
-  // in a tight loop). What the pass changes is kept in step: a unit's position when it
-  // moves, its jam when its own turn updates it; room and breach are looked up on first use.
-  const invs = g.invaders;
-  const n = invs.length;
-  const S = relaxScratch(n, buckets.length);
-  const { X, Y, RAD, LAY, ELIG, MASS, WALK, SVX, SVY, HACK, ARCH, JAM, ROOM, BG, cellStart, cellItems } = S;
-  const breachOpen = !!(g.breached && g.breached.size);
-  for (let i = 0; i < n; i++) {
-    const u = invs[i];
-    u._ri = i;
-    X[i] = u.x; Y[i] = u.y;
-    RAD[i] = bodyRadius(u);
-    LAY[i] = u.layer;
-    ELIG[i] = (u.state === 'death' || u.remove || !u.entered || u.climbing || u.descending || u.insideTower) ? 0 : 1;
-    MASS[i] = unitMass(u);
-    WALK[i] = (!u.attacking && g.time - (u._steerAt ?? -1) <= 0.03) ? 1 : 0;
-    SVX[i] = u._steerVx || 0; SVY[i] = u._steerVy || 0;
-    HACK[i] = onHackLine(g, u) ? 1 : 0;
-    ARCH[i] = u.role === 'archer' ? 1 : 0;
-    JAM[i] = u._jam || 0;
-    ROOM[i] = -1;
-    BG[i] = -1;
+export function crowdMayPlace(g, a, nx, ny) {
+  if (a.layer === 1) return layer1Walkable(g, nx, ny);
+  if (!isOnBattlefield(nx, ny, 6) || invaderSolidAt(g, nx, ny) || intoKeep(g, a, nx, ny)) return false;
+  if (inCourtyard(g, nx, ny) !== inCourtyard(g, a.x, a.y) && !isInBreachGap(g, a.x, a.y, 2) && !isInBreachGap(g, nx, ny, 2)) return false;
+  if (!a.attacking) return true;
+  if (a.role === 'archer' && a._aimTarget) {
+    const t = a._aimTarget;
+    if (dist(nx, ny, t.x, t.y) > Math.max(a.cfg.range - 0.5, dist(a.x, a.y, t.x, t.y))) return false;
   }
-  let k = 0;
-  for (let c = 0; c < buckets.length; c++) {
-    cellStart[c] = k;
-    const bk = buckets[c];
-    for (let i = 0; i < bk.length; i++) cellItems[k++] = bk[i]._ri;
-  }
-  cellStart[buckets.length] = k;
-  const tightSpace = tr.tight.space, openSpace = tr.open.space, tightPad = tr.tight.pad, openPad = tr.open.pad;
-  const holdMul = MOVE.holdMul;
-
-  for (let ai = 0; ai < n; ai++) {
-    const a = invs[ai];
-    if (!ELIG[ai]) continue;
-    // Jam valve: a unit that is trying to walk but makes no progress (narrow
-    // rampart, stair, corner) gradually drops to breach spacing until it is through.
-    // If it still hasn't got anywhere after JAM_LIMIT seconds of full squeeze it is
-    // queuing at a crowded destination, not passing through: it returns to normal
-    // spacing and waits there, so crowds never collapse into a heap.
-    if (g.time - (a._jamT ?? -9) >= 0.5) {
-      const chasing = g.time - (a._chaseTickT ?? -9) < 0.1; // chasers queue as a second rank instead
-      const walking = a.state === 'walk' && !a.attacking && !a.crowdWait && !a.hackWait && !a.breachWait && !a.waitClimb && !chasing;
-      // measured from an anchor so back-and-forth jostling doesn't count as progress
-      const away = a._jamX == null ? 99 : Math.hypot(a.x - a._jamX, a.y - a._jamY);
-      // a queuing unit only stops waiting once it has really moved on
-      if (a._jamHold && Math.hypot(a.x - a._holdX, a.y - a._holdY) >= 20) a._jamHold = false;
-      if (away >= 8 && !a._jamHold) {
-        a._jam = Math.max(0, (a._jam || 0) - 0.34);
-        a._jamX = a.x; a._jamY = a.y; a._jamFullT = null;
-      } else if (walking && !a._jamHold) {
-        a._jam = Math.min(1, (a._jam || 0) + 0.34);
-        if (a._jam >= 1) {
-          if (a._jamFullT == null) a._jamFullT = g.time;
-          else if (g.time - a._jamFullT >= JAM_LIMIT && crowdedAround(g, a)) {
-            // blocked by a crowd (not by terrain): queue here at normal spacing
-            a._jamHold = true; a._holdX = a.x; a._holdY = a.y; a._jamFullT = null;
-          }
-        }
-      } else {
-        a._jam = Math.max(0, (a._jam || 0) - 0.34);
-      }
-      a._jamT = g.time;
-    }
-    JAM[ai] = a._jam || 0;
-    // a carrier keeps its place on its ladder; the others go round it
-    if (a.carrying && a.ladderId) continue;
-
-    let px = 0;
-    let py = 0;
-    let deep = false;
-    const ra0 = bodyRadius(a);
-    // a standing unit (queuing, holding, fighting) gives little way to walkers: they are
-    // the ones moving, so they slide round it instead of shoving it out of its place
-    const aStands = a.attacking || (g.time - (a._steerAt || -1)) > 0.03;
-    const reachA = Math.min(searchR, Math.max((ra0 + maxR) * maxSpace + maxPad, 22));
-    // (the grid's cells walked here directly: forEachInRadius's order and test, without a
-    // call per neighbour; pairMinDist's sums inlined with a's half worked out once)
-    const ax = a.x;
-    const ay = a.y;
-    const aLayer = LAY[ai];
-    let roomA = -1; // (looked up at a's first neighbour, as pairMinDist did: roomOf remembers it for the tick)
-    if (aLayer === 0 && breachOpen && BG[ai] < 0) BG[ai] = isInBreachGap(g, ax, ay, 4) ? 1 : 0;
-    const bgA = aLayer === 0 && breachOpen && BG[ai] === 1;
-    const hackA = HACK[ai] === 1;
-    const archerA = ARCH[ai] === 1;
-    const jamA = JAM[ai];
-    const aW = WALK[ai] === 1;
-    const aSvx = SVX[ai];
-    const aSvy = SVY[ai];
-    const mA = aStands ? MASS[ai] * holdMul : MASS[ai];
-    const minCX = Math.max(0, Math.floor((ax - reachA) / cs));
-    const maxCX = Math.min(gCols - 1, Math.floor((ax + reachA) / cs));
-    const minCY = Math.max(0, Math.floor((ay - reachA) / cs));
-    const maxCY = Math.min(gRows - 1, Math.floor((ay + reachA) / cs));
-    const reachA2 = reachA * reachA;
-    for (let cy = minCY; cy <= maxCY; cy++) {
-      for (let cx = minCX; cx <= maxCX; cx++) {
-        const c = cy * gCols + cx;
-        const end = cellStart[c + 1];
-        for (let bk = cellStart[c]; bk < end; bk++) {
-          const j = cellItems[bk];
-          let dx = ax - X[j];
-          let dy = ay - Y[j];
-          const d2 = dx * dx + dy * dy;
-          if (d2 > reachA2) continue;
-          if (j === ai || !ELIG[j] || LAY[j] !== aLayer) continue;
-          const rb = RAD[j];
-          const reach = Math.max((ra0 + rb) * maxSpace + maxPad, 22);
-          if (d2 >= reach * reach) continue;
-          // pairMinDist(g, a, b)
-          if (roomA < 0) roomA = roomOf(g, a);
-          if (ROOM[j] < 0) ROOM[j] = roomOf(g, invs[j]);
-          const f = Math.min(roomA, ROOM[j]);
-          let minDist = (ra0 + rb) * lerp(tightSpace, openSpace, f) + lerp(tightPad, openPad, f);
-          let bgB = false;
-          if (aLayer === 0 && breachOpen && !bgA) {
-            if (BG[j] < 0) BG[j] = isInBreachGap(g, X[j], Y[j], 4) ? 1 : 0;
-            bgB = BG[j] === 1;
-          }
-          if (aLayer === 0 && (bgA || bgB)) minDist *= tr.breach;
-          else if (hackA || HACK[j]) minDist *= tr.breach;
-          else if (archerA && ARCH[j]) minDist = Math.max(minDist, 22);
-          minDist *= lerp(1, JAM_SQUEEZE, Math.max(jamA, JAM[j]));
-          const bW = WALK[j] === 1;
-          const together = aW === bW && (!aW || aSvx * SVX[j] + aSvy * SVY[j] > 0.5);
-          if (!together) minDist = Math.min(minDist, ra0 + rb + 1);
-          let d = Math.hypot(dx, dy);
-          if (d >= minDist) continue;
-          if (d < 0.05) {
-            const b = invs[j];
-            const ang = ((a.id * 1.618 + b.id * 2.718) % (Math.PI * 2));
-            dx = Math.cos(ang);
-            dy = Math.sin(ang);
-            d = 0.05;
-          }
-          let w = (minDist - d) / minDist;
-          if (w > 0.3) deep = true;
-          // inverse mass: the lighter of the two gives the most way; one standing digs in
-          // (MOVE.holdMul), so a walker slides off it unless it far outweighs it
-          const mB = bW ? MASS[j] : MASS[j] * holdMul;
-          w *= (2 * mB) / (mA + mB);
-          px += (dx / d) * w;
-          py += (dy / d) * w;
-        }
-      }
-    }
-    // solid bodies: attackers also keep out of the defenders they fight
-    if (g.defenderGrid) {
-      const ra = bodyRadius(a);
-      g.defenderGrid.forEachInRadius(a.x, a.y, 32, (d) => {
-        if (d.state === 'death' || d.remove || d.layer !== a.layer) return;
-        // never hold an attacker further off than its own weapon can reach
-        const md = Math.min((ra + bodyRadius(d)) * spacingFor(g, tr, a).defSpace, a.cfg.range - 4);
-        let dx = a.x - d.x;
-        let dy = a.y - d.y;
-        let dd = Math.hypot(dx, dy);
-        if (dd >= md) return;
-        if (dd < 0.05) { dx = 1; dy = 0; dd = 0.05; }
-        const w = (md - dd) / md;
-        if (w > 0.3) deep = true;
-        px += (dx / dd) * w * 1.5;
-        py += (dy / dd) * w * 1.5;
-      });
-      const c = g.commander;
-      if (c && !c.dead && c.layer === a.layer) {
-        const md = Math.min((ra + bodyRadius(c)) * spacingFor(g, tr, a).defSpace, a.cfg.range - 4);
-        const dd = Math.hypot(a.x - c.x, a.y - c.y);
-        if (dd < md && dd > 0.05) {
-          const w = (md - dd) / md;
-          px += ((a.x - c.x) / dd) * w * 1.5;
-          py += ((a.y - c.y) / dd) * w * 1.5;
-        }
-      }
-    }
-
-    const pLen = Math.hypot(px, py);
-    if (pLen < 0.001) continue;
-
-    const mag = Math.min(maxStep, pLen * maxStep);
-    let mx = (px / pLen) * mag;
-    let my = (py / pLen) * mag;
-
-    // Actively walking units only relax perpendicular to their heading so forward
-    // path progress never stalls into zero net motion behind crowds or at corners.
-    const isActivelySteering = !a.attacking && !a.waitClimb && (g.time - (a._steerAt || -1)) <= 0.03;
-    if (isActivelySteering && (a._steerVx || a._steerVy) && !deep) {
-      const side = projectTangential(mx, my, a._steerVx, a._steerVy);
-      mx = side.x * 0.65;
-      my = side.y * 0.65;
-      if (Math.hypot(mx, my) < 0.02) continue;
-    } else if (isActivelySteering && (a._steerVx || a._steerVy)) {
-      // Deep in a crowd a walker may be held up (second rank), but never thrown
-      // backwards faster than it walks — otherwise it bounces off the crowd and
-      // loops back and forth instead of settling into the queue.
-      const hl = Math.hypot(a._steerVx, a._steerVy);
-      const hx = a._steerVx / hl;
-      const hy = a._steerVy / hl;
-      const back = -(mx * hx + my * hy);
-      const cap = (a.speed || 40) * dt;
-      if (back > cap) {
-        mx += hx * (back - cap);
-        my += hy * (back - cap);
-      }
-    }
-
-    let aimCurD = Infinity;
-    if (a.attacking && a.role === 'archer' && a._aimTarget) {
-      const tx = a._aimTarget.x;
-      const ty = a._aimTarget.y;
-      aimCurD = dist(a.x, a.y, tx, ty);
-      const nextD = dist(a.x + mx, a.y + my, tx, ty);
-      if (nextD > a.cfg.range - 2.5) {
-        const t = projectTangential(mx, my, a.x - tx, a.y - ty);
-        const rx = tx - a.x;
-        const ry = ty - a.y;
-        const rLen = Math.hypot(rx, ry) || 1;
-        // Slide tangentially while gently tucking inside max range to avoid ring edge-lock.
-        const inward = Math.min(0.45, Math.max(0.08, (aimCurD - (a.cfg.range - 6)) * 0.08));
-        mx = t.x + (rx / rLen) * inward;
-        my = t.y + (ry / rLen) * inward;
-      }
-    } else if (a.attacking && a._meleeAnchor) {
-      const anc = a._meleeAnchor;
-      if (anc.kind === 'unit') {
-        if (dist(a.x + mx, a.y + my, anc.x, anc.y) > anc.maxR) {
-          const t = projectTangential(mx, my, a.x - anc.x, a.y - anc.y);
-          mx = t.x; my = t.y;
-        }
-      } else if (anc.kind === 'keep') {
-        const k = anc.rect || g.castle.keep;
-        if (rectDist(a.x + mx, a.y + my, k) > a.cfg.range + 3) {
-          const t = projectTangential(mx, my, a.x - (k.x + k.w * 0.5), a.y - (k.y + k.h * 0.5));
-          mx = t.x; my = t.y;
-        }
-      } else if (anc.kind === 'seg') {
-        const seg = getSegment(g, anc.segId);
-        const segMaxR = seg ? wallStrikeReach(seg, a) + 2 : 0;
-        const segD = seg ? wallFaceDist(g, seg, a.x + mx, a.y + my) : 0;
-        if (seg && (segD > segMaxR || dist(a.x + mx, a.y + my, anc.standX, anc.standY) > 28)) {
-          const dv = dirVec(seg.approachDir);
-          const t = projectTangential(mx, my, dv.x, dv.y);
-          mx = t.x; my = t.y;
-        }
-      }
-    }
-
-    const wasCourt = a.layer === 0 ? inCourtyard(g, a.x, a.y) : false;
-    const canPlace = (nx, ny) => {
-      if (a.layer === 1) return layer1Walkable(g, nx, ny);
-      if (!isOnBattlefield(nx, ny, 6) || invaderSolidAt(g, nx, ny)) return false;
-      const nowCourt = inCourtyard(g, nx, ny);
-      if (nowCourt !== wasCourt && !isInBreachGap(g, a.x, a.y, 2) && !isInBreachGap(g, nx, ny, 2)) return false;
-      if (a.attacking && a.role === 'archer' && a._aimTarget) {
-        const allowR = Math.max(a.cfg.range - 0.5, aimCurD);
-        if (dist(nx, ny, a._aimTarget.x, a._aimTarget.y) > allowR) return false;
-      }
-      if (a.attacking && a._meleeAnchor) {
-        const anc = a._meleeAnchor;
-        if (anc.kind === 'unit' && dist(nx, ny, anc.x, anc.y) > anc.maxR + 0.5) return false;
-        if (anc.kind === 'keep' && rectDist(nx, ny, anc.rect || g.castle.keep) > a.cfg.range + 3.5) return false;
-        if (anc.kind === 'seg') {
-          const seg = getSegment(g, anc.segId);
-          const segMaxR = seg ? wallStrikeReach(seg, a) + 2.5 : 0;
-          const segD = seg ? wallFaceDist(g, seg, nx, ny) : 0;
-          if (seg && (segD > segMaxR || dist(nx, ny, anc.standX, anc.standY) > 30)) return false;
-        }
-      }
-      return true;
-    };
-
-    if (canPlace(a.x + mx, a.y + my)) {
-      a.x += mx;
-      a.y += my;
-    } else if (Math.abs(mx) > 0.02 && canPlace(a.x + mx, a.y)) {
-      a.x += mx;
-    } else if (Math.abs(my) > 0.02 && canPlace(a.x, a.y + my)) {
-      a.y += my;
-    }
-    if (a.x !== X[ai] || a.y !== Y[ai]) { X[ai] = a.x; Y[ai] = a.y; BG[ai] = -1; }
-  }
-}
-
-let _relax = null;
-/** Typed arrays for relaxInvaderCrowds, grown as the horde grows. */
-function relaxScratch(n, cells) {
-  if (_relax && _relax.cap >= n && _relax.cells >= cells) return _relax;
-  const cap = Math.max(n, 64) * 2;
-  const F = () => new Float64Array(cap);
-  const B = () => new Int8Array(cap);
-  _relax = {
-    cap, cells,
-    X: F(), Y: F(), RAD: F(), MASS: F(), SVX: F(), SVY: F(), JAM: F(), ROOM: F(),
-    LAY: B(), ELIG: B(), WALK: B(), HACK: B(), ARCH: B(), BG: B(),
-    cellStart: new Int32Array(cells + 1), cellItems: new Int32Array(cap),
-  };
-  return _relax;
-}
-
-/**
- * Pairwise post-step relaxation for active melee defenders (D1) so units fanning
- * along breach lips, ramparts, and around Masons keep readable separation.
- */
-export function relaxDefenderCrowds(g, dt) {
-  if (!g.defenderGrid || dt <= 0) return;
-  const maxStep = Math.min(3.5, 5.5 * 14 * dt);
-
-  for (const d of g.defenders) {
-    if (d.state === 'death' || d.remove || !d.cfg || d.cfg.ranged || d.cfg.repair) continue;
-    // walkers steer around their mates themselves; shoving them as well pushed a soldier
-    // walking past a standing archer on a narrow wall-walk back every tick
-    if ((d.route && d.route.length) || d.state === 'walk') continue;
-
-    let px = 0;
-    let py = 0;
-    const rd = bodyRadius(d);
-    // two soldiers both fighting stand shoulder to shoulder, as on a wall-walk (the rings
-    // they fight from are packed so); the roomy spacing is for those at rest, and pushing a
-    // fighting line out to it loosened it and shoved men off their places
-    const engagedD = !!d.zoneTarget;
-    g.defenderGrid.forEachInRadius(d.x, d.y, 40, (o) => {
-      if (o === d || o.state === 'death' || o.remove || o.layer !== d.layer) return;
-      const ro = bodyRadius(o);
-      const atRest = !(engagedD && o.zoneTarget);
-      const targetSep = (o.cfg && o.cfg.repair)
-        ? (rd + ro) * 1.18
-        : (o.cfg && o.cfg.ranged)
-          ? (rd + ro) * 1.10
-          : (d.layer === 0 && atRest ? (rd + ro) * 1.52 : (rd + ro) * 1.18);
-
-      let dx = d.x - o.x;
-      let dy = d.y - o.y;
-      let dd = Math.hypot(dx, dy);
-      if (dd >= targetSep) return;
-      if (dd < 0.05) {
-        const ang = ((d.id * 1.618 + o.id * 2.718) % (Math.PI * 2));
-        dx = Math.cos(ang);
-        dy = Math.sin(ang);
-        dd = 0.05;
-      }
-      const w = ((targetSep - dd) / targetSep) * (o.cfg && o.cfg.repair ? 1.25 : 1.0);
-      px += (dx / dd) * w;
-      py += (dy / dd) * w;
-    });
-
-    const pLen = Math.hypot(px, py);
-    if (pLen < 0.005) continue;
-
-    const mag = Math.min(maxStep, pLen * maxStep * 1.6);
-    const sx = (px / pLen) * mag;
-    const sy = (py / pLen) * mag;
-    const zone = d.zoneId ? getZoneById(g.castle, d.zoneId) : null;
-    const crossSeam = !!(d.zoneTarget && d.zoneTarget.crossSeam);
-
-    const canPlaceDef = (nx, ny) => {
-      const res = resolveDefenderMovement(g.castle, d.x, d.y, d.layer, nx, ny, g.breached);
-      if (res.layer !== d.layer) return null;
-      const validSurface = d.layer === 0
-        ? isOnCourtyardFloor(g.castle, res.x, res.y, 8)
-        : isOnRampartSurface(g.castle, res.x, res.y, g.breached, 5);
-      if (!validSurface) return null;
-      if (zone && !crossSeam && !isPointInZone(g.castle, zone, res.x, res.y, 12)) return null;
-      return res;
-    };
-
-    let picked = canPlaceDef(d.x + sx, d.y + sy);
-    if (picked && d.attacking && d._combatTargetPt) {
-      const ct = d._combatTargetPt;
-      if (dist(picked.x, picked.y, ct.x, ct.y) > ct.maxR) {
-        const rx = ct.x - d.x;
-        const ry = ct.y - d.y;
-        const rLen = Math.hypot(rx, ry) || 1;
-        const tx = -ry / rLen;
-        const ty = rx / rLen;
-        const tang = (picked.x - d.x) * tx + (picked.y - d.y) * ty;
-        const alt = Math.abs(tang) > 0.05 ? canPlaceDef(d.x + tx * tang, d.y + ty * tang) : null;
-        picked = (alt && dist(alt.x, alt.y, ct.x, ct.y) <= ct.maxR) ? alt : null;
-      }
-    }
-    if (!picked && Math.abs(sx) > 0.05) {
-      const ax = canPlaceDef(d.x + sx, d.y);
-      if (ax && (!d.attacking || !d._combatTargetPt || dist(ax.x, ax.y, d._combatTargetPt.x, d._combatTargetPt.y) <= d._combatTargetPt.maxR)) {
-        picked = ax;
-      }
-    }
-    if (!picked && Math.abs(sy) > 0.05) {
-      const ay = canPlaceDef(d.x, d.y + sy);
-      if (ay && (!d.attacking || !d._combatTargetPt || dist(ay.x, ay.y, d._combatTargetPt.x, d._combatTargetPt.y) <= d._combatTargetPt.maxR)) {
-        picked = ay;
-      }
-    }
-
-    if (picked && Math.hypot(picked.x - d.x, picked.y - d.y) > 0.02) {
-      d.x = picked.x;
-      d.y = picked.y;
+  const anc = a._meleeAnchor;
+  if (anc) {
+    if (anc.kind === 'unit' && dist(nx, ny, anc.x, anc.y) > anc.maxR + 0.5) return false;
+    if (anc.kind === 'keep' && rectDist(nx, ny, anc.rect || g.castle.keep) > a.cfg.range + 3.5) return false;
+    if (anc.kind === 'seg') {
+      const seg = getSegment(g, anc.segId);
+      if (seg && (wallFaceDist(g, seg, nx, ny) > wallStrikeReach(seg, a) + 2.5 || dist(nx, ny, anc.standX, anc.standY) > 30)) return false;
     }
   }
+  return true;
 }
 
 export function nearestSegmentTo(g, x, y) {

@@ -69,8 +69,8 @@ async function worker() {
         'defender_shieldbearer', 'defender_halberdier', 'defender_mason', 'defender_longbowman'];
       let ri = 0;
       const waiting = (u) => u.climbing || u.descending || u.insideTower || u.ramId || u.towerId
-        || (u.ladderId && u.role === 'carrier') || u.waitClimb || u.crowdWait || u.hackWait || u.breachWait
-        || u._jamHold || !u.entered;
+        || (u.ladderId && u.role === 'carrier') || u.waitClimb || u.crowdWait || u.hackWait
+        || !u.entered;
       const hist = new Map();
       const lastFlag = new Map();
       const incidents = [];

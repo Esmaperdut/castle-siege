@@ -1,6 +1,6 @@
 // Lab scenarios: small, exact experiments on the real simulation, run headless (tests/lab/headless.mjs).
 // Each takes a job { variant, castle, diff, dir, seed, ... } and returns a plain result object.
-import { G, STEP, DEF, CASTLES, DT } from './headless.mjs';
+import { G, STEP, DEF, CASTLES, DT, CONFIG } from './headless.mjs';
 
 // ---------------------------------------------------------------- variants
 // A variant is a '+'-joined list of options, e.g. 'stairs+r20+morale'.
@@ -229,8 +229,8 @@ export function stuck(job) {
     'defender_shieldbearer', 'defender_halberdier', 'defender_mason', 'defender_longbowman'];
   let ri = 0;
   const waiting = (u) => u.climbing || u.descending || u.insideTower || u.ramId || u.towerId
-    || (u.ladderId && u.role === 'carrier') || u.waitClimb || u.crowdWait || u.hackWait || u.breachWait
-    || u._jamHold || !u.entered || g.time - (u.queueWait ?? -9) < 0.1;
+    || (u.ladderId && u.role === 'carrier') || u.waitClimb || u.crowdWait || u.hackWait
+    || !u.entered || g.time - (u.queueWait ?? -9) < 0.1;
   const hist = new Map();
   const lastFlag = new Map();
   const incidents = [];
@@ -293,4 +293,48 @@ export function stuck(job) {
   return { end: g.phase, t: Math.round(t), incidents, trace, danceS: Math.round(danceS), jitterS: Math.round(jitterS) };
 }
 
-export const SCENARIOS = { platform, control, capacity, columns, stuck };
+/** How a match looks to move, measured on positions only (same yardstick for every build). */
+export function motion(job) {
+  const secs = job.maxT || 180;
+  const pv = parseVariant(job.variant || 'base');
+  const g = G.createGame({ castleId: job.castle, difficultyId: 'siege', directorId: job.dir, seed: job.seed, garrison: 'ready', rules: pv.rules });
+  g.__exp = pv.exp;
+  const ROSTER = ['defender_shieldbearer', 'defender_halberdier', 'defender_longbowman', 'defender_crossbowman', 'defender_shieldbearer', 'defender_halberdier', 'defender_mason', 'defender_longbowman'];
+  let ri = 0; const H = new Map();
+  const m = { us: 0, waste: 0, walkS: 0, inPlace: 0, rev: 0, flick: 0, pairs: 0, deep: 0, samples: 0, stranded: 0, ms: 0, ticks: 0, maxN: 0, breach1: null, breaches: 0 };
+  const strandedIds = {}; const ip = {};
+  for (let t = 0; t < secs; t += DT) {
+    const tick = Math.round(t / DT);
+    if (tick % 600 === 0 && g.defenders.filter((x) => x.state !== 'death').length < 22) { g.gold = Math.max(g.gold, 400); DEF.tryStation(g, ROSTER[ri++ % ROSTER.length]); }
+    if (g.keeps) for (const k of g.keeps) k.hp = Math.max(k.hp, k.maxHp * 0.4);
+    g.keepHp = Math.max(g.keepHp, 1);
+    const t0 = performance.now(); STEP.stepGameSeconds(g, DT); m.ms += performance.now() - t0; m.ticks++;
+    if (g.phase !== 'playing') break;
+    if (m.breach1 == null && g.breached.size) m.breach1 = Math.round(t);
+    if (tick % 6) continue;
+    const A = [];
+    for (const u of g.invaders) {
+      if (u.state === 'death' || u.remove || !u.entered || u.climbing || u.descending || u.insideTower || u._fall) { H.delete(u.id); continue; }
+      A.push(u);
+      let h = H.get(u.id); if (!h) { h = { p: [], st: u.state, vx: 0, vy: 0, ax: u.x, ay: u.y, at: t }; H.set(u.id, h); }
+      if (Math.hypot(u.x - h.ax, u.y - h.ay) > 12 || u.attacking) { h.ax = u.x; h.ay = u.y; h.at = t; h.s = false; }
+      else if (!h.s && t - h.at > 25) { h.s = true; let nb = 0; for (const q of g.invaders) if (q !== u && q.state !== 'death' && !q.remove && q.layer === u.layer && Math.hypot(q.x - u.x, q.y - u.y) < 45) nb++; if (nb >= 3) { m.queued = (m.queued || 0) + 1; continue; } m.stranded++; const k = u.dbg || '-'; strandedIds[k] = (strandedIds[k] || 0) + 1; }
+      h.p.push([u.x, u.y]); if (h.p.length > 21) h.p.shift();
+      if (u.attacking) { h.p.length = 0; h.st = u.state; continue; }
+      m.us += 0.1;
+      if (u.state !== h.st && (u.state === 'walk' || u.state === 'idle') && (h.st === 'walk' || h.st === 'idle')) m.flick++;
+      h.st = u.state;
+      const L = h.p.length;
+      if (L >= 6 && u.state === 'walk') { m.walkS += 0.1; const q = h.p[L - 6]; if (Math.hypot(u.x - q[0], u.y - q[1]) < u.speed * 0.5 * 0.25) { m.inPlace += 0.1; const k = u.dbg || '-'; ip[k] = (ip[k] || 0) + 0.1; } }
+      if (L >= 3 && tick % 12 === 0) { const q = h.p[L - 3]; const vx = u.x - q[0], vy = u.y - q[1]; const v = Math.hypot(vx, vy); if (v > 0.8) { if (h.vx * vx + h.vy * vy < 0) m.rev++; h.vx = vx; h.vy = vy; } }
+      if (L === 21) { let path = 0; for (let i = 1; i < 21; i++) path += Math.hypot(h.p[i][0] - h.p[i - 1][0], h.p[i][1] - h.p[i - 1][1]); m.waste += (path - Math.hypot(h.p[20][0] - h.p[0][0], h.p[20][1] - h.p[0][1])) / 2 * 0.1; }
+    }
+    m.maxN = Math.max(m.maxN, A.length);
+    if (tick % 30 === 0) { m.samples++; const br = CONFIG.bodyRadius; for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { if (A[i].layer !== A[j].layer) continue; const dx = A[i].x - A[j].x, dy = A[i].y - A[j].y; if (dx * dx + dy * dy > 4000) continue; const e = Math.hypot(dx, dy) - br(A[i]) - br(A[j]); if (e < -1) m.pairs++; if (e < -4) m.deep++; } }
+  }
+  m.breaches = g.breached.size; m.kills = g.stats.slain; m.lost = g.defenders.filter((d) => d.state === 'death').length;
+  m.hp = Math.round(Object.values(g.segmentHp).reduce((s, v) => s + Math.max(0, v), 0));
+  return { m, strandedIds, ip };
+}
+
+export const SCENARIOS = { platform, control, capacity, columns, stuck, motion };

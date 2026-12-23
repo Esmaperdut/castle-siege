@@ -200,11 +200,15 @@ export function geometryViolations(g) {
     const drift = Math.hypot(d.x - d.postX, d.y - d.postY);
     if (drift <= (zone ? 24 : AURA_RADIUS + 24)) continue;
     let threat = assistingAcrossSeam;
+    // (he waits where he last fought or worked a few seconds before he walks back: LINGER and
+    // MASON_STAYS in sim/defenders.js; any longer and he is loitering)
+    if (g.time - Math.max(d._foughtT ?? -99, d._workT ?? -99) <= 4.2) threat = true;
     // one still taken up with the enemy it went for has something to fight: an attacker on a
     // courtyard stair (just outside the courtyard's rectangle), or one that fell this very
     // tick (it turns for home on the next)
     const zt = d.zoneTarget && d.zoneTarget.ref;
-    if (zt && !zt.remove && !zt.insideTower && zt.layer === d.layer) threat = true;
+    // (on a stair it changes level half-way; its hunters turn for home on the next tick)
+    if (zt && !zt.remove && !zt.insideTower && (zt.layer === d.layer || zt.descending)) threat = true;
     if (!threat) {
       for (const inv of g.invaders) {
         if (inv.insideTower || inv.state === 'death' || inv.remove) continue;
@@ -310,9 +314,9 @@ export function createIdleTracker(windowSecs = 3) {
       // ramparts must shoot, walk or take the stairs); carriers/escorts follow engines;
       // stationed defenders waiting at an empty post are by design — the
       // combat tracker's defender-passive check owns that case instead.
-      // crowdWait = second-rank melee holding behind a full front rank (by design);
       // queueWait = standing at the back of whoever holds the spot it is walking to (by design)
-      const skip = (inv.role === 'archer' && (inv.layer === 0 || !anyTarget)) || inv.ladderId || inv.towerId || inv.climbing || inv.descending || inv.crowdWait || inv.hackWait || inv.breachWait || inv._jamHold
+      // _held = stopped behind a body standing in its way (sim/bodies.js; checked anew every tick)
+      const skip = (inv.role === 'archer' && (inv.layer === 0 || !anyTarget)) || inv.ladderId || inv.towerId || inv.climbing || inv.descending || inv.hackWait || inv._held
         || g.time - (inv.queueWait ?? -9) < 0.1;
       consider(inv, skip);
     }
@@ -407,11 +411,15 @@ export function createCombatTracker(windowSecs = 6) {
         const p = findGridPath(g.nav.defL1, d.x, d.y, tx, ty);
         return !!(p && p.length && p.every((pt) => isPointInZone(g.castle, zone, pt.x, pt.y, 16)));
       };
+      const mouth = d._front && g.castle.segments.find((s) => s.id === d._front);
+      const guards = d.layer === 0 && mouth && mouth.entryPoint && dist(d.x, d.y, mouth.entryPoint.x, mouth.entryPoint.y) < 72;
       let threat = false;
       for (const inv of g.invaders) {
         if (inv.insideTower || inv.state === 'death' || inv.remove) continue;
         if (inv.layer !== d.layer) continue;
         if (d.layer === 0 && !d.cfg.ranged && !isInCourtyardArea(g.castle, inv.x, inv.y, 4) && !inBreachOpening(g, inv.x, inv.y)) continue;
+        // a soldier at the mouth of the opening he guards waits for those still inside it, out of his reach
+        if (guards && !isInCourtyardArea(g.castle, inv.x, inv.y, 4) && dist(inv.x, inv.y, d.x, d.y) > d.cfg.range + 16) continue;
         if (zone) {
           if ((zone.layer === 0 || isPointInZone(g.castle, zone, inv.x, inv.y, 12)) && reachableInZone(inv.x, inv.y)) {
             threat = true;
