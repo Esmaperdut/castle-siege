@@ -413,7 +413,7 @@ function paintHuman(ctx, type, k) {
 // impact bursts, heavy footfall dust, hit recoil, frenzy tremble and a staged death.
 // =====================================================================================
 const ORK_PAINTERS = {
-  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js, sunlessArt.js, drownedArt.js, groveArt.js)
+  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js, sunlessArt.js, drownedArt.js, groveArt.js, noonArt.js)
 };
 const ORK_SHADOW = {};
 const RANGED = new Set(['invader_archer']);
@@ -874,6 +874,14 @@ const PORTRAIT_FRAME = {
   grove_owl: { s: 0.56, dx: 0.16, dy: 0.48 },
   grove_birch: { s: 0.46, dx: 0.02, dy: 0.44 },
   grove_lady: { s: 0.7, dx: 0, dy: 0.08 },
+  noon_basker: { s: 0.76, dx: 0, dy: 0.06 },
+  noon_stalker: { s: 0.74, dx: 0.1, dy: 0.08 },
+  noon_chameleon: { s: 0.84, dx: 0, dy: 0.04 },
+  noon_frill: { s: 0.7, dx: 0, dy: 0.08 },
+  noon_sprinter: { s: 0.52, dx: 0.02, dy: 0.36 },
+  noon_kite: { s: 0.54, dx: 0, dy: 0.68 },
+  noon_hammertail: { s: 0.44, dx: 0.24, dy: 0.12 },
+  noon_king: { s: 0.62, dx: 0.06, dy: 0.1 },
 };
 export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);

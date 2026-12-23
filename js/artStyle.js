@@ -14,6 +14,7 @@ import './ratArt.js'; // registers the Undercity (rats)
 import './sunlessArt.js'; // registers the Sunless (northern raiders)
 import './drownedArt.js'; // registers the Drowned Court (dark elves)
 import './groveArt.js'; // registers the Walking Wood (wood elves)
+import './noonArt.js'; // registers the Long Noon (lizards)
 import { bakeWoodcutBase } from './woodcutTerrain.js';
 import { bakeGorgeBase } from './gorgeTerrain.js';
 
