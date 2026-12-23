@@ -51,7 +51,9 @@ export function rememberStarts(g) {
   for (const d of g.defenders) { d._x0 = d.x; d._y0 = d.y; }
 }
 
-const settles = (u) => !(u.state === 'death' || u.remove || !u.entered || u.climbing || u.descending || u.insideTower || u._fall);
+/** Off the ground on a ladder, or in a tower (one whose turn it is, and still walks to the foot, isn't). */
+const onRungs = (u) => u.climbing && (u.climbT > 0 || u.insideTower);
+const settles = (u) => !(u.state === 'death' || u.remove || !u.entered || onRungs(u) || u.descending || u.insideTower || u._fall);
 
 // ---------------------------------------------------------------- the two sides
 // What differs between them; how bodies stand, queue, go round and pass is the same (settleSide).
@@ -69,7 +71,7 @@ const attackers = (g) => ({
   want: null,
   place: (u, x, y) => crowdMayPlace(g, u, x, y),
   comfort: (u) => BODY.comfort * roomOf(g, u),
-  firm: () => false,
+  firm: (u) => !!u.firm,
   speed: (u) => u.speed,
   stall: { t: 0.7, d: 5 },
   swaps: true,
@@ -121,7 +123,17 @@ const defendersSide = (g) => ({
 export function solveBodies(g, dt) {
   const us = [];
   for (const u of g.invaders) { if (settles(u)) us.push(u); else u._held = false; }
+  // One on a ladder or a tower's bridge goes where that leads: a body nobody moves, that the others
+  // make way for (on a ladder they close up: no gap is kept)
+  for (const u of g.invaders) if (onRungs(u) && u.state !== 'death' && !u.remove && (!u.insideTower || u.bridgeOf)) us.push(firmBody(u, u.type));
   if (us.length) settleSide(g, us, attackers(g), dt, true);
+}
+
+function firmBody(of, type) {
+  const b = of.body || (of.body = { id: of.id, type, firm: true, attacking: true, role: 'archer', cfg: { range: 0 } });
+  b.x = b._x0 = of.x; b.y = b._y0 = of.y;
+  b.layer = of.layer || 0;
+  return b;
 }
 
 /** The garrison among itself (the player's Commander goes where he is sent). */
@@ -147,7 +159,7 @@ function settleSide(g, us, side, dt, presses) {
     let dx = u.x - x0, dy = u.y - y0;
     let len = Math.hypot(dx, dy);
     if (len > 6) { dx = dy = len = 0; X0[i] = u.x; Y0[i] = u.y; } else { X0[i] = x0; Y0[i] = y0; }
-    X[i] = u.x; Y[i] = u.y; R[i] = bodyRadius(u); M[i] = unitMass(u);
+    X[i] = u.x; Y[i] = u.y; R[i] = u.firm ? Math.max(3, bodyRadius(u) - GAP) : bodyRadius(u); M[i] = unitMass(u);
     if (R[i] > maxR) maxR = R[i];
     LEN[i] = len > 0.04 && !u.attacking ? len : 0;
     if (LEN[i]) { HX[i] = dx / len; HY[i] = dy / len; }
@@ -322,7 +334,7 @@ function settleSide(g, us, side, dt, presses) {
       if (d < 0.05) { const t = (us[i].id * 1.618 + us[j].id * 2.718) % 6.283; dx = Math.cos(t); dy = Math.sin(t); d = 1; }
       let wi = W[i], wj = W[j];
       // (two at one and the same post make room for each other, however firm they stand)
-      if (!wi && !wj && !LAD[i] && !LAD[j] && d < 0.6 * (R[i] + R[j])) { wi = W[i] = 1 / M[i]; wj = W[j] = 1 / M[j]; }
+      if (!wi && !wj && !us[i].firm && !us[j].firm && !LAD[i] && !LAD[j] && d < 0.6 * (R[i] + R[j])) { wi = W[i] = 1 / M[i]; wj = W[j] = 1 / M[j]; }
       if (!wi && !wj) continue;
       // a ladder comes through: men step aside for it, they aren't swept along before it
       if (LAD[i] !== LAD[j]) {
@@ -355,6 +367,7 @@ function settleSide(g, us, side, dt, presses) {
   const kP = Math.min(1, dt / 0.3);
   for (let i = 0; i < n; i++) {
     const u = us[i];
+    if (u.firm) continue;
     if (W[i]) {
       // give way smoothly, never in a jump
       let cx = X[i] - PX[i], cy = Y[i] - PY[i];
@@ -513,6 +526,7 @@ function shoveDefenders(g, dt, A) {
   const c = g.commander;
   for (let i = 0; i < us.length; i++) {
     const u = us[i];
+    if (u.firm) continue;
     const meet = (d) => {
       if (d.state === 'death' || d.remove || d.dead || d.layer !== u.layer) return;
       const sep = Math.min(R[i] + bodyRadius(d) + GAP, u.cfg.range - 4);

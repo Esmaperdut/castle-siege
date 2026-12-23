@@ -51,7 +51,7 @@ const INVADERS = unitShape([
   'frenzyRate', 'frenzySpeed', '_mobShown', 'boneT', 'risingT', 'reassembled', 'risen',
   'routing', '_stairUpStall',
   'rampartRaidUntil', '_keepStairId',
-  'air', 'landT', '_flyAt', '_landed', '_knocked', 'ward', 'blessT',
+  'air', 'landT', '_flyAt', '_landed', '_knocked', 'ward', 'blessT', 'body', '_offX', '_offY',
 ]);
 
 // ('garrison' first: the garrison's units are made with it, the others get it here)

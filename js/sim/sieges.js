@@ -2,7 +2,7 @@
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
 import { SIEGE_TYPES } from '../siegeArt.js';
-import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, INVADER_SPEED_MUL } from '../config.js';
+import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
 
 /** The engine overrides of the enemy faction (null = the human defaults). */
 function factionSiege(g) {
@@ -55,13 +55,14 @@ function stepTowerClimber(s, c, rp, dur, dt) {
   return c.climbT >= 1;
 }
 
+const FOOT = 5; // px from a ladder's foot a man steps onto it
+
 function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) {
   const enclosed = !!opts.enclosed;
   const capacity = opts.capacity ?? 2;
-  // on an open ladder each climber keeps a body's length below the one ahead: the carriers
-  // started up together when it docked and climbed as one, a man drawn on top of a man
-  const gap = 1 / capacity;
-  let aheadT = Infinity;
+  // on an open ladder each climber keeps below the one ahead, as far as their two bodies need
+  const long = dist(gp.x, gp.y, rp.x, rp.y) || 1;
+  let ahead = null, aheadT = Infinity;
   for (const id of s.climberIds.slice()) {
     const c = getInvader(g, id);
     if (!c || c.state === 'death' || c.remove) {
@@ -82,11 +83,15 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       s.climberIds.splice(s.climberIds.indexOf(id), 1);
       continue;
     }
+    const gap = Math.max(1 / capacity, ahead ? (bodyRadius(ahead) + bodyRadius(c)) / long : 0);
+    ahead = c;
     const footD = dist(c.x, c.y, gp.x, gp.y);
-    if (!(c.climbT > 0) && footD > 1) {
-      // not on the ladder yet: it stands where it is till the foot is clear, then steps to it
-      const go = aheadT - gap > 0;
+    if (!(c.climbT > 0) && footD > FOOT) {
+      // not on the ladder yet: the next in line walks up right behind the one on the rungs
+      // (those waiting there let him through), the others stand where they are
+      const go = aheadT > 0;
       if (go) {
+        c._outUntil = g.time + 0.2;
         const k = Math.min(1, (c.speed || 40) * dt / footD);
         c.x += (gp.x - c.x) * k;
         c.y += (gp.y - c.y) * k;
@@ -102,8 +107,11 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
     c.climbT = Math.max(prevT, Math.min(prevT + dt / dur, aheadT - gap));
     aheadT = c.climbT;
     const t = clamp(c.climbT, 0, 1);
-    c.x = lerp(gp.x, rp.x, t);
-    c.y = lerp(gp.y, rp.y, t);
+    // (up the middle of it from the first rung on)
+    if (!(prevT > 0)) { c._offX = c.x - gp.x; c._offY = c.y - gp.y; }
+    const off = Math.max(0, 1 - t / 0.12);
+    c.x = lerp(gp.x, rp.x, t) + (c._offX || 0) * off;
+    c.y = lerp(gp.y, rp.y, t) + (c._offY || 0) * off;
     c.layer = t < 0.5 ? 0 : 1;
     const moving = c.climbT > prevT;
     c.state = moving ? 'walk' : 'idle';
