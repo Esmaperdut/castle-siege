@@ -34,16 +34,11 @@ export function createEventBus() {
 }
 
 /**
- * Connects a game instance's simulation events to the Web Audio synth.
+ * Connects a game instance's sound events to the audio engine.
  * Keeping this binding outside the sim keeps headless audits silent and pure.
  */
 export function attachAudio(game, audio) {
-  return game.events.on('sfx', (e) => {
-    if (!e || !e.name) return;
-    const fn = audio[e.name];
-    if (typeof fn === 'function') {
-      if (e.args) fn(...e.args);
-      else fn();
-    }
-  });
+  audio.newMatch(game.faction, { biome: game.castle.biome, warlord: game.directorId });
+  game.events.on('bark', (b) => audio.event({ name: 'bark', args: [b.mood, game.directorId] }));
+  return game.events.on('sfx', (e) => audio.event(e));
 }

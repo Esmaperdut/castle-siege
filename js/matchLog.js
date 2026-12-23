@@ -145,9 +145,10 @@ export const matchLog = {
     cur.lines.push(JSON.stringify({ kind: 'in', n: cur.n, k, ...data }));
   },
 
-  mark(game, what) {
+  /** `more`: anything worth keeping with the moment. */
+  mark(game, what, more = {}) {
     if (!cur || cur.dead) return;
-    cur.lines.push(JSON.stringify({ kind: 'mark', what, t: game ? r1(game.time) : null, at: new Date().toISOString() }));
+    cur.lines.push(JSON.stringify({ kind: 'mark', what, t: game ? r1(game.time) : null, at: new Date().toISOString(), ...more }));
     if (game) cur.lines.push(JSON.stringify(snapshot(game)));
     flush();
   },

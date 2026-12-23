@@ -13,7 +13,7 @@
 
 import { clamp, dist } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { sfx } from './state.js';
+import { sfxAt } from './state.js';
 import { INVADERS } from '../config.js';
 
 export function isUndead(inv) {
@@ -50,7 +50,7 @@ export function tryReassemble(g, inv, sourceType) {
     if (i >= 0) s.carrierIds.splice(i, 1);
   }
   emitBurst(g.fx, inv.x, inv.y - 10, { count: 7, kind: 'debris', color: '#e6dcc0', speed: 70, life: 0.45, size: 1.8, gravity: 220 });
-  sfx(g, 'boneRattle');
+  sfxAt(g, inv, 'boneRattle');
   return true;
 }
 
@@ -102,7 +102,7 @@ export function updateBonePile(g, inv, dt, finish) {
     inv.boneT = 0;
     inv.risingT = 0.7;
     emitPopup(g.fx, inv.x, inv.y - 26, 'REASSEMBLES!', '#9cf0b4', 10);
-    sfx(g, 'boneRattle');
+    sfxAt(g, inv, 'boneRattle');
   }
   return true;
 }
@@ -137,7 +137,7 @@ export function initUndeadRules(g) {
     emitBurst(g.fx, inv.x, inv.y - 20, { count: 22, kind: 'blood', color: '#5f7a2a', speed: 140, life: 0.7, size: 3, gravity: 180 });
     emitRing(g.fx, inv.x, inv.y, { r0: 6, r1: 40, life: 0.6, color: 'rgba(150, 200, 90, 0.85)', width: 3 });
     emitPopup(g.fx, inv.x, inv.y - 70, 'IT BURSTS!', '#b8d86a', 13, { priority: true });
-    sfx(g, 'greenBurst');
+    sfxAt(g, inv, 'greenBurst');
     for (let i = 0; i < b.count; i++) {
       const a = (i / b.count) * Math.PI * 2 + 0.4;
       g.undeadPending.push({ t: 0.25 + i * 0.2, type: b.type, x: inv.x + Math.cos(a) * 16, y: inv.y + Math.sin(a) * 10, layer: inv.layer || 0, roadId: inv.roadId });
@@ -161,7 +161,7 @@ export function tickUndead(g, dt) {
     emitBurst(g.fx, p.x, p.y - 8, { count: 8, kind: 'dust', color: '#6f7a58', speed: 60, life: 0.6, size: 3, gravity: 60 });
     if (p.infected) {
       emitRing(g.fx, p.x, p.y, { r0: 3, r1: 22, life: 0.5, color: 'rgba(160, 220, 100, 0.85)', width: 2 });
-      sfx(g, 'graveMoan');
+      sfxAt(g, p, 'graveMoan');
     }
   }
 }

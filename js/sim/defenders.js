@@ -12,7 +12,7 @@ import { UNIT_TYPES } from '../unitArt.js';
 import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf } from '../config.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { nid, sfx, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
+import { nid, sfx, sfxAt, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
 import { bodyGap } from './bodies.js';
 import { courtSide, isReachableGroundInvader, isOnBattlefield } from './movement.js';
 import { joined, findDefenderPath, hasGridLOS, findGridPath, cellCentreNear } from './nav.js';
@@ -859,8 +859,7 @@ export function tryStation(g, typeKey) {
     ? { isZone: true, zoneId: zone.id, fullCastle: isMason && !splitGround, x, y, layer, type: typeKey, t: 1.8, max: 1.8 }
     : { isZone: false, x, y, layer, type: typeKey, t: 1.4, max: 1.4 };
 
-  sfx(g, 'recruit');
-  sfx(g, 'beacon');
+  sfxAt(g, d, 'recruit', typeKey);
   if (!zoneMode) {
     emitRing(g.fx, x, y, { r0: 4, r1: 26, life: 0.4, color: 'rgba(90,180,255,0.9)', width: 2 });
   }
@@ -1268,7 +1267,7 @@ function defenderStrike(g, d, target, range) {
       ownerType: d.type,
       auraBonus: !!d.buffed,
     });
-    sfx(g, cfg.proj === 'bolt' ? 'crossbowSnap' : 'bowTwang');
+    sfxAt(g, d, cfg.proj === 'bolt' ? 'crossbowSnap' : 'bowTwang');
     return;
   }
 
@@ -1281,19 +1280,16 @@ function defenderStrike(g, d, target, range) {
       victims.push({ ref: inv, kind: 'unit' });
     });
   }
-  let any = false;
   for (const v of victims) {
     let dmg = cfg.dmg;
     if (cfg.antiSiege && v.kind === 'siege' && (v.ref.kind === 'ladder' || v.ref.kind === 'ram' || v.ref.kind === 'tower')) dmg *= cfg.antiSiege;
     applyDamage(g, v, dmg, d.type, !!d.buffed);
     if (v.kind === 'unit') { v.ref._hitBy = d.id; v.ref._hitT = g.time; }
-    any = true;
   }
   const hx = primary.x !== undefined ? primary.x : d.x;
   const hy = primary.y !== undefined ? primary.y : d.y;
   emitBurst(g.fx, hx, hy - 12, { count: 6, kind: 'spark', color: '#ffe6a8', speed: 100, life: 0.28, size: 2 });
-  sfx(g, 'clang', cfg.cleave > 1);
-  if (!any) sfx(g, 'axeHit');
+  sfxAt(g, d, 'clang', cfg.cleave > 1);
 }
 
 function countOtherMasonsOn(g, segId, excludeId) {
@@ -1533,7 +1529,7 @@ function doRepair(g, d, seg) {
     const inGap = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && pointInRectPad(u.x, u.y, seg, 6);
     if (nextProg < shut || (seg.inner && (inGap(g.commander) || g.defenders.some(inGap)))) {
       emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });
-      sfx(g, 'hammerTap');
+      sfxAt(g, np, 'hammerTap');
       return;
     }
 
@@ -1547,7 +1543,7 @@ function doRepair(g, d, seg) {
     const label = seg.kind === 'gate' ? 'GATE CLOSED!' : 'BREACH CLOSED!';
     emitPopup(g.fx, np.x, np.y - 16, label, '#7dd3fc', 12.5, { priority: true });
     emitBurst(g.fx, np.x, np.y, { count: 16, kind: 'dust', color: '#d8cdb2', speed: 75, life: 0.75, size: 3.4, gravity: 40 });
-    sfx(g, 'stoneCrumble');
+    sfxAt(g, np, 'breachClosed');
   } else {
     const before = cur;
     const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
@@ -1558,7 +1554,7 @@ function doRepair(g, d, seg) {
     if (gained <= 0) return;
     g.stats.repairs++;
     emitBurst(g.fx, np.x, np.y, { count: 5, kind: 'dust', color: '#cfc4a8', speed: 46, life: 0.45, size: 2.4, gravity: 60 });
-    sfx(g, 'hammerTap');
+    sfxAt(g, np, 'hammerTap');
   }
 }
 
@@ -1716,7 +1712,7 @@ export function updateDefender(g, d, dt) {
           faction: 'defender', splash: cfg.oil.radius, ownerType: d.type, auraBonus: !!d.buffed,
         });
         d.oilCd = cfg.oil.cd;
-        sfx(g, 'oilHiss');
+        sfxAt(g, d, 'oilHiss');
       } else {
         d.oilCd = 0.35;
       }
@@ -1791,7 +1787,7 @@ export function updateDefender(g, d, dt) {
           if (gained > 0) {
             g.stats.repairs++;
             emitBurst(g.fx, kd.x, kd.y - 12, { count: 5, kind: 'dust', color: '#cfc4a8', speed: 46, life: 0.45, size: 2.4, gravity: 60 });
-            sfx(g, 'hammerTap');
+            sfxAt(g, kd, 'hammerTap');
           }
         }
       }

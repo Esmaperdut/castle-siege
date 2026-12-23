@@ -13,7 +13,7 @@
 import { INVADER_SPEED_MUL } from '../config.js';
 import { clamp, dist } from '../utils.js';
 import { emitBurst, emitRing } from '../particles.js';
-import { sfx, setFacing } from './state.js';
+import { sfxAt, setFacing } from './state.js';
 import { invaderSteer, isOnBattlefield } from './movement.js';
 import { applyDamage, endAttack, tickLocomotion } from './combat.js';
 
@@ -171,7 +171,7 @@ export function updateOrkTraits(g, inv, dt) {
       if (threat && countAllies(g, inv, k.allyRadius, isOrk) === 0) {
         inv.fleeT = k.fleeT;
         inv.panicCd = k.cooldown;
-        sfx(g, 'gobShriek');
+        sfxAt(g, inv, 'gobShriek');
         return true;
       }
     }
@@ -193,7 +193,7 @@ export function updateOrkTraits(g, inv, dt) {
       if (n >= 2) {
         emitRing(g.fx, inv.x, inv.y - 10, { r0: 8, r1: ch.radius, life: 0.7, color: 'rgba(120, 235, 80, 0.85)', width: 3 });
         emitBurst(g.fx, inv.x, inv.y - 30, { count: 10, kind: 'ember', color: '#8cff5a', speed: 70, life: 0.6, size: 2, gravity: -30 });
-        sfx(g, 'shamanChant');
+        sfxAt(g, inv, 'shamanChant');
       } else {
         inv.chantT = 2; // nobody to rouse: try again soon
       }
@@ -251,7 +251,7 @@ export function giantStomp(g, inv, skip, dmg) {
   const fy = inv.y;
   emitRing(g.fx, fx, fy, { r0: 6, r1: r + 6, life: 0.55, color: 'rgba(205, 180, 130, 0.9)', width: 4 });
   emitBurst(g.fx, fx, fy, { count: 14, kind: 'dust', color: '#bfae88', speed: 110, life: 0.7, size: 4, gravity: 40 });
-  sfx(g, 'giantStomp');
+  sfxAt(g, inv, 'giantStomp');
   g.hitstop = Math.max(g.hitstop, 0.03);
   g.defenderGrid.forEachInRadius(fx, fy, r, (d) => {
     if (d === skip || d.state === 'death' || d.remove || d.layer !== 0) return;

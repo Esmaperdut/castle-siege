@@ -40,6 +40,11 @@ export function sfx(g, name, ...args) {
   if (g.events) g.events.emit('sfx', { name, args });
 }
 
+/** A sound with a place: `at` is anything with x and y (it is clearer near the Commander). */
+export function sfxAt(g, at, name, ...args) {
+  if (g.events) g.events.emit('sfx', { name, args, x: at.x, y: at.y });
+}
+
 export function getSegment(g, id) {
   if (!id) return null;
   return g.segmentById.get(id) || null;
@@ -384,12 +389,12 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
 
   g.onSurgeTelegraph = (surge) => {
     g.surgeWarn = { name: surge.name, sides: surge.sides, t: SURGE_TELEGRAPH };
-    sfx(g, 'horn', false);
+    sfx(g, 'surgeWarn', surge.sides, g.faction);
     g.events.emit('surgeTelegraph', surge);
   };
   g.onSurgeLaunch = (surge) => {
     g.surgeBadge = { name: surge.name, t: SURGE_BADGE_TIME };
-    sfx(g, 'horn', true);
+    sfx(g, 'surgeLaunch', surge.sides, g.faction);
     g.events.emit('surgeLaunch', surge);
   };
 

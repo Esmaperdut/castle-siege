@@ -7,7 +7,7 @@ import { UNIT_TYPES } from '../unitArt.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED } from '../config.js';
 import { dist, dist2 } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { sfx, setFacing, reachBonus, nearestLiveKeep } from './state.js';
+import { sfxAt, setFacing, reachBonus, nearestLiveKeep } from './state.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, applyDamage,
@@ -27,7 +27,7 @@ export function respawnCommander(g) {
   c.state = 'idle';
   emitRing(g.fx, c.x, c.y, { r0: 8, r1: 60, life: 0.5, color: 'rgba(250,222,126,0.9)', width: 3 });
   emitPopup(g.fx, c.x, c.y - 30, 'COMMANDER REGROUPS', '#f0ca72', 12);
-  sfx(g, 'beacon');
+  sfxAt(g, c, 'commanderBack');
 }
 
 // What the commander's blade goes for: anything in reach, nearest first, except that a ladder
@@ -67,7 +67,7 @@ export function findCommanderTarget(g) {
 
 export function commanderStrike(g, c, target) {
   emitBurst(g.fx, target.x, target.y - 12, { count: 7, kind: 'spark', color: '#fff0c0', speed: 110, life: 0.32, size: 2.2 });
-  sfx(g, 'clang', false);
+  sfxAt(g, target, 'commanderHit');
   applyDamage(g, target, COMMANDER.dmg, 'defender_commander');
   if (target.ref) { target.ref._hitBy = c.id; target.ref._hitT = g.time; }
 }
