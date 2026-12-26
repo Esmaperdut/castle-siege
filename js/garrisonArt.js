@@ -3,7 +3,7 @@
 // badge. One idea per man, small bodies, a few large shapes, faces open, weapons low at rest.
 // Painter contract as in js/woodcutArt.js.
 
-import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
+import { registerWoodcutUnit, WOODCUT_KIT, shooter } from './woodcutArt.js';
 import { UNIT_TYPES } from './unitArt.js';
 import { mix, disc, gait, blow, arm, pole, along } from './leanKit.js';
 
@@ -52,35 +52,43 @@ function shieldman(ctx, k) {
 // LONGBOWMAN: a forester. Peaked cap with one long white feather, tall bow, arrows at the hip.
 function archer(ctx, k) {
   const { isAtk, phase } = k, { stride, bob, lag } = gait(k), nock = isAtk && phase < 0.65, dr = nock ? easeOutCubic(Math.min(1, phase / 0.45)) : 0;
-  hBoots(ctx, stride); ctx.save(); ctx.translate(0, bob);
+  if (!k.layer) hBoots(ctx, stride); ctx.save(); ctx.translate(0, bob);
+  const gx = 13, gy = isAtk ? -13.6 : -11.6 + lag * 0.3, H = 18, bend = dr * 2.4, px = gx - 3.4 - dr * 10.6;
+  shooter(k, () => {
   ctx.save(); ctx.translate(-5.6, -9.4); ctx.rotate(-0.55); for (const x of [-1.8, 1.2]) aFill(ctx, [x - 1.4, -3, x + 1.4, -3, x + 1.4, -9, x - 1.4, -9], WHITE, 1); aFill(ctx, [-3.2, -4, 3.2, -4, 2.4, 6, -2.4, 6], LEATHER, 1.3); ctx.restore();
   tunic(ctx, 5.4);
-  const gx = 13, gy = isAtk ? -13.6 : -11.6 + lag * 0.3, H = 18, bend = dr * 2.4, px = gx - 3.4 - dr * 10.6;
+  }, () => {
   aLimb(ctx, 3.4, -13.4, gx - 1, gy, 2.6, AZ);
   seg(ctx, gx - 3.4 - bend, gy - H + dr, px, gy, 0.9, WHITE); seg(ctx, px, gy, gx - 3.4 - bend, gy + H - dr, 0.9, WHITE);
   inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(gx - 3.6 - bend, gy - H + dr); ctx.quadraticCurveTo(gx + 4.8, gy, gx - 3.6 - bend, gy + H - dr); }, 2.2, '#b5783a');
   if (nock) { seg(ctx, px, gy, gx + 5, gy, 1.5, A_INK, 'butt'); aFill(ctx, [gx + 4, gy - 2.2, gx + 9, gy, gx + 4, gy + 2.2], STEEL_L, 0.9); } disc(ctx, gx, gy, 1.8, SKIN);
+  }, () => {
   man(ctx, 0.2, -21, () => {
     aFill(ctx, [-3.4, -5.4, -7, -11 + lag * 0.4, -13.6, -14.4 + lag, -12, -8.6 + lag * 0.7, -6, -3.8], WHITE, 1.2); // feather
     const h = [-6.6, -1.6, -6.2, -5.4, -2.4, -9.6, 1.4, -9, 4.6, -5.6, 11.6, -2.6, 5, -2.6]; aFill(ctx, h, AZ, 1.6); aHatch(ctx, h, -2, 1.4, 0.4);
     aFill(ctx, [-7.2, -1, -6.6, -4.2, 4.4, -4.2, 11.8, -2.4, 4.6, -1.6], AZ_D, 1.1);
   }, null, () => aFill(ctx, [-5, -2, -6.2, 4, -3, 5, -2, -2], '#7a4a26', 1.1));
+  }, () => {
   const hx = nock ? px : isAtk ? mix(-6, -4.2, (phase - 0.65) / 0.3) : -4.2 - stride * 2.6, hy = nock ? gy : isAtk ? mix(gy, -6.2, (phase - 0.65) / 0.3) : -6.2;
   arm(ctx, -3.8, -13.6, nock ? mix(-1, -7.4, dr) : -6, nock ? mix(-10, -15.4, dr) : -9.6, hx, hy, 2.6, AZ, SKIN);
+  });
   ctx.restore();
 }
 // CROSSBOWMAN: the marksman. Wide steel hat, striped padded jacket, a big crossbow with gold tips.
 function xbow(ctx, k) {
   const { isAtk, phase, isWalk } = k, { stride, bob } = gait(k);
-  hBoots(ctx, stride); ctx.save(); ctx.translate(0, bob);
-  const w = 6, t = [-w, -14.6, -w + 1.6, -16.6, w - 1.6, -16.6, w - 0.2, -14.6, w + 0.4, -3, -w - 0.6, -3]; aFill(ctx, t, AZ, 1.6);
+  if (!k.layer) hBoots(ctx, stride); ctx.save(); ctx.translate(0, bob);
+  const w = 6;
+  const loaded = !isAtk || phase < 0.35 || phase > 0.8, kick = isAtk && phase >= 0.35 && phase < 0.52 ? Math.sin(((phase - 0.35) / 0.17) * Math.PI) : 0, down = isAtk && phase > 0.52 ? Math.sin(Math.min(1, (phase - 0.52) / 0.42) * Math.PI) : 0, up = isAtk ? Math.min(1, phase / 0.12) * (1 - down) : 0;
+  shooter(k, () => {
+  const t = [-w, -14.6, -w + 1.6, -16.6, w - 1.6, -16.6, w - 0.2, -14.6, w + 0.4, -3, -w - 0.6, -3]; aFill(ctx, t, AZ, 1.6);
   for (const x of [-3.6, 0, 3.4]) flat(ctx, [x, -15.8, x + 1.4, -15.8, x + 1.5, -3.8, x - 0.1, -3.8], WHITE); aHatch(ctx, t, -2.4, 1.5, 0.35); aFill(ctx, [-w - 0.1, -9.2, w, -9.2, w + 0.1, -7, -w - 0.2, -7], LEATHER, 1);
   aFill(ctx, [-8, -9.6, -3.4, -9.6, -3.8, -3.2, -7.6, -3.2], LEATHER, 1.2); for (const x of [-7, -5]) seg(ctx, x, -9.8, x, -12, 1.5, GOLD, 'butt');
-  const loaded = !isAtk || phase < 0.35 || phase > 0.8, kick = isAtk && phase >= 0.35 && phase < 0.52 ? Math.sin(((phase - 0.35) / 0.17) * Math.PI) : 0, down = isAtk && phase > 0.52 ? Math.sin(Math.min(1, (phase - 0.52) / 0.42) * Math.PI) : 0, up = isAtk ? Math.min(1, phase / 0.12) * (1 - down) : 0;
   man(ctx, 0.2, -21.4, () => {
     const d = [-5.6, -2.8, -4.8, -6.8, -1.4, -9.2, 2.6, -9.2, 5.6, -6.6, 6.4, -2.8]; aFill(ctx, d, AZ, 1.5); aHatch(ctx, d, -1.4, 1.3, 0.4);
     aFill(ctx, [-10.6, -1.4, -6.4, -4, 7, -4.2, 11.4, -1.8, 7, -1.8, -6, -1.4], STEEL_L, 1.4);
   });
+  }, () => {
   ctx.save(); ctx.translate(2.4 - kick * 2.4, -11.2 - up * 2 + down * 1.4); ctx.rotate((isWalk || !isAtk ? 0.14 : 0) + down * 0.95 - kick * 0.18);
   aFill(ctx, [-5.4, -1.7, 14, -1.7, 14, 1.6, 2, 2, -5.4, 3.6], WOOD, 1.4);
   const n = loaded ? 4 : 11; seg(ctx, 9.8, -9, n, 0, 0.9, WHITE); seg(ctx, n, 0, 9.8, 9, 0.9, WHITE);
@@ -88,6 +96,7 @@ function xbow(ctx, k) {
   if (loaded) aFill(ctx, [4, -1, 17, -1, 20.4, 0, 17, 1, 4, 1], STEEL_L, 0.8);
   disc(ctx, 6.6, 1.8, 1.8, SKIN); ctx.restore();
   arm(ctx, -3.8, -13.4, -5, -9, 0.4 - kick * 2, -9.2 - up * 1.6 + down, 2.7, AZ, SKIN);
+  });
   ctx.restore();
 }
 // HALBERDIER: the gate guard. Breastplate, tall white plume, a big axe head, the oil pot on his back.
@@ -152,8 +161,8 @@ function king(ctx, k) {
 
 const reg = (id, def) => registerWoodcutUnit('defender_' + id, { meta: UNIT_TYPES['defender_' + id], wide: true, shadow: [8.5, 4.2], ...def });
 reg('shieldbearer', { paint: shieldman, reach: [18, -11] });
-reg('longbowman', { paint: archer, ranged: true });
-reg('crossbowman', { paint: xbow, ranged: true });
+reg('longbowman', { paint: archer, ranged: true, aim: -13.6 });
+reg('crossbowman', { paint: xbow, ranged: true, aim: -11.2, over: true });
 reg('halberdier', { paint: halberd, reach: [26, -5] });
 reg('mason', { paint: mason, reach: [19, -7] });
 reg('commander', { paint: king, reach: [21, -11] });

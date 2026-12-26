@@ -16,7 +16,7 @@ import {
 import { dropIntoBreach } from './movement.js';
 
 const PROJ_SPEED = { bomb: 95, shot: 820, ball: 460, arrow: 430, bolt: 540, oil: 250, greenbolt: 300, gravearrow: 400 };
-const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, greenbolt: 0.42, gravearrow: 0.28 };
+export const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, greenbolt: 0.42, gravearrow: 0.28 };
 
 // =====================================================================
 //  attack-cycle helpers (exact hitPhase sync)

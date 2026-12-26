@@ -3,7 +3,7 @@
 // goblin anatomy: wide head, both ears, drooping nose, big grin, bow legs. Painter contract
 // as in js/woodcutArt.js: feet at (0,0), facing +X.
 
-import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
+import { registerWoodcutUnit, WOODCUT_KIT, shooter } from './woodcutArt.js';
 import { ORK_UNIT_TYPES } from './orkArt.js';
 
 const {
@@ -189,12 +189,13 @@ function forestGoblin(ctx, k) {
   const lag = isWalk ? Math.cos(phase * TAU * 2) : Math.sin(time * 3 + seed) * 0.4;
   ctx.save();
   ctx.translate(0, isWalk ? hop * 0.45 : 0);
-  bowLegs(ctx, stride * 0.7, LEAFY, { spread: 4.1, hip: -5.6, knee: 2.6, bob: hop * 0.4, lift: 1.4 });
+  if (!k.layer) bowLegs(ctx, stride * 0.7, LEAFY, { spread: 4.1, hip: -5.6, knee: 2.6, bob: hop * 0.4, lift: 1.4 });
   ctx.restore();
   ctx.save();
   ctx.translate(0, hop);
   ctx.rotate(isWalk ? 0.12 : 0.03);
 
+  shooter(k, () => {
   // leaf cape: big overlapping leaves down the hunched back
   const leaf = (x, y, a, l, w, c) => {
     ctx.save(); ctx.translate(x, y); ctx.rotate(a);
@@ -234,6 +235,7 @@ function forestGoblin(ctx, k) {
     },
   });
 
+  }, () => {
   // bow held low and forward, clear of the face
   const d = bowDraw(isAtk, phase);
   ctx.save();
@@ -259,6 +261,7 @@ function forestGoblin(ctx, k) {
   aLimb(ctx, -11.2, -2.2, sx - 0.4, 0.4, 1.6, LEAFY.base);
   fist(ctx, sx, 0.2, LEAFY.base, 1.5);
   ctx.restore();
+  });
   ctx.restore();
 }
 
@@ -427,6 +430,6 @@ function wolfRider(ctx, k) {
 
 const reg = (id, def) => registerWoodcutUnit(id, { meta: ORK_UNIT_TYPES[id], ...def });
 reg('ork_night_goblin', { paint: nightGoblin, shadow: [7, 3.3], reach: [19, -10] });
-reg('ork_forest_goblin', { paint: forestGoblin, shadow: [7.4, 3.4], ranged: true });
+reg('ork_forest_goblin', { paint: forestGoblin, shadow: [7.4, 3.4], ranged: true, aim: -9, over: true });
 reg('ork_cave_goblin', { paint: caveGoblin, shadow: [7.4, 3.4], reach: [16, -4] });
 reg('ork_wolf_rider', { paint: wolfRider, shadow: [15, 4.6], reach: [27, -16], customDeath: true, wide: true });

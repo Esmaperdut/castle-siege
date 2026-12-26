@@ -4,7 +4,7 @@
 // Painter contract as in js/woodcutArt.js. The skeletons, the reaper and the rider animate
 // their own death (customDeath, k.state 'death'); the others use the shared fall.
 
-import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
+import { registerWoodcutUnit, WOODCUT_KIT, shooter } from './woodcutArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { mix, disc, gait, blow, arm, pole, along, crumble } from './leanKit.js';
 
@@ -121,17 +121,20 @@ function bowman(ctx, k) {
     fallApart(ctx, k, v, (up) => [[-5.6, -17, -7, 13, -1.1, 0.06, up(quiver)], [12, -15.4, 0, 12.6, 1.35, 0.02, up(bow)]]);
     return;
   }
-  boneLegs(ctx, k, c); ctx.save(); ctx.translate(0, bob - 3.4);
-  quiver();
-  ribs(ctx, c); headOf(ctx, k, c, v);
+  if (!k.layer) boneLegs(ctx, k, c);
+  ctx.save(); ctx.translate(0, bob - 3.4);
   const gx = 12.4, gy = isAtk ? -15 : -12.4 + lag * 0.3, H = 16, bend = dr * 2.4, px = gx - 3.4 - dr * 10;
+  const body = () => { quiver(); ribs(ctx, c); }, head = () => headOf(ctx, k, c, v);
+  shooter(k, k.layer === undefined ? () => { body(); head(); } : body, () => {
   arm(ctx, 3.6, -16.6, 8, -14.4, gx, gy, 2, c, c);
   seg(ctx, gx - 3.4 - bend, gy - H + dr, px, gy, 0.9, CREAM); seg(ctx, px, gy, gx - 3.4 - bend, gy + H - dr, 0.9, CREAM);
   inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(gx - 3.6 - bend, gy - H + dr); ctx.quadraticCurveTo(gx + 4.4, gy, gx - 3.6 - bend, gy + H - dr); }, 2, '#4a3f5a');
   if (nocked) { seg(ctx, px, gy, gx + 4, gy, 1.5, A_INK, 'butt'); aFill(ctx, [gx + 3, gy - 2.6, gx + 9.4, gy, gx + 3, gy + 2.6], GLOW, 1); }
   disc(ctx, gx, gy, 1.6, c);
+  }, k.layer === undefined ? () => {} : head, () => {
   const hx = nocked ? px : mix(-6, px, (phase - 0.65) / 0.3);
   arm(ctx, -3.8, -16.8, mix(-5.6, -8, dr), mix(-12, -17.4, dr), nocked && !isAtk ? -3.6 - stride * 2 : hx, nocked && !isAtk ? -8.6 : gy, 2, c, c);
+  });
   ctx.restore();
 }
 
@@ -254,7 +257,7 @@ function hulk(ctx, k) {
 const reg = (id, def) => registerWoodcutUnit(id, { meta: UNDEAD_UNIT_TYPES[id], wide: true, ...def });
 reg('undead_skeleton', { paint: spearman, shadow: [7.6, 3.6], reach: [30, -14], variants: 3, customDeath: true });
 reg('undead_swordsman', { paint: swordsman, shadow: [7.6, 3.6], reach: [18, -13], variants: 3, customDeath: true });
-reg('undead_archer', { paint: bowman, shadow: [7.6, 3.6], ranged: true, variants: 3, customDeath: true });
+reg('undead_archer', { paint: bowman, shadow: [7.6, 3.6], ranged: true, aim: -15, variants: 3, customDeath: true });
 reg('undead_zombie', { paint: zombie, shadow: [8.2, 3.8], reach: [19, -12], variants: 3 });
 reg('undead_rider', { paint: rider, shadow: [17, 4.8], reach: [40, -26], customDeath: true });
 reg('undead_wraith', { paint: reaper, shadow: [6.8, 2.8], reach: [22, -8], customDeath: true });

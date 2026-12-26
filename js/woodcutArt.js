@@ -331,6 +331,20 @@ function hQuiver(ctx, y) {
 }
 
 /** Human painter: local space, feet at (0,0), facing +X. The wrapper handles shadow/death/scale. */
+// A shooter's bow points the way its arrow leaves. So while it shoots it is painted in three pictures,
+// its body, the weapon with both arms, and its head, and only the middle one is turned, about the
+// shoulders. (Turned as a whole, each angle would need its own pictures of every pose.)
+/** px above the feet of the shoulders a shooter's weapon turns about, by type. */
+const AIMS = { invader_archer: -11 };
+export const canAim = (type) => AIMS[type] !== undefined;
+/**
+ * Paints a shooter: `body`, `weapon` (with the arm that holds it), `head`, and `arm`, the hand on the
+ * string (`over: true`: the weapon is held before the face, and the head is part of the body). k.layer: the one picture asked for (0 body, 1 weapon and both arms, 2 head); none: all of it.
+ */
+export function shooter(k, body, weapon, head = () => {}, arm = () => {}) {
+  if (k.layer === undefined) { body(); weapon(); head(); arm(); } else if (k.layer === 0) body(); else if (k.layer === 1) { weapon(); arm(); } else head();
+}
+
 function paintHuman(ctx, type, k) {
   const { state, phase, time, seed, fx } = k;
   const isWalk = state === 'walk', isAtk = state === 'attack';
@@ -343,7 +357,7 @@ function paintHuman(ctx, type, k) {
   const headLag = fx && isWalk ? (Math.abs(Math.cos(phase * TAU - 0.7)) - Math.abs(Math.cos(phase * TAU))) * -1.1 : 0;
   const flut = Math.sin(time * 6 + phase * 6) * 1.4 * (fx && isWalk ? 1.8 : 1);
   ctx.translate(lungeX, 0);
-  hBoots(ctx, state === 'death' ? 0.2 : stride);
+  if (!k.layer) hBoots(ctx, state === 'death' ? 0.2 : stride);
 
   let swing = 0.25, slash = 0;
   if (isAtk) {
@@ -398,10 +412,9 @@ function paintHuman(ctx, type, k) {
       break;
     }
     case 'invader_archer': {
-      hQuiver(ctx, bodyY);
-      hTorso(ctx, bodyY, 11.5, 11.5, '#9d2d25', GU_D);
-      hBow(ctx, 5.5, bodyY - 7, bowAmt, 17, twang);
-      hHead(ctx, headLag + bodyY - 14.5, 'hood', { hoodColor: A_GULES, flutter: flut });
+      shooter(k, () => { hQuiver(ctx, bodyY); hTorso(ctx, bodyY, 11.5, 11.5, '#9d2d25', GU_D); },
+        () => hBow(ctx, k.layer === undefined ? 5.5 : 8.5, bodyY - 7, bowAmt, 17, twang), // (clear of the hood, to turn)
+        () => hHead(ctx, headLag + bodyY - 14.5, 'hood', { hoodColor: A_GULES, flutter: flut }));
       break;
     }
   }
@@ -623,7 +636,7 @@ function spriteSeedVariant(type, seed) {
 // a fall is drawn in this many frames (death is cached like every other pose)
 const DEATH_FRAMES = 16;
 
-function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork) {
+function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork, layer) {
   const v = spriteSeedVariant(type, seed);
   let q, qPhase, qTime;
   if (state === 'death') {
@@ -645,11 +658,11 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork)
     qPhase = 0;
     qTime = Math.sin((q / 12) * TAU) * 0.35 + 0.35;
   }
-  const key = `${type}|${state}|${v}|${q}|s`;
+  const key = `${type}|${state}|${v}|${q}|${layer ?? 's'}`;
   let entry = _spriteCache.get(key);
   if (entry) return entry;
 
-  if (_spriteCache.size >= 1400) {
+  if (_spriteCache.size >= 1600) {
     _spriteCache.delete(_spriteCache.keys().next().value);
   }
   const box = spriteBox(type, state === 'death');
@@ -678,7 +691,7 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork)
     _spriteCache.set(key, entry);
     return entry;
   }
-  shadowAt(octx, shx, shy, 0.3);
+  if (!layer) shadowAt(octx, shx, shy, 0.3);
 
   if (state === 'walk' && HEAVY.has(type)) {
     const f = ((qPhase - 0.25) * 2 + 2) % 1;
@@ -689,7 +702,7 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork)
   octx.rotate(pose.rot);
   octx.scale(pose.sx, pose.sy);
   const p = (state === 'attack' && REACH[type]) ? hitStop(qPhase, impactAt) : qPhase;
-  const k = { state, phase: p, time: qTime, seed: v, fx: true, isWalk: state === 'walk', isAtk: state === 'attack' };
+  const k = { state, phase: p, time: qTime, seed: v, fx: true, isWalk: state === 'walk', isAtk: state === 'attack', layer };
   if (ork) ORK_PAINTERS[type](octx, k);
   else paintHuman(octx, type, k);
   if (state === 'attack' && REACH[type]) impactStar(octx, type, qPhase, impactAt);
@@ -703,7 +716,7 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork)
 /**
  * drawWoodcutUnit(ctx, type, x, y, { state, phase, facing, time, buffed, flash, scale, seed, fx })
  * Same contract as js/orkArt.js drawOrkUnit and js/unitArt.js drawUnit. `fx` turns on the
- * improved-animation layer.
+ * improved-animation layer. `aim`: a shooter's weapon is turned this far (radians, up is negative).
  */
 export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
   const extra = EXTRA[type];
@@ -749,6 +762,17 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
       const f = Math.min(1, flash);
       ctx.translate(-1.8 * f, 0);
       ctx.rotate(-0.16 * f);
+    }
+    if (state === 'attack' && opts.aim !== undefined && canAim(type)) {
+      for (const layer of extra && extra.over ? [0, 1] : [0, 1, 2]) {
+        const e = getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork, layer);
+        if (layer === 1) { ctx.save(); ctx.translate(0, AIMS[type]); ctx.rotate(opts.aim); ctx.translate(0, -AIMS[type]); }
+        ctx.drawImage(e.canvas, -e.ax, -e.ay, e.w, e.h);
+        if (layer === 1) ctx.restore();
+      }
+      drawFlashOverlay(ctx, flash);
+      ctx.restore();
+      return;
     }
     const entry = getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork);
     if (dead && phase > 0.85) ctx.globalAlpha = Math.max(0.25, 1 - (Math.min(1, phase) - 0.85) * 4);
@@ -930,6 +954,7 @@ export function registerWoodcutUnit(type, def) {
   if (def.reach) REACH[type] = def.reach;
   if (def.heavy) HEAVY.add(type);
   if (def.ranged) RANGED.add(type);
+  if (def.aim) AIMS[type] = def.aim;
   if (def.wide) WIDE_SPRITES.add(type);
   if (def.toppleFwd) TOPPLE_FWD.add(type);
 }

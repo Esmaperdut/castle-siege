@@ -3,7 +3,7 @@
 // same small bodies as the garrison. Knights ride, peasants walk; the pegasus and the griffin fly
 // (drawLilyFlyer). Meta and stats: js/lilyMeta.js.
 
-import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
+import { registerWoodcutUnit, WOODCUT_KIT, shooter } from './woodcutArt.js';
 import { LILY_UNIT_TYPES } from './lilyMeta.js';
 import { mix, disc, gait, blow, arm } from './leanKit.js';
 
@@ -82,20 +82,25 @@ function lilyKnight(ctx, k) {
 function bowman(ctx, k) {
   const { isAtk, phase, seed } = k, v = look(seed), { stride, bob, lag } = gait(k), sh = [CREAM, '#c98a5a', '#b9b08c'][v];
   const nock = isAtk && phase < 0.65, dr = nock ? easeOutCubic(Math.min(1, phase / 0.45)) : 0;
-  hBoots(ctx, stride, LEATHER); ctx.save(); ctx.translate(0, bob);
+  if (!k.layer) hBoots(ctx, stride, LEATHER); ctx.save(); ctx.translate(0, bob);
+  const gx = 13, gy = isAtk ? -13.6 : -11.6 + lag * 0.3, H = 16, bend = dr * 2.4, px = gx - 3.4 - dr * 10.6;
+  shooter(k, () => {
   ctx.save(); ctx.translate(-5.4, -8); ctx.rotate(-0.5); for (const x of [-1.7, 1]) { seg(ctx, x, 5, x, -5, 1.5, A_INK, 'butt'); aFill(ctx, [x - 1.3, -4, x + 1.3, -4, x + 1.3, -8.4, x - 1.3, -8.4], RED, 0.9); } ctx.restore();
   const t = [-5.6, -14.6, -4, -16.4, 4, -16.4, 5.4, -14.6, 5.8, -4.4, 3.4, -3, 1, -4.6, -1.4, -3, -3.6, -4.6, -6, -3.4]; aFill(ctx, t, sh, 1.6); aHatch(ctx, t, -1.8, 1.5, 0.45);
   aFill(ctx, [-5.8, -9, 5.6, -9, 5.7, -6.8, -5.8, -6.8], LEATHER, 1); aFill(ctx, [-3.8, -17.4, 4.6, -17.4, 3.2, -14.4, -2.6, -14.2], RED, 1.1);
-  const gx = 13, gy = isAtk ? -13.6 : -11.6 + lag * 0.3, H = 16, bend = dr * 2.4, px = gx - 3.4 - dr * 10.6;
+  }, () => {
   aLimb(ctx, 3.4, -13.4, gx - 1, gy, 2.6, sh);
   seg(ctx, gx - 3.4 - bend, gy - H + dr, px, gy, 0.9, CREAM); seg(ctx, px, gy, gx - 3.4 - bend, gy + H - dr, 0.9, CREAM);
   inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(gx - 3.6 - bend, gy - H + dr); ctx.quadraticCurveTo(gx + 4.4, gy, gx - 3.6 - bend, gy + H - dr); }, 2, '#9a6a34');
   if (nock) { seg(ctx, px, gy, gx + 5, gy, 1.5, A_INK, 'butt'); aFill(ctx, [gx + 4, gy - 2.2, gx + 9, gy, gx + 4, gy + 2.2], STEEL_L, 0.9); } disc(ctx, gx, gy, 1.8, SKIN);
+  }, () => {
   face(ctx, 0.2, -20.8, () => {
     aFill(ctx, [-5, -3.4, -2.6, -8.6, 0.4, -11.4, 3, -8.8, 5.6, -3.6], STRAW, 1.5); aFill(ctx, [-10, -1.6, -5.4, -4.8, 5.8, -5, 10.4, -2.2, 6, -2.4, -5, -1.4], STRAW, 1.4); seg(ctx, -4.4, -5, 5, -5.2, 1.5, RED, 'butt');
   }, () => aFill(ctx, [-5, -2, -6.4, 4.4, -3, 5, -2, -2], '#7a4a26', 1.1));
+  }, () => {
   const hx = nock ? px : isAtk ? mix(-6, -4.2, (phase - 0.65) / 0.3) : -4.2 - stride * 2.6, hy = nock ? gy : isAtk ? mix(gy, -6.2, (phase - 0.65) / 0.3) : -6.2;
   arm(ctx, -3.8, -13.6, nock ? mix(-1, -7.4, dr) : -6, nock ? mix(-10, -15.4, dr) : -9.6, hx, hy, 2.6, sh, SKIN);
+  });
   ctx.restore();
 }
 
@@ -285,7 +290,7 @@ export function drawLilyBlessing(ctx, x, y, t, k = 1) { ctx.save(); ctx.strokeSt
 const reg = (id, def) => registerWoodcutUnit(id, { meta: LILY_UNIT_TYPES[id], wide: true, shadow: [8.5, 4.2], ...def });
 reg('lily_peasant', { paint: peasant, shadow: [7, 3.6], reach: [18, -11], variants: 9 });
 reg('lily_footman', { paint: manAtArms, reach: [18, -11] });
-reg('lily_bowman', { paint: bowman, ranged: true, variants: 3 });
+reg('lily_bowman', { paint: bowman, ranged: true, aim: -13.6, variants: 3 });
 reg('lily_knight', { paint: lilyKnight, reach: [19, -11] });
 reg('lily_maiden', { paint: maiden, shadow: [8, 3.6], ranged: true });
 reg('lily_tourney', { paint: tourney, shadow: [17, 4.8], reach: [40, -26], customDeath: true });

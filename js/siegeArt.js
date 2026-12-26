@@ -34,7 +34,8 @@ export function drawProjectile(ctx, kind, x, y, vx, vy, z = 0, opts = {}) {
     ctx.arc(-1.2, -1.2, 2, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    ctx.rotate(ang);
+    // (along its curve: opts.rise, how much it still climbs over its way)
+    ctx.rotate(opts.rise ? Math.atan2(vy - opts.rise, vx) : ang);
     if (kind === 'gravearrow') {
       // Barrow Bowman: a black shaft with a burning green head and a faint trail
       ctx.strokeStyle = 'rgba(140, 240, 170, 0.25)';

@@ -15,7 +15,7 @@ import {
 } from './terrain.js';
 import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
-import { unitArtHalfWidth } from './woodcutArt.js';
+import { unitArtHalfWidth, canAim } from './woodcutArt.js';
 import { drawProjectile } from './siegeArt.js';
 import { ORK_UNIT_TYPES, drawOrkProjectile } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
@@ -30,6 +30,7 @@ import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
 import { drawParticles, drawPopups } from './particles.js';
 import { BREACH_SHUT, SCRATCHED, POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
 import { clamp } from './utils.js';
+import { ARROW_ARC, siegeStrikePoint } from './sim/combat.js';
 
 function hpColor(pct) {
   if (pct > 0.6) return '#6fbf5e';
@@ -187,6 +188,43 @@ function drawUnitEntity(ctx, g, u, t) {
   drawUnitBody(ctx, g, u, t);
 }
 
+/** What the pause menu says of the picture alone (js/main.js); nothing in a match depends on it. */
+export const VIEW = { arrowFlight: true };
+
+const AIM_UP = Math.PI / 4, AIM_DOWN = 0.2; // the highest and lowest a weapon is held (radians)
+const AIM_TURN = 12;                        // how fast it is brought round (share of the way per second)
+const held = new WeakMap();                 // shooter -> { a: angle shown, want, t }
+
+/**
+ * The way a weapon points, 0 = straight ahead, up is negative: along the arrow as it leaves for a
+ * target (dx, dy) px away. An arrow rises as it flies (sim/combat.js), at first pi x arc for each px
+ * of its way: it is loosed upwards, seldom down, even at those below.
+ */
+export function launchAngle(dx, dy, arc) {
+  const d = Math.hypot(dx, dy) || 1;
+  // (one straight above or below is shot at past the shoulder, not through the own feet)
+  return clamp(Math.atan2(dy - Math.PI * arc * d, Math.max(Math.abs(dx), 0.35 * d)), -AIM_UP, AIM_DOWN);
+}
+
+/** How shooter `u` holds its weapon now; undefined = as painted. */
+function aimOf(g, u) {
+  if (!VIEW.arrowFlight || !u.cfg || !canAim(u.type)) return undefined;
+  let h = held.get(u);
+  if (u.state !== 'attack') { if (h) h.a = h.want = 0; return undefined; }
+  if (!h) held.set(u, h = { a: 0, want: 0, t: g.time });
+  // (its target gone, it holds on until it has another)
+  let to = u._aimTarget, high = 0;
+  if (!to && u.targetId != null) {
+    to = g.invaders.find((o) => o.id === u.targetId);
+    if (to) high = heightOf(to);
+    else { const s = g.sieges.find((o) => o.id === u.targetId); to = s && siegeStrikePoint(s); }
+  }
+  if (to) h.want = launchAngle(to.x - u.x, to.y - 10 - high - (u.y - 16), u.cfg.arrowArc ?? ARROW_ARC[u.cfg.proj] ?? 0.3);
+  h.a += (h.want - h.a) * (1 - Math.exp(-AIM_TURN * Math.max(0, g.time - h.t)));
+  h.t = g.time;
+  return h.a;
+}
+
 function drawUnitBody(ctx, g, u, t) {
   if (u.state !== 'death' && u.cfg && u.cfg.ranged && u.onTower) {
     ctx.save();
@@ -204,6 +242,7 @@ function drawUnitBody(ctx, g, u, t) {
   else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.type, u.x, u.y, {
     state: u.animState || u.state, // walk/idle pose from how it actually moves
     phase: u.phase,
+    aim: aimOf(g, u),
     facing: u.facing,
     time: t,
     buffed: !!u.buffed,
@@ -1239,7 +1278,7 @@ export function renderWorld(ctx, g, uiState = null) {
     else if (p.kind === 'bomb') bomb(ctx, p.x, p.y);
     else if (p.kind === 'keg') keg(ctx, p.x, p.y + 10, 1, 1, t);
     else if (p.kind === 'ball' || p.kind === 'shot') drawBall(ctx, p);
-    else drawProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { faction: p.faction });
+    else drawProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { faction: p.faction, rise: VIEW.arrowFlight ? p.arc * Math.PI * Math.cos(Math.PI * clamp(p.t / p.dur, 0, 1)) : 0 });
   }
   drawParticles(ctx, g.fx);
   drawPopups(ctx, g.fx);

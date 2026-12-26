@@ -13,7 +13,7 @@ import {
 } from './game.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
 import { engineOnBreach } from './sim/state.js';
-import { renderWorld, renderTitleBackdrop } from './render.js';
+import { VIEW, renderWorld, renderTitleBackdrop } from './render.js';
 import { initHud, setHudVisible, updateHud } from './hud.js';
 import { ORK_UNIT_TYPES } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
@@ -94,6 +94,7 @@ const LS_DIFF = 'kr_difficulty';
 const LS_DIRECTOR = 'kr_director';
 const LS_PACE = 'kr_world_pace_v2'; // v2: 1 = 100% = normal speed
 const LS_RULES = 'kr_battle_rules';
+const LS_VIEW = 'kr_view';
 let battleRules = { ...BATTLE_RULES };
 
 // ---------------------------------------------------------------- canvas sizing
@@ -713,6 +714,25 @@ function buildRulesToggle() {
     gapSlider.addEventListener('change', () => { gapSlider.blur(); audio.unlock(); audio.uiClick(); });
   }
   for (const k of Object.keys(battleRules)) setBattleRuleUi(k, battleRules[k]);
+}
+
+// ---------------------------------------------------------------- picture (pause menu): looks only, no part of a match
+function setView(key, value) {
+  VIEW[key] = value;
+  for (const b of document.querySelectorAll(`.pace-btn[data-view="${key}"]`)) b.classList.toggle('selected', JSON.parse(b.dataset.val) === value);
+  try { localStorage.setItem(LS_VIEW, JSON.stringify(VIEW)); } catch (e) { /* private mode */ }
+}
+
+function buildViewToggles() {
+  for (const b of document.querySelectorAll('.pace-btn[data-view]')) {
+    b.addEventListener('click', () => {
+      b.blur();
+      setView(b.dataset.view, JSON.parse(b.dataset.val));
+      audio.unlock();
+      audio.uiClick();
+    });
+  }
+  for (const k of Object.keys(VIEW)) setView(k, VIEW[k]);
 }
 
 // ---------------------------------------------------------------- sound (pause menu)
@@ -1336,6 +1356,8 @@ function boot() {
     if (wp !== null) selectedWorldPace = snapWorldPace(wp);
     const br = localStorage.getItem(LS_RULES);
     if (br) battleRules = cleanRules(JSON.parse(br));
+    const vw = JSON.parse(localStorage.getItem(LS_VIEW) || '{}');
+    for (const k of Object.keys(VIEW)) if (typeof vw[k] === 'boolean') VIEW[k] = vw[k];
   } catch (e) { /* private mode or bad JSON */ }
 
   initHud({
@@ -1351,6 +1373,7 @@ function boot() {
   buildDirectorCards();
   buildPaceToggle();
   buildRulesToggle();
+  buildViewToggles();
   buildSoundControls();
   buildLegend(pauseLegend);
   buildCodexModal();

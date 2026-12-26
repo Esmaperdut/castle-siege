@@ -2,7 +2,7 @@
 // The Grudge Hold, drawn simple and bold: tiny stout bodies, a big nose and a bigger beard. Pine green,
 // copper and steel; runes glow like hot iron. Each unit has its own beard. Meta: js/dwarfMeta.js.
 
-import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
+import { registerWoodcutUnit, WOODCUT_KIT, shooter } from './woodcutArt.js';
 import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
 import { mix, disc, gait, blow, arm, pole, along } from './leanKit.js';
 
@@ -91,18 +91,21 @@ export function powder(ctx, x, y, q, s = 1, a = 0) {
 function gunner(ctx, k) {
   const { isAtk, phase } = k, { stride, bob, lag } = step(k), F = 0.55;
   const up = isAtk ? (phase < F + 0.12 ? easeOutCubic(cl(phase / 0.26)) : 1 - easeOutCubic(cl((phase - F - 0.12) / 0.24))) : 0, q = isAtk && phase >= F ? (phase - F) / 0.42 : -1, kick = q >= 0 ? Math.max(0, 1 - q * 3) * 2.6 : 0;
-  hBoots(ctx, stride); ctx.save(); ctx.translate(-kick * 0.4, bob);
-  coat(ctx, PINE); seg(ctx, -5.2, -10.6, 4.6, -4.8, 2, LEATHER, 'butt');
+  if (!k.layer) hBoots(ctx, stride); ctx.save(); ctx.translate(-kick * 0.4, bob);
   const gx = mix(2, 4.6, up) - kick, gy = mix(-4.6, -10.4, up) + lag * 0.2 * (1 - up), a = mix(0.34, -0.03, up) - kick * 0.03;
   const [fx, fy] = along({ x: gx, y: gy, a }, 7.6);
+  shooter(k, () => { coat(ctx, PINE); seg(ctx, -5.2, -10.6, 4.6, -4.8, 2, LEATHER, 'butt'); }, () => {
   arm(ctx, -4.4, -9.6, mix(-4.6, -5, up), mix(-6, -8, up), gx, gy + 1, 2.7, PINE, SKIN);
   ctx.save(); ctx.translate(gx, gy); ctx.rotate(a); gun(ctx); ctx.restore();
   arm(ctx, 3, -9.6, mix(5.4, 7, up), mix(-6.4, -7.4, up), fx, fy + 0.6, 2.6, PINE, SKIN);
+  }, () => {
   head(ctx, -0.4, -14.8, BROWN, 'braids', () => {
     const h = [-6, 1.6, -6.4, -3, -4.4, -6.8, 0.8, -7.8, 5, -5.8, 5.8, -3.2, -1.8, -3, -2.8, 1.6]; aFill(ctx, h, PINE, 1.5); aHatch(ctx, h, -2, 1.4, 0.4);
     seg(ctx, -6, -4.6, 5.6, -5.2, 1.8, LEATHER, 'butt'); disc(ctx, 3.6, -5.6, 2.3, BRASS, 1.1); disc(ctx, 3.8, -5.6, 1.1, '#bfe0e4', 0.5);
   }, null, () => { for (const x of [1.6, 6.5]) aFill(ctx, [x - 1.8, 8.4, x + 1.8, 8.4, x + 1.8, 10, x - 1.8, 10], BRASS, 0.7); });
+  }, () => {
   if (q >= 0) { const [mx, my] = along({ x: gx, y: gy, a }, 21.4); powder(ctx, mx, my - 1, q, 0.8); }
+  });
   ctx.restore();
 }
 // HAMMER GUARD: the king's own. Winged helmet, grey beard, breastplate, a hammer as big as he is.
@@ -286,7 +289,7 @@ function king(ctx, k) {
 
 const reg = (id, def) => registerWoodcutUnit(id, { meta: DWARF_UNIT_TYPES[id], wide: true, shadow: [8.5, 4], ...def });
 reg('dwarf_warrior', { paint: warrior, reach: [17, -8] });
-reg('dwarf_gunner', { paint: gunner, ranged: true });
+reg('dwarf_gunner', { paint: gunner, ranged: true, aim: -9.6 });
 reg('dwarf_hammer', { paint: hammer, reach: [21, -4] });
 reg('dwarf_berserker', { paint: berserker, reach: [18, -8] });
 reg('dwarf_miner', { paint: miner, reach: [19, -5] });
