@@ -6,6 +6,7 @@ export function createSpatialGrid(width, height, cellSize = 64) {
   const cols = Math.ceil(width / cellSize);
   const rows = Math.ceil(height / cellSize);
   const buckets = Array.from({ length: cols * rows }, () => []);
+  const used = []; // those with anybody in them
 
   function cellIndex(x, y) {
     const cx = Math.max(0, Math.min(cols - 1, Math.floor(x / cellSize)));
@@ -18,11 +19,14 @@ export function createSpatialGrid(width, height, cellSize = 64) {
     buckets, cols, rows, cellSize,
 
     clear() {
-      for (let i = 0; i < buckets.length; i++) buckets[i].length = 0;
+      for (let i = 0; i < used.length; i++) used[i].length = 0;
+      used.length = 0;
     },
 
     insert(entity) {
-      buckets[cellIndex(entity.x, entity.y)].push(entity);
+      const b = buckets[cellIndex(entity.x, entity.y)];
+      if (!b.length) used.push(b);
+      b.push(entity);
     },
 
     rebuild(list) {

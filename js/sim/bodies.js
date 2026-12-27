@@ -149,6 +149,7 @@ export function solveDefenders(g, dt) {
   if (us.length) settleSide(g, us, defendersSide(g), dt, false);
 }
 
+const CS = 48, CW = 64, FIRST = new Int32Array(CW * CW * 3); // cells to find neighbours by: px, how many across, the first body in each (by layer)
 function settleSide(g, us, side, dt, presses) {
   const B = BODY;
   const GAP = side.gap;
@@ -175,21 +176,21 @@ function settleSide(g, us, side, dt, presses) {
   }
 
   // neighbours, found once a tick
-  const CS = 48;
-  const cells = new Map();
-  const cellOf = (x, y, layer) => ((x / CS) | 0) + ((y / CS) | 0) * 512 + layer * 1e6;
-  for (let i = 0; i < n; i++) { const k = cellOf(X[i], Y[i], us[i].layer); const c = cells.get(k); if (c) c.push(i); else cells.set(k, [i]); }
+  // (in each cell a chain of those in it, lowest first)
+  const next = new Int32Array(n).fill(-1);
+  FIRST.fill(-1);
+  const across = (v) => Math.max(0, Math.min(CW - 1, ((v / CS) | 0) + 8));
+  for (let i = n - 1; i >= 0; i--) { const k = across(X[i]) + (across(Y[i]) + us[i].layer * CW) * CW; next[i] = FIRST[k]; FIRST[k] = i; }
   const near = Array.from({ length: n }, () => []);
   const PA = [], PB = [];
   const reach = Math.max(0, GAP) + B.restart + B.comfort + 2;
   const touch = (i, j) => R[i] + R[j] + GAP;
   for (let i = 0; i < n; i++) {
-    const cx = (X[i] / CS) | 0, cy = (Y[i] / CS) | 0;
+    const cx = across(X[i]), cy = across(Y[i]);
     const rr = Math.min(2, Math.ceil((R[i] + maxR + reach) / CS));
-    for (let yy = cy - rr; yy <= cy + rr; yy++) for (let xx = cx - rr; xx <= cx + rr; xx++) {
-      const c = cells.get(xx + yy * 512 + us[i].layer * 1e6);
-      if (!c) continue;
-      for (const j of c) {
+    const y1 = Math.min(CW - 1, cy + rr), x1 = Math.min(CW - 1, cx + rr);
+    for (let yy = Math.max(0, cy - rr); yy <= y1; yy++) for (let xx = Math.max(0, cx - rr); xx <= x1; xx++) {
+      for (let j = FIRST[xx + (yy + us[i].layer * CW) * CW]; j >= 0; j = next[j]) {
         if (j <= i || (us[j].firm && us[i].towerId === us[j].id)) continue; // (a cannon's crew stands at it)
         const lim = R[i] + R[j] + reach;
         const dx = X[i] - X[j], dy = Y[i] - Y[j];
@@ -321,7 +322,7 @@ function settleSide(g, us, side, dt, presses) {
     const u = us[i];
     W[i] = LAD[i] || (stand[i] && side.firm(u)) ? 0 : 1 / (M[i] * (stand[i] ? 2 * MOVE.holdMul : 1));
   }
-  const PX = Float64Array.from(X), PY = Float64Array.from(Y);
+  const PX = X.slice(), PY = Y.slice();
   for (let s = 0; s < B.sweeps; s++) {
     for (let k = 0; k < PA.length; k++) {
       const i = PA[k], j = PB[k];

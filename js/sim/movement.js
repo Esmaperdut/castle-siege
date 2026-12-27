@@ -77,16 +77,17 @@ export function breachedSegs(g) {
   if (c && c.tick === g.tick && c.size === g.breached.size && c.time === g.time) return c.list;
   const list = [];
   for (const id of g.breached) { const seg = getSegment(g, id); if (seg) list.push(seg); }
-  g._breachSegs = { tick: g.tick, time: g.time, size: g.breached.size, list };
+  g._breachSegs = { tick: g.tick, time: g.time, size: g.breached.size, list, boxes: null };
   return list;
 }
 
 /** Extended breach corridor piercing the padded exterior/interior wall aprons. */
 export function isInBreachPass(g, x, y) {
   if (!g.breached || g.breached.size === 0) return false;
-  const segs = breachedSegs(g);
-  for (let i = 0; i < segs.length; i++) {
-    const p = breachPassBox(g, segs[i]);
+  const segs = breachedSegs(g), at = g._breachSegs;
+  const boxes = at.boxes || (at.boxes = segs.map((s) => breachPassBox(g, s)));
+  for (let i = 0; i < boxes.length; i++) {
+    const p = boxes[i];
     if (x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1) return true;
   }
   return false;
@@ -131,14 +132,17 @@ export function isReachableGroundInvader(g, x, y) {
 export function pointInCliffs(castle, x, y, pad = 0) {
   const cliffs = castle.cliffs;
   if (!cliffs || !cliffs.length) return false;
-  for (let i = 0; i < cliffs.length; i++) {
-    const r = cliffs[i];
-    if (x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad) {
-      return true;
-    }
+  if (cliffs !== flat.of) { // (asked thousands of times a step: plain numbers in a row are read far faster)
+    flat.of = cliffs;
+    flat.box = Float64Array.from(cliffs.flatMap((r) => [r.x, r.x + r.w, r.y, r.y + r.h]));
+  }
+  const b = flat.box;
+  for (let i = 0; i < b.length; i += 4) {
+    if (x >= b[i] - pad && x <= b[i + 1] + pad && y >= b[i + 2] - pad && y <= b[i + 3] + pad) return true;
   }
   return false;
 }
+const flat = { of: null, box: null }; // the cliffs last asked about, as x0, x1, y0, y1
 
 /** Moves any entity (no facing bookkeeping). Returns true when the goal is reached. */
 export function moveEntity(e, tx, ty, speed, dt) {
@@ -1059,6 +1063,7 @@ export function nearestStairTop(g, inv) {
 function stairBlocked(g, u, st, to) {
   const dx = to.x - u.x, dy = to.y - u.y, d = Math.hypot(dx, dy) || 1, r = bodyRadius(u);
   return g.invaders.some((q) => {
+    if (Math.abs(q.x - u.x) > 90 || Math.abs(q.y - u.y) > 90) return false; // (far off, as most are)
     if (q === u || q.remove || q.state === 'death' || (q.descending ? q.descending.dir !== st.dir || q.descending.traveled < st.traveled : q.layer !== (st.dir === 'up' ? 1 : 0) || q.climbing)) return false;
     const qx = q.x - u.x, qy = q.y - u.y, qd = Math.hypot(qx, qy);
     return qd < r + bodyRadius(q) && qx * dx + qy * dy > 0.4 * qd * d;

@@ -110,7 +110,7 @@ export function fineGrid(g, surf = 'inv0') {
     const s = besideKeep(g.castle, (i % FCOLS + 0.5) * FCELL, (((i / FCOLS) | 0) + 0.5) * FCELL);
     for (let c = 2; c >= 0; c--) if (s < BESIDE[c]) clear[i] = Math.min(clear[i], MOVE.classClear[c] - 0.1);
   }
-  nav.fineS[surf] = { ver: nav.version, g, surf, solid: S.solid, clear, points: new Map(), builds: 0, buildTick: -1 };
+  nav.fineS[surf] = { ver: nav.version, g, surf, solid: S.solid, clear, room: [null, null, null], points: new Map(), builds: 0, buildTick: -1 };
   return nav.fineS[surf];
 }
 
@@ -125,15 +125,34 @@ const cyOf = (i) => (i / FCOLS) | 0;
 const midX = (i) => cxOf(i) * FCELL + FCELL * 0.5;
 const midY = (i) => cyOf(i) * FCELL + FCELL * 0.5;
 
+/** For every cell, how many cells off (in any direction) the nearest one shut to class c is; past the edge all is shut. */
+function roomOf(F, c) {
+  const d = new Uint8Array(FN), C = FCOLS;
+  const least = (a, b, e, f) => { const m = a < b ? a : b, n = e < f ? e : f; return m < n ? m : n; };
+  for (let y = 1; y < FROWS - 1; y++) for (let i = y * C + 1; i < y * C + C - 1; i++) {
+    if (passable(F, c, i)) d[i] = Math.min(254, least(d[i - 1], d[i - C - 1], d[i - C], d[i - C + 1]) + 1);
+  }
+  for (let y = FROWS - 2; y > 0; y--) for (let i = y * C + C - 2; i > y * C; i--) {
+    if (d[i]) d[i] = Math.min(d[i], least(d[i + 1], d[i + C + 1], d[i + C], d[i + C - 1]) + 1);
+  }
+  return (F.room[c] = d);
+}
+
 /** Straight line from (x1,y1) to (x2,y2) through cells open to class c (4 px samples, no corner cuts). */
 function sight(F, c, x1, y1, x2, y2) {
   const dx = x2 - x1;
   const dy = y2 - y1;
+  // (in the open: nothing shut anywhere near the line)
+  const s = cellOf(x1, y1);
+  const room = F.room[c] || roomOf(F, c);
+  if (s >= 0 && room[s] > Math.max(Math.abs(dx), Math.abs(dy)) / FCELL + 2) return true;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 4));
-  let pi = cellOf(x1, y1);
+  let pi = s;
   if (pi < 0 || !passable(F, c, pi)) return false;
   for (let k = 1; k <= n; k++) {
     const i = cellOf(x1 + (dx * k) / n, y1 + (dy * k) / n);
+    if (i === pi) continue;
+    if (i >= 0 && room[i] > 2) { k += 2 * (room[i] - 2) - 1; pi = i; continue; } // (nothing shut within so many steps)
     if (i < 0 || !passable(F, c, i)) return false;
     if (pi >= 0 && i !== pi) {
       const pcx = cxOf(pi);
@@ -338,9 +357,8 @@ function sampleField(fl, x, y) {
         if (cx < 0 || cy < 0 || cx >= FCOLS || cy >= FROWS) continue;
         const i = cy * FCOLS + cx;
         if (dist[i] >= INF || !passable(F, 0, i)) continue;
-        if (!physClear(F, x, y, midX(i), midY(i))) continue;
         const s = dist[i] + Math.hypot(midX(i) - x, midY(i) - y);
-        if (s < bestS) { bestS = s; best = i; }
+        if (s < bestS && physClear(F, x, y, midX(i), midY(i))) { bestS = s; best = i; }
       }
     }
   }
@@ -451,7 +469,15 @@ function familyField(fam, c) {
 /** sampleFlow's answer for a family: dist in coarse (16 px) cells. */
 export function sampleFamily(fam, u, x, y) {
   if (cellOf(x, y) < 0) return NO;
-  for (let c = sizeClass(u); c >= 0; c--) {
+  const k = sizeClass(u), ver = fineGrid(fam.g, fam.surf).ver;
+  if (last.fam === fam && last.x === x && last.y === y && last.k === k && last.ver === ver) return last.s;
+  last.fam = fam; last.x = x; last.y = y; last.k = k; last.ver = ver;
+  return (last.s = askFamily(fam, k, x, y));
+}
+const last = { fam: null, x: 0, y: 0, k: 0, ver: -1, s: NO }; // (one unit often asks the same twice over)
+
+function askFamily(fam, k, x, y) {
+  for (let c = k; c >= 0; c--) {
     const s = sampleField(familyField(fam, c), x, y);
     if (s.ok) return { vx: s.vx, vy: s.vy, dist: s.dist / fam.coarseCell, ok: true };
   }

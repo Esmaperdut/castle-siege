@@ -418,32 +418,29 @@ function ascentTakers(g) {
   const m = new Map();
   const free = new Map();
   const feet = [];
+  const able = []; // those who might climb and have not chosen yet
   for (const s of g.sieges) {
     if (!climbableNow(g, s)) continue;
     const slot = getSlot(g, s.slotId);
-    if (slot) feet.push({ id: s.id, x: slot.groundPt.x, y: slot.groundPt.y });
+    if (slot) feet.push({ id: s.id, x: slot.groundPt.x, y: slot.groundPt.y, cap: ascentCap(s) });
   }
   for (const u of g.invaders) {
     if (u.state === 'death' || u.remove || u.layer !== 0) continue;
-    const id = u.ladderId ?? (g.time - (u._ascentAt ?? -9) < 0.25 ? u.ascentId : null);
-    if (id != null) { m.set(id, (m.get(id) || 0) + 1); continue; }
-    if (!FREE_DBG.has(u.dbg) || u.role === 'archer' || (u.cfg && u.cfg.noClimb) || u.inCourt) continue;
-    for (const f of feet) {
-      if (dist(u.x, u.y, f.x, f.y) <= ASCENT_RADIUS) free.set(f.id, (free.get(f.id) || 0) + 1);
+    const taking = g.time - (u._ascentAt ?? -9) < 0.25;
+    const id = u.ladderId ?? (taking ? u.ascentId : null);
+    if (id != null) m.set(id, (m.get(id) || 0) + 1);
+    if (!feet.length || u.role === 'archer' || (u.cfg && u.cfg.noClimb) || u.inCourt) continue;
+    const idle = FREE_DBG.has(u.dbg);
+    if (id == null && idle) {
+      for (const f of feet) if (dist(u.x, u.y, f.x, f.y) <= ASCENT_RADIUS) free.set(f.id, (free.get(f.id) || 0) + 1);
     }
+    if (u.entered && !u.ladderId && !taking && (idle || u.dbg === 'hack')) able.push(u);
   }
   m.free = free;
   m.near = new Map();
   for (const f of feet) {
-    const left = ascentCap(g.sieges.find((s) => s.id === f.id)) - (m.get(f.id) || 0);
-    const off = [];
-    for (const u of g.invaders) {
-      if (u.state === 'death' || u.remove || u.layer !== 0 || !u.entered || u.inCourt || u.role === 'archer' || (u.cfg && u.cfg.noClimb)) continue;
-      if (u.ladderId || g.time - (u._ascentAt ?? -9) < 0.25 || !(FREE_DBG.has(u.dbg) || u.dbg === 'hack')) continue;
-      off.push(dist(u.x, u.y, f.x, f.y));
-    }
-    off.sort((a, b) => a - b);
-    m.near.set(f.id, left <= 0 ? 0 : off.length > left ? off[left - 1] + 1 : Infinity);
+    const left = f.cap - (m.get(f.id) || 0);
+    m.near.set(f.id, left <= 0 ? 0 : able.length > left ? able.map((u) => dist(u.x, u.y, f.x, f.y)).sort((a, b) => a - b)[left - 1] + 1 : Infinity);
   }
   g._takers = m;
   g._takersAt = g.time;
