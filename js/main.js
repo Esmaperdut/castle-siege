@@ -47,9 +47,7 @@ const btnCodex = document.getElementById('btnCodex');
 const btnCodexPause = document.getElementById('btnCodexPause');
 const btnCloseCodex = document.getElementById('btnCloseCodex');
 const btnResume = document.getElementById('btnResume');
-const matchIdRow = document.getElementById('matchIdRow');
-const matchIdText = document.getElementById('matchIdText');
-const btnCopyMatchId = document.getElementById('btnCopyMatchId');
+const matchIdRows = document.querySelectorAll('.match-id'); // in the pause panel and on the final screen
 const btnRestartPause = document.getElementById('btnRestartPause');
 const btnMenuPause = document.getElementById('btnMenuPause');
 const btnRematch = document.getElementById('btnRematch');
@@ -59,6 +57,7 @@ const endSub = document.getElementById('endSub');
 const endMeta = document.getElementById('endMeta');
 const endStats = document.getElementById('endStats');
 const endSlain = document.getElementById('endSlain');
+const endGold = document.getElementById('endGold');
 const endSlainTitle = document.getElementById('endSlainTitle');
 
 // ---------------------------------------------------------------- state
@@ -905,10 +904,11 @@ function togglePause(force) {
 
 // local play only: the recorded match's id, to hand over a moment for investigation
 function showMatchId() {
-  if (!matchIdRow) return;
   const id = matchLog.id;
-  show(matchIdRow, !!id);
-  if (id) { matchIdText.textContent = id; btnCopyMatchId.textContent = 'Copy'; }
+  for (const row of matchIdRows) {
+    show(row, !!id);
+    if (id) { row.querySelector('code').textContent = id; row.querySelector('button').textContent = 'Copy'; }
+  }
 }
 
 function toTitle() {
@@ -949,6 +949,7 @@ function onMatchEnd(result) {
   hoverUnitType = null;
   screen = 'ended';
   const g = game;
+  showMatchId();
   matchLog.end(g, result);
   const win = result === 'victory';
   endTitle.textContent = win ? 'The keep holds' : 'The keep has fallen';
@@ -984,6 +985,24 @@ function onMatchEnd(result) {
     statCell(fmtGold(g.stats.damageDealt), 'damage dealt'),
     statCell(fmtGold(g.stats.goldEarned), 'gold earned'),
   );
+
+  // what one man of each kind brought in, against his price (kills and engines; the aura's extra left out)
+  const perMan = (k) => (g.stats.goldBy[k] || 0) / g.stats.served[k];
+  endGold.replaceChildren(...Object.keys(g.stats.served).sort((a, b) => perMan(b) / DEFENDERS[b].cost - perMan(a) / DEFENDERS[a].cost).map((k) => {
+    const cost = DEFENDERS[k].cost, times = perMan(k) / cost;
+    const d = document.createElement('div');
+    d.className = 'troop';
+    const n = document.createElement('b');
+    n.textContent = `${Math.round(perMan(k))}g`;
+    const price = document.createElement('span'), worth = document.createElement('span');
+    price.textContent = `each, for ${cost}g`;
+    worth.textContent = `×${times.toFixed(1)}`;
+    worth.className = times >= 1 ? 'good' : 'bad';
+    const l = document.createElement('span');
+    l.textContent = `${g.stats.served[k]} × ${DEFENDERS[k].name}`;
+    d.append(makePortraitEl(k, 44), n, price, worth, l);
+    return d;
+  }));
 
   // who fell, and how many of each
   const bt = g.stats.slainByType || {};
@@ -1132,14 +1151,16 @@ if (btnCodexPause) btnCodexPause.addEventListener('click', () => { btnCodexPause
 if (btnCloseCodex) btnCloseCodex.addEventListener('click', () => { btnCloseCodex.blur(); closeCodex(); });
 btnResume.addEventListener('click', () => { btnResume.blur(); if (settingsOpen) openSettings(false); else togglePause(false); });
 btnSettings.addEventListener('click', () => { btnSettings.blur(); openSettings(true); });
-if (btnCopyMatchId) btnCopyMatchId.addEventListener('click', () => {
-  btnCopyMatchId.blur();
-  const id = matchLog.id;
-  if (!id) return;
-  const done = () => { btnCopyMatchId.textContent = 'Copied'; };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(id).then(done, () => {});
-  else { const r = document.createRange(); r.selectNodeContents(matchIdText); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand('copy'); done(); }
-});
+for (const row of matchIdRows) {
+  const btn = row.querySelector('button'), text = row.querySelector('code');
+  btn.addEventListener('click', () => {
+    btn.blur();
+    const done = () => { btn.textContent = 'Copied'; };
+    const byHand = () => { const r = document.createRange(); r.selectNodeContents(text); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); if (document.execCommand('copy')) done(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text.textContent).then(done, byHand);
+    else byHand();
+  });
+}
 btnRestartPause.addEventListener('click', () => { btnRestartPause.blur(); startMatch(); });
 btnMenuPause.addEventListener('click', () => { btnMenuPause.blur(); toTitle(); });
 btnRematch.addEventListener('click', () => { btnRematch.blur(); startMatch(); });

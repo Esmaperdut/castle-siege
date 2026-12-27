@@ -13,7 +13,7 @@ import { isGarrisonOrk, orkOf } from '../orkGarrison.js';
 import { blastWall } from './dwarfs.js';
 import {
   nid, sfxAt, getSegment, getSlot, getInvader, engineOnBreach,
-  addGold, toast, endMatch,
+  addGold, creditGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals, noteShot,
 } from './state.js';
 import { dropIntoBreach } from './movement.js';
@@ -343,6 +343,7 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
     const auraKill = sourceType === 'defender_commander' || !!auraBonus;
     const bounty = auraKill ? Math.ceil(baseBounty * (1 + BUFF_GOLD_BONUS)) : baseBounty;
     addGold(g, bounty);
+    creditGold(g, sourceType, baseBounty);
     g.stats.slain++;
     if (g.stats.slainByType && g.stats.slainByType[inv.type] !== undefined) {
       g.stats.slainByType[inv.type]++;
@@ -475,6 +476,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
   const auraKill = sourceType === 'defender_commander' || !!auraBonus;
   const bounty = auraKill ? Math.ceil(baseBounty * (1 + BUFF_GOLD_BONUS)) : baseBounty;
   addGold(g, bounty);
+  creditGold(g, sourceType, baseBounty);
   g.stats.engines++;
   g.events.emit('engineDestroyed', { s, how });
   if (auraKill || bounty >= 20) {
@@ -503,6 +505,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
         continue;
       }
       damageInvader(g, inv, inv.hp + 999);
+      if (inv.state === 'death') creditGold(g, sourceType, Math.round(inv.cfg.bounty * g.diff.goldMul)); // his who broke the tower
       trappedDeaths++;
     }
     if ((s.squadQueue && s.squadQueue.length) || s.squadLeft > 0) {
@@ -513,6 +516,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
       for (const uType of rem) {
         const bounty = Math.round((INVADERS[uType]?.bounty || 6) * g.diff.goldMul);
         addGold(g, bounty);
+        creditGold(g, sourceType, bounty);
         g.stats.slain++;
         if (g.stats.slainByType && g.stats.slainByType[uType] !== undefined) {
           g.stats.slainByType[uType]++;

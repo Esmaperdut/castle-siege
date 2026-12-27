@@ -238,6 +238,13 @@ h3 { font-size: 2rem; }
 .end-meta { display: flex; flex-wrap: wrap; gap: .3rem 2.2rem; margin-top: 1rem; color: var(--faint); }
 .end-chip b { font-weight: 600; color: var(--text); }
 .end-panel .wr-h { padding-top: 1.6rem; margin-bottom: 1.1rem; border-top: 1px solid var(--line); }
+.earners .troop { width: 10.4rem; }
+.earners .troop span { display: block; }
+.earners .good { color: var(--good); }
+.earners .bad { color: var(--bad); }
+.earners { margin-bottom: 1.8rem; }
+#endStats { grid-template-columns: repeat(7, auto); }
+.end-actions .match-id { margin: 0 0 0 auto; }
 .end-actions { display: flex; gap: 1rem; margin-top: 2.4rem; }
 
 .sound-mark { position: absolute; left: 2rem; top: 10rem; z-index: 60; padding: .4rem 1.2rem; font-weight: 600; background: var(--plate); border: 1px solid var(--gold); pointer-events: none; }
