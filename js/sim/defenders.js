@@ -1604,6 +1604,7 @@ function doRepair(g, d, seg) {
   }
 }
 
+/** Oil is tipped off a wall: the thickest press below or before him, or an engine at the wall's foot. */
 function findOilCluster(g, d, oilCfg) {
   let n = 0;
   let sx = 0;
@@ -1613,7 +1614,6 @@ function findOilCluster(g, d, oilCfg) {
 
   g.invaderGrid.forEachInRadius(d.x, d.y, oilCfg.triggerRange, (inv) => {
     if (n >= 6 || inv.insideTower || inv.layer === 2) return;
-    if (d.layer === 0 && inv.layer !== 0) return;
     const dd = dist(d.x, d.y, inv.x, inv.y);
     n++;
     sx += inv.x;
@@ -1630,14 +1630,14 @@ function findOilCluster(g, d, oilCfg) {
     if (s.state !== 'docked' && s.state !== 'attack') continue;
     const sp = siegeStrikePoint(s);
     const dd = Math.min(dist(d.x, d.y, s.x, s.y), dist(d.x, d.y, sp.x, sp.y));
-    if (dd <= bestEngD && (d.layer === 1 || s.kind === 'ram' || s.kind === 'tower')) {
+    if (dd <= bestEngD) {
       bestEngD = dd;
       bestEngine = { x: s.x, y: s.y, count: 1 };
     }
   }
   if (bestEngine) return bestEngine;
 
-  if (d.layer === 1 && nearest) return { x: nearest.x, y: nearest.y, count: 1 };
+  if (nearest) return { x: nearest.x, y: nearest.y, count: 1 };
   return null;
 }
 
@@ -1750,7 +1750,7 @@ export function updateDefender(g, d, dt) {
   const cfg = d.cfg;
   const range = effectiveRange(g, d);
 
-  if (cfg.oil) {
+  if (cfg.oil && d.layer === 1) { // no oil on level ground: in a yard he has his halberd
     d.oilCd -= dt * (d.buffed ? d.buffRate : 1);
     if (d.oilCd <= 0) {
       const cluster = findOilCluster(g, d, cfg.oil);

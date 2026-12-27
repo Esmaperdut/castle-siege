@@ -140,8 +140,8 @@ export const DEFENDERS = {
     id: 'defender_halberdier', hotkey: '4', name: 'Halberdier', cost: 85,
     hp: 165, dmg: 26, range: 36, atkDur: 1.40, ranged: false, cleave: 2,
     antiSiege: 2.2,
-    oil: { cd: 7.5, dmg: 24, radius: 54, triggerCount: 2, triggerRange: 92, beneathRange: 74 },
-    blurb: 'Zone anti-siege (2.2x) + cleave & boiling oil. Patrols assigned wall/courtyard to smash ladders, towers & rams.',
+    oil: { cd: 6, dmg: 24, radius: 54, triggerCount: 2, triggerRange: 92, beneathRange: 74 },
+    blurb: 'Zone anti-siege (2.2x) + cleave: smashes ladders, towers & rams. On a wall he also pours boiling oil on whoever is below.',
   },
   defender_mason: {
     id: 'defender_mason', hotkey: '5', name: 'Castle Mason', cost: 150,

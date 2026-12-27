@@ -1000,7 +1000,7 @@ function drawRangePreview(ctx, g, uiState) {
           'rgba(121, 201, 106, 0.85)', 'rgba(121, 201, 106, 0.10)',
           `${cfg.name.toUpperCase()} REPAIR · ${cfg.repairRange}px`, [6, 5], active.alpha, t,
         );
-      } else if (cfg.oil) {
+      } else if (cfg.oil && active.layer === 1) {
         drawSingleRangeRing(
           ctx, active.x, active.y, cfg.oil.triggerRange,
           'rgba(245, 158, 11, 0.82)', 'rgba(245, 158, 11, 0.08)',
@@ -1031,7 +1031,7 @@ function drawRangePreview(ctx, g, uiState) {
         drawSingleRangeRing(ctx, d.x, d.y, r, 'rgba(125, 211, 252, 0.45)', null, null, [6, 6], 0.85, t);
       } else if (cfg.repair) {
         drawSingleRangeRing(ctx, d.x, d.y, cfg.repairRange, 'rgba(121, 201, 106, 0.42)', null, null, [5, 6], 0.85, t);
-      } else if (cfg.oil) {
+      } else if (cfg.oil && d.layer === 1) {
         drawSingleRangeRing(ctx, d.x, d.y, cfg.oil.triggerRange, 'rgba(245, 158, 11, 0.42)', null, null, [5, 6], 0.85, t);
       }
     }
