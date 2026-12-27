@@ -14,7 +14,7 @@ import { clamp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } fro
 import { emitBurst, emitPopup } from '../particles.js';
 import {
   nid, sfxAt, bark, getSegment, getSlot, getSiege, getRoad, resolveRoad,
-  registerInvader, setFacing,
+  registerInvader, setFacing, getInvader,
   nearestLiveKeep, reachBonus, noteMeleeHit,
 } from './state.js';
 import {
@@ -42,7 +42,7 @@ import { updateBonePile } from './undead.js';
 import { mourn } from './funeral.js';
 import { flowToward } from './flow.js';
 import { ringHasRoom, ringRadius, takeRoom, leaveRoom } from './slots.js';
-import { wayToFoe, wayToPlace, wayToHold } from './crowd.js';
+import { wayToFoe, wayToPlace, wayToHold, wayInCost } from './crowd.js';
 import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
 import { LILY_UNIT_TYPES } from '../lilyMeta.js';
 import { DWARF_UNIT_TYPES } from '../dwarfMeta.js';
@@ -361,11 +361,45 @@ export function invaderIsKeepRush(g, inv) {
 // climbing it, queued at its foot or walking to it. The rest keep to their own target, so a
 // ladder that docks no longer drags a whole gate mob off and back again when it falls.
 const ASCENT_WINDOW = 10;
-function ascentCap(s) {
-  const lift = s.kind === 'tower' ? (SIEGE.tower.capacity || 3) : (s.capacity || 2);
-  const dur = s.kind === 'tower' ? SIEGE.tower.stairClimb + SIEGE.tower.bridgeWalk : (s.climbDur || SIEGE.ladder.climbDur);
-  return Math.ceil(lift * ASCENT_WINDOW / dur);
+/** How many climb it at once, and how long each takes to the top. */
+const lifts = (s) => (s.kind === 'tower' ? SIEGE.tower.capacity || 3 : s.capacity || 2);
+const climbTime = (s) => (s.kind === 'tower' ? SIEGE.tower.stairClimb + SIEGE.tower.bridgeWalk : s.climbDur || SIEGE.ladder.climbDur);
+const ascentCap = (s) => Math.ceil(lifts(s) * ASCENT_WINDOW / climbTime(s));
+/** s between one man off the ground on this engine and the next. */
+const liftTime = (s) => climbTime(s) / lifts(s);
+/** s till `inv` is at the hold by way of engine `s`: the walk to it, those before him there, the climb, and on from the top. */
+function timeUp(g, inv, s, walk, before) {
+  const slot = getSlot(g, s.slotId), k = invKeep(g, inv), v = Math.max(20, inv.speed);
+  return walk / v + before * liftTime(s) + climbTime(s) + rectDist(slot.rampartPt.x, slot.rampartPt.y, k) * 1.3 / v;
 }
+/** ... and by the gaps on foot. */
+const timeIn = (g, inv) => (g.breached.size && !intactInnerGate(g) ? wayInCost(g, inv, invKeep(g, inv)) / Math.max(20, inv.speed) : Infinity);
+
+/** To the gaps, on foot: his wall is the nearest that is down. */
+function takeGap(g, inv) {
+  let best = null, bd = Infinity;
+  for (const q of breachedSegs(g)) { const d = q.inner ? Infinity : rectDist(inv.x, inv.y, q); if (d < bd) { bd = d; best = q; } }
+  if (!best) return false;
+  inv.segId = best.id; inv._navPath = null; inv.ladderId = null; inv.waitClimb = false; inv.seekCd = 8;
+  return true;
+}
+
+const SOONER = 2; // s another way must save to leave the queue he is in
+/** One waiting at an engine's foot, once a second: is there a sooner way by now? Then he leaves for it. */
+function leavesQueue(g, inv, s) {
+  if (g.time < (inv._thinkT ?? 0)) return false;
+  inv._thinkT = g.time + 1;
+  const here = timeUp(g, inv, s, 0, Math.max(0, lineAt(g, s).indexOf(inv.id)) + s.climberIds.length * 0.5);
+  if (timeIn(g, inv) + SOONER < here) return takeGap(g, inv);
+  const other = inv.role === 'archer' ? null : findClimbableAscent(g, inv, null, ASCENT_RADIUS, s.id);
+  if (!other) return false;
+  const p = getSlot(g, other.slotId).groundPt;
+  if (timeUp(g, inv, other, dist(inv.x, inv.y, p.x, p.y), ascentTakers(g).get(other.id) || 0) + SOONER >= here) return false;
+  inv.ladderId = null; inv.waitClimb = false; inv._thinkT = g.time + 5;
+  takeAscent(g, inv, other);
+  return true;
+}
+
 const ASCENT_RADIUS = 260; // how far a wall attacker looks for a docked ladder or tower
 const isStriking = (u) => u.attacking && u.dbg === 'hack';
 // wall attackers not striking (waiting, back row, walking up): first in line for a ladder
@@ -428,7 +462,7 @@ function takeAscent(g, inv, s) {
   inv._ascentAt = g.time;
 }
 
-function findClimbableAscent(g, inv, seg, radius = 180) {
+function findClimbableAscent(g, inv, seg, radius = 180, not = null) {
   if (inv.cfg && inv.cfg.noClimb) return null;
   const takers = ascentTakers(g);
   // one striking its wall goes last: only where the free attackers near the foot can't fill it
@@ -437,7 +471,7 @@ function findClimbableAscent(g, inv, seg, radius = 180) {
   let best = null;
   let bestScore = Infinity;
   for (const s of g.sieges) {
-    if (!climbableNow(g, s)) continue;
+    if (s.id === not || !climbableNow(g, s)) continue;
     const isBridge = s.kind === 'tower';
     const slot = getSlot(g, s.slotId);
     if (!slot) continue;
@@ -451,7 +485,7 @@ function findClimbableAscent(g, inv, seg, radius = 180) {
     if (walk.ok) dd = walk.dist;
     if (dd > radius) continue;
     // nearer, at its own wall, a bridge, and with fewer already making for it
-    const score = dd - (seg && s.segId === seg.id ? 90 : 0) - (isBridge ? 20 : 0) + n * 25;
+    const score = dd - (seg && s.segId === seg.id ? 90 : 0) - (isBridge ? 20 : 0) + n * liftTime(s) * inv.speed;
     if (score < bestScore) { bestScore = score; best = s; }
   }
   return best;
@@ -465,6 +499,12 @@ export function startClimb(g, inv, ladder) {
   inv.insideTower = ladder.kind === 'tower';
   inv.attacking = false;
   ladder.climberIds.push(inv.id);
+}
+
+/** Those waiting at an engine's foot, first come first. */
+export function lineAt(g, s) {
+  s.line = (s.line || []).filter((id) => { const u = getInvader(g, id); return u && u.state !== 'death' && !u.remove && u.ladderId === s.id && u.waitClimb; });
+  return s.line;
 }
 
 function ladderQueueSpot(g, ladder, inv) {
@@ -485,11 +525,13 @@ function joinOrQueueLadder(g, inv, ladder, dt) {
   const slot = getSlot(g, ladder.slotId);
   const gp = slot ? slot.groundPt : { x: ladder.x, y: ladder.y };
   if (dist(inv.x, inv.y, gp.x, gp.y) >= 30) return false;
-  const cap = ladder.kind === 'tower' ? (SIEGE.tower.capacity || 3) : (ladder.capacity || 2);
-  if (ladder.climberIds.length < cap) {
+  const cap = lifts(ladder);
+  const line = lineAt(g, ladder);
+  if (ladder.climberIds.length < cap && !line.length) {
     startClimb(g, inv, ladder);
     return true;
   }
+  line.push(inv.id);
   inv.dbg = 'ladder-queue';
   inv.ladderId = ladder.id;
   inv.waitClimb = true;
@@ -1275,14 +1317,17 @@ export function updateInvader(g, inv, dt) {
       if (inv.waitClimb) {
         const slot = getSlot(g, ladder.slotId);
         const gp = slot ? slot.groundPt : { x: ladder.x, y: ladder.y };
-        const cap = ladder.kind === 'tower' ? (SIEGE.tower.capacity || 3) : (ladder.capacity || 2);
-        if (ladder.climberIds.length < cap && dist(inv.x, inv.y, gp.x, gp.y) < 36) {
+        const cap = lifts(ladder);
+        // (the first of those near enough to step onto it: one shut out further back holds nobody up)
+        const first = lineAt(g, ladder).find((id) => { const u = getInvader(g, id); return dist(u.x, u.y, gp.x, gp.y) < 36; }) === inv.id;
+        if (first && ladder.climberIds.length < cap && dist(inv.x, inv.y, gp.x, gp.y) < 36) {
           inv.waitClimb = false;
           inv._queueWalk = false;
           startClimb(g, inv, ladder);
         } else {
           // (its turn, and still a step off: up to the foot of it)
-          const turn = ladder.climberIds.length < cap;
+          if (leavesQueue(g, inv, ladder)) return;
+          const turn = first && ladder.climberIds.length < cap;
           const qSpot = turn ? gp : ladderQueueSpot(g, ladder, inv);
           const qd = dist(inv.x, inv.y, qSpot.x, qSpot.y);
           const wantWalk = turn || (inv._queueWalk ? qd > 5 : qd > 14);
@@ -1601,6 +1646,12 @@ export function updateInvader(g, inv, dt) {
     ascent = null;
     inv.seekCd = Math.max(inv.seekCd || 0, 3);
     if (inv._ascentSeg && !g.breached.has(inv._ascentSeg)) { inv.segId = inv._ascentSeg; inv._navPath = null; return hackWall(g, inv, getSegment(g, inv.segId), dt, true); }
+  }
+  // by a gap, if that is the sooner way
+  if (ascent && g.breached.size && g.time >= (inv._thinkT ?? 0)) {
+    inv._thinkT = g.time + 1;
+    const p = getSlot(g, ascent.slotId).groundPt;
+    if (timeIn(g, inv) + SOONER < timeUp(g, inv, ascent, dist(inv.x, inv.y, p.x, p.y), Math.max(0, (ascentTakers(g).get(ascent.id) || 0) - 1)) && takeGap(g, inv)) return;
   }
   if (ascent) {
     if (joinOrQueueLadder(g, inv, ascent, dt)) return;

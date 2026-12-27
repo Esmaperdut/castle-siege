@@ -19,7 +19,7 @@ import {
   engineSolidAt, engineAdvance, invaderNavigateTo, isOnBattlefield, ENGINE_RADIUS,
 } from './movement.js';
 import { tickAttack, destroySiege, damageSegment } from './combat.js';
-import { spawnInvader, startClimb } from './invaders.js';
+import { lineAt, spawnInvader, startClimb } from './invaders.js';
 import { findInvaderPath } from './nav.js';
 import { worthClimbing } from './walkways.js';
 import { updateCannon, addCrew, nextWall } from './dwarfs.js';
@@ -130,7 +130,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       s.climberIds.splice(s.climberIds.indexOf(id), 1);
     }
   }
-  if (worth) g.invaderGrid.forEachInRadius(gp.x, gp.y, boardRadius, (inv) => {
+  if (worth && !lineAt(g, s).length) g.invaderGrid.forEachInRadius(gp.x, gp.y, boardRadius, (inv) => {
     if (s.climberIds.length >= capacity) return;
     if (inv.layer !== 0 || inv.climbing || inv.descending || inv.ladderId) return;
     if (inv.cfg && inv.cfg.noClimb) return;

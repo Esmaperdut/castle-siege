@@ -219,6 +219,12 @@ export function wayToHold(g, u, k) {
   return way;
 }
 
+/** Px to hold `k` by the gaps for `u` where it stands, those in the way counted; Infinity with no way in. */
+export function wayInCost(g, u, k) {
+  const f = holdField(g, u, k), c = f ? costAt(f, u.x, u.y) : INF;
+  return c >= INF ? Infinity : c;
+}
+
 const FOE_BOX = 110; // px round a foe its field covers
 
 /**
