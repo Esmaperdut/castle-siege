@@ -40,7 +40,8 @@ const LOOK = 0.5;     // s between looks at where its prey has gone
 const smooth = (k) => k * k * (3 - 2 * k);
 
 const alive = (d) => d && !d.remove && !d.dead && d.state !== 'death';
-const landing = (u, g) => g.time - (u.landT ?? -9) < LANDED;
+/** Just down: it folds its wings, and stands where it landed. */
+export const folding = (g, u) => g.time - (u.landT ?? -9) < LANDED;
 
 /** The one it goes for: the nearest on its floor, bowmen first if it hunts them, not one another already flies at. */
 function prey(g, u, skip = null) {
@@ -161,7 +162,7 @@ export function updateFlight(g, u, dt) {
   const fly = u.cfg.fly;
   if (!fly) return false;
   if (!u.air) {
-    if (landing(u, g)) { u.state = 'idle'; return true; }
+    if (folding(g, u)) { u.state = 'idle'; return true; }
     if (u.climbing || u.descending || u.ladderId || u.towerId) return false;
     if (!u.routing) {
       if (g.time < (u._flyAt || 0) || (fly.reach && !u.entered && !u.land)) return false;
@@ -229,8 +230,8 @@ export function updateFlight(g, u, dt) {
 }
 
 function land(g, u, fly) {
-  // (a step short of its spot it may hang over the side of a narrow walk: then on the very spot)
-  if (u.air.floor === 1 && besideDrop(g.castle, u.x, u.y) < onFeet(u)) { u.x = u.air.to.x; u.y = u.air.to.y; }
+  // on the very spot, where there is room for it, and at rest there: the crowd gives way, not it
+  u.x = u._x0 = u.air.to.x; u.y = u._y0 = u.air.to.y;
   u.layer = u.air.floor;
   u.land = null; // (its order is carried out)
   u.air = null;
