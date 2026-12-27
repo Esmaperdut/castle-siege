@@ -109,6 +109,20 @@ function breachPassBox(g, seg) {
   return p;
 }
 
+/** The castle as `u`'s feet know it: to the Commander the floor of every gap, out to the wall's outer face, is floor too. */
+export function floorOf(g, u) {
+  if (u !== g.commander || !g.breached || !g.breached.size) return g.castle;
+  const c = g._floor;
+  if (c && c.tick === g.tick && c.size === g.breached.size) return c.castle;
+  const gaps = breachedSegs(g).filter((s) => !s.inner && !s.corner).map((s) => {
+    const p = breachPassBox(g, s), d = s.approachDir;
+    const x0 = d === 'right' ? s.x : p.x0, x1 = d === 'left' ? s.x + s.w : p.x1, y0 = d === 'down' ? s.y : p.y0, y1 = d === 'up' ? s.y + s.h : p.y1;
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  });
+  g._floor = { tick: g.tick, size: g.breached.size, castle: Object.assign(Object.create(g.castle), { gaps }) };
+  return g._floor.castle;
+}
+
 export function isReachableGroundInvader(g, x, y) {
   return inCourtyard(g, x, y) || isInBreachGap(g, x, y, 2);
 }

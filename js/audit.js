@@ -377,7 +377,7 @@ export function createCombatTracker(windowSecs = 6) {
         if (inv.dbg !== 'hack') continue;
         const cx = seg.x + seg.w * 0.5;
         const cy = seg.y + seg.h * 0.5;
-        if (Math.hypot(inv.x - cx, inv.y - cy) < 90) pressing++;
+        if (inv.segId ? inv.segId === seg.id : Math.hypot(inv.x - cx, inv.y - cy) < 90) pressing++;
       }
       // Damage dealt inside this window — even if a mason repaired it straight
       // back — means the swings are landing. Only an untouched section while

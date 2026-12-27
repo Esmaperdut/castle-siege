@@ -634,7 +634,7 @@ try {
       keepFlank = sb.hp < sbHp0 && !keepTouchedWhileSbAlive && g.ejectCount === 0 && viol3.length === 0;
     }
 
-    // 4. Crowd spread: 8 raiders on road_w fan out along west_wall with separation
+    // 4. Crowd spread: 8 raiders on road_w fan out along the west wall with separation
     let crowdSpread = false;
     const viol4 = [];
     {
@@ -645,7 +645,7 @@ try {
         const r = A.spawnInvader(g, 'invader_raider', 'road_w', 'assault');
         if (r) raiders.push(r);
       }
-      const wwHp0 = g.segmentHp.west_wall;
+      const wwHp0 = (g.segmentHp.W286 + g.segmentHp.W360);
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       for (let t = 0; t < 18; t += DT) {
         A.stepGameSeconds(g, DT);
@@ -663,7 +663,7 @@ try {
         sumNN += minD;
       }
       const avgNN = alive.length > 1 ? sumNN / alive.length : 0;
-      crowdSpread = g.segmentHp.west_wall < wwHp0 && distinct >= 6 && avgNN > 5 && g.ejectCount === 0 && viol4.length === 0;
+      crowdSpread = (g.segmentHp.W286 + g.segmentHp.W360) < wwHp0 && distinct >= 6 && avgNN > 5 && g.ejectCount === 0 && viol4.length === 0;
     }
 
     // 5. Ironcrag cross-keep Mason: stationed on NW tower (layer 1), repairs east_gate
@@ -817,7 +817,7 @@ try {
         && invMeanSpd >= 44.5 && invMeanSpd <= 55; // invaders climb at exactly 45: the mean lands on the bound
     }
 
-    // 4. Breach under unit: Commander + Shieldbearer on west_wall evacuate safely when it collapses
+    // 4. Breach under unit: Commander + Shieldbearer on the west wall evacuate safely when it collapses
     let breachUnderUnit = false;
     const violE = [];
     {
@@ -829,7 +829,7 @@ try {
       const sb = g.defenders.find((d) => d.type === 'defender_shieldbearer');
       sb.route = []; sb.x = 423; sb.y = 360; sb.layer = 1;
       sb.postX = 423; sb.postY = 360; sb.postLayer = 1;
-      A.damageSegment(g, 'west_wall', 9999);
+      A.damageSegment(g, 'W286', 9999); A.damageSegment(g, 'W360', 9999);
       const cStartY = g.commander.y;
       g.input.up = true;
       for (let t = 0; t < 1.5; t += DT) {
@@ -886,7 +886,7 @@ try {
       const hp0 = sb.hp;
       for (let t = 0; t < 10; t += DT) A.stepGameSeconds(g, DT);
       const blockedIntact = sb.hp === hp0;
-      A.damageSegment(g, 'west_wall', 9999);
+      A.damageSegment(g, 'W286', 9999); A.damageSegment(g, 'W360', 9999);
       for (let t = 0; t < 6; t += DT) A.stepGameSeconds(g, DT);
       const shotThroughBreach = sb.hp < hp0;
       archerWallOcclusion = blockedIntact && shotThroughBreach;
@@ -1821,7 +1821,7 @@ try {
       offScreenTargetingBlocked = noOffScreenDamage && hitOnceEntered;
     }
 
-    // 3. Archer skirmish spacing: 8 archers firing at west_wall keep readable firing ranks
+    // 3. Archer skirmish spacing: 8 archers firing at the west wall keep readable firing ranks
     let archerSkirmishSpacing = false;
     let archerStats = null;
     const violA = [];
@@ -1854,10 +1854,10 @@ try {
     let footStats = {};
     const violF = [];
     {
-      // (a) 10 raiders hacking west_wall
+      // (a) 10 raiders hacking the west wall
       const gw = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 806 });
       gw.director.nextTrickle = 1e9; gw.director.pending.length = 0;
-      const ww0 = gw.segmentHp.west_wall;
+      const ww0 = (gw.segmentHp.W286 + gw.segmentHp.W360);
       const wRaiders = [];
       for (let i = 0; i < 10; i++) wRaiders.push(A.spawnInvader(gw, 'invader_raider', 'road_w', 'assault'));
       const idleW = A.idleTracker(3), combatW = A.combatTracker(6);
@@ -1868,7 +1868,7 @@ try {
       }
       const wallAlive = wRaiders.filter((u) => !u.remove && u.state !== 'death');
       const wallSt = nnStats(wallAlive);
-      const wallOk = gw.segmentHp.west_wall < ww0 && wallAlive.length === 10 && wallSt.avgNN >= 14 && wallSt.minNN >= 9 && gw.ejectCount === 0;
+      const wallOk = (gw.segmentHp.W286 + gw.segmentHp.W360) < ww0 && wallAlive.length === 10 && wallSt.avgNN >= 14 && wallSt.minNN >= 9 && gw.ejectCount === 0;
 
       // (b) 5 raiders fighting a high-HP courtyard Shieldbearer
       const gm = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 807 });
@@ -2258,6 +2258,7 @@ try {
       g.gold = 99999;
       const seg = g.castle.segments.find((s) => s.kind === 'gate');
       A.damageSegment(g, seg.id, 9999);
+      for (const q of g.castle.segments) if (q !== seg) g.segmentHp[q.id] = q.maxHp; // (its fall cracks the walls beside it: not what is timed here)
       const isVert = seg.w < seg.h;
       const baseX = isVert ? (seg.x < 640 ? seg.x + seg.w + 10 : seg.x - 10) : seg.x + seg.w * 0.5;
       const baseY = isVert ? seg.y + seg.h * 0.5 : (seg.y < 360 ? seg.y + seg.h + 10 : seg.y - 10);

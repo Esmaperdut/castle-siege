@@ -7,7 +7,7 @@ import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
   isOnCourtyardFloor, isOnRampartSurface, pointInRect,
   getZoneAt, getZoneById, isPointInZone, inClosedGate, waterSpeedMul, hasSplitGround, groundZoneBelow,
-  musterPointOf,
+  musterPointOf, inBreachCut,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf, partOf } from '../config.js';
@@ -1346,7 +1346,8 @@ function safeWork(g, seg) {
   const p = innerFacePoint(seg), yard = courtSide(g, seg.entryPoint.x, seg.entryPoint.y);
   return workClear(g, seg.id, (u, begun) => {
     // (a south wall's face hangs below it: those at its foot stand further out)
-    if (open && pointInRectPad(u.x, u.y, seg, !begun ? WORK_CLEAR : seg.approachDir === 'up' ? 24 : 12)) return true;
+    const pad = !begun ? WORK_CLEAR : seg.approachDir === 'up' ? 24 : 12;
+    if (open && (pointInRectPad(u.x, u.y, seg, pad) || (seg.corner && inBreachCut(seg, u.x, u.y, pad)))) return true;
     return (seg.inner ? courtSide(g, u.x, u.y) === yard : u.inCourt)
       && dist(u.x, u.y, p.x, p.y) < (begun ? WORK_LEAVE : WORK_CLEAR);
   });
@@ -1544,9 +1545,11 @@ function doRepair(g, d, seg) {
     g.rebuildProgress[seg.id] = nextProg;
     g.stats.repairs++;
 
-    // (our own men walk through an inner gate: the last plank waits till they are out of it)
-    const inGap = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && pointInRectPad(u.x, u.y, seg, 6);
-    if (nextProg < shut || ((seg.inner || seg.corner) && (inGap(g.commander) || g.defenders.some(inGap)))) {
+    // (our own men walk through an inner gate, and the Commander through any gap: the last plank waits till they are out of it)
+    const inGap = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && (pointInRectPad(u.x, u.y, seg, 6) || (seg.corner && inBreachCut(seg, u.x, u.y, 6)));
+    const him = nextProg >= shut && inGap(g.commander);
+    if (him && g.time > (g._asideT || 0)) { g._asideT = g.time + 3; emitPopup(g.fx, g.commander.x, g.commander.y - 40, 'THE MASONS WAIT FOR YOU', '#7dd3fc', 12, { priority: true }); }
+    if (nextProg < shut || him || (seg.inner && g.defenders.some(inGap))) {
       emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });
       sfxAt(g, np, 'hammerTap');
       return;

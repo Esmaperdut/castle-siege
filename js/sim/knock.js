@@ -3,7 +3,7 @@
 import { resolveDefenderMovement, isOnCourtyardFloor, isOnRampartSurface, besideDrop } from '../castles.js';
 import { bodyRadius } from '../config.js';
 import { emitBurst } from '../particles.js';
-import { crowdMayPlace, invaderSolidAt, layer1Walkable, inCourtyard } from './movement.js';
+import { crowdMayPlace, invaderSolidAt, layer1Walkable, inCourtyard, floorOf } from './movement.js';
 import { endAttack } from './combat.js';
 
 const KNOCK_S = 0.4; // s it takes, fast at first
@@ -36,7 +36,7 @@ export function throwAside(g, u, those) {
     const r = bodyRadius(d);
     const floor = isInvader(g, d)
       ? (x, y) => (d.layer === 1 ? layer1Walkable(g, x, y) && besideDrop(g.castle, x, y) >= r : !invaderSolidAt(g, x, y) && inCourtyard(g, x, y) === inCourtyard(g, u.x, u.y))
-      : (x, y) => (d.layer === 1 ? isOnRampartSurface(g.castle, x, y, g.breached, 5) : isOnCourtyardFloor(g.castle, x, y, 8));
+      : (x, y) => (d.layer === 1 ? isOnRampartSurface(g.castle, x, y, g.breached, 5) : isOnCourtyardFloor(floorOf(g, d), x, y, 8));
     const a0 = Math.atan2(d.y - u.y, d.x - u.x);
     let best = null, bs = Infinity;
     for (let far = R + r + 4; far < R + r + 40; far += 7) {
@@ -70,7 +70,7 @@ export function stepKnocks(g, dt) {
       if (crowdMayPlace(g, d, x, y)) { d.x = x; d.y = y; } else if (crowdMayPlace(g, d, x, d.y)) d.x = x; else if (crowdMayPlace(g, d, d.x, y)) d.y = y;
       continue;
     }
-    const to = resolveDefenderMovement(g.castle, d.x, d.y, d.layer, x, y, g.breached);
+    const to = resolveDefenderMovement(floorOf(g, d), d.x, d.y, d.layer, x, y, g.breached);
     if (to.layer === d.layer) { d.x = to.x; d.y = to.y; }
   }
   g.knocks = g.knocks.filter((k) => k.t < KNOCK_S);

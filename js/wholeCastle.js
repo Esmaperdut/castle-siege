@@ -6,8 +6,8 @@
 //   bays     the curtain between two corners, cut into stretches of about BAY px;
 //   corners  a tower with the stair in it and the bit of wall on both sides, one piece. When it
 //            falls the castle itself changes (no tower, no stair, a shorter wall, open ground).
+// js/castles.js has it made for every castle marked `whole`; its plan there names only the gates.
 // A match gets its own copy of the castle, as that changes under it.
-import { CASTLES, CASTLE_LIST, prepareCastle } from './castles.js';
 
 const BAY = 74;
 const HP_PER_PX = 8.5;     // (a plain curtain wall has 6.3: 760 on 120 px. There are twelve pieces to hold here, not four)
@@ -32,18 +32,10 @@ function cornerFoot(o, T, n, w, wx, wy) {
   return [{ x: w ? o.x : o.x + o.w - wx, y: n ? o.y : o.y + o.h - T, w: wx, h: T }, { x: w ? o.x : o.x + o.w - T, y: n ? o.y : o.y + o.h - wy, w: T, h: wy }];
 }
 
-/** The piece of wall an engine's place stands at: it goes when that piece falls. */
-function pieceAt(c, { side, rampartPt: p }) {
-  const off = (s) => Math.min(...(s.corner ? s.corner.foot : [s]).map((r) => Math.hypot(Math.max(r.x - p.x, 0, p.x - r.x - r.w), Math.max(r.y - p.y, 0, p.y - r.y - r.h))));
-  return c.segments.filter((s) => s.side === side || s.corner).reduce((a, b) => (off(a) <= off(b) ? a : b));
-}
-
 /** A square castle with four corner towers, all of it breakable. */
-export function whole(base, id, name, subtitle) {
-  const c = structuredClone(base);
-  Object.assign(c, { id, name, subtitle, whole: true, description: 'Every wall and every tower of it can fall.' });
+export function makeWhole(c) {
   const o = c.outerRect, k = c.courtyard, T = c.wallThickness;
-  c.segments = c.segments.filter((s) => s.kind === 'gate');
+  c.dockSlots = []; // one at each bay, for ladders or a siege tower; the corners have a stair behind them, and are for the rams
   // corners: as far along both walls as the stair in them reaches
   for (const t of c.towers) {
     const n = t.y < k.y + k.h / 2, w = t.x < k.x + k.w / 2, at = (n ? 'N' : 'S') + (w ? 'W' : 'E');
@@ -63,7 +55,10 @@ export function whole(base, id, name, subtitle) {
     for (let i = 0; i < n; i++) {
       const p = a + i * len;
       const r = horiz ? { x: p, y: side === 'N' ? o.y : o.y + o.h - T, w: len, h: T } : { x: side === 'W' ? o.x : o.x + o.w - T, y: p, w: T, h: len };
-      c.segments.push({ id: `${side}${Math.round(p)}`, name: `${SIDES[side].word} Wall`, kind: 'wall', side, ...r, maxHp: Math.round(len * HP_PER_PX), approachDir: SIDES[side].dir, ...points(side, r.x, r.y, r.w, r.h) });
+      const id = `${side}${Math.round(p)}`, at = points(side, r.x, r.y, r.w, r.h);
+      c.segments.push({ id, name: `${SIDES[side].word} Wall`, kind: 'wall', side, ...r, maxHp: Math.round(len * HP_PER_PX), approachDir: SIDES[side].dir, ...at });
+      const foot = { N: { y: o.y - 30 }, S: { y: o.y + o.h + 30 }, W: { x: o.x - 30 }, E: { x: o.x + o.w + 30 } }[side];
+      c.dockSlots.push({ id: `at_${id}`, side, approachDir: SIDES[side].dir, types: ['ladder', 'tower'], groundPt: { ...at.dockPoint, ...foot }, rampartPt: { ...at.rampartPoint }, segmentId: id });
     }
   };
   for (const side of ['N', 'S']) {
@@ -71,21 +66,10 @@ export function whole(base, id, name, subtitle) {
     run(side, o.x + reach, g.x); run(side, g.x + g.w, o.x + o.w - reach);
   }
   for (const side of ['W', 'E']) run(side, o.y + reach, o.y + o.h - reach);
-  for (const sl of c.dockSlots) sl.segmentId = pieceAt(c, sl).id;
   // the wall as its four strips and the yard: a corner can be taken out of it
   c.outerRects = [{ ...k, yard: true }, ...c.ramparts.map(({ x, y, w, h }) => ({ x, y, w, h }))];
   c.courtyardRects = [{ ...k }];
   for (const r of c.approachRoads) { const s = c.segments.filter((q) => q.side === r.side).reduce((a, b) => (Math.hypot(a.dockPoint.x - r.waypoints.at(-1).x, a.dockPoint.y - r.waypoints.at(-1).y) <= Math.hypot(b.dockPoint.x - r.waypoints.at(-1).x, b.dockPoint.y - r.waypoints.at(-1).y) ? a : b)); r.targetSegment = s.id; }
-  return c;
-}
-
-/** This match's own copy. */
-export function ownCopy(castle) {
-  const c = structuredClone(CASTLES[castle.id]);
-  delete c.zones; delete c.zoneById; delete c.ladderSpots;
-  prepareCastle(c);
-  for (const sp of c.ladderSpots) sp.segmentId = pieceAt(c, sp).id; // (the two of a pair may stand at two pieces)
-  c.plan = { towers: c.towers, stairs: c.stairs, ramparts: c.ramparts.map((r) => ({ ...r })), courtyardRects: c.courtyardRects, zoneTowers: c.zones.map((z) => z.towerIds) };
   return c;
 }
 
@@ -112,8 +96,3 @@ export function standing(castle, ruins) {
   }
   castle.outerRects = [castle.outerRects[0], ...castle.ramparts.map(({ x, y, w, h }) => ({ x, y, w, h }))];
 }
-
-const open = whole(CASTLES.stonekeep, 'openkeep', 'Stonekeep, Unbound', 'Every stone can fall');
-CASTLES.openkeep = open;
-delete open.zones; delete open.zoneById; delete open.ladderSpots;
-CASTLE_LIST.push(prepareCastle(open));

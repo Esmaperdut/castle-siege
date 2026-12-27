@@ -2,8 +2,7 @@
 // Game state creation, O(1) entity/geometry registries, event helpers,
 // and frozen read-only debug snapshots.
 
-import { ownCopy } from '../wholeCastle.js';
-import { WORLD_W, WORLD_H, getCastle, getZoneAt, getKeeps, setClosedGates, inBreachCut } from '../castles.js';
+import { WORLD_W, WORLD_H, getCastle, ownCopy, getZoneAt, getKeeps, setClosedGates, inBreachCut } from '../castles.js';
 import { bakeAnyCastleBase } from '../artStyle.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS, SIEGE,

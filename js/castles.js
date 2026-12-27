@@ -2,6 +2,7 @@
 // Single source of truth for castle geometry, elevation layers, staircases,
 // watchtowers, breachable walls/gates, ladder/tower dock slots, and approach roads.
 // Canonical logical coordinate system: 1280 x 720.
+import { makeWhole } from './wholeCastle.js';
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
@@ -19,7 +20,7 @@ export const CASTLES = {
     id: 'stonekeep',
     name: 'Stonekeep Bastion',
     subtitle: 'Open Plains · Four-Front Square Fortress',
-    description: 'Balanced square stone keep on sun-baked plains. Broad 62px ramparts and four corner watchtowers guard straight roads from every compass point.',
+    description: 'Balanced square stone keep on sun-baked plains. Broad 62px ramparts and four corner watchtowers face straight roads from every side. Every wall and tower can fall, and be rebuilt.',
     biome: 'plains',
     seed: 20260701,
     hudSafeTop: 46,
@@ -54,7 +55,8 @@ export const CASTLES = {
       { id: 'stair_sw', x: 454, y: 434, w: 66, h: 66, ascendDir: 'left',  topPt: { x: 444, y: 516 }, botPt: { x: 506, y: 448 }, fan: { cx: 454, cy: 500, r: 66, a0: -Math.PI * 0.5,  a1: 0 } },
       { id: 'stair_se', x: 760, y: 434, w: 66, h: 66, ascendDir: 'right', topPt: { x: 836, y: 516 }, botPt: { x: 774, y: 448 }, fan: { cx: 826, cy: 500, r: 66, a0: Math.PI,         a1: Math.PI * 1.5 } },
     ],
-    // Breachable gates & curtain wall segments
+    // All of it can fall: js/wholeCastle.js cuts the rest of the wall into pieces and gives each its place for ladders
+    whole: true,
     segments: [
       {
         id: 'south_gate', name: 'South Main Gate', kind: 'gate', side: 'S',
@@ -74,33 +76,6 @@ export const CASTLES = {
         rampartPoint: { x: 640, y: 174 },
         hasTurrets: false,
       },
-      {
-        id: 'west_wall', name: 'West Curtain Wall', kind: 'wall', side: 'W',
-        x: 392, y: 300, w: 62, h: 120, maxHp: 760,
-        approachDir: 'right',
-        dockPoint: { x: 356, y: 360 },
-        entryPoint: { x: 470, y: 360 },
-        rampartPoint: { x: 408, y: 360 },
-      },
-      {
-        id: 'east_wall', name: 'East Curtain Wall', kind: 'wall', side: 'E',
-        x: 826, y: 300, w: 62, h: 120, maxHp: 760,
-        approachDir: 'left',
-        dockPoint: { x: 924, y: 360 },
-        entryPoint: { x: 810, y: 360 },
-        rampartPoint: { x: 872, y: 360 },
-      },
-    ],
-    // Dedicated docking slots for Assault Ladders and Siege Towers (cleanly spaced off corners/gates)
-    dockSlots: [
-      { id: 'n_left',  side: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 526, y: 128 }, rampartPt: { x: 526, y: 176 }, segmentId: 'north_gate' },
-      { id: 'n_right', side: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 754, y: 128 }, rampartPt: { x: 754, y: 176 }, segmentId: 'north_gate' },
-      { id: 'e_top',   side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 918, y: 284 }, rampartPt: { x: 870, y: 284 }, segmentId: 'east_wall' },
-      { id: 'e_bot',   side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 918, y: 436 }, rampartPt: { x: 870, y: 436 }, segmentId: 'east_wall' },
-      { id: 'w_top',   side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 362, y: 284 }, rampartPt: { x: 410, y: 284 }, segmentId: 'west_wall' },
-      { id: 'w_bot',   side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 362, y: 436 }, rampartPt: { x: 410, y: 436 }, segmentId: 'west_wall' },
-      { id: 's_left',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 522, y: 592 }, rampartPt: { x: 522, y: 544 }, segmentId: 'south_gate' },
-      { id: 's_right', side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 758, y: 592 }, rampartPt: { x: 758, y: 544 }, segmentId: 'south_gate' },
     ],
     // Enemy spawn lanes (roads from outside screen edge toward fortress)
     approachRoads: [
@@ -1303,8 +1278,9 @@ function absorbStubs(castle) {
 const LADDER_RISE = 48;   // ground point to rampart point, as on a wall
 const TOWER_LIP = 12;     // rampart point inside the tower's face
 const TOWER_PAIR_R = 36;  // a tower this wide (radius) takes a pair of ladders
+for (const c of CASTLE_LIST) if (c.whole) makeWhole(c);
 for (const c of CASTLE_LIST) placeTowerSlots(c);
-for (const c of CASTLE_LIST) absorbStubs(c);
+for (const c of CASTLE_LIST) if (!c.whole) absorbStubs(c);
 
 for (const c of CASTLE_LIST) buildCastleZones(c);
 
@@ -1357,7 +1333,7 @@ function ladderSpotFits(castle, slot, gp, rp) {
     if (Math.hypot(rp.x - t.x, rp.y - t.y) < t.r + 4) return false;
   }
   for (const seg of castle.segments || []) {
-    if (seg.inner || !seg.dockPoint) continue;
+    if (seg.inner || !seg.dockPoint || (castle.whole && seg.id === slot.segmentId)) continue; // (there it is a ram or ladders: siegeDirector.js)
     if (Math.hypot(gp.x - seg.dockPoint.x, gp.y - seg.dockPoint.y) < LADDER_CLEAR.ram) return false;
   }
   return true;
@@ -1441,7 +1417,14 @@ function buildLadderSpots(castle) {
 for (const c of CASTLE_LIST) buildLadderSpots(c);
 
 /** All that is worked out from a castle's plan, for one made later (js/wholeCastle.js). */
-export function prepareCastle(c) { placeTowerSlots(c); buildCastleZones(c); buildLadderSpots(c); return c; }
+/** A match's own copy of a castle that can fall whole: it changes under it. */
+export function ownCopy(castle) {
+  const { zones, zoneById, ladderSpots, ...rest } = castle, c = structuredClone(rest);
+  buildCastleZones(c);
+  buildLadderSpots(c);
+  c.plan = { towers: c.towers, stairs: c.stairs, ramparts: c.ramparts.map((r) => ({ ...r })), courtyardRects: c.courtyardRects, zoneTowers: c.zones.map((z) => z.towerIds) };
+  return c;
+}
 
 /** True when the castle splits its ground floor into several zones (Greyhorn Deep). */
 /**
@@ -1537,7 +1520,7 @@ export function getZoneAt(castle, x, y, layer, prevZoneId = null) {
   if (matches.length === 1) return matches[0];
 
   if (matches.length > 1) {
-    if (castle.outerRects) {
+    if (castle.outerRects && !castle.whole) { // (a whole castle is a plain square all the same)
       if (prevZoneId && matches.some((z) => z.id === prevZoneId)) {
         return matches.find((z) => z.id === prevZoneId);
       }
@@ -1639,6 +1622,12 @@ export function isOnStair(castle, x, y, pad = 6) {
  * Pure Layer-0 courtyard surface (excludes the solid Keep and overhanging
  * watchtower cylinder bases such as Ironcrag's North Great Bastion).
  */
+// (Where a wall has come down is floor to the Commander only: he sees the castle with its `gaps`,
+// sim/movement.js floorOf. His men hold the yard side of it, and the masons need it clear.)
+function onFloor(castle, x, y) {
+  for (const r of getCourtyardRects(castle)) if ((!r.ruin || castle.gaps) && pointInRect(x, y, r, 0)) return true;
+  return !!castle.gaps && castle.gaps.some((r) => pointInRect(x, y, r, 0));
+}
 export function isOnCourtyardFloor(castle, x, y, margin = 8) {
   // the body stands up from the feet, so they may come half as close again to the wall
   // below them (a south wall) as to the others
@@ -1652,8 +1641,9 @@ export function isOnCourtyardFloor(castle, x, y, margin = 8) {
     ]
     : [[0, 0]];
   for (let i = 0; i < probes.length; i++) {
-    if (!isInCourtyardArea(castle, x + probes[i][0], y + probes[i][1], 0)) return false;
+    if (!onFloor(castle, x + probes[i][0], y + probes[i][1])) return false;
   }
+  if (castle.gaps && castle.gaps.some((r) => pointInRect(x, y, r, 0))) return true;
   if (pointInAnyKeep(castle, x, y, margin) || besideKeep(castle, x, y) < margin + 4) return false;
   return !inWallFoot(castle, x, y, 1);
 }

@@ -16,7 +16,7 @@ import { spawnUndeadAt, climbOut } from './sim/undead.js';
 
 const MIDNIGHT = 140;  // game s: two thirds of the siege
 const SPREAD = 15;     // degrees either side of the funeral its people come in by
-const PER_LIGHT = { skirmish: 0.7, assault: 1.05, siege: 1.4, onslaught: 1.7, laststand: 2 }; // the dead at each, at midnight
+const PER_LIGHT = { skirmish: 0.8, assault: 1.25, siege: 1.7, onslaught: 2, laststand: 2.3 }; // the dead at each, at midnight
 const SIDE_NAMES = { N: 'north', S: 'south', E: 'east', W: 'west' };
 
 export function tallowPersona(director, g, rand) {

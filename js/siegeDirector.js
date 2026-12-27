@@ -180,6 +180,7 @@ export function createSiegeDirector(g) {
      */
     slotBusy(slotId) {
       const asked = g.slotById.get(slotId);
+      if (castle.whole && asked && director.ramAt(asked.segmentId)) return true;
       for (const s of g.sieges) {
         if (s.state === 'destroyed' || s.remove || !s.slotId) continue;
         if (s.slotId === slotId) return true;
@@ -195,11 +196,11 @@ export function createSiegeDirector(g) {
       return castle.segments.some((s) => !s.inner && g.breached.has(s.id));
     },
 
+    ramAt(segId) { return g.sieges.some((s) => s.segId === segId && s.kind === 'ram' && s.state !== 'destroyed' && !s.remove); },
+
+    /** (The stretches of a whole castle are short: each has room for a ram, or for ladders or a siege tower.) */
     segmentBusy(segId) {
-      for (const s of g.sieges) {
-        if (s.segId === segId && s.kind === 'ram' && s.state !== 'destroyed' && !s.remove) return true;
-      }
-      return false;
+      return director.ramAt(segId) || !!(castle.whole && g.sieges.some((s) => s.segId === segId && s.slotId && s.state !== 'destroyed' && !s.remove));
     },
 
     pickRoad(preferSide) {
