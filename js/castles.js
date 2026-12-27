@@ -1725,6 +1725,7 @@ export function breachInsets(seg) {
 
 /** Is (x, y) in the part of a breached segment's wall-walk the breach took away? (`keep`: px a body keeps from the broken edge) */
 export function inBreachCut(seg, x, y, keep = 0) {
+  if (seg.corner) return seg.corner.foot.some((r) => pointInRect(x, y, r, keep)); // (a whole castle's corner: its tower and the wall that goes down with it)
   const [a, b] = breachInsets(seg);
   if (seg.approachDir === 'up' || seg.approachDir === 'down') {
     return x >= seg.x + a - keep && x <= seg.x + seg.w - b + keep && y >= seg.y - 4 && y <= seg.y + seg.h + 4;

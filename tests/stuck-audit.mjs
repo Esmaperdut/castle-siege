@@ -5,6 +5,7 @@
 //   frozen — it wants to walk (state 'walk') but stays within 5 px for 4 s;
 //   dance  — it walks a lot (80+ px in 4 s) yet never leaves a 20 px circle and never
 //            strikes: it paces back and forth without doing anything.
+//   on air: for 2 s it stands on wall-walk that a breach has taken away.
 //   outside: 15 s after it was sent it still hasn't come onto the map (the match could never end).
 // Units that are waiting by design (queued for a ladder, a full breach or a hack spot,
 // carrying an engine, climbing...) are not watched while they wait.
@@ -60,8 +61,10 @@ async function worker() {
   await page.waitForFunction(() => !!window.__KR_AUDIT_API__, null, { timeout: 15000 });
   while (jobs.length) {
     const job = jobs.shift();
-    const r = await page.evaluate(({ c, d, s, SECS }) => {
+    const r = await page.evaluate(async ({ c, d, s, SECS }) => {
       const A = window.__KR_AUDIT_API__;
+      const { layer1Walkable } = await import('/js/sim/movement.js');
+      const { onKeepPlatform } = await import('/js/castles.js');
       const DT = 1 / 60;
       const WIN = 4;
       const g = A.createGame({ castleId: c, difficultyId: 'siege', directorId: d, seed: s, garrison: 'ready' });
@@ -75,6 +78,7 @@ async function worker() {
       const hist = new Map();
       const lastFlag = new Map();
       const sentAt = new Map(); // attacker not on the map yet -> since when
+      const airSince = new Map(); // on fallen wall-walk -> since when
       const incidents = [];
       let t = 0;
       for (; t < SECS; t += DT) {
@@ -99,6 +103,13 @@ async function worker() {
         const watch = [];
         for (const u of g.invaders) watch.push([u, 'attacker', waiting(u)]);
         for (const u of g.defenders) watch.push([u, 'defender', false]);
+        for (const [u, side] of watch) {
+          if (u.layer !== 1 || u.climbing || u.descending || u.insideTower || u.air || u.state === 'death' || u.remove || !g.breached.size || layer1Walkable(g, u.x, u.y) || onKeepPlatform(g.castle, u.x, u.y, 12)) { airSince.delete(u.id); continue; }
+          if (!airSince.has(u.id)) airSince.set(u.id, t);
+          if (t - airSince.get(u.id) < 2) continue;
+          airSince.set(u.id, Infinity);
+          incidents.push({ t: +t.toFixed(1), kind: 'on air', side, id: u.id, type: u.type, x: Math.round(u.x), y: Math.round(u.y), layer: 1, dbg: u.dbg || '-', path: 0, span: 0 });
+        }
         for (const [u, side, skip] of watch) {
           if (skip || u.state === 'death' || u.remove) { hist.delete(u.id); continue; }
           let h = hist.get(u.id);

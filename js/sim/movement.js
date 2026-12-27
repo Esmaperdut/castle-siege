@@ -66,7 +66,7 @@ export function inCourtyard(g, x, y) {
 export function isInBreachGap(g, x, y, pad = 2) {
   if (!g.breached || g.breached.size === 0) return false;
   for (const seg of breachedSegs(g)) {
-    if (pointInRectPad(x, y, seg, pad)) return true;
+    if (pointInRectPad(x, y, seg, pad) || (seg.corner && inBreachCut(seg, x, y, pad))) return true;
   }
   return false;
 }

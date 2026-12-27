@@ -589,7 +589,8 @@ function evacuateBreachedRampart(g, seg) {
   const c = g.commander;
   // (where they stood: the picture shows them thrown clear from there, render.js)
   const were = g.castle.whole ? [c, ...g.defenders, ...g.invaders].filter((u) => u.layer === 1).map((u) => [u, u.x, u.y]) : [];
-  moveOffRampart(g, seg);
+  // (in a castle that can fall whole, the stub an older gap had here goes as well: js/sim/collapse.js)
+  for (const s of g.castle.whole ? g.castle.segments.filter((q) => g.breached.has(q.id)) : [seg]) moveOffRampart(g, s);
   for (const [u, x, y] of were) if (dist(x, y, u.x, u.y) > 6) u.hurled = { x, y, t0: g.time };
 }
 
