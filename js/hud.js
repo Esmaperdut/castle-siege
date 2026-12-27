@@ -534,7 +534,7 @@ export function updateHud(g, uiState = {}) {
       `defenders ${g.defenders.length} · invaders ${g.invaders.length} · sieges ${g.sieges.length} · shots ${g.projectiles.length}`,
       `keep ${Math.ceil(g.keepHp)}/${g.keepMaxHp} · breaches [${[...g.breached].join(', ')}]`,
       `surges ${g.director.launchedCount}/4 · trickle ${g.director.trickleCount} · pending ${g.director.pending.length}`,
-      `fps ${g.fps || 0} · res ${g.resPct ?? 100}% (max ${g.resMaxPct ?? 100}%) · pace ${Math.round((g.worldPace ?? 1) * 100)}% · particles ${g.fx.particles.length} · popups ${g.fx.popups.length}`,
+      `fps ${g.fps || 0} (drawn ${g.drawnFps || 0}) · res ${g.resPct ?? 100}% (max ${g.resMaxPct ?? 100}%) · pace ${Math.round((g.worldPace ?? 1) * 100)}% · particles ${g.fx.particles.length} · popups ${g.fx.popups.length}`,
     ].join('\n');
     if (prev.dbgShow !== true) {
       prev.dbgShow = true;

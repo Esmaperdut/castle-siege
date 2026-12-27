@@ -30,7 +30,7 @@ import { fmtClock, fmtGold } from './utils.js';
 
 // ---------------------------------------------------------------- dom
 const cv = document.getElementById('cv');
-const ctx = cv.getContext('2d');
+const ctx = cv.getContext('2d', { alpha: false }); // the terrain covers it all: nothing to blend with the page
 const frameEl = document.getElementById('frame');
 const titleScreen = document.getElementById('titleScreen');
 const pauseScreen = document.getElementById('pauseScreen');
@@ -83,6 +83,7 @@ const SPEEDS = GAME_SPEEDS;
 const STEP_BUDGET_MS = 12;
 const thumbs = {};
 let viewScale = 1;
+let needDraw = true; // the picture has to be drawn again, whether or not the battle has moved
 
 const LS_CASTLE = 'kr_castle';
 const LS_DIFF = 'kr_difficulty';
@@ -103,6 +104,7 @@ function resize() {
   if (cv.width !== w || cv.height !== h) {
     cv.width = w;
     cv.height = h;
+    needDraw = true; // (resizing a canvas empties it)
   }
   viewScale = cv.width / WORLD_W;
   // (every size of the menus and the HUD is in rem: 1rem = 10 px of a 1280 px wide frame)
@@ -1147,11 +1149,13 @@ btnMenuEnd.addEventListener('click', () => { btnMenuEnd.blur(); toTitle(); });
 let last = performance.now();
 let acc = 0;
 let fpsTimer = 0;
-let fpsFrames = 0;
+let fpsFrames = 0;   // screen refreshes kept up with (what the adaptive resolution judges by)
+let drawnFrames = 0; // pictures drawn among them
 const resScale = createResScale();
 
 let lastHudSync = 0;
 let hudDirty = true;
+let hudBehind = true; // a picture was drawn since the HUD was last brought up to date
 let lastHudGold = -1;
 let lastHudPhase = '';
 
@@ -1164,25 +1168,63 @@ function uiStateObj() {
   };
 }
 
-function render(ui, now = performance.now()) {
+// What the last picture showed. The battle moves in fixed steps, and a screen usually refreshes
+// more often than that (240 Hz against 60 steps a second at 1x): a refresh with nothing new to
+// show keeps the picture it has. Every refresh that does have something new is drawn.
+const drawn = { game: null, time: -1, screen: '', hover: null, ranges: false, castle: '' };
+
+function pictureChanged(ui) {
+  const time = game ? game.time : -1;
+  if (!needDraw && drawn.game === game && drawn.time === time && drawn.screen === screen
+    && drawn.hover === ui.hoverUnitType && drawn.ranges === ui.showRanges && drawn.castle === selectedCastle) return false;
+  needDraw = false;
+  drawn.game = game;
+  drawn.time = time;
+  drawn.screen = screen;
+  drawn.hover = ui.hoverUnitType;
+  drawn.ranges = ui.showRanges;
+  drawn.castle = selectedCastle;
+  return true;
+}
+
+// Any key or click may change what is shown (recruits, views, menus, the debug overlay), and the
+// browser may lose the canvas: draw once more.
+const redraw = () => { needDraw = true; };
+for (const ev of ['keydown', 'keyup', 'pointerdown', 'click', 'input', 'change', 'focus']) window.addEventListener(ev, redraw, true);
+document.addEventListener('visibilitychange', redraw);
+cv.addEventListener('contextrestored', redraw);
+
+function drawPicture(ui) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height); // (a clear, not a fill: filling the whole canvas costs the graphics card half a picture more)
   ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
-  ctx.clearRect(0, 0, WORLD_W, WORLD_H);
 
   if (game && screen !== 'title') {
     renderWorld(ctx, game, ui);
-    if (hudDirty || (now - lastHudSync) >= 66 || game.gold !== lastHudGold || game.phase !== lastHudPhase) {
-      updateHud(game, ui);
-      lastHudSync = now;
-      lastHudGold = game.gold;
-      lastHudPhase = game.phase;
-      hudDirty = false;
-    }
     if (screen === 'paused') {
       ctx.fillStyle = 'rgba(10, 8, 5, 0.45)';
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
     }
   } else {
     renderTitleBackdrop(ctx, thumbs[selectedCastle] || thumbs.stonekeep);
+  }
+}
+
+function render(ui, now = performance.now()) {
+  if (pictureChanged(ui)) {
+    drawPicture(ui);
+    drawnFrames++;
+    hudBehind = true;
+  }
+  if (!game || screen === 'title') return;
+  // (the debug panel's fps keep changing while the battle stands still)
+  if (hudDirty || ((hudBehind || game.debug) && now - lastHudSync >= 66) || game.gold !== lastHudGold || game.phase !== lastHudPhase) {
+    updateHud(game, ui);
+    lastHudSync = now;
+    lastHudGold = game.gold;
+    lastHudPhase = game.phase;
+    hudDirty = false;
+    hudBehind = false;
   }
 }
 
@@ -1200,6 +1242,7 @@ function frame(now) {
     const fps = Math.round(fpsFrames / fpsTimer);
     if (game) {
       game.fps = fps;
+      game.drawnFps = Math.round(drawnFrames / fpsTimer);
       // only a match actually running says anything about how fast this machine draws it
       if (screen !== 'playing' || game.phase !== 'playing' || gameSpeed <= 0 || document.hidden) resScale.hold();
       else if (resScale.sample(fps, fpsTimer, gameSpeed)) resize();
@@ -1208,6 +1251,7 @@ function frame(now) {
     }
     fpsTimer = 0;
     fpsFrames = 0;
+    drawnFrames = 0;
   }
   if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
 
@@ -1266,19 +1310,19 @@ function installDebugHook() {
 
   // Development-only hooks used by the automated Playwright verification pass.
   window.__KR_TEST__ = {
-    get game() { return game; },
+    get game() { needDraw = true; return game; }, // (a test may change it by hand)
     get screen() { return screen; },
     // (recorded like player actions, so a match they touched still replays)
-    setGold: (n) => { if (game) { matchLog.act('dev', { fn: 'setGold', args: [n] }); game.gold = n; } },
-    damageSegment: (id, amt) => { if (game) { matchLog.act('dev', { fn: 'damageSegment', args: [id, amt] }); devDamageSegment(game, id, amt); } },
+    setGold: (n) => { if (game) { needDraw = true; matchLog.act('dev', { fn: 'setGold', args: [n] }); game.gold = n; } },
+    damageSegment: (id, amt) => { if (game) { needDraw = true; matchLog.act('dev', { fn: 'damageSegment', args: [id, amt] }); devDamageSegment(game, id, amt); } },
     skip: (sec) => {
       if (!game) return;
       matchLog.act('dev', { fn: 'skip', args: [sec] });
       game.time += sec;
       game.director.elapsed += sec;
     },
-    spawnSiege: (kind, roadId) => { if (!game) return null; matchLog.act('dev', { fn: 'spawnSiege', args: [kind, roadId] }); return spawnSiege(game, kind, roadId); },
-    killSiege: (id) => { if (game) { matchLog.act('dev', { fn: 'killSiege', args: [id] }); devDestroySiege(game, id); } },
+    spawnSiege: (kind, roadId) => { if (!game) return null; needDraw = true; matchLog.act('dev', { fn: 'spawnSiege', args: [kind, roadId] }); return spawnSiege(game, kind, roadId); },
+    killSiege: (id) => { if (game) { needDraw = true; matchLog.act('dev', { fn: 'killSiege', args: [id] }); devDestroySiege(game, id); } },
     start: (castleId, diffId, directorId, race) => {
       if (race) selectRace(race);
       if (castleId) selectCastle(castleId);
