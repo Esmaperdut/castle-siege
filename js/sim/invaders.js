@@ -29,6 +29,7 @@ import { inLineOfFire, unitHigh } from './lineOfFire.js';
 import {
   hasGridLOS, findGridPath, sampleFlow, getKeepFlow, getStairFlow, getSegmentFlow,
 } from './nav.js';
+import { worthClimbing } from './walkways.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   fireProjectile, applyDamage, damageSegment, damageKeep, finishInvaderDeath, stepFall,
@@ -369,8 +370,8 @@ const ASCENT_RADIUS = 260; // how far a wall attacker looks for a docked ladder 
 const isStriking = (u) => u.attacking && u.dbg === 'hack';
 // wall attackers not striking (waiting, back row, walking up): first in line for a ladder
 const FREE_DBG = new Set(['hack-wait', 'stand-walk', 'gate-approach']);
-function climbableNow(s) {
-  if (s.remove || s.state !== 'docked') return false;
+function climbableNow(g, s) {
+  if (s.remove || s.state !== 'docked' || !worthClimbing(g, getSlot(g, s.slotId))) return false;
   return s.kind === 'ladder' || (s.kind === 'tower' && s.phase >= 1 && s.squadLeft <= 0);
 }
 /**
@@ -384,7 +385,7 @@ function ascentTakers(g) {
   const free = new Map();
   const feet = [];
   for (const s of g.sieges) {
-    if (!climbableNow(s)) continue;
+    if (!climbableNow(g, s)) continue;
     const slot = getSlot(g, s.slotId);
     if (slot) feet.push({ id: s.id, x: slot.groundPt.x, y: slot.groundPt.y });
   }
@@ -436,7 +437,7 @@ function findClimbableAscent(g, inv, seg, radius = 180) {
   let best = null;
   let bestScore = Infinity;
   for (const s of g.sieges) {
-    if (!climbableNow(s)) continue;
+    if (!climbableNow(g, s)) continue;
     const isBridge = s.kind === 'tower';
     const slot = getSlot(g, s.slotId);
     if (!slot) continue;
@@ -919,6 +920,16 @@ function shootWoodenGate(g, inv, dt, approach = true) {
   return true;
 }
 
+/** One up on a wall-walk with no stair left to it: down the rubble at its nearest broken end. */
+function downTheRubble(g, inv, speed, dt) {
+  if (!g.breached.size) return false;
+  g.nav.ensureBuilt(g);
+  if (sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv).ok || !breachDescent(g, inv, speed, dt)) return false;
+  endAttack(inv);
+  tickLocomotion(inv, dt, true, speed);
+  return true;
+}
+
 function updateArcher(g, inv, dt) {
   const c = g.commander;
   const armed = !inv.cfg.bless; // (a Maiden keeps to the archers' line, and shoots nobody)
@@ -966,6 +977,7 @@ function updateArcher(g, inv, dt) {
       if (dd < minD) { minD = dd; targetPt = c; }
     }
     if (targetPt && minD > inv.cfg.range * 0.85) {
+      if (downTheRubble(g, inv, inv.speed, dt)) return;
       const stair = nearestStairTop(g, inv);
       if (stair) {
         const sd = dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y);
@@ -978,7 +990,6 @@ function updateArcher(g, inv, dt) {
         }
         inv.dbg = 'archer-stair-walk';
         const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv);
-        if (!flow.ok && breachDescent(g, inv, inv.speed, dt)) { tickLocomotion(inv, dt, true, inv.speed); return; }
         if (sd > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
           layer1Steer(g, inv, flow.vx, flow.vy, inv.speed, dt);
         } else {
@@ -1187,6 +1198,7 @@ export function updateInvader(g, inv, dt) {
       inv.waitClimb = false;
       inv.dbg = 'rout';
       if (inv.layer === 1) {
+        if (downTheRubble(g, inv, inv.speed * 1.25, dt)) return;
         const stair = nearestStairTop(g, inv);
         if (stair && dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y) <= 14) {
           inv.descending = { top: stair.topPt, bot: stair.botPt, t: 0 };
@@ -1196,7 +1208,6 @@ export function updateInvader(g, inv, dt) {
         if (stair) {
           g.nav.ensureBuilt(g);
           const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv);
-          if (!flow.ok && breachDescent(g, inv, inv.speed * 1.25, dt)) { tickLocomotion(inv, dt, true, inv.speed * 1.25); return; }
           if (dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y) > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
             layer1Steer(g, inv, flow.vx, flow.vy, inv.speed * 1.25, dt);
           } else {
@@ -1245,7 +1256,8 @@ export function updateInvader(g, inv, dt) {
 
   if (inv.ladderId) {
     const ladder = getSiege(g, inv.ladderId);
-    if (ladder && !ladder.remove && ladder.state !== 'destroyed') {
+    // (one still waiting for its turn leaves a ladder that has come to lead nowhere)
+    if (ladder && !ladder.remove && ladder.state !== 'destroyed' && !(inv.waitClimb && !worthClimbing(g, getSlot(g, ladder.slotId)))) {
       if (inv.waitClimb) {
         const slot = getSlot(g, ladder.slotId);
         const gp = slot ? slot.groundPt : { x: ladder.x, y: ladder.y };
@@ -1388,13 +1400,13 @@ export function updateInvader(g, inv, dt) {
         return;
       }
     }
+    if (downTheRubble(g, inv, inv.speed, dt)) return;
     const stair = nearestStairTop(g, inv);
     if (stair) {
       const dd = dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y);
       inv.dbg = 'stair-walk';
       endAttack(inv);
       const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv);
-      if (!flow.ok && breachDescent(g, inv, inv.speed, dt)) { tickLocomotion(inv, dt, true, inv.speed); return; }
       if (dd > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
         layer1Steer(g, inv, flow.vx, flow.vy, inv.speed, dt);
       } else {

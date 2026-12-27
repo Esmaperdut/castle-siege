@@ -12,7 +12,7 @@ const STEPS_OUT = 1.6;
 const SAID_AGAIN = 10; // s
 
 /** Is (x, y) in the gap `seg` leaves, or within `pad` px of it? */
-export const inGap = (seg, x, y, pad = 0) => pointInRectPad(x, y, seg, pad) || !!(seg.corner && inBreachCut(seg, x, y, pad));
+export const inGap = (seg, x, y, pad = 0) => pointInRectPad(x, y, seg, pad) || !!(seg.bulge && pointInRectPad(x, y, seg.bulge, pad)) || !!(seg.corner && inBreachCut(seg, x, y, pad));
 
 /** Which gap he holds (every tick, as he moves). */
 export function tickHold(g) {

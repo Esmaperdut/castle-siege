@@ -100,6 +100,7 @@ export const CASTLES = {
 
   ironcrag: {
     id: 'ironcrag',
+    whole: true, // every wall and tower can fall (js/wholeCastle.js)
     name: 'Ironcrag Citadel',
     subtitle: 'Highland Pass · 5-Tower Asymmetric Fortress',
     description: 'Elongated highland citadel wedged between rocky crags. Thick 60px walls, a North Great Bastion, and an off-center East Keep guard the pass.',
@@ -154,36 +155,13 @@ export const CASTLES = {
         rampartPoint: { x: 934, y: 360 },
         hasTurrets: false,
       },
-      {
-        id: 'north_wall_w', name: 'NW Curtain Wall', kind: 'wall', side: 'N',
-        x: 446, y: 178, w: 120, h: 60, maxHp: 750,
-        approachDir: 'down',
-        dockPoint: { x: 506, y: 142 },
-        entryPoint: { x: 506, y: 256 },
-        rampartPoint: { x: 506, y: 194 },
-      },
-      {
-        id: 'north_wall_e', name: 'NE Curtain Wall', kind: 'wall', side: 'N',
-        x: 714, y: 178, w: 120, h: 60, maxHp: 750,
-        approachDir: 'down',
-        dockPoint: { x: 774, y: 142 },
-        entryPoint: { x: 774, y: 256 },
-        rampartPoint: { x: 774, y: 194 },
-      },
-      {
-        id: 'south_wall', name: 'South Curtain Wall', kind: 'wall', side: 'S',
-        x: 560, y: 482, w: 160, h: 60, maxHp: 820,
-        approachDir: 'up',
-        dockPoint: { x: 640, y: 578 },
-        entryPoint: { x: 640, y: 466 },
-        rampartPoint: { x: 640, y: 526 },
-      },
     ],
+    // (the bays get their own, of the kinds these are; at a gate between two corners these are the places)
     dockSlots: [
-      { id: 'nw_wall', side: 'N', approachDir: 'down',  types: ['ladder'], groundPt: { x: 492, y: 148 }, rampartPt: { x: 492, y: 194 }, segmentId: 'north_wall_w' },
-      { id: 'ne_wall', side: 'N', approachDir: 'down',  types: ['ladder'], groundPt: { x: 788, y: 148 }, rampartPt: { x: 788, y: 194 }, segmentId: 'north_wall_e' },
-      { id: 's_west',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 520, y: 572 }, rampartPt: { x: 520, y: 526 }, segmentId: 'south_wall' },
-      { id: 's_east',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 760, y: 572 }, rampartPt: { x: 760, y: 526 }, segmentId: 'south_wall' },
+      { id: 'nw_wall', side: 'N', approachDir: 'down',  types: ['ladder'], groundPt: { x: 492, y: 148 }, rampartPt: { x: 492, y: 194 }, segmentId: 'N452' },
+      { id: 'ne_wall', side: 'N', approachDir: 'down',  types: ['ladder'], groundPt: { x: 788, y: 148 }, rampartPt: { x: 788, y: 194 }, segmentId: 'N768' },
+      { id: 's_west',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 520, y: 572 }, rampartPt: { x: 520, y: 526 }, segmentId: 'S602' },
+      { id: 's_east',  side: 'S', approachDir: 'up',    types: ['ladder', 'tower'], groundPt: { x: 760, y: 572 }, rampartPt: { x: 760, y: 526 }, segmentId: 'S602' },
       { id: 'w_north', side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 300, y: 270 }, rampartPt: { x: 346, y: 270 }, segmentId: 'west_gate' },
       { id: 'w_south', side: 'W', approachDir: 'right', types: ['ladder', 'tower'], groundPt: { x: 300, y: 450 }, rampartPt: { x: 346, y: 450 }, segmentId: 'west_gate' },
       { id: 'e_north', side: 'E', approachDir: 'left',  types: ['ladder', 'tower'], groundPt: { x: 980, y: 270 }, rampartPt: { x: 934, y: 270 }, segmentId: 'east_gate' },
@@ -192,10 +170,10 @@ export const CASTLES = {
     approachRoads: [
       { id: 'road_w',  side: 'W', spawnPt: { x: -52,  y: 360 }, targetSegment: 'west_gate',    waypoints: [{ x: -52, y: 360 },  { x: 170, y: 360 },  { x: 292, y: 360 }] },
       { id: 'road_e',  side: 'E', spawnPt: { x: 1332, y: 360 }, targetSegment: 'east_gate',    waypoints: [{ x: 1332, y: 360 }, { x: 1110, y: 360 }, { x: 988, y: 360 }] },
-      { id: 'road_nw', side: 'N', spawnPt: { x: -52,  y: 148 }, targetSegment: 'north_wall_w', waypoints: [{ x: -52, y: 148 },  { x: 64, y: 148 },   { x: 255, y: 148 }, { x: 492, y: 148 }] },
-      { id: 'road_ne', side: 'N', spawnPt: { x: 1332, y: 148 }, targetSegment: 'north_wall_e', waypoints: [{ x: 1332, y: 148 }, { x: 1216, y: 148 }, { x: 1020, y: 148 }, { x: 788, y: 148 }] },
-      { id: 'road_sw', side: 'S', spawnPt: { x: -52,  y: 592 }, targetSegment: 'south_wall',   waypoints: [{ x: -52, y: 592 },  { x: 85, y: 592 },   { x: 265, y: 578 }, { x: 520, y: 572 }] },
-      { id: 'road_se', side: 'S', spawnPt: { x: 1332, y: 592 }, targetSegment: 'south_wall',   waypoints: [{ x: 1332, y: 592 }, { x: 1195, y: 592 }, { x: 1015, y: 578 }, { x: 760, y: 572 }] },
+      { id: 'road_nw', side: 'N', spawnPt: { x: -52,  y: 148 }, targetSegment: 'N452', waypoints: [{ x: -52, y: 148 },  { x: 64, y: 148 },   { x: 255, y: 148 }, { x: 492, y: 148 }] },
+      { id: 'road_ne', side: 'N', spawnPt: { x: 1332, y: 148 }, targetSegment: 'N768', waypoints: [{ x: 1332, y: 148 }, { x: 1216, y: 148 }, { x: 1020, y: 148 }, { x: 788, y: 148 }] },
+      { id: 'road_sw', side: 'S', spawnPt: { x: -52,  y: 592 }, targetSegment: 'S602',   waypoints: [{ x: -52, y: 592 },  { x: 85, y: 592 },   { x: 265, y: 578 }, { x: 520, y: 572 }] },
+      { id: 'road_se', side: 'S', spawnPt: { x: 1332, y: 592 }, targetSegment: 'S602',   waypoints: [{ x: 1332, y: 592 }, { x: 1195, y: 592 }, { x: 1015, y: 578 }, { x: 760, y: 572 }] },
     ],
     scenicTrees: [
       { x: 140, y: 245, count: 4 }, { x: 225, y: 270, count: 2 }, { x: 150, y: 470, count: 4 },
@@ -1029,7 +1007,10 @@ export function inWallFoot(castle, x, y, pad = 0, faces = true) {
     const p = castle.keepPlatform;
     if (p && p.faceH && x >= p.x && x <= p.x + p.w && y >= p.y + p.h && y < p.y + p.h + p.faceH) return true;
   }
-  for (const t of castle.towers) {
+  return inDrumFoot(castle, castle.towers, x, y, pad);
+}
+function inDrumFoot(castle, towers, x, y, pad) {
+  for (const t of towers) {
     const r = t.r + pad;
     const dx = x - t.x;
     if (dx > r || dx < -r) continue;
@@ -1645,7 +1626,8 @@ export function isOnCourtyardFloor(castle, x, y, margin = 8) {
   }
   if (castle.gaps && castle.gaps.some((r) => pointInRect(x, y, r, 0))) return true;
   if (pointInAnyKeep(castle, x, y, margin) || besideKeep(castle, x, y) < margin + 4) return false;
-  return !inWallFoot(castle, x, y, 1);
+  // (where a bastion lies in ruins its foot in the yard is kept clear, like any gap)
+  return !inWallFoot(castle, x, y, 1) && !(castle.fallen?.length && !castle.gaps && inDrumFoot(castle, castle.fallen, x, y, 1));
 }
 
 /**

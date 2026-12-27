@@ -5,7 +5,7 @@
 import { joinGaps, asItStands } from './collapse.js';
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
-  isOnCourtyardFloor, isOnRampartSurface, pointInRect,
+  isOnCourtyardFloor, isOnRampartSurface, isOnStair, pointInRect,
   getZoneAt, getZoneById, isPointInZone, inClosedGate, waterSpeedMul, hasSplitGround, groundZoneBelow,
   musterPointOf,
 } from '../castles.js';
@@ -1406,7 +1406,7 @@ function findRepairTarget(g, d, prevRepairId = null) {
 const MASON_WALL_GAP = 2;
 
 function innerFacePoint(seg, lat = 0, dep = 18) {
-  if (seg.corner) return { ...seg.entryPoint }; // (a corner tower is mended from the foot of its stair)
+  if (seg.corner) return { ...seg.entryPoint };
   const cx = seg.x + seg.w * 0.5;
   const cy = seg.y + seg.h * 0.5;
   switch (seg.approachDir) {
@@ -1420,6 +1420,24 @@ function innerFacePoint(seg, lat = 0, dep = 18) {
   }
 }
 
+/**
+ * Where masons stand at a stretch with a stair in it (a whole castle's corner, say): round the foot of
+ * the stair, first beside the walls; while the stair lies in ruins right up at the rubble, and out of
+ * its way again before the new steps go up.
+ */
+const STEPS_FROM = 0.62; // of a gap's timber (the picture starts on them at 0.7: js/ruinArt.js)
+const stairDown = (g, seg) => !!seg.takes?.stair && g.breached.has(seg.id) && (g.rebuildProgress?.[seg.id] || 0) < seg.maxHp * BREACH_SHUT * STEPS_FROM;
+function* roundTheStair(g, seg) {
+  const st = seg.takes?.stair && g.castle.plan.stairs.find((s) => s.id === seg.takes.stair), f = st && st.fan;
+  if (!f) return;
+  const none = stairDown(g, seg);
+  if (none && !seg.corner) return; // (then it is a gap like any other)
+  const r = none ? 24 : f.r, mid = (f.a0 + f.a1) / 2;
+  for (const dep of [10, 27, 44]) {
+    for (let a = (f.a1 - f.a0) / 2; a >= 0; a -= 0.05) for (const s of [1, -1]) yield { x: f.cx + Math.cos(mid + s * a) * (r + dep), y: f.cy + Math.sin(mid + s * a) * (r + dep) };
+  }
+}
+
 /** Where mason `d` works on `seg`: the free place nearest the middle of its inside; he keeps it while he is at it. */
 function repairStandPoint(g, seg, d) {
   const taken = [];
@@ -1429,12 +1447,14 @@ function repairStandPoint(g, seg, d) {
     else if (o._place && o._place.key === seg.id && (o.activeRepairId === seg.id || o.repairSegId === seg.id)) taken.push({ x: o._place.x, y: o._place.y, r: postGap(g, d, o.type) });
   }
   const ok = (p, slack) => isOnCourtyardFloor(g.castle, p.x, p.y, 8) && !taken.some((o) => dist(p.x, p.y, o.x, o.y) < o.r - slack);
-  if (d._place && d._place.key === seg.id && ok(d._place, 1)) return d._place;
+  const near = stairDown(g, seg);
+  if (d._place && d._place.key === seg.id && d._place.near === near && ok(d._place, 1)) return d._place;
+  for (const p of roundTheStair(g, seg)) if (ok(p, 0) && !isOnStair(g.castle, p.x, p.y, 6)) return (d._place = { key: seg.id, x: p.x, y: p.y, near });
   const half = Math.max(12, ((seg.approachDir === 'up' || seg.approachDir === 'down' ? seg.w : seg.h) - 16) / 2);
   for (const dep of [18, 10, 34, 50]) {
     for (let k = 0; k * 5 <= 2 * half; k++) {
       const p = innerFacePoint(seg, (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 5, dep);
-      if (ok(p, 0)) return (d._place = { key: seg.id, x: p.x, y: p.y });
+      if (ok(p, 0)) return (d._place = { key: seg.id, x: p.x, y: p.y, near });
     }
   }
   return innerFacePoint(seg, 0, 10);
@@ -1562,7 +1582,7 @@ function doRepair(g, d, seg) {
     g.segmentHp[seg.id] = shut;
     g.patched[seg.id] = true;
     g.breached.delete(seg.id);
-    if (seg.kind === 'tower') asItStands(g);
+    if (seg.takes) asItStands(g);
     if (g.castle.whole) joinGaps(g);
     if (g.nav) g.nav.markDirty();
     driveOut(g, seg);
@@ -1575,7 +1595,7 @@ function doRepair(g, d, seg) {
     const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
     if (step <= 0.05) return;
     g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + step);
-    if (g.segmentHp[seg.id] >= seg.maxHp && g.patched[seg.id]) { delete g.patched[seg.id]; if (seg.corner) g.castle.towers.find((t) => t.id === seg.corner.tower).timber = false; }
+    if (g.segmentHp[seg.id] >= seg.maxHp && g.patched[seg.id]) { delete g.patched[seg.id]; if (seg.takes?.tower) g.castle.towers.find((t) => t.id === seg.takes.tower).timber = false; }
     const gained = Math.round(g.segmentHp[seg.id] - before);
     if (gained <= 0) return;
     g.stats.repairs++;

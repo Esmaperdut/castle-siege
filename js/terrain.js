@@ -2,7 +2,7 @@
 // Dynamic castle overlays (cracks, breaches, waving banners, beacons, commander aura),
 // geometry debug overlay, and deterministic PRNG helper shared with js/woodcutTerrain.js.
 
-import { drawTimberTower } from './ruinArt.js';
+import { drawTimberTower, drawTimberSteps } from './ruinArt.js';
 import { WALL_FACE_H } from './castles.js';
 import { BREACH_SHUT } from './config.js';
 import { drawBreachRubble, drawTimberPatch } from './breachArt.js';
@@ -175,19 +175,22 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     const hp = segmentHp[seg.id] !== undefined ? segmentHp[seg.id] : seg.maxHp;
     const pct = Math.max(0, Math.min(1, hp / seg.maxHp));
     const isBreached = breached ? breached.has(seg.id) : pct <= 0;
-    if (seg.corner && (isBreached || patched[seg.id])) { // (its ruin is in the picture of the land)
+    if (seg.takes?.tower && (isBreached || patched[seg.id])) { // (its ruin is in the picture of the land)
       const k = isBreached ? Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT)) : 1;
       drawTimberTower(ctx, castle, seg, k, isBreached ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT)));
       continue;
     }
     if (!isBreached && pct >= 0.99) continue;
 
+    if (patched[seg.id] && !isBreached && seg.takes?.stair) drawTimberSteps(ctx, castle, seg, 1); // (its stair stays of planks till the wall is whole)
     ctx.save();
     if (isBreached) {
       // Collapsed section, with as much timber over it as the masons have laid
       const baked = getBakedRubble(castle, seg);
       ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
-      drawTimberPatch(ctx, castle, seg, Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT)));
+      const k = Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT));
+      drawTimberPatch(ctx, castle, seg, k);
+      drawTimberSteps(ctx, castle, seg, (k - 0.7) / 0.3);
     } else if (patched[seg.id]) {
       // shut with timber: the stronger it gets, the more of it is stone again, from both ends
       // (an inner gate is an opening with doors: it keeps its timber until it is whole)

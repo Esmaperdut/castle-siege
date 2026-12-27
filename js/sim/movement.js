@@ -940,13 +940,17 @@ export function layer1FlowTo(g, u, tx, ty, speed, dt) {
 function brokenEnds(g) {
   if (g._ends && g._ends.version === g.nav.version) return g._ends.all;
   const ends = [];
+  const gaps = [];
   for (const id of g.breached) {
-    const seg = getSegment(g, id);
-    if (!seg) continue;
-    const horiz = seg.approachDir === 'up' || seg.approachDir === 'down';
+    const seg = getSegment(g, id), c = seg && seg.corner;
+    // (a corner of the castle: the gap in each of its two walls, open at the end away from the corner)
+    if (c) gaps.push({ seg: c.foot[0], horiz: true, ends: [c.w ? 1 : -1] }, { seg: c.foot[1], horiz: false, ends: [c.n ? 1 : -1] });
+    else if (seg) gaps.push({ seg, horiz: seg.approachDir === 'up' || seg.approachDir === 'down', ends: [-1, 1] });
+  }
+  for (const { seg, horiz, ends: at } of gaps) {
     const cx = seg.x + seg.w * 0.5;
     const cy = seg.y + seg.h * 0.5;
-    for (const sgn of [-1, 1]) {
+    for (const sgn of at) {
       // the broken end of the wall-walk: the walkable point nearest the gap on this side
       let end = null;
       let endD = Infinity;

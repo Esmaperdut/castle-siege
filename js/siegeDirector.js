@@ -5,6 +5,7 @@
 import { freePick, engineEntry } from './sim/freeRoads.js';
 import { engineWalks } from './sim/nav.js';
 import { landOrder } from './sim/landing.js';
+import { worthClimbing } from './sim/walkways.js';
 import { SURGE_TELEGRAPH, SURGE_BADGE_TIME, TRICKLE, DEFENDERS, FINAL_WAVE_SECONDS } from './config.js';
 import { clamp, lerp, dist } from './utils.js';
 import { ORK_PERSONAS } from './orkDirectors.js';
@@ -230,7 +231,7 @@ export function createSiegeDirector(g) {
       const pool = types.length === 1 && types[0] === 'ladder' ? (castle.ladderSpots || castle.dockSlots) : castle.dockSlots;
       return pool.filter(
         (s) => s.types.some((t) => types.includes(t)) && !director.slotBusy(s.id) && !g.breached.has(s.segmentId)
-          && (!s.inner || director.wayIn()),
+          && (!s.inner || director.wayIn()) && worthClimbing(g, s),
       );
     },
 

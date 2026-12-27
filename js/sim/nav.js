@@ -104,7 +104,7 @@ function walkableFrom(grid, x, y, tx, ty) {
 // fromX/fromY: the unit's own position (the cell must be walkable to from there);
 // toX/toY: where it is heading — among equally near cells, take the one on the way
 // rather than one behind it (otherwise a unit on a cell edge steps back and forth).
-function findNearestWalkableCell(grid, cx0, cy0, maxR = 4, fromX = null, fromY = null, toX = null, toY = null) {
+export function findNearestWalkableCell(grid, cx0, cy0, maxR = 4, fromX = null, fromY = null, toX = null, toY = null) {
   const i0 = cellIdx(cx0, cy0);
   if (grid[i0] === 1) return i0;
   let best = -1;

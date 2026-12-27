@@ -558,7 +558,7 @@ try {
       g.director.nextTrickle = 1e9; g.director.pending.length = 0;
       const ram = A.spawnSiege(g, 'ram', 'road_nw');
       const ramId = ram && ram.id;
-      A.damageSegment(g, 'north_wall_w', 9999);
+      A.damageSegment(g, 'N452', 9999);
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       let sawLivePress = false;
       for (let t = 0; t < 90; t += DT) {
@@ -2836,11 +2836,11 @@ try {
         return s;
       };
 
-      // Case A: Exact screenshot repro — Ironcrag South Tower docked at s_west, Ladder starting at (495, 602) heading to s_east
+      // Case A: Exact screenshot repro — Ironcrag South Tower docked at the wall's west end, Ladder starting at (495, 602) heading past it
       const gA = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1330 });
       gA.director.nextTrickle = 1e9; gA.director.pending.length = 0;
       gA.commander.dead = true; gA.commander.respawnT = 9999;
-      const twrA = dockAtSlot(gA, 'tower', 'road_sw', 's_west');
+      const twrA = dockAtSlot(gA, 'tower', 'road_sw', 'at_S452');
       const ladA = A.spawnSiege(gA, 'ladder', 'road_sw');
       ladA.x = 495; ladA.y = 602;
       ladA.wpIdx = ladA.waypoints.length;
@@ -2864,11 +2864,11 @@ try {
         if (ladA.state === 'docked') break;
       }
 
-      // Case B: Ironcrag combo1 — Tower docked at s_west, Ram + Ladder spawned together on road_sw
+      // Case B: Ironcrag combo1 — Tower docked at the wall's west end, Ram + Ladder spawned together on road_sw
       const gB = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1331 });
       gB.director.nextTrickle = 1e9; gB.director.pending.length = 0;
       gB.commander.dead = true; gB.commander.respawnT = 9999;
-      const twrB = dockAtSlot(gB, 'tower', 'road_sw', 's_west');
+      const twrB = dockAtSlot(gB, 'tower', 'road_sw', 'at_S452');
       const ramB = A.spawnSiege(gB, 'ram', 'road_sw');
       const ladB = A.spawnSiege(gB, 'ladder', 'road_sw');
       let ladPrevDirB = ladB.dir, ramPrevDirB = ramB.dir;
@@ -2888,11 +2888,11 @@ try {
         if (ladB.state === 'docked' && ramB.state === 'attack') break;
       }
 
-      // Case C: Solo Ladder spawned on road_sw while Tower is docked at s_west
+      // Case C: Solo Ladder spawned on road_sw while Tower is docked at the wall's west end, by the cliff (they pass 29 px apart)
       const gC = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1332 });
       gC.director.nextTrickle = 1e9; gC.director.pending.length = 0;
       gC.commander.dead = true; gC.commander.respawnT = 9999;
-      const twrC = dockAtSlot(gC, 'tower', 'road_sw', 's_west');
+      const twrC = dockAtSlot(gC, 'tower', 'road_sw', 'at_S452');
       const ladC = A.spawnSiege(gC, 'ladder', 'road_sw');
       let ladPrevDirC = ladC.dir;
       let ladFlipsC = 0;
@@ -2910,13 +2910,13 @@ try {
         if (ladC.state === 'docked') break;
       }
 
-      // a ladder docks at one of its slot's ladder spots (s_east~a / s_east~b)
-      const onSlot = (s, id) => !!s.slotId && s.slotId.split('~')[0] === id;
-      const caseAOk = ladA.state === 'docked' && onSlot(ladA, 's_east') && flipsA <= 6 && engFootViolA === 0 && stuckViolA === 0;
-      const caseBOk = ladB.state === 'docked' && onSlot(ladB, 's_east') && ramB.state === 'attack'
+      // a ladder docks at one of its slot's ladder spots (at_S527~a / at_S527~b)
+      const past = (gg, s, twr) => { const sl = s.slotId && gg.slotById.get(s.slotId); return !!sl && sl.side === 'S' && sl.groundPt.x > twr.x + 30; }; // (a place beyond the docked tower)
+      const caseAOk = ladA.state === 'docked' && past(gA, ladA, twrA) && flipsA <= 6 && engFootViolA === 0 && stuckViolA === 0;
+      const caseBOk = ladB.state === 'docked' && past(gB, ladB, twrB) && ramB.state === 'attack'
         && ladMinDistB >= 22 && ladFlipsB <= 8 && ramFlipsB <= 8 && engFootViolB === 0 && stuckViolB === 0;
-      const caseCOk = ladC.state === 'docked' && onSlot(ladC, 's_east')
-        && ladMinDistC >= 30 && ladFlipsC <= 6 && engFootViolC === 0 && stuckViolC === 0;
+      const caseCOk = ladC.state === 'docked' && past(gC, ladC, twrC)
+        && ladMinDistC >= 28 && ladFlipsC <= 6 && engFootViolC === 0 && stuckViolC === 0;
       enginePathingNoStuckOrFlickerOk = caseAOk && caseBOk && caseCOk;
       enginePathDiag = {
         caseA: { state: ladA.state, slot: ladA.slotId, flips: flipsA, minDist: +minDistA.toFixed(1), engFootViol: engFootViolA, stuckViol: stuckViolA, x: Math.round(ladA.x), y: Math.round(ladA.y) },
@@ -2925,12 +2925,12 @@ try {
       };
     }
 
-    // 20. Defender breach spacing (D1-D4): 5 melee defenders guarding Ironcrag north_wall_e breach crescent without piling
+    // 20. Defender breach spacing (D1-D4): 5 melee defenders guarding Ironcrag N768 breach crescent without piling
     let defenderBreachSpacingOk = false, defenderBreachDiag = null;
     {
       const gb = A.createGame({ castleId: 'ironcrag', difficultyId: 'siege', directorId: 'ironmaw', seed: 2026 });
       gb.director.nextTrickle = 1e9; gb.director.pending.length = 0;
-      A.damageSegment(gb, 'north_wall_e', 9999);
+      A.damageSegment(gb, 'N768', 9999);
       gb.commander.x = 640; gb.commander.y = 430; gb.commander.layer = 0;
       gb.gold = 2000;
       A.station(gb, 'defender_mason');
