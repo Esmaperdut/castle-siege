@@ -245,7 +245,8 @@ h3 { font-size: 2rem; }
 /* ================================================================ battle HUD
    One panel in each corner; the middle of every side, where armies come in, is never covered. */
 .hud { position: absolute; inset: 0; z-index: 3; pointer-events: none; user-select: none; --hud-accent: var(--army); --groove: #0a0c0f; --card: #222931; --card-hover: #323c47; font-variant-numeric: tabular-nums; }
-.hud-panel { position: absolute; display: flex; align-items: center; pointer-events: auto; }
+.hud-panel { position: absolute; display: flex; align-items: center; pointer-events: auto; transition: opacity .25s; }
+.hud-panel[data-under]:not(:hover) { opacity: .34; } /* enemies under it: they come from the corners too */
 .hud-foe { left: .6rem; top: .6rem; width: 32.2rem; height: 7.2rem; padding: .5rem 1.2rem .5rem .8rem; gap: 1rem; }
 .hud-keep { right: .6rem; top: .6rem; width: 30rem; height: 7.2rem; padding: .5rem 1.2rem .5rem .8rem; gap: 1rem; }
 .hud-muster { left: .6rem; bottom: .6rem; width: 47rem; height: 6.2rem; padding: .5rem .8rem; gap: .4rem; }

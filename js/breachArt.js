@@ -173,6 +173,8 @@ function splinter(ctx, u, v, ang, len, pal) {
   ctx.restore();
 }
 
+export const RUBBLE_KIT = { block, merlonBlock, inkPoly, hatch };
+
 export function drawBreachRubble(ctx, castle, seg) {
   const pal = PAL[castle.biome] || PAL.plains;
   const { L, T, face, m } = frameFor(seg);

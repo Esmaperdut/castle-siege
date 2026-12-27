@@ -1,6 +1,7 @@
 // js/sim/combat.js
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
+import { collapse } from './collapse.js';
 import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut } from '../castles.js';
 import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, TOWER_CREW, INVADERS, DEFENDERS, MORALE, UNIT_WALL_DMG_MUL, wallDmgMul } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
@@ -586,6 +587,14 @@ function safeBreachEvacPt(g, seg, x, y) {
 
 function evacuateBreachedRampart(g, seg) {
   const c = g.commander;
+  // (where they stood: the picture shows them thrown clear from there, render.js)
+  const were = g.castle.whole ? [c, ...g.defenders, ...g.invaders].filter((u) => u.layer === 1).map((u) => [u, u.x, u.y]) : [];
+  moveOffRampart(g, seg);
+  for (const [u, x, y] of were) if (dist(x, y, u.x, u.y) > 6) u.hurled = { x, y, t0: g.time };
+}
+
+function moveOffRampart(g, seg) {
+  const c = g.commander;
   if (!c.dead && c.layer === 1 && inBreachCut(seg, c.x, c.y, 4)) {
     const pt = safeBreachEvacPt(g, seg, c.x, c.y);
     c.x = pt.x;
@@ -641,7 +650,7 @@ function evacuateBreachedRampart(g, seg) {
   }
 }
 
-export function damageSegment(g, segId, amount) {
+export function damageSegment(g, segId, amount, from = null) {
   const seg = getSegment(g, segId);
   if (!seg) return;
   const cur = g.segmentHp[segId];
@@ -656,6 +665,7 @@ export function damageSegment(g, segId, amount) {
     delete g.patched[segId];
     if (g.repairBuckets) delete g.repairBuckets[`${segId}:rebuild`];
     if (g.nav) g.nav.markDirty();
+    if (g.castle.whole) collapse(g, seg, from, damageSegment);
     evacuateBreachedRampart(g, seg);
     g.stats.breaches++;
     const cx = seg.x + seg.w * 0.5;

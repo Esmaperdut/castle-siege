@@ -5,6 +5,7 @@
 //   frozen — it wants to walk (state 'walk') but stays within 5 px for 4 s;
 //   dance  — it walks a lot (80+ px in 4 s) yet never leaves a 20 px circle and never
 //            strikes: it paces back and forth without doing anything.
+//   outside: 15 s after it was sent it still hasn't come onto the map (the match could never end).
 // Units that are waiting by design (queued for a ladder, a full breach or a hack spot,
 // carrying an engine, climbing...) are not watched while they wait.
 //
@@ -73,6 +74,7 @@ async function worker() {
         || !u.entered || (u.air && (u.x < 0 || u.y < 0 || u.x > 1280 || u.y > 720)); // (a copter loads its bombs off the map)
       const hist = new Map();
       const lastFlag = new Map();
+      const sentAt = new Map(); // attacker not on the map yet -> since when
       const incidents = [];
       let t = 0;
       for (; t < SECS; t += DT) {
@@ -87,6 +89,13 @@ async function worker() {
         A.stepGameSeconds(g, DT);
         if (g.phase !== 'playing') break;
         if (tick % 6 !== 0) continue;
+        for (const u of g.invaders) {
+          if (u.entered || u.air || u._flyAt != null || u.state === 'death') { sentAt.delete(u.id); continue; } // (a copter goes out again to load)
+          if (!sentAt.has(u.id)) sentAt.set(u.id, t);
+          if (t - sentAt.get(u.id) < 15) continue;
+          sentAt.set(u.id, Infinity);
+          incidents.push({ t: +t.toFixed(1), kind: 'outside', side: 'attacker', id: u.id, type: u.type, x: Math.round(u.x), y: Math.round(u.y), layer: u.layer, dbg: u.roadId || '-', path: 0, span: 0 });
+        }
         const watch = [];
         for (const u of g.invaders) watch.push([u, 'attacker', waiting(u)]);
         for (const u of g.defenders) watch.push([u, 'defender', false]);

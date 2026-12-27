@@ -38,6 +38,7 @@ import {
   giantRampartTarget, orkMeleeRange,
 } from './orks.js';
 import { updateBonePile } from './undead.js';
+import { mourn } from './funeral.js';
 import { flowToward } from './flow.js';
 import { ringHasRoom, ringRadius, takeRoom, leaveRoom } from './slots.js';
 import { wayToFoe, wayToPlace } from './crowd.js';
@@ -1239,6 +1240,7 @@ export function updateInvader(g, inv, dt) {
   if (!inv.entered && (inv.layer === 1 || isInsideNavBounds(inv.x, inv.y, 16))) inv.entered = true;
   if (isHorde(inv) && updateOrkTraits(g, inv, dt)) return;
   if (inv.cfg.bless && updateLilyTraits(g, inv, dt)) return;
+  if (inv.rite && mourn(g, inv, dt)) return;
 
 
   if (inv.ladderId) {

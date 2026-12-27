@@ -1073,17 +1073,18 @@ export function bakeWoodcutBase(castle, scale = 2) {
   if (castle.bridges) for (const b of castle.bridges) drawBridge(ctx, b, pal);
 
   // castle ground shadow (hatched)
-  for (const o of getOuterRects(castle)) {
+  for (const o of getOuterRects(castle).filter((r) => !r.yard)) {
     const p = rectPts(o.x + 10, o.y + 12, o.w, o.h + WALL_FACE_H);
     trace(ctx, p); ctx.fillStyle = 'rgba(23, 17, 10, 0.16)'; ctx.fill();
     hatch(ctx, p, 2.6, 0.28, 1);
   }
-  const avoid = courtyard(ctx, castle, pal, rng);
-  for (const cr of getCourtyardRects(castle)) {
+  const yard = castle.whole ? { ...castle, courtyardRects: getCourtyardRects(castle).filter((r) => !r.ruin) } : castle; // (ruins are no yard)
+  const avoid = courtyard(ctx, yard, pal, rng);
+  for (const cr of getCourtyardRects(castle).filter((r) => !r.ruin)) {
     exposedBand(ctx, cr.x, cr.x + cr.w, cr.y, INNER_NORTH_FACE_H, (mx) => !isInCourtyardArea(castle, mx, cr.y - 2, 0), pal, rng);
   }
   for (const s of castle.stairs) drawStairs(ctx, s, pal, castle);
-  for (const o of getOuterRects(castle)) {
+  for (const o of getOuterRects(castle).filter((r) => !r.yard)) {
     exposedBand(ctx, o.x, o.x + o.w, o.y + o.h, WALL_FACE_H, (mx) => !isInOuterFootprint(castle, mx, o.y + o.h + 2, 0), pal, rng);
   }
   for (const r of castle.ramparts) {
@@ -1096,7 +1097,7 @@ export function bakeWoodcutBase(castle, scale = 2) {
   for (const seg of castle.segments) if (seg.kind === 'gate') drawGate(ctx, seg, pal, castle);
   for (const t of castle.towers) drawTower(ctx, t, pal, castle);
   drawKeep(ctx, castle.keep, pal, rng, castle.biome);
-  courtProps(ctx, castle, pal, mulberry32(castle.seed + 3), avoid);
+  courtProps(ctx, yard, pal, mulberry32(castle.seed + 3), avoid);
 
   for (const g of castle.scenicTrees) {
     for (let i = 0; i < g.count; i++) {

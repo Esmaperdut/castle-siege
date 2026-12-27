@@ -2,6 +2,7 @@
 // Garrison stationing, dual-layer A* marching, target acquisition, combat,
 // boiling oil, and Castle Mason repairs.
 
+import { joinGaps, asItStands } from './collapse.js';
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
   isOnCourtyardFloor, isOnRampartSurface, pointInRect,
@@ -1213,6 +1214,7 @@ function acquireTarget(g, d, range) {
     } else if (partOf(d) === 'defender_longbowman') {
       if (inv.role === 'archer') bonus += inv.type === 'ork_shaman' ? 120 : 95;
       if (inv.role === 'carrier') bonus += 85;
+      if (inv.rite) bonus += 160; // (a Mourner at his lights comes before all but those upon him)
       if (inv.layer === 2) bonus += 95; // (only arrows and bolts reach it up there)
       if (inv.climbing) bonus += 70;
     } else if (partOf(d) === 'defender_halberdier') {
@@ -1402,6 +1404,7 @@ function findRepairTarget(g, d, prevRepairId = null) {
 const MASON_WALL_GAP = 2;
 
 function innerFacePoint(seg, lat = 0, dep = 18) {
+  if (seg.corner) return { ...seg.entryPoint }; // (a corner tower is mended from the foot of its stair)
   const cx = seg.x + seg.w * 0.5;
   const cy = seg.y + seg.h * 0.5;
   switch (seg.approachDir) {
@@ -1543,7 +1546,7 @@ function doRepair(g, d, seg) {
 
     // (our own men walk through an inner gate: the last plank waits till they are out of it)
     const inGap = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && pointInRectPad(u.x, u.y, seg, 6);
-    if (nextProg < shut || (seg.inner && (inGap(g.commander) || g.defenders.some(inGap)))) {
+    if (nextProg < shut || ((seg.inner || seg.corner) && (inGap(g.commander) || g.defenders.some(inGap)))) {
       emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });
       sfxAt(g, np, 'hammerTap');
       return;
@@ -1555,6 +1558,8 @@ function doRepair(g, d, seg) {
     g.segmentHp[seg.id] = shut;
     g.patched[seg.id] = true;
     g.breached.delete(seg.id);
+    if (seg.kind === 'tower') asItStands(g);
+    if (g.castle.whole) joinGaps(g);
     if (g.nav) g.nav.markDirty();
     const label = seg.kind === 'gate' ? 'GATE CLOSED!' : 'BREACH CLOSED!';
     emitPopup(g.fx, np.x, np.y - 16, label, '#7dd3fc', 12.5, { priority: true });
@@ -1565,7 +1570,7 @@ function doRepair(g, d, seg) {
     const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
     if (step <= 0.05) return;
     g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + step);
-    if (g.segmentHp[seg.id] >= seg.maxHp) delete g.patched[seg.id];
+    if (g.segmentHp[seg.id] >= seg.maxHp && g.patched[seg.id]) { delete g.patched[seg.id]; if (seg.corner) g.castle.towers.find((t) => t.id === seg.corner.tower).timber = false; }
     const gained = Math.round(g.segmentHp[seg.id] - before);
     if (gained <= 0) return;
     g.stats.repairs++;

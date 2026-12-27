@@ -1440,6 +1440,9 @@ function buildLadderSpots(castle) {
 
 for (const c of CASTLE_LIST) buildLadderSpots(c);
 
+/** All that is worked out from a castle's plan, for one made later (js/wholeCastle.js). */
+export function prepareCastle(c) { placeTowerSlots(c); buildCastleZones(c); buildLadderSpots(c); return c; }
+
 /** True when the castle splits its ground floor into several zones (Greyhorn Deep). */
 /**
  * The ground zone a wall zone guards: the one on the inner side of its ramparts (on a map split
@@ -1592,7 +1595,7 @@ export function pointInCircle(x, y, cx, cy, rad) {
 export function getTowerBonusAt(castle, x, y) {
   for (const t of castle.towers) {
     if (pointInCircle(x, y, t.x, t.y, t.r - 4)) {
-      return { onTower: true, towerId: t.id, towerName: t.name, rangeMult: t.rangeBonus };
+      return { onTower: true, towerId: t.id, towerName: t.name, rangeMult: t.timber ? 1 : t.rangeBonus }; // (timber stands no higher than the wall)
     }
   }
   return { onTower: false, towerId: null, towerName: null, rangeMult: 1.0 };
@@ -1713,6 +1716,7 @@ export function isOnRampartSurface(castle, x, y, breachedSet = null, margin = 5)
 // bound the walkable gap. A segment that runs out to an outer corner of the castle
 // (`openEnd: 'start' | 'end'`) leaves no stub there: the corner is gone with the wall.
 export function breachInsets(seg) {
+  if (seg.ins) return seg.ins; // (a whole castle's: no stub where the next stretch is gone too)
   const ins = seg.approachDir === 'up' || seg.approachDir === 'down' ? [8, 8] : [18, 6];
   if (seg.openEnd === 'start') ins[0] = 0;
   if (seg.openEnd === 'end') ins[1] = 0;

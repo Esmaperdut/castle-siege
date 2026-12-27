@@ -9,6 +9,7 @@ import './goblinArt.js'; // registers the four goblins
 import './orkWarriorArt.js'; // registers the four orks
 import './trollGiantArt.js'; // registers the Troll and the Giant
 import './undeadArt.js'; // registers the Undead Host
+import './tallowArt.js'; // ... and Mother Tallow's own
 import './lilyArt.js'; // registers the Lily Kingdom
 import './dwarfArt.js'; // registers the Grudge Hold (dwarfs)
 import './ratArt.js'; // registers the Undercity (rats)

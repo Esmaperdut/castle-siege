@@ -2,6 +2,7 @@
 // Dynamic castle overlays (cracks, breaches, waving banners, beacons, commander aura),
 // geometry debug overlay, and deterministic PRNG helper shared with js/woodcutTerrain.js.
 
+import { drawTimberTower } from './ruinArt.js';
 import { WALL_FACE_H } from './castles.js';
 import { BREACH_SHUT } from './config.js';
 import { drawBreachRubble, drawTimberPatch } from './breachArt.js';
@@ -15,7 +16,8 @@ function getBakedRubble(castle, seg) {
     _rubbleCache.set(castle, bySeg);
   }
   let entry = bySeg.get(seg.id);
-  if (entry) return entry;
+  const ins = seg.ins ? seg.ins.join() : '';
+  if (entry && entry.ins === ins) return entry;
 
   const breachH = seg.side === 'S' ? seg.h + WALL_FACE_H : seg.h;
   const pad = 26; // rubble spills past both faces
@@ -29,7 +31,7 @@ function getBakedRubble(castle, seg) {
   rctx.scale(scale, scale);
   rctx.translate(-(seg.x - pad), -(seg.y - pad));
   drawBreachRubble(rctx, castle, seg);
-  entry = { cv, pad, w, h };
+  entry = { cv, pad, w, h, ins };
   bySeg.set(seg.id, entry);
   return entry;
 }
@@ -173,6 +175,11 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     const hp = segmentHp[seg.id] !== undefined ? segmentHp[seg.id] : seg.maxHp;
     const pct = Math.max(0, Math.min(1, hp / seg.maxHp));
     const isBreached = breached ? breached.has(seg.id) : pct <= 0;
+    if (seg.corner && (isBreached || patched[seg.id])) { // (its ruin is in the picture of the land)
+      const k = isBreached ? Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT)) : 1;
+      drawTimberTower(ctx, castle, seg, k, isBreached ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT)));
+      continue;
+    }
     if (!isBreached && pct >= 0.99) continue;
 
     ctx.save();

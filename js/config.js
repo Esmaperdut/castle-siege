@@ -80,7 +80,7 @@ export const KEEP_ASSAULT = {
 // bodyGap: px always kept between two bodies (negative: they may overlap that much); sim/bodies.js
 // holdOpenings: soldiers in a yard defend its breaches, stairs and walls under attack, the next man
 //              always where they are most outnumbered; off: each goes for the nearest enemy (assignFronts, sim/defenders.js)
-export const BATTLE_RULES = { rangedCut: 0, morale: false, bountyMul: 1, bodyGap: 4, holdOpenings: true };
+export const BATTLE_RULES = { rangedCut: 0, morale: false, bountyMul: 1, bodyGap: 3, holdOpenings: true };
 export const BODY_GAP_RANGE = [-10, 10];
 export const RANGED_CUTS = [0, 0.2, 0.4];
 export const WIDE_ROAD = { lane: 8, row: 18 }; // a group spawning at once: px between lanes, px between ranks
@@ -133,7 +133,7 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4 },
     blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
@@ -332,10 +332,22 @@ export const INVADERS = {
     burst: { type: 'undead_zombie', count: 3 },
     blurb: 'Stitched from many bodies. Its cleaver smashes walls (40 per blow) and cleaves 2. When it falls it BURSTS: 3 Plague Zombies crawl out. Kill it away from your men.',
   },
+  // Mother Tallow's own (js/tallowDirector.js)
+  undead_mourner: {
+    id: 'undead_mourner', name: 'Mourner', faction: 'undead', hp: 78, dmg: 8, range: 26, atkDur: 1.2,
+    speed: 44, bounty: 16, chip: 4,
+    blurb: 'Walks with Mother Tallow\'s funeral and sets four LIGHTS on the ground behind it. The dead rise at every light at midnight. Shot before he is done, the rest of his lights stay dark. Longbows aim at him first.',
+  },
+  undead_lord: {
+    id: 'undead_lord', name: 'The Late Lord Tallow', faction: 'undead', hp: 1300, dmg: 42, range: 46, atkDur: 2.4,
+    speed: 26, bounty: 110, chip: 95, wallBreaker: true, towering: true, noClimb: true, cleave: 3,
+    armor: { arrow: 0.25, melee: 0 },
+    blurb: 'Gets out of his coffin at MIDNIGHT and beats down the nearest tower or wall with its lid (95 per blow). Arrows rattle through him (-25%); bolts, halberds and oil do not. One night only.',
+  },
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
@@ -513,14 +525,26 @@ export const DIRECTORS = [
     ],
   },
   {
-    id: 'vaelith', name: 'Vaelith, the Hollow King', short: 'VAELITH', tag: 'Undead · Endless Dead', faction: 'undead',
+    id: 'vaelith', name: 'Vaelith, the Hollow King', short: 'VAELITH', tag: 'Undead · Endless Dead', faction: 'undead', free: true, // (needs no road: js/sim/freeRoads.js)
     desc: 'A crowned lich who wins by attrition. His dead get back up, his zombies turn your fallen against you, and every death on the field feeds his SOULS.',
     lore: [
       'Grinds the WEAKEST wall (the most damaged, the least defended) and never lets go of it.',
+      'THE CLOSING RING: he needs no road. His dead claw up out of the open field, two or three at a time, where the earth is churned; riders, bowmen and engines come from any direction.',
       'REASSEMBLE: skeletons shot down by arrows or bolts rise again after 4s. Finish them with melee or oil, or walk the Commander over the bone pile.',
       'SOULS meter fills with every death on the field, his and yours. At 100%: GRAVE TIDE, the ground churns green below a wall (3s warning) and skeletons claw their way out.',
       'Zombie INFECTION: defenders slain by zombies join him. Charnel Hulks burst into zombies when they fall.',
       'The night riders: Dread Riders always swing round to your second-weakest wall.',
+    ],
+  },
+  {
+    id: 'tallow', name: 'Mother Tallow, the Candle Widow', short: 'TALLOW', tag: 'Undead · The Long Procession', faction: 'undead', free: true,
+    desc: 'A gentle old widow burying her husband. The funeral walks once round your castle, her dead come from wherever it is, and it leaves a ring of candles behind. At midnight, they all rise.',
+    lore: [
+      'THE FUNERAL walks round the castle like the hand of a clock. Her dead come from wherever it is: get your men to the next wall before it does.',
+      'MOURNERS step out of it to light the ring, four candles each. Shoot one and the rest of his candles stay dark: longbows see to them first.',
+      'THE TOLL counts twelve strokes. The twelfth is MIDNIGHT, two thirds into the siege: one of the dead rises at nearly every candle, all round you at once.',
+      'Where you left a gap in the ring, nobody rises.',
+      'At midnight THE LATE LORD TALLOW gets out of his coffin and goes for the nearest tower or wall with its lid. Keep crossbows for him: when he falls every light goes out, and the rest come from one side only.',
     ],
   },
   {
@@ -647,6 +671,14 @@ export const BREACH_DOCTRINES = {
     flood: [0.25, 0.40],
     bark: 'Up the walls, my faithful. Silence the living.',
   },
+  tallow: {
+    cap: 9,
+    heavyClimbs: false,
+    low: [0.25, 0],
+    mid: [0.30, 0.25],
+    flood: [0.25, 0.40],
+    bark: 'Up the stairs, dears. See that everybody is in bed.',
+  },
   ulka: {
     cap: 9,
     heavyClimbs: false,
@@ -756,7 +788,7 @@ export const BODY_RADIUS = {
   ork_night_goblin: 7.5, ork_forest_goblin: 6.5, ork_shaman: 8.5, ork_savage: 10, ork_black: 11.5,
   ork_mason: 9.5, ork_troll: 19.5, ork_giant: 26, ork_cave_goblin: 7.5, ork_wolf_rider: 15, ork_boyz: 11,
   undead_skeleton: 7.5, undead_swordsman: 8.5, undead_archer: 7.5, undead_zombie: 9,
-  undead_rider: 15, undead_wraith: 9, undead_hulk: 20,
+  undead_rider: 15, undead_wraith: 9, undead_hulk: 20, undead_mourner: 7.5, undead_lord: 22,
   lily_peasant: 6.5, lily_footman: 9.5, lily_bowman: 7.5, lily_knight: 11, lily_maiden: 8,
   lily_tourney: 15, lily_pegasus: 15, lily_griffin: 19.5, dwarf_copter: 17,
   dwarf_warrior: 9, dwarf_gunner: 8, dwarf_hammer: 10, dwarf_berserker: 8.5, dwarf_miner: 9, dwarf_crew: 8,
@@ -776,7 +808,7 @@ export const UNIT_MASS = {
   ork_night_goblin: 1, ork_forest_goblin: 1, ork_cave_goblin: 1, ork_shaman: 1.5, ork_savage: 2,
   ork_boyz: 2.5, ork_black: 3, ork_wolf_rider: 3, ork_troll: 5, ork_giant: 8,
   undead_skeleton: 1.2, undead_swordsman: 1.5, undead_archer: 1.2, undead_zombie: 1.5,
-  undead_wraith: 1.5, undead_rider: 3, undead_hulk: 5,
+  undead_wraith: 1.5, undead_rider: 3, undead_hulk: 5, undead_mourner: 1.2, undead_lord: 8,
   lily_peasant: 1, lily_footman: 1.5, lily_bowman: 1.2, lily_knight: 2.5, lily_maiden: 1.2,
   lily_tourney: 3, lily_pegasus: 3, lily_griffin: 5,
   dwarf_warrior: 2, dwarf_gunner: 1.5, dwarf_hammer: 3, dwarf_berserker: 2, dwarf_miner: 2, dwarf_crew: 1.5,

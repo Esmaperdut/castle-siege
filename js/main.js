@@ -595,7 +595,7 @@ function setWorldPace(pace) {
 }
 
 // ---------------------------------------------------------------- battle rules (pause menu)
-const RULES_V = 2; // of the saved battle rules
+const RULES_V = 3; // of the saved battle rules
 function cleanRules(raw) {
   const r = { ...BATTLE_RULES };
   if (raw && typeof raw === 'object') {
@@ -603,7 +603,7 @@ function cleanRules(raw) {
     if (typeof raw.holdOpenings === 'boolean') r.holdOpenings = raw.holdOpenings;
     if (RANGED_CUTS.includes(raw.rangedCut)) r.rangedCut = raw.rangedCut;
     if (Number.isFinite(raw.bountyMul)) r.bountyMul = Math.round(Math.min(1, Math.max(0.5, raw.bountyMul)) * 20) / 20;
-    // (saved before v2: the old default of 2 px, which nobody chose)
+    // (saved before v3: the old default of 4 px, which nobody chose)
     if (raw.v === RULES_V && Number.isFinite(raw.bodyGap)) r.bodyGap = Math.round(Math.min(BODY_GAP_RANGE[1], Math.max(BODY_GAP_RANGE[0], raw.bodyGap)));
   }
   return r;

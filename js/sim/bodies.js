@@ -16,7 +16,7 @@ import { homeOf } from './state.js';
 import { folding } from './flight.js';
 
 export const BODY = {
-  gap: 4,          // px always kept between two bodies (g.rules.bodyGap overrides it)
+  gap: 3,          // px always kept between two bodies (g.rules.bodyGap overrides it)
   comfort: 5,      // px more a unit leaves when it stops behind another in the open
   stopAt: 0.35,    // held below this share of its pace, it stops behind the body ahead
   restart: 8,      // px that must open ahead before it walks on

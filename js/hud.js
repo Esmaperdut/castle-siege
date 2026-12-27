@@ -10,6 +10,7 @@ import { wearBlue } from './woodcutArt.js';
 import { isGarrisonOrk } from './orkGarrison.js';
 import { DEFENDERS, garrisonOf, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE, realSeconds, GAME_SPEEDS } from './config.js';
 import { fmtClock, fmtGold, clamp } from './utils.js';
+import { WORLD_W } from './castles.js';
 import { plateSvg, foeSkin, WARLORD_FACE } from './hudThemes.js';
 
 const ROLE = {
@@ -372,7 +373,8 @@ const isRefusal = (toast) => /^(NOT ENOUGH GOLD|NO ROOM)/.test(toast.text);
 
 export function updateHud(g, uiState = {}) {
   if (!refs || !g) return;
-  if (shownGame !== g) dress(g);
+  if (shownGame !== g) { dress(g); under.key = ''; }
+  seeThrough(g);
   updateMorale(g);
 
   // ---- the enemy: his name, or the surge about to land
@@ -403,7 +405,7 @@ export function updateHud(g, uiState = {}) {
     if (!s.launched && !nextSurge) nextSurge = s;
   }
   let next = 'Hold until the final wave';
-  if (warn && warn.sides && warn.sides.length) next = `From the ${warn.sides.map((s) => SIDE_WORD[s] || s).join(' and ')}`;
+  if (warn && warn.sides && warn.sides.length) next = warn.sides.length > 3 ? 'From every side' : `From the ${warn.sides.map((s) => SIDE_WORD[s] || s).join(' and ')}`;
   else if (g.routing) next = 'The enemy army is running';
   else if (inClearPhase) next = g.director.spawningComplete && !g.director.spawningComplete() ? 'The final wave is coming in' : `They run when ${ROUT_THRESHOLD} or fewer are left`;
   else if (nextSurge) next = `Next: ${nextSurge.name} in ${fmtClock(realSeconds(Math.max(0, nextSurge.at - g.time)))}`;
@@ -544,6 +546,26 @@ export function updateHud(g, uiState = {}) {
   } else if (prev.dbgShow !== false) {
     prev.dbgShow = false;
     refs.debugEl.classList.add('hidden');
+  }
+}
+
+/** A panel lets the field show through while enemies are under it (they come from anywhere: a free warlord's). */
+let under = { at: 0, key: '', boxes: [] };
+function seeThrough(g) {
+  const now = performance.now();
+  if (now - under.at < 200) return;
+  under.at = now;
+  const free = g.director.free;
+  const key = `${free}|${innerWidth}x${innerHeight}|${g.castleId}|${refs.race}`;
+  if (under.key !== key) {
+    const f = document.getElementById('cv').getBoundingClientRect(), k = WORLD_W / f.width;
+    under = { at: now, key, boxes: Object.values(refs.panels).map(({ el: e }) => { const r = e.getBoundingClientRect(); return { e, x0: (r.left - f.left) * k, y0: (r.top - f.top) * k, x1: (r.right - f.left) * k, y1: (r.bottom - f.top) * k }; }) };
+  }
+  const F = g.funeral;
+  for (const b of under.boxes) {
+    const has = (u) => u.x > b.x0 - 8 && u.x < b.x1 + 8 && u.y > b.y0 && u.y < b.y1 + 40;
+    const on = free && b.x1 > b.x0 && (g.invaders.some((u) => u.state !== 'death' && has(u)) || g.sieges.some((s) => s.state !== 'destroyed' && has(s)) || !!(F && F.on && has(F)));
+    if (on !== b.e.hasAttribute('data-under')) b.e.toggleAttribute('data-under', on);
   }
 }
 

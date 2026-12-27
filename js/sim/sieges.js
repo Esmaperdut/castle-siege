@@ -226,9 +226,14 @@ function rollTowerSquad(g) {
   return queue;
 }
 
+const RAMS_WHOLE = 2; // rams at one time against a castle all of whose walls can be rammed (its many short walls would each get one)
+
 export function spawnSiege(g, kind, roadId, opts = {}) {
-  const road = resolveRoad(g, roadId, opts.side);
-  if (!road) return null;
+  if (kind === 'ram' && g.castle.whole && g.sieges.filter((s) => s.kind === 'ram' && s.state !== 'destroyed' && !s.remove).length >= RAMS_WHOLE) return null;
+  const asked = resolveRoad(g, roadId, opts.side);
+  if (!asked) return null;
+  const way = g.director.entry(kind, asked); // (a free warlord's: the place first, then the way in)
+  const road = way ? way.road : asked;
 
   const entry = roadEntryBasis(road);
   const startPt = findClearSiegeSpawn(g, road, kind);
@@ -236,7 +241,7 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   const startedIn = isInsideNavBounds(startPt.x, startPt.y, 18);
 
   if (kind === 'ram' || kind === 'cannon') {
-    const seg = kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : g.director.pickRamTarget(road.side, startPt);
+    const seg = kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : way ? way.place.seg : g.director.pickRamTarget(road.side, startPt);
     if (!seg) return null;
     const fr = kind === 'cannon' ? SIEGE.cannon : factionSiege(g) ? factionSiege(g).ram : null;
     const maxHp = Math.round((fr ? fr.hp : SIEGE.ram.hp) * g.diff.hpMul);
@@ -269,7 +274,7 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
     return s;
   }
 
-  const slot = g.director.pickFreeSlot([kind], road.side, startPt);
+  const slot = way ? way.place.slot : g.director.pickFreeSlot([kind], road.side, startPt);
   if (!slot) return null;
 
   const okCfg = factionSiege(g) ? factionSiege(g)[kind] : null;

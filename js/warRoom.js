@@ -188,6 +188,10 @@ export function showDiff(id) {
 
 // ---------------------------------------------------------------- the warlord
 export function showDirector(id) {
+  // (one who needs no road comes from wherever the land lets him: no arrows on the map)
+  const free = !!(data.directors.find((d) => d.id === id) || {}).free;
+  $('mapWays').classList.toggle('hidden', free);
+  document.querySelector('.map-key').textContent = free ? 'Enemy approaches: from anywhere' : 'Enemy approaches';
   const w = data.directors.find((x) => x.id === id), army = armyOf(w);
   mark($('directorRow').querySelectorAll('.warlord-tile'), id);
   $('titleScreen').dataset.army = army;

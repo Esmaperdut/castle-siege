@@ -96,7 +96,7 @@ const _passBox = new WeakMap();
 /** A breached segment's pass corridor as a box (fixed by the castle's geometry: worked out once). */
 function breachPassBox(g, seg) {
   let p = _passBox.get(seg);
-  if (p) return p;
+  if (p && !seg.ins) return p;
   const [a, b] = breachInsets(seg); // the opening the art draws, between its two stubs
   if (seg.approachDir === 'up') {
     p = { x0: seg.x + a, x1: seg.x + seg.w - b, y0: seg.y - 12, y1: seg.y + seg.h + WALL_FACE_H + 8 };
@@ -922,14 +922,10 @@ export function layer1FlowTo(g, u, tx, ty, speed, dt) {
   return true;
 }
 
-/**
- * An attacker on a stretch of wall-walk that breaches have cut off from every
- * staircase climbs down the rubble of the nearest breach it can reach. Returns true while
- * it is handling the unit (walking to the broken end, or starting down).
- */
-export function breachDescent(g, inv, speed, dt) {
-  if (!g.breached || !g.breached.size) return false;
-  let best = null;
+/** The broken ends of the wall-walk at every breach, and where one who climbs down there lands (worked out anew when a wall changes). */
+function brokenEnds(g) {
+  if (g._ends && g._ends.version === g.nav.version) return g._ends.all;
+  const ends = [];
   for (const id of g.breached) {
     const seg = getSegment(g, id);
     if (!seg) continue;
@@ -963,10 +959,24 @@ export function breachDescent(g, inv, speed, dt) {
         if (!invaderSolidAt(g, lx, ly) && isInBreachGap(g, lx, ly)) land = { x: lx, y: ly };
       }
       if (!land) continue;
-      const f = flowToward(g, inv, end.x, end.y, 'inv1');
-      if (!f.ok) continue;
-      if (!best || f.dist < best.f.dist) best = { end, land, f };
+      ends.push({ end, land });
     }
+  }
+  g._ends = { version: g.nav.version, all: ends };
+  return ends;
+}
+
+/**
+ * An attacker on a stretch of wall-walk that breaches have cut off from every
+ * staircase climbs down the rubble of the nearest breach it can reach. Returns true while
+ * it is handling the unit (walking to the broken end, or starting down).
+ */
+export function breachDescent(g, inv, speed, dt) {
+  if (!g.breached || !g.breached.size) return false;
+  let best = null;
+  for (const { end, land } of brokenEnds(g)) {
+    const f = flowToward(g, inv, end.x, end.y, 'inv1');
+    if (f.ok && (!best || f.dist < best.f.dist)) best = { end, land, f };
   }
   if (!best) return false;
   if (dist(inv.x, inv.y, best.end.x, best.end.y) <= 10 || (best.f.vx === 0 && best.f.vy === 0)) {

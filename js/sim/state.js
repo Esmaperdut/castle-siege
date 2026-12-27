@@ -2,6 +2,7 @@
 // Game state creation, O(1) entity/geometry registries, event helpers,
 // and frozen read-only debug snapshots.
 
+import { ownCopy } from '../wholeCastle.js';
 import { WORLD_W, WORLD_H, getCastle, getZoneAt, getKeeps, setClosedGates, inBreachCut } from '../castles.js';
 import { bakeAnyCastleBase } from '../artStyle.js';
 import {
@@ -255,7 +256,7 @@ export function endMatch(g, result) {
  * injected by the top-level factory to avoid circular module initialization.
  */
 export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1, garrison = 'empty', defenderRace = 'human', rules = null }, { spawnInvaderFn, spawnSiegeFn }) {
-  const castle = getCastle(castleId);
+  const castle = getCastle(castleId).whole ? ownCopy(getCastle(castleId)) : getCastle(castleId);
   const battleRules = { ...BATTLE_RULES, ...(rules || {}) };
   setClosedGates(castle, null); // inner gates start open
   const diff = getDifficulty(difficultyId);

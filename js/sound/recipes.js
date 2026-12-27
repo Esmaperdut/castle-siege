@@ -236,6 +236,9 @@ export const RECIPES = {
   // Brunna can't hear herself: she speaks by steam whistle. Ysolde hardly speaks aloud at all
   barkSteam: { n: 4, lvl: -24, lp: 6000, make(r, i) { const o = buf(1.4); [[[0, A4, 0.14], [0.2, D5, 0.3]], [[0, D5, 0.12], [0.17, D5, 0.12], [0.34, A4, 0.28]], [[0, D5, 0.45]], [[0, A4, 0.12], [0.16, C5, 0.12], [0.32, D5, 0.32]]][i].forEach(([t, f, d]) => whistle(o, t, r, f, d)); return o; } },
   barkMere: { n: 4, lvl: -25, make(r, i, c) { const o = buf(3); [[A4, F4, D4], [D4, A4, G4], [F4, A4, D5], [A4, C5, A4]][i].forEach((f, k) => { strum(o, k * 0.2, r, f, 0.5); modal(o, k * 0.2, [[f * 2, 0.12, 0.25]]); }); if (c) choir(o, 0, c, { from: 4 + i, dur: 2.8, gain: 0.35, rate: 1.26 * 1.335, att: 0.5, rel: 1.6 }); return o; } },
+  // Mother Tallow hums: a music box running down, and her bell counts to twelve
+  barkLullaby: { n: 4, lvl: -25, make(r, i, c) { const o = buf(3); [[A4, G4, F4, D4], [D4, F4, G4, F4], [F4, F4, D4], [C5, A4, G4, A4]][i].forEach((f, k) => { modal(o, k * (0.24 + k * 0.03), [[f * 2, 0.6, 0.5], [f * 5.4, 0.12, 0.12]]); strum(o, k * (0.24 + k * 0.03), r, f, 0.16); }); if (c) choir(o, 0.1, c, { from: 2 + i, dur: 2.6, gain: 0.2, rate: 1.26, att: 0.6, rel: 1.4 }); return o; } },
+  tollStroke: { n: 1, lvl: -22, lp: 4200, make() { const o = buf(4); toll(o, 0, D3, 0.7, 1.5); return o; } },
   // the enemy breaks: rising and open, impossible to take for a surge
   rout: { n: 1, lvl: -14, make(r) { const o = buf(3.2); fanfare(o, r, [[0, D4, 0.26], [0.2, Fs4, 0.26], [0.4, A4, 0.3], [0.64, D5, 1.6]], { bright: 0.42, rel: 0.7, formant: 900 }); fanfare(o, r, [[0.64, A3, 1.7, 0.8], [0.64, Fs4, 1.6, 0.6]], { bright: 0.35, rel: 0.8 }); beat(o, 0.64, r, { f: 62, gain: 0.7, d: 0.3 }); return o; } },
   // the song of your side (js/sound/music.js), in major at last; defeat is its second half, going down
