@@ -22,7 +22,7 @@ Then open <http://localhost:8765> in a desktop browser (1280×720 or larger reco
 | Key | Action |
 | --- | --- |
 | `W A S D` | Move the Commander — courtyard (layer 0), interior staircases, ramparts & watchtowers (layer 1) |
-| `1`–`5` | Station a defender — the beacon auto-snaps to the nearest free, walkable spot around the Commander (no more "post too crowded" failures) |
+| `1`–`5` (`1`–`9` with orks) | Station a defender — the beacon auto-snaps to the nearest free, walkable spot around the Commander (no more "post too crowded" failures) |
 | `M` / `P` / `R` / `G` | Mute · Pause · Restart · Debug overlay + geometry |
 | `N` | "That sounded wrong": keeps the moment and the last sounds, in the match log and on `tests/sound-lab.html` |
 | `Enter` / `Esc` | Start / rematch · menu |
@@ -41,6 +41,11 @@ wherever they can reach them, and chew walls down until they breach.
 | 3 | Crossbowman | 60g | Bolts, **2.2×** vs Heavy Knights, siege towers & rams |
 | 4 | Halberdier | 70g | Cleave + boiling-oil AoE; **2×** vs ladders & rams |
 | 5 | Castle Mason | 50g | Repairs walls within 130px; rebuilds a *clear* breach to 25% |
+
+Or defend with the **Ork Horde** (start screen, `G`): Night Goblin 20g, Forest Goblin 40g, Orc Boyz 45g,
+Savage Ork 60g, Black Ork 95g, Ork Shaman 85g, Troll 180g, Giant 340g, Scrap Mason 140g. Trolls and
+Giants only stand in the yard. Prices come from `tests/garrison-value.mjs`; `tests/garrison-orks.mjs`
+checks what each can do.
 
 Defenders inside the Commander's golden aura gain a **permanent passive: +20% attack speed,
 and +20% gold for the kills they make** — no key press, the presence alone is the buff. Standing near the
@@ -145,7 +150,11 @@ js/orkDirectors.js    Gorgrak & Skabnatch personas (meters, barks, feints, surge
 js/sim/orks.js        ork unit traits (frenzy, panic, regen, stomp, topple, chant)
 js/orkArt.js          ork units, portraits, engines and green bolts
 js/render.js          world draw order: terrain → decals → ground → towers → ramparts → FX
-js/hud.js             canvas HUD: threat/timer/keep bar, recruit cards, aura panel, legend
+js/hud.js             battle HUD: one panel per corner (enemy, castle, recruits, Commander), sides kept clear
+js/hudThemes.js       what the HUD panels are made of, by the race you defend with; emblems and warlord faces
+js/orkGarrison.js     the Ork Horde as defenders: numbers and prices (what they do: js/sim/garrisonOrks.js)
+js/warlordTroops.js   what each warlord really sends (written by tests/warlord-troops.mjs)
+js/warRoom.js         start screen: fortress, garrison, difficulty, warlord
 js/audio.js           the one audio object: first-click start, remembered volumes
 js/sound/engine.js    the mix: alarms first, a budget for everyday blows, the rest as a battle roar; softer over a long session
 js/sound/recipes.js   how every sound is made (rendered once in a worker, js/sound/dsp.js)

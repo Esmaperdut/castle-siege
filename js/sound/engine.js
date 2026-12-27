@@ -54,6 +54,8 @@ const pitchOf = (type) => PITCH[type] || 1;
 const RECRUIT = {
   defender_shieldbearer: 'recruitShield', defender_longbowman: 'recruitBow', defender_crossbowman: 'recruitCrossbow',
   defender_halberdier: 'recruitHalberd', defender_mason: 'recruitMason',
+  defender_ork_night_goblin: 'shriek', defender_ork_forest_goblin: 'shriek', defender_ork_boyz: 'roar', defender_ork_savage: 'roar',
+  defender_ork_black: 'roarBig', defender_ork_shaman: 'chant', defender_ork_troll: 'roarBig', defender_ork_giant: 'stomp', defender_ork_mason: 'recruitMason',
 };
 const HOST = { ork: 'Ork', undead: 'Undead', lily: 'Lily', dwarf: 'Dwarf' };
 const call = (when) => (sides, faction) => when + (HOST[faction] || 'Human');
@@ -105,7 +107,7 @@ export const CUES = {
   error: { s: () => 'no', k: 'own', gap: 0.35, far: 0 },
   uiClick: { s: () => 'ui', k: 'own', gap: 0.04, far: 0, ui: true },
   // alarms
-  defenderDeath: { s: () => 'fallOurs', gap: 0.25, far: 5 },
+  defenderDeath: { s: (type) => (/^ork_/.test(type) ? fall('ork', type) : 'fallOurs'), gap: 0.25, far: 5 },
   greatFall: { s: (fac, type) => GREAT[type], duck: [-5, 0.9], far: 3 },
   // the great moment of a warlord of the later armies: his whole meter, spent at once
   warlordPower: { s: (who) => `power${who[0].toUpperCase()}${who.slice(1)}`, gap: 2, duck: [-7, 1.6], far: 0 },
@@ -636,7 +638,9 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   let calledAt = -99;
   function callOut(name, man, x, y, t, delay = 0) {
     if (!man || t - calledAt < CALL_S * (1 + tired)) return; // nobody there, or someone has just called
-    if (fire({ name, args: [man], x, y, delay }, CUES[name])) calledAt = t;
+    // (orks have no words for it: a goblin shrieks, a big one bellows)
+    const cue = !/_ork_/.test(man) ? name : /goblin/.test(man) ? 'gobShriek' : 'orkRoar';
+    if (fire({ name: cue, args: cue === name ? [man] : [], x, y, delay }, CUES[cue])) calledAt = t;
   }
 
   function watch(s, t) {

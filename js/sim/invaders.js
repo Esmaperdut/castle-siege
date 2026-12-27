@@ -8,7 +8,7 @@ import { ORK_UNIT_TYPES } from '../orkArt.js';
 import {
   INVADERS, KEEP_ASSAULT, ARCHER_IDLE_ASCENT, SIEGE, INVADER_SPEED_MUL,
   bodyRadius, getBreachDoctrine, AGILE_FLANKERS, HEAVY_LINEBREAKERS, WIDE_ROAD,
-  wallDmgMul,
+  wallDmgMul, partOf,
 } from '../config.js';
 import { clamp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitPopup } from '../particles.js';
@@ -279,7 +279,7 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
     if (!Number.isFinite(effD)) return;
     // Shieldbearers pull nearby melee aggro; Layer-1 rampart raiders prioritize watchtower & ranged units.
     const aggroBonus = inv.cfg.fly && inv.cfg.fly.hunts === 'bow' ? (d.cfg && d.cfg.ranged ? 90 : 0)
-      : (!keepRush && d.type === 'defender_shieldbearer' && effD <= 75) ? 42 : 0;
+      : (!keepRush && partOf(d) === 'defender_shieldbearer' && effD <= 75) ? 42 : 0;
     const l1Priority = rampartSweep
       ? ((getTowerBonusAt(g.castle, d.x, d.y).onTower ? 70 : 0) + (d.cfg && d.cfg.ranged ? 55 : 0))
       : 0;

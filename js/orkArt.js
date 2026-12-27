@@ -12,6 +12,7 @@ export const ORK_UNIT_TYPES = {
   ork_shaman:        { id: 'ork_shaman',        name: 'Ork Shaman',        faction: 'ork', hitPhase: 0.60, baseScale: 1.00, barY: -42, barW: 16 },
   ork_cave_goblin:   { id: 'ork_cave_goblin',   name: 'Cave Goblin',       faction: 'ork', hitPhase: 0.40, baseScale: 0.80, barY: -26, barW: 13 },
   ork_wolf_rider:    { id: 'ork_wolf_rider',    name: 'Goblin Wolf Rider', faction: 'ork', hitPhase: 0.50, baseScale: 1.00, barY: -38, barW: 20 },
+  ork_mason:         { id: 'ork_mason',         name: 'Scrap Mason',       faction: 'ork', hitPhase: 0.45, baseScale: 1.00, barY: -38, barW: 18 }, // (garrison only)
   ork_boyz:          { id: 'ork_boyz',          name: 'Orc Boyz',          faction: 'ork', hitPhase: 0.48, baseScale: 1.06, barY: -38, barW: 18 },
 };
 

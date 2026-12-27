@@ -14,7 +14,7 @@
 import { clamp, dist } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { sfxAt } from './state.js';
-import { INVADERS } from '../config.js';
+import { INVADERS, DEFENDERS } from '../config.js';
 
 export function isUndead(inv) {
   return !!(inv && inv.cfg && inv.cfg.faction === 'undead');
@@ -24,7 +24,8 @@ export function isUndead(inv) {
 function breaksBones(sourceType) {
   if (!sourceType) return false;
   if (sourceType === 'oil') return true;
-  if (sourceType === 'defender_longbowman' || sourceType === 'defender_crossbowman') return false;
+  const shot = DEFENDERS[sourceType] && DEFENDERS[sourceType].proj;
+  if (shot === 'arrow' || shot === 'bolt') return false;
   return sourceType.indexOf('defender_') === 0;
 }
 

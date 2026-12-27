@@ -222,10 +222,10 @@ export function columns(job) {
  */
 export function stuck(job) {
   const secs = job.maxT || 200;
-  const g = G.createGame({ castleId: job.castle, difficultyId: 'siege', directorId: job.dir, seed: job.seed, garrison: 'ready', rules: parseVariant(job.variant || 'base').rules });
+  const g = G.createGame({ castleId: job.castle, difficultyId: 'siege', directorId: job.dir, seed: job.seed, garrison: 'ready', defenderRace: job.race || 'human', rules: parseVariant(job.variant || 'base').rules });
   g.__exp = parseVariant(job.variant || 'base').exp;
   const WIN = 4;
-  const ROSTER = ['defender_shieldbearer', 'defender_halberdier', 'defender_longbowman', 'defender_crossbowman',
+  const ROSTER = job.race === 'ork' ? CONFIG.GARRISONS.ork.order : ['defender_shieldbearer', 'defender_halberdier', 'defender_longbowman', 'defender_crossbowman',
     'defender_shieldbearer', 'defender_halberdier', 'defender_mason', 'defender_longbowman'];
   let ri = 0;
   const waiting = (u) => u.climbing || u.descending || u.insideTower || u.ramId || u.towerId

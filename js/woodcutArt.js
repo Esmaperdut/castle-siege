@@ -8,6 +8,7 @@
 
 import { ORK_UNIT_TYPES } from './orkArt.js';
 import { UNIT_TYPES } from './unitArt.js';
+import { isGarrisonOrk, orkOf } from './orkGarrison.js';
 
 const TAU = Math.PI * 2;
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
@@ -336,7 +337,7 @@ function hQuiver(ctx, y) {
 // shoulders. (Turned as a whole, each angle would need its own pictures of every pose.)
 /** px above the feet of the shoulders a shooter's weapon turns about, by type. */
 const AIMS = { invader_archer: -11 };
-export const canAim = (type) => AIMS[type] !== undefined;
+export const canAim = (type) => AIMS[orkOf(type)] !== undefined;
 /**
  * Paints a shooter: `body`, `weapon` (with the arm that holds it), `head`, and `arm`, the hand on the
  * string (`over: true`: the weapon is held before the face, and the head is part of the body). k.layer: the one picture asked for (0 body, 1 weapon and both arms, 2 head); none: all of it.
@@ -583,7 +584,8 @@ function spriteBox(type, dead = false) {
 
 const _halfW = new Map();
 /** How far a unit's art reaches left or right of its feet, in world px (for clipping it). */
-export function unitArtHalfWidth(type, dead = false) {
+export function unitArtHalfWidth(who, dead = false) {
+  const type = orkOf(who);
   const key = dead ? type + '|d' : type;
   let r = _halfW.get(key);
   if (r === undefined) {
@@ -633,10 +635,26 @@ function spriteSeedVariant(type, seed) {
   return 0;
 }
 
+/**
+ * The cloth of an ork who fights for the castle: every red the horde wears (belts, crests, shields)
+ * becomes the garrison's blue, so that the two sides can be told apart when orks fight orks.
+ */
+export function wearBlue(cx, canvas) { // (brighter reds are eyes and gums)
+  const img = cx.getImageData(0, 0, canvas.width, canvas.height), p = img.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const r = p[i], g = p[i + 1], b = p[i + 2];
+    if (p[i + 3] < 40 || r < 70 || r > 205 || r < g * 2 || r < b * 2) continue;
+    p[i] = g + (r - g) * 0.1;
+    p[i + 1] = g + (r - g) * 0.34;
+    p[i + 2] = Math.min(255, b + (r - b) * 0.95);
+  }
+  cx.putImageData(img, 0, 0);
+}
+
 // a fall is drawn in this many frames (death is cached like every other pose)
 const DEATH_FRAMES = 16;
 
-function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork, layer) {
+function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork, layer, ours = false) {
   const v = spriteSeedVariant(type, seed);
   let q, qPhase, qTime;
   if (state === 'death') {
@@ -658,7 +676,7 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork,
     qPhase = 0;
     qTime = Math.sin((q / 12) * TAU) * 0.35 + 0.35;
   }
-  const key = `${type}|${state}|${v}|${q}|${layer ?? 's'}`;
+  const key = `${ours ? 'our ' : ''}${type}|${state}|${v}|${q}|${layer ?? 's'}`;
   let entry = _spriteCache.get(key);
   if (entry) return entry;
 
@@ -687,6 +705,7 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork,
     if (ork) ORK_PAINTERS[type](octx, k);
     else paintHuman(octx, type, k);
     octx.restore();
+    if (ours) wearBlue(octx, canvas);
     entry = { canvas, w, h, ax, ay };
     _spriteCache.set(key, entry);
     return entry;
@@ -707,6 +726,7 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork,
   else paintHuman(octx, type, k);
   if (state === 'attack' && REACH[type]) impactStar(octx, type, qPhase, impactAt);
   octx.restore();
+  if (ours) wearBlue(octx, canvas);
 
   entry = { canvas, w, h, ax, ay };
   _spriteCache.set(key, entry);
@@ -718,7 +738,8 @@ function getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork,
  * Same contract as js/orkArt.js drawOrkUnit and js/unitArt.js drawUnit. `fx` turns on the
  * improved-animation layer. `aim`: a shooter's weapon is turned this far (radians, up is negative).
  */
-export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
+export function drawWoodcutUnit(ctx, who, x, y, opts = {}) {
+  const ours = isGarrisonOrk(who), type = orkOf(who); // (an ork of the garrison: the same ork in the castle's blue)
   const extra = EXTRA[type];
   const ork = ORK_UNIT_TYPES[type] || (extra && extra.meta);
   const meta = ork || UNIT_TYPES[type];
@@ -727,7 +748,7 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
     state = 'idle', phase = 0, facing = 1, time = 0,
     buffed = false, flash = 0, scale = 1, seed = 0, fx = true,
   } = opts;
-  const horde = meta.faction !== 'defender'; // (registered painters: attackers and the garrison)
+  const horde = !ours && meta.faction !== 'defender'; // (registered painters: attackers and the garrison)
   const s = meta.baseScale * scale;
   ctx.save();
   ctx.translate(x, y);
@@ -752,7 +773,7 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
   // ork swings (swingCurve) land a beat after hitPhase; human swings land on it
   const impactAt = Math.min(0.9, meta.hitPhase + (ork ? 0.07 : 0));
 
-  if (fx && scale === 1 && type !== 'defender_commander') {
+  if (fx && scale === 1 && type !== 'defender_commander' && type !== 'defender_warboss') { // (a flag waves too freely to be cached)
     const dead = state === 'death';
     if (buffed && ork && horde && !dead) {
       const bp = Math.sin(time * 8 + seed);
@@ -765,7 +786,7 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
     }
     if (state === 'attack' && opts.aim !== undefined && canAim(type)) {
       for (const layer of extra && extra.over ? [0, 1] : [0, 1, 2]) {
-        const e = getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork, layer);
+        const e = getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork, layer, ours);
         if (layer === 1) { ctx.save(); ctx.translate(0, AIMS[type]); ctx.rotate(opts.aim); ctx.translate(0, -AIMS[type]); }
         ctx.drawImage(e.canvas, -e.ax, -e.ay, e.w, e.h);
         if (layer === 1) ctx.restore();
@@ -774,7 +795,7 @@ export function drawWoodcutUnit(ctx, type, x, y, opts = {}) {
       ctx.restore();
       return;
     }
-    const entry = getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork);
+    const entry = getCachedWoodcutFrame(type, state, phase, time, seed, s, impactAt, ork, undefined, ours);
     if (dead && phase > 0.85) ctx.globalAlpha = Math.max(0.25, 1 - (Math.min(1, phase) - 0.85) * 4);
     ctx.drawImage(entry.canvas, -entry.ax, -entry.ay, entry.w, entry.h);
     drawFlashOverlay(ctx, flash);
@@ -834,6 +855,7 @@ const PORTRAIT_FRAME = {
   defender_halberdier: { s: 0.7, dx: 0.02, dy: 0.04 },
   defender_mason: { s: 0.8, dx: 0.02, dy: 0.02 },
   defender_commander: { s: 0.66, dx: 0.02, dy: 0.04 },
+  defender_warboss: { s: 0.66, dx: 0.06, dy: 0.04 },
   ork_night_goblin: { s: 0.86, dx: 0, dy: 0.02 },
   ork_forest_goblin: { s: 0.74, dx: 0.02, dy: 0.04 },
   ork_cave_goblin: { s: 0.76, dx: 0, dy: 0.06 },
@@ -842,6 +864,7 @@ const PORTRAIT_FRAME = {
   ork_savage: { s: 0.76, dx: 0, dy: 0.02 },
   ork_black: { s: 0.74, dx: -0.02, dy: 0.04 },
   ork_shaman: { s: 0.74, dx: 0, dy: 0.06 },
+  ork_mason: { s: 0.7, dx: 0, dy: 0.03 },
   ork_troll: { s: 0.6, dx: 0, dy: 0.06 },
   ork_giant: { s: 0.42, dx: 0.02, dy: 0.08 },
   undead_zombie: { s: 0.86, dx: 0.04, dy: 0.02 },
@@ -916,7 +939,8 @@ const PORTRAIT_FRAME = {
   tomb_colossus: { s: 0.46, dx: 0.02, dy: 0.66 },
   tomb_queen: { s: 0.62, dx: 0.02, dy: 0.12 },
 };
-export function drawWoodcutPortrait(ctx, type, cx, cy, size = 34) {
+export function drawWoodcutPortrait(ctx, who, cx, cy, size = 34) {
+  const type = orkOf(who);
   const ork = ORK_UNIT_TYPES[type] || (EXTRA[type] && EXTRA[type].meta);
   ctx.save();
   ctx.beginPath();

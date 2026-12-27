@@ -53,7 +53,7 @@ export const LILY_UNITS = {
     blurb: 'A knight on a dressed warhorse. The first blow after a gallop hits 2.4x, gates included. Weak to crossbow bolts.',
   },
   lily_pegasus: {
-    id: 'lily_pegasus', name: 'Pegasus Knight', faction: 'lily', hp: 120, dmg: 16, range: 36, atkDur: 1.3,
+    id: 'lily_pegasus', name: 'Pegasus Knight', faction: 'lily', hp: 180, dmg: 16, range: 36, atkDur: 1.3,
     speed: 72, bounty: 30, chip: 6, noClimb: true, aggroR: 240,
     fly: { floor: 0, speed: 92, high: 58, hunts: 'bow' },
     blurb: 'FLIES over your walls and lands where his lord sends him, a tower or the courtyard, to hunt bowmen. In the air only arrows and bolts reach him: his shadow shows where he is. Keep a few blades in the yard.',

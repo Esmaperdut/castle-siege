@@ -9,7 +9,7 @@
 
 import { drawInnerGateLeaves } from './gorgeTerrain.js';
 import { drawWallBar } from './breachArt.js';
-import { isOnStair, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
+import { groundZoneBelow, isOnStair, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
 import {
   drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
@@ -28,8 +28,9 @@ import { drawFlight, drawLandingMark, heightOf, onTheWing } from './flightArt.js
 import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
 import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
 import { drawParticles, drawPopups } from './particles.js';
-import { BREACH_SHUT, SCRATCHED, POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius } from './config.js';
+import { BREACH_SHUT, SCRATCHED, POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius, partOf, garrisonOf } from './config.js';
 import { clamp } from './utils.js';
+import { isGarrisonOrk, orkOf } from './orkGarrison.js';
 import { ARROW_ARC, siegeStrikePoint } from './sim/combat.js';
 
 function hpColor(pct) {
@@ -54,10 +55,13 @@ function drawBar(ctx, x, y, w, h, pct, color, alpha = 1) {
 // Readability add-on: a faction-tinted footprint under every unit, drawn
 // beneath all bodies so each unit's position reads even inside a dense melee.
 function drawFootMarkers(ctx, g, list) {
-  if (!(g.footMarkers ?? FOOT_MARKERS)) return;
+  // (always under the orks of the garrison: the attackers may be orks too)
+  const all = g.footMarkers ?? FOOT_MARKERS;
+  if (!all && g.defenderRace !== 'ork') return;
   ctx.save();
   for (const u of list) {
     if (!u.type || u.state === 'death' || u.insideTower || u.climbing) continue;
+    if (!all && !isGarrisonOrk(u.type)) continue;
     const defender = u.type.indexOf('defender_') === 0;
     const r = bodyRadius(u);
     ctx.fillStyle = defender ? 'rgba(70, 140, 230, 0.30)' : 'rgba(190, 50, 35, 0.26)';
@@ -236,10 +240,10 @@ function drawUnitBody(ctx, g, u, t) {
     ctx.restore();
   }
 
-  const orkMeta = ORK_UNIT_TYPES[u.type] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type]; // horde units carry their own bar sizes
+  const orkMeta = ORK_UNIT_TYPES[orkOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type]; // horde units carry their own bar sizes
   if (u.ward > 0 && u.state !== 'death') drawLilyBlessing(ctx, u.x, u.y, t + u.id, bodyRadius(u) / 9);
   if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
-  else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.type, u.x, u.y, {
+  else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
     state: u.animState || u.state, // walk/idle pose from how it actually moves
     phase: u.phase,
     aim: aimOf(g, u),
@@ -272,10 +276,19 @@ function drawUnitBody(ctx, g, u, t) {
     ctx.stroke();
     ctx.restore();
   }
+  if (u.frenzyT > 0 && isGarrisonOrk(u.type)) { // whipped up by a Shaman
+    ctx.save();
+    ctx.strokeStyle = `rgba(140, 240, 90, ${(0.55 + 0.25 * Math.sin(t * 10 + u.id)).toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(u.x, u.y + 1, bodyRadius(u) + 3, (bodyRadius(u) + 3) * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   if (orkMeta && u.fleeT > 0) {
     ctx.save();
     ctx.fillStyle = '#f2f2d0';
-    ctx.font = 'bold 10px Georgia, serif';
+    ctx.font = '700 11.5px "Barlow Condensed", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('!!', u.x, u.y + orkMeta.barY - 4);
     ctx.restore();
@@ -294,7 +307,7 @@ function drawUnitBody(ctx, g, u, t) {
   if (orkMeta && u.burnT > 0 && u.cfg && u.cfg.regen) {
     ctx.save();
     ctx.fillStyle = '#ffb43c';
-    ctx.font = 'bold 8px Georgia, serif';
+    ctx.font = '700 9.2px "Barlow Condensed", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('NO REGEN', u.x, u.y + barY - 3);
     ctx.restore();
@@ -644,10 +657,10 @@ function getRangeFillStamp(radius, fill) {
 }
 
 function zoneThemeForType(type) {
-  if (type === 'defender_halberdier') {
+  if (partOf({ type, cfg: DEFENDERS[type] }) === 'defender_halberdier') {
     return { stroke: 'rgba(245, 180, 75, 0.92)', fill: '#f5a638', fillAlpha: 0.17 };
   }
-  if (type === 'defender_mason') {
+  if (DEFENDERS[type].repair) {
     return { stroke: 'rgba(121, 205, 118, 0.90)', fill: '#6bc96a', fillAlpha: 0.15 };
   }
   return { stroke: 'rgba(125, 211, 252, 0.92)', fill: '#60b8ff', fillAlpha: 0.17 };
@@ -747,7 +760,7 @@ function drawZoneBanner(ctx, zone, text, stroke, alpha = 1) {
   const { x, y } = zone.labelPt;
   ctx.save();
   ctx.globalAlpha = clamp(alpha, 0, 1);
-  ctx.font = 'bold 9.5px Georgia, serif';
+  ctx.font = '600 11px "Barlow Condensed", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const w = ctx.measureText(text).width + 16;
@@ -792,7 +805,8 @@ function collectActiveZoneHighlights(g, uiState) {
         }
         return list;
       }
-      const zone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
+      let zone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
+      if (cfg.yard) zone = groundZoneBelow(g.castle, zone) || zone; // (too heavy for the stairs)
       list.push({
         zone,
         label: `${zone.shortName} · ${cfg.name.toUpperCase()} ZONE`,
@@ -914,7 +928,7 @@ function drawSingleRangeRing(ctx, x, y, radius, stroke, fill, label, dash = [7, 
   ctx.setLineDash([]);
 
   if (label) {
-    ctx.font = 'bold 9.5px Georgia, serif';
+    ctx.font = '700 10.9px "Barlow Condensed", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const w = ctx.measureText(label).width + 14;
@@ -968,7 +982,7 @@ function drawRangePreview(ctx, g, uiState) {
         drawSingleRangeRing(
           ctx, active.x, active.y, cfg.repairRange,
           'rgba(121, 201, 106, 0.85)', 'rgba(121, 201, 106, 0.10)',
-          `MASON REPAIR · ${cfg.repairRange}px`, [6, 5], active.alpha, t,
+          `${cfg.name.toUpperCase()} REPAIR · ${cfg.repairRange}px`, [6, 5], active.alpha, t,
         );
       } else if (cfg.oil) {
         drawSingleRangeRing(
@@ -1029,37 +1043,42 @@ function drawWallBars(ctx, g) {
   }
 }
 
+/** While a surge is announced: an arrow at the very edge of the field, on every road it may come by. */
 function drawSurgeArrows(ctx, g, t) {
   const warn = g.surgeWarn;
-  if (!warn) return;
-  const pulse = 0.45 + 0.55 * Math.abs(Math.sin(t * 7));
+  if (!warn || !warn.sides) return;
+  const push = 5 * Math.abs(Math.sin(t * 5)), M = 15;
   ctx.save();
-  ctx.globalAlpha = pulse;
-  ctx.fillStyle = '#e0392b';
-  ctx.strokeStyle = 'rgba(255, 210, 190, 0.85)';
-  ctx.lineWidth = 1.4;
-
-  const chevron = (x, y, ang, size) => {
+  ctx.lineJoin = 'round';
+  const arrow = (x, y, ang) => {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(ang);
+    ctx.translate(push, 0);
     ctx.beginPath();
-    ctx.moveTo(-size, -size * 0.72);
-    ctx.lineTo(size * 0.55, 0);
-    ctx.lineTo(-size, size * 0.72);
-    ctx.lineTo(-size * 0.45, 0);
+    ctx.moveTo(-11, -13);
+    ctx.lineTo(13, 0);
+    ctx.lineTo(-11, 13);
+    ctx.lineTo(-5, 0);
     ctx.closePath();
+    ctx.strokeStyle = '#1a0a06';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fillStyle = '#ff4a2e';
     ctx.fill();
+    ctx.strokeStyle = '#ffd9c8';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
   };
-
-  const S = 15;
+  const IN = { N: [640, M, Math.PI / 2], S: [640, WORLD_H - M, -Math.PI / 2], W: [M, 360, 0], E: [WORLD_W - M, 360, Math.PI] };
   for (const side of warn.sides) {
-    if (side === 'N') for (const x of [360, 640, 920]) chevron(x, 66, Math.PI / 2, S);
-    if (side === 'S') for (const x of [360, 640, 920]) chevron(x, 636, -Math.PI / 2, S);
-    if (side === 'W') for (const y of [250, 360, 470]) chevron(56, y, 0, S);
-    if (side === 'E') for (const y of [250, 360, 470]) chevron(1224, y, Math.PI, S);
+    const roads = g.castle.approachRoads.filter((r) => r.side === side);
+    if (!roads.length && IN[side]) arrow(...IN[side]);
+    for (const r of roads) {
+      const [a, b] = r.waypoints, x = clamp(a.x, M, WORLD_W - M), y = clamp(a.y, M, WORLD_H - M);
+      arrow(x, y, Math.atan2(b.y - y, b.x - x));
+    }
   }
   ctx.restore();
 }
@@ -1100,7 +1119,7 @@ function drawTowerBadges(ctx, g) {
   if (!t) return;
 
   ctx.save();
-  ctx.font = 'bold 9px Georgia, serif';
+  ctx.font = '700 10.3px "Barlow Condensed", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -1302,7 +1321,7 @@ export function renderWorld(ctx, g, uiState = null) {
 export function renderTitleBackdrop(ctx, base) {
   ctx.drawImage(base, 0, 0, WORLD_W, WORLD_H);
   ctx.save();
-  ctx.fillStyle = 'rgba(18, 14, 9, 0.72)';
+  ctx.fillStyle = 'rgba(13, 16, 20, 0.95)';
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
   ctx.restore();
 }

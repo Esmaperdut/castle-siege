@@ -158,8 +158,48 @@ function shaman(ctx, k) {
   ctx.restore();
 }
 
+// SCRAP MASON (garrison only): a broad old ork who nails castles shut. A cooking pot for a hat, planks
+// from somebody's gate on his back, and a tree-stump mallet.
+function mason(ctx, k) {
+  const { isAtk, phase } = k;
+  const { stride, bob, lag } = gait(k), PLANK = '#b98a4a', PLANK_D = '#93682f', POT = '#5b616a';
+  legs(ctx, stride, { hip: -8, sp: 4, w: 3.2 });
+  ctx.save(); ctx.translate(0, bob);
+  // the planks, across his back
+  ctx.save(); ctx.translate(-6.8, -17 + lag * 0.3); ctx.rotate(-0.3);
+  aFill(ctx, [-1.4, -13.6, 2.4, -12.4, 2.4, 9, -1.4, 8], PLANK_D, 1.4);
+  aFill(ctx, [-5.2, -10, -1.2, -11.4, -1.2, 9, -5.2, 10], PLANK, 1.5);
+  ctx.fillStyle = '#2b2018'; for (const y of [-7.8, 6.2]) ctx.fillRect(-4, y, 1.5, 1.5);
+  ctx.restore();
+  const p = pole(isAtk, phase, 0.45, [9.2, -13.4 + stride * 0.4, 1.02], [-0.4, -20, -2.3], [9.8, -11.6, 0.3]), g2 = along(p, -3.8);
+  arm(ctx, 4.8, -15, (4.8 + p.x) / 2 + 0.8, -13, p.x, p.y, 3, GR_D, GR_D);
+  // a barrel of a body behind a hide apron
+  const t = [-7.2, -16.4, -5, -20, 5, -20, 7, -16.6, 7.4, -11, 5.2, -6.8, -5.4, -6.8, -7.6, -11];
+  aFill(ctx, t, GR, 1.6); aHatch(ctx, t, -2.6, 1.5, 0.45);
+  const a = [-2.4, -17, 5.4, -17, 7.4, -11, 6 + lag * 0.3, -5, -4 + lag * 0.3, -5, -4.8, -10.6];
+  aFill(ctx, a, HIDE, 1.5); aHatch(ctx, a, -0.6, 1.5, 0.4);
+  aFill(ctx, [-7.4, -11.6, 7.5, -11.6, 7.2, -9, -7.2, -9], A_GULES, 1.1);
+  seg(ctx, -4.6, -19.2, -2, -11.6, 1.8, HIDE_D, 'butt');
+  head(ctx, 2, -23, 1.06, { cover: () => {
+    const pot = [-5, -4.4, -4.6, -9.6, 4, -10.4, 5, -5.2]; // upside down, a little too big
+    aFill(ctx, pot, POT, 1.5); aHatch(ctx, pot, -2, 1.4, 0.45);
+    aFill(ctx, [-6.2, -4.8, 6.4, -5.8, 6.5, -4, -6.1, -3], '#767d87', 1.1);
+    inkCurve(ctx, () => { ctx.beginPath(); ctx.arc(-5.8, -7.4, 1.9, 0.6, 4.8); }, 1.2, POT);
+  } });
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); aSlash(ctx, 17, -1.1, 0.2, p.slash);
+  aLimb(ctx, -6.4, 0, 8, 0, 1.7, WOOD);
+  const m = [6.6, -6.4, 13.8, -6, 13.8, 6, 6.6, 6.4]; aFill(ctx, m, PLANK, 1.6); aHatch(ctx, m, 10.4, 1.4, 0.4);
+  for (const y of [-3.9, 3.9]) seg(ctx, 6.6, y, 13.8, y, 1.5, IRON, 'butt');
+  ctx.restore();
+  disc(ctx, p.x, p.y, 2.1, GR);
+  const o = isAtk ? Math.min(1, phase / 0.14, (1 - phase) / 0.14) : 0;
+  arm(ctx, -5.4, -16.6, mix(-8.2, -3.4, o), mix(-12.4, -12.6, o), mix(-4.8, g2[0], o), mix(-8.8, g2[1], o), 3.2, GR, GR, GR);
+  ctx.restore();
+}
+
 const reg = (id, def) => registerWoodcutUnit(id, { meta: ORK_UNIT_TYPES[id], wide: true, ...def });
 reg('ork_boyz', { paint: boy, shadow: [8.4, 4], reach: [18, -10], variants: 3 });
 reg('ork_savage', { paint: savage, shadow: [8.4, 4], reach: [18, -10] });
 reg('ork_black', { paint: black, shadow: [8.8, 4.2], reach: [23, -6], heavy: true });
 reg('ork_shaman', { paint: shaman, shadow: [7.6, 3.6], ranged: true });
+reg('ork_mason', { paint: mason, shadow: [9, 4.2], reach: [21, -7] });

@@ -14,26 +14,17 @@ import {
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
 import { engineOnBreach } from './sim/state.js';
 import { VIEW, renderWorld, renderTitleBackdrop } from './render.js';
-import { initHud, setHudVisible, updateHud } from './hud.js';
-import { ORK_UNIT_TYPES } from './orkArt.js';
-import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
-import { LILY_UNIT_TYPES } from './lilyMeta.js';
-import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
-import { RAT_UNIT_TYPES } from './ratMeta.js';
-import { SUNLESS_UNIT_TYPES } from './sunlessMeta.js';
-import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
-import { GROVE_UNIT_TYPES } from './groveMeta.js';
-import { NOON_UNIT_TYPES } from './noonMeta.js';
-import { TOMB_UNIT_TYPES } from './tombMeta.js';
+import { initHud, setHudVisible, updateHud, paintPortraitCanvas } from './hud.js';
+import { initWarRoom, showCastle, showDiff, showDirector, showGarrison } from './warRoom.js';
 import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES, DROWNED_TYPES, GROVE_TYPES, NOON_TYPES, TOMB_TYPES } from './config.js';
-import { drawAnyPortrait, bakeAnyCastleBase } from './artStyle.js';
 import { audio } from './audio.js';
+import { WARLORD_FACE } from './hudThemes.js';
 import { matchLog } from './matchLog.js';
 import { createResScale, RES_LEVELS } from './resScale.js';
 import {
-  FIXED_DT, MAX_FRAME_DT, DEFENDER_ORDER, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE, DWARF_SIEGE,
-  DIFFICULTIES, DIRECTORS, MATCH_SECONDS, getDifficulty, BATTLE_RULES, RANGED_CUTS, BODY_GAP_RANGE, realSeconds,
-  GAME_SPEEDS,
+  FIXED_DT, MAX_FRAME_DT, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE, DWARF_SIEGE,
+  DIFFICULTIES, DIRECTORS, FINAL_WAVE_SECONDS, getDifficulty, getDirector, BATTLE_RULES, RANGED_CUTS, BODY_GAP_RANGE, realSeconds,
+  GAME_SPEEDS, GARRISONS, garrisonOf,
 } from './config.js';
 import { fmtClock, fmtGold } from './utils.js';
 
@@ -45,9 +36,9 @@ const titleScreen = document.getElementById('titleScreen');
 const pauseScreen = document.getElementById('pauseScreen');
 const endScreen = document.getElementById('endScreen');
 const codexModal = document.getElementById('codexModal');
-const castleRow = document.getElementById('castleRow');
-const diffRow = document.getElementById('diffRow');
-const directorRow = document.getElementById('directorRow');
+const pauseSiege = document.getElementById('pauseSiege');
+const pauseTabs = document.getElementById('pauseTabs');
+const btnSettings = document.getElementById('btnSettings');
 const pauseLegend = document.getElementById('pauseLegend');
 const codexTabs = document.getElementById('codexTabs');
 const codexBody = document.getElementById('codexBody');
@@ -67,6 +58,8 @@ const endTitle = document.getElementById('endTitle');
 const endSub = document.getElementById('endSub');
 const endMeta = document.getElementById('endMeta');
 const endStats = document.getElementById('endStats');
+const endSlain = document.getElementById('endSlain');
+const endSlainTitle = document.getElementById('endSlainTitle');
 
 // ---------------------------------------------------------------- state
 let screen = 'title';                 // title | playing | paused | ended
@@ -74,12 +67,14 @@ let game = null;
 let selectedCastle = 'stonekeep';
 let selectedDiff = 'siege';
 let selectedDirector = 'random';
+let selectedRace = 'human';           // who the player defends with (config GARRISONS)
 let gameSpeed = 1;
 // Pause-menu world pace: 1 = 100% = the game's normal speed (config WORLD_SPEED).
 let selectedWorldPace = 1;
 const VALID_PACES = [1.2, 1.15, 1.1, 1.05, 1, 0.95, 0.9, 0.85, 0.8];
 let hoverUnitType = null;
 let codexOpen = false;
+let settingsOpen = false;               // the pause menu's settings, opened from the start screen
 let codexPausedMatch = false;
 let activeCodexTab = 'garrison';
 // 0× freezes the battle while still letting you recruit and give orders
@@ -92,6 +87,7 @@ let viewScale = 1;
 const LS_CASTLE = 'kr_castle';
 const LS_DIFF = 'kr_difficulty';
 const LS_DIRECTOR = 'kr_director';
+const LS_RACE = 'kr_defenders';
 const LS_PACE = 'kr_world_pace_v2'; // v2: 1 = 100% = normal speed
 const LS_RULES = 'kr_battle_rules';
 const LS_VIEW = 'kr_view';
@@ -109,52 +105,29 @@ function resize() {
     cv.height = h;
   }
   viewScale = cv.width / WORLD_W;
-  frameEl.style.setProperty('--s', (rect.width / WORLD_W).toFixed(4));
+  // (every size of the menus and the HUD is in rem: 1rem = 10 px of a 1280 px wide frame)
+  document.documentElement.style.fontSize = `${(10 * rect.width / WORLD_W).toFixed(3)}px`;
 }
 window.addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- title UI
 function legendItems() {
-  const items = [
-    ['WASD', 'Move Commander (courtyard, stairs, ramparts, towers)'],
-    ['AURA', "Permanent aura: +20% attack speed, +20% gold from kills"],
+  const order = garrisonOf(game || { defenderRace: selectedRace }).order;
+  return [
+    ['WASD', 'Move the Commander: yard, stairs, walls and towers'],
+    [`1 to ${order.length}`, `Post a ${order.map((t) => DEFENDERS[t].name).join(', ').replace(/, ([^,]*)$/, ' or $1')} where the Commander stands`],
+    ['Shift', 'Hold to see how far your soldiers reach'],
+    ['[ ]', 'Slower and faster, down to a standstill in which you can still give orders'],
+    ['P', 'Pause'], ['C', 'Codex'], ['M', 'Sound on or off'], ['R', 'Start this siege again'],
+    ['N', 'Mark a sound that seemed wrong'], ['G', 'Technical details'],
   ];
-  DEFENDER_ORDER.forEach((type) => {
-    const c = DEFENDERS[type];
-    items.push([c.hotkey, `${c.name} — ${c.cost}g`]);
-  });
-  items.push(
-    ['Shift', 'Show Ranges'], ['[ ]', 'Game Speed'], ['C', 'Codex'],
-    ['M', 'Mute'], ['N', 'That sounded wrong'], ['P', 'Pause'], ['R', 'Restart'], ['G', 'Debug overlay'],
-  );
-  return items;
 }
 
-function makePortraitEl(type, size = 40) {
-  const cvP = document.createElement('canvas');
-  cvP.className = 'codex-portrait';
-  cvP.dataset.type = type;
-  cvP.dataset.size = String(size);
-  paintCodexPortrait(cvP, type, size);
-  return cvP;
-}
-
-function paintCodexPortrait(cvP, type, size) {
-  const dpr = 2;
-  cvP.width = size * dpr;
-  cvP.height = size * dpr;
-  const cx = cvP.getContext('2d');
-  cx.scale(dpr, dpr);
-  cx.fillStyle = '#241c12';
-  cx.beginPath();
-  cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
-  cx.fill();
-  drawAnyPortrait(cx, type, size / 2, size / 2, size - 4);
-  cx.strokeStyle = ORK_UNIT_TYPES[type] ? 'rgba(150, 210, 90, 0.6)' : UNDEAD_UNIT_TYPES[type] ? 'rgba(150, 235, 190, 0.6)' : LILY_UNIT_TYPES[type] ? 'rgba(236, 130, 116, 0.7)' : DWARF_UNIT_TYPES[type] ? 'rgba(232, 160, 92, 0.7)' : RAT_UNIT_TYPES[type] ? 'rgba(196, 136, 204, 0.7)' : SUNLESS_UNIT_TYPES[type] ? 'rgba(238, 75, 147, 0.7)' : DROWNED_UNIT_TYPES[type] ? 'rgba(242, 122, 72, 0.7)' : GROVE_UNIT_TYPES[type] ? 'rgba(141, 171, 76, 0.8)' : NOON_UNIT_TYPES[type] ? 'rgba(201, 77, 49, 0.8)' : TOMB_UNIT_TYPES[type] ? 'rgba(134, 104, 196, 0.85)' : 'rgba(240, 202, 114, 0.55)';
-  cx.lineWidth = 1.2;
-  cx.beginPath();
-  cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
-  cx.stroke();
+function makePortraitEl(type, size = 52) {
+  const c = document.createElement('canvas');
+  c.className = 'codex-portrait';
+  paintPortraitCanvas(c, type, size);
+  return c;
 }
 
 // The later armies' codex tabs (one whose art is ready but that no warlord leads yet carries a note saying so).
@@ -239,31 +212,47 @@ const ARMIES = {
   },
 };
 const CODEX_TABS = [
-  { id: 'garrison', label: 'Garrison' },
-  { id: 'enemies', label: 'Enemies & Siege' },
+  { id: 'garrison', label: 'Your garrison' },
+  { id: 'warlords', label: 'Warlords' },
+  { id: 'controls', label: 'Controls' },
+  { group: 'Armies' },
+  { id: 'enemies', label: 'Human Host' },
   { id: 'orks', label: 'Ork Horde' },
   { id: 'undead', label: 'Undead Host' },
   { id: 'lily', label: 'Lily Kingdom' },
   { id: 'dwarf', label: 'Grudge Hold' },
+  { group: 'Not marching yet' },
   { id: 'rat', label: 'Undercity' },
   { id: 'sunless', label: 'Sunless' },
   { id: 'drowned', label: 'Drowned Court' },
   { id: 'grove', label: 'Walking Wood' },
   { id: 'noon', label: 'Long Noon' },
   { id: 'tomb', label: 'Patient Dynasty' },
-  { id: 'warlords', label: 'Warlords' },
-  { id: 'controls', label: 'Controls' },
 ];
+
+/** 'HP 54 · DMG 9' as separate figures. */
+const figures = (line) => line.split(' · ').map((x) => `<span>${x}</span>`).join('');
 
 function renderCodexTab(tabId) {
   activeCodexTab = tabId;
   for (const b of codexTabs.children) b.classList.toggle('active', b.dataset.tab === tabId);
   codexBody.innerHTML = '';
+  codexBody.scrollTop = 0;
+  const h = document.createElement('h3');
+  h.textContent = CODEX_TABS.find((t) => t.id === tabId).label;
+  codexBody.appendChild(h);
 
   if (tabId === 'garrison') {
+    // the race you play first, then the others
+    const mine = (game && game.defenderRace) || selectedRace;
+    for (const race of Object.values(GARRISONS).sort((a, b) => (b.id === mine) - (a.id === mine))) {
+    const h4 = document.createElement('h4');
+    h4.className = 'codex-race';
+    h4.textContent = race.name;
+    codexBody.appendChild(h4);
     const grid = document.createElement('div');
     grid.className = 'codex-grid';
-    for (const type of DEFENDER_ORDER) {
+    for (const type of race.order) {
       const c = DEFENDERS[type];
       const card = document.createElement('div');
       card.className = 'codex-card';
@@ -274,7 +263,7 @@ function renderCodexTab(tabId) {
       title.innerHTML = `<span>[${c.hotkey}] ${c.name}</span><span class="codex-badge">${c.cost}g</span>`;
       const stats = document.createElement('div');
       stats.className = 'codex-stats';
-      stats.textContent = `HP ${c.hp} · DMG ${c.dmg} · RNG ${c.ranged ? `${c.range}px` : 'Melee'} · ${c.atkDur.toFixed(2)}s`;
+      stats.innerHTML = figures(`HP ${c.hp} · DMG ${c.dmg} · RNG ${c.ranged ? `${c.range}px` : 'Melee'} · ${c.atkDur.toFixed(2)}s`);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = c.blurb;
@@ -283,6 +272,7 @@ function renderCodexTab(tabId) {
       grid.appendChild(card);
     }
     codexBody.appendChild(grid);
+    }
     return;
   }
 
@@ -305,7 +295,7 @@ function renderCodexTab(tabId) {
       title.innerHTML = `<span>${c.name}</span><span class="codex-badge">${c.bounty}g bounty</span>`;
       const stats = document.createElement('div');
       stats.className = 'codex-stats';
-      stats.textContent = `HP ${c.hp} · DMG ${c.dmg} · SPD ${c.speed} · ${c.chip ? `Wall Chip ${c.chip}` : `RNG ${c.range}px`}`;
+      stats.innerHTML = figures(`HP ${c.hp} · DMG ${c.dmg} · SPD ${c.speed} · ${c.chip ? `Wall Chip ${c.chip}` : `RNG ${c.range}px`}`);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = invNotes[type];
@@ -343,7 +333,7 @@ function renderCodexTab(tabId) {
       title.innerHTML = `<span>${s.name}</span><span class="codex-badge">${s.badge}</span>`;
       const stats = document.createElement('div');
       stats.className = 'codex-stats';
-      stats.textContent = s.stats;
+      stats.innerHTML = figures(s.stats);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = s.desc;
@@ -383,7 +373,7 @@ function renderCodexTab(tabId) {
       title.innerHTML = `<span>${c.name}</span><span class="codex-badge">${c.bounty}g bounty</span>`;
       const stats = document.createElement('div');
       stats.className = 'codex-stats';
-      stats.textContent = fmtStats(c);
+      stats.innerHTML = figures(fmtStats(c));
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = c.blurb || '';
@@ -441,7 +431,7 @@ function renderCodexTab(tabId) {
       title.innerHTML = `<span>${e.name}</span><span class="codex-badge">${e.badge}</span>`;
       const stats = document.createElement('div');
       stats.className = 'codex-stats';
-      stats.textContent = e.stats;
+      stats.innerHTML = figures(e.stats);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = e.desc;
@@ -495,9 +485,16 @@ function buildCodexModal() {
   if (!codexTabs || !codexBody) return;
   codexTabs.innerHTML = '';
   for (const t of CODEX_TABS) {
+    if (t.group) {
+      const g = document.createElement('div');
+      g.className = 'side-group';
+      g.textContent = t.group;
+      codexTabs.appendChild(g);
+      continue;
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'codex-tab';
+    btn.className = 'side-tab codex-tab';
     btn.dataset.tab = t.id;
     btn.textContent = t.label;
     btn.addEventListener('click', () => {
@@ -523,114 +520,54 @@ function buildLegend(el) {
   }
 }
 
-function buildCastleCards() {
-  castleRow.innerHTML = '';
-  for (const c of CASTLE_LIST) {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'castle-card';
-    card.dataset.id = c.id;
+const ENGINES_OF = {
+  human: ['Assault Ladder', 'Battering Ram', 'Siege Tower'],
+  ork: ['Gobbo Ladder', 'Boar-Head Ram', 'Jaw Tower'],
+  undead: ['Bone Ladder', 'Ossuary Ram', 'Charnel Spire'],
+  lily: ARMIES.lily.engines.map((e) => e.name),
+  dwarf: ARMIES.dwarf.engines.map((e) => e.name),
+};
 
-    const canvas = document.createElement('canvas');
-    canvas.className = 'thumb';
-    canvas.width = 640;
-    canvas.height = 360;
-    const tctx = canvas.getContext('2d');
-    const baked = bakeAnyCastleBase(c, 0.5);
-    tctx.drawImage(baked, 0, 0, 640, 360);
-    thumbs[c.id] = baked;
-
-    const body = document.createElement('div');
-    body.className = 'card-body';
-
-    const name = document.createElement('div');
-    name.className = 'card-name';
-    name.textContent = c.name;
-
-    const sub = document.createElement('div');
-    sub.className = 'card-sub';
-    sub.textContent = c.subtitle;
-
-    const desc = document.createElement('div');
-    desc.className = 'card-desc';
-    desc.textContent = c.description;
-
-    const meta = document.createElement('div');
-    meta.className = 'card-meta';
-    meta.textContent =
-      `${c.segments.length} breachable walls & gates · ${c.dockSlots.length} ladder/tower docks · ` +
-      `${c.towers.length} watchtower${c.towers.length > 1 ? 's' : ''} · ${c.stairs.length} staircases`;
-
-    body.append(name, sub, desc, meta);
-    card.append(canvas, body);
-    card.addEventListener('click', () => {
-      selectCastle(c.id);
-      audio.unlock();
-      audio.uiClick();
-    });
-    castleRow.appendChild(card);
-  }
+function buildWarRoom() {
+  const armies = {};
+  for (const [id, names] of Object.entries(ENGINES_OF)) armies[id] = { ladder: names[0], ram: names[1], tower: names[2], cannon: names[0] };
+  armies.dwarf = { cannon: ENGINES_OF.dwarf[0], ladder: ENGINES_OF.dwarf[1], tower: ENGINES_OF.dwarf[2], ram: ENGINES_OF.dwarf[3] };
+  armies.lily = { ladder: ENGINES_OF.lily[0], tower: ENGINES_OF.lily[1], ram: ENGINES_OF.lily[2] };
+  const picked = (select) => (id) => { select(id); audio.unlock(); audio.uiClick(); };
+  initWarRoom({ castles: CASTLE_LIST, difficulties: DIFFICULTIES, directors: DIRECTORS, garrisons: Object.values(GARRISONS), thumbs, armies },
+    { garrison: picked(selectRace), castle: picked(selectCastle), diff: picked(selectDiff), director: picked(selectDirector) });
 }
 
-function buildOptionCards(container, list, onPick) {
-  container.innerHTML = '';
-  for (const item of list) {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = item.faction ? `diff-card ${item.faction}` : 'diff-card';
-    card.dataset.id = item.id;
-
-    const name = document.createElement('div');
-    name.className = 'diff-name';
-    name.textContent = item.name;
-    const tag = document.createElement('span');
-    tag.className = 'diff-tag';
-    tag.textContent = item.tag;
-    name.appendChild(tag);
-
-    const desc = document.createElement('div');
-    desc.className = 'diff-desc';
-    desc.textContent = item.desc;
-
-    card.append(name, desc);
-    card.addEventListener('click', () => {
-      onPick(item.id);
-      audio.unlock();
-      audio.uiClick();
-    });
-    container.appendChild(card);
-  }
-}
-
-function buildDiffCards() {
-  buildOptionCards(diffRow, DIFFICULTIES, selectDiff);
-}
-
-function buildDirectorCards() {
-  if (!directorRow) return;
-  directorRow.classList.add('warlord-row');
-  buildOptionCards(directorRow, DIRECTORS, selectDirector);
+function keepChoice(key, id) {
+  document.getElementById('planLine').innerHTML = `<b>${CASTLE_LIST.find((c) => c.id === selectedCastle).name}</b>, held by the <b>${GARRISONS[selectedRace].name}</b> against <b>${getDirector(selectedDirector).name}</b>, ${getDifficulty(selectedDiff).name}`;
+  try { localStorage.setItem(key, id); } catch (e) { /* private mode */ }
 }
 
 function selectCastle(id) {
   selectedCastle = id;
   audio.setPlace(CASTLE_LIST.find((c) => c.id === id)?.biome);
-  for (const el of castleRow.children) el.classList.toggle('selected', el.dataset.id === id);
-  try { localStorage.setItem(LS_CASTLE, id); } catch (e) { /* private mode */ }
+  showCastle(id);
+  keepChoice(LS_CASTLE, id);
 }
 
 function selectDiff(id) {
   selectedDiff = id;
-  for (const el of diffRow.children) el.classList.toggle('selected', el.dataset.id === id);
-  try { localStorage.setItem(LS_DIFF, id); } catch (e) { /* private mode */ }
+  showDiff(id);
+  keepChoice(LS_DIFF, id);
 }
 
 function selectDirector(id) {
   selectedDirector = id;
-  if (directorRow) {
-    for (const el of directorRow.children) el.classList.toggle('selected', el.dataset.id === id);
-  }
-  try { localStorage.setItem(LS_DIRECTOR, id); } catch (e) { /* private mode */ }
+  showDirector(id);
+  keepChoice(LS_DIRECTOR, id);
+}
+
+function selectRace(id) {
+  selectedRace = id;
+  showGarrison(id);
+  buildLegend(pauseLegend);
+  renderCodexTab(activeCodexTab);
+  keepChoice(LS_RACE, id);
 }
 
 function snapWorldPace(val) {
@@ -746,7 +683,7 @@ function syncSoundUi() {
   }
   for (const b of document.querySelectorAll('.pace-btn[data-night]')) b.classList.toggle('selected', JSON.parse(b.dataset.night) === s.night);
   const muted = document.getElementById('soundMuted');
-  if (muted) muted.textContent = s.muted ? 'MUTED — press M' : 'Kept for your next sieges';
+  if (muted) muted.textContent = s.muted ? 'Muted: press M for sound' : 'Kept for your next sieges.';
 }
 
 function buildSoundControls() {
@@ -785,7 +722,7 @@ function markSound() {
     localStorage.setItem(LS_MOMENTS, JSON.stringify(list.slice(-30)));
   } catch (e) { /* private mode */ }
   const el = document.getElementById('soundMark');
-  el.textContent = 'SOUND MOMENT MARKED';
+  el.textContent = 'Sound moment marked';
   show(el, true);
   clearTimeout(markTimer);
   markTimer = setTimeout(() => show(el, false), 1400);
@@ -878,6 +815,7 @@ function startMatch() {
     castleId: selectedCastle,
     difficultyId: selectedDiff,
     directorId: selectedDirector,
+    defenderRace: selectedRace,
     worldPace: selectedWorldPace,
     rules: { ...battleRules },
     seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
@@ -898,6 +836,50 @@ function startMatch() {
   acc = 0;
 }
 
+function showPage(id) {
+  for (const b of pauseTabs.children) b.classList.toggle('active', b.dataset.page === id);
+  for (const p of pauseScreen.querySelectorAll('.page')) p.classList.toggle('hidden', p.dataset.page !== id);
+}
+
+function buildPauseTabs() {
+  for (const b of pauseTabs.children) b.addEventListener('click', () => { b.blur(); showPage(b.dataset.page); audio.uiClick(); });
+}
+
+// from the start screen: the same pages, without a siege to go back to
+function openSettings(on) {
+  settingsOpen = on;
+  pauseScreen.classList.toggle('no-siege', on);
+  document.getElementById('pauseTitle').textContent = on ? 'Settings' : 'Paused';
+  btnResume.innerHTML = on ? 'Done <kbd>Esc</kbd>' : 'Resume <kbd>P</kbd>';
+  if (on) showPage('rules');
+  show(pauseScreen, on);
+  audio.uiClick();
+}
+
+/** The pause menu's first page: how the siege stands and what is known of who leads it. */
+function describeSiege(g) {
+  const w = g.directorMeta || getDirector(g.directorId);
+  const next = g.director.surges.find((s) => !s.launched);
+  const left = Math.max(0, (next ? next.at : FINAL_WAVE_SECONDS) - g.time);
+  const h = document.createElement('h3');
+  h.textContent = `${g.castleName}, ${getDifficulty(g.difficultyId).name}`;
+  const grid = document.createElement('div');
+  grid.className = 'stats-grid';
+  grid.append(
+    statCell(fmtClock(realSeconds(g.time)), 'time held'),
+    statCell(left > 0 ? fmtClock(realSeconds(left)) : 'now', next ? `until ${next.name}` : left > 0 ? 'until the final wave' : 'final wave'),
+    statCell(`${g.stats.slain}`, 'enemies slain'),
+    statCell(`${g.stats.defendersLost || 0}`, 'defenders lost'),
+  );
+  const title = document.createElement('h3');
+  title.className = 'warlord-title';
+  title.append(makePortraitEl(WARLORD_FACE[w.id] || 'invader_knight', 44), `How ${w.name} fights`);
+  const ul = document.createElement('ul');
+  ul.className = 'dossier-lore';
+  for (const l of w.lore || [w.desc]) { const li = document.createElement('li'); li.textContent = l; ul.appendChild(li); }
+  pauseSiege.replaceChildren(h, grid, title, ul);
+}
+
 function togglePause(force) {
   if (!game) return;
   const wantPaused = force !== undefined ? force : screen === 'playing';
@@ -906,6 +888,8 @@ function togglePause(force) {
     hudDirty = true;
     matchLog.mark(game, 'pause');
     showMatchId();
+    describeSiege(game);
+    showPage('siege');
     show(pauseScreen, true);
     audio.uiClick();
   } else if (!wantPaused && screen === 'paused') {
@@ -922,7 +906,7 @@ function showMatchId() {
   if (!matchIdRow) return;
   const id = matchLog.id;
   show(matchIdRow, !!id);
-  if (id) { matchIdText.textContent = id; btnCopyMatchId.textContent = 'COPY'; }
+  if (id) { matchIdText.textContent = id; btnCopyMatchId.textContent = 'Copy'; }
 }
 
 function toTitle() {
@@ -965,21 +949,21 @@ function onMatchEnd(result) {
   const g = game;
   matchLog.end(g, result);
   const win = result === 'victory';
-  endTitle.textContent = win ? 'THE KEEP HOLDS' : 'THE KEEP HAS FALLEN';
+  endTitle.textContent = win ? 'The keep holds' : 'The keep has fallen';
   endTitle.classList.toggle('defeat', !win);
-  const warlord = g.directorMeta ? ` vs. ${g.directorMeta.name}` : '';
+  const warlord = g.directorMeta ? ` against ${g.directorMeta.name}` : '';
   endSub.textContent = win
-    ? `${g.castleName} endures${warlord} — all invaders defeated in ${fmtClock(realSeconds(g.time))}.`
+    ? `${g.castleName} endures${warlord}: every invader beaten in ${fmtClock(realSeconds(g.time))}.`
     : `${g.castleName} burns after ${fmtClock(realSeconds(g.time))}${warlord}. The invaders sack the courtyard.`;
 
   if (endMeta) {
     endMeta.innerHTML = '';
     const diffName = getDifficulty(g.difficultyId).name;
     const chips = [
-      ['WARLORD', g.directorMeta ? `${g.directorMeta.name} (${g.directorMeta.tag})` : g.directorId],
-      ['FORTRESS', g.castleName],
-      ['DIFFICULTY', diffName],
-      ['SURGES FACED', `${g.director.launchedCount}/4`],
+      ['Warlord', g.directorMeta ? `${g.directorMeta.name} (${g.directorMeta.tag})` : g.directorId],
+      ['Fortress', `${g.castleName}, ${garrisonOf(g).name}`],
+      ['Difficulty', diffName],
+      ['Surges faced', `${g.director.launchedCount}/4`],
     ];
     for (const [k, v] of chips) {
       const chip = document.createElement('span');
@@ -989,34 +973,29 @@ function onMatchEnd(result) {
     }
   }
 
-  const bt = g.stats.slainByType || {};
-  const SHORT = {
-    invader_raider: 'R', invader_knight: 'K', invader_archer: 'A',
-    ork_night_goblin: 'NG', ork_forest_goblin: 'FG', ork_savage: 'Sav', ork_black: 'Blk',
-    ork_troll: 'Trl', ork_giant: 'Gnt', ork_shaman: 'Sha',
-    ork_cave_goblin: 'CG', ork_wolf_rider: 'Wlf', ork_boyz: 'Boy',
-    undead_skeleton: 'Spr', undead_swordsman: 'Swd', undead_archer: 'Bow', undead_zombie: 'Zom',
-    undead_rider: 'Rdr', undead_wraith: 'Rpr', undead_hulk: 'Hlk',
-    lily_peasant: 'Psn', lily_footman: 'Man', lily_bowman: 'Bow', lily_knight: 'Knt', lily_maiden: 'Mdn',
-    lily_tourney: 'Lnc', lily_pegasus: 'Peg', lily_griffin: 'Grf',
-    dwarf_warrior: 'War', dwarf_gunner: 'Gun', dwarf_hammer: 'Ham', dwarf_berserker: 'Brs', dwarf_miner: 'Tun',
-    dwarf_crew: 'Crw', dwarf_copter: 'Cop', dwarf_ancestor: 'Anc', dwarf_king: 'King',
-  };
-  const army = { ork: ORK_TYPES, undead: UNDEAD_TYPES, lily: LILY_TYPES, dwarf: DWARF_TYPES }[g.faction];
-  const slainSub = army
-    ? army.filter((k) => bt[k]).map((k) => `${bt[k]}${SHORT[k]}`).join(' · ') || 'none'
-    : `${bt.invader_raider || 0}R · ${bt.invader_knight || 0}K · ${bt.invader_archer || 0}A`;
-  endStats.innerHTML = '';
-  endStats.append(
-    statCell(fmtClock(realSeconds(g.time)), 'Time Held'),
-    statCell(`${g.stats.slain}`, g.faction === 'ork' ? 'Greenskins Slain' : g.faction === 'undead' ? 'Dead Laid to Rest' : 'Invaders Slain', slainSub),
-    statCell(`${g.stats.engines}`, 'Engines Destroyed'),
-    statCell(`${fmtGold(g.stats.damageDealt)}`, 'Damage Dealt'),
-    statCell(`${g.stats.stationed}`, 'Defenders Deployed', `${g.stats.defendersLost || 0} lost`),
-    statCell(`${g.stats.breaches} / ${g.stats.repairs}`, 'Breaches / Repairs'),
-    statCell(fmtGold(g.stats.goldEarned) + 'g', 'Bounty Earned'),
-    statCell(`${Math.round((g.keepHp / g.keepMaxHp) * 100)}%`, 'Keep Integrity'),
+  endStats.replaceChildren(
+    statCell(fmtClock(realSeconds(g.time)), 'time held'),
+    statCell(`${Math.round((g.keepHp / g.keepMaxHp) * 100)}%`, 'of the keep standing'),
+    statCell(`${g.stats.breaches} / ${g.stats.repairs}`, 'breaches / repairs'),
+    statCell(`${g.stats.engines}`, 'engines destroyed'),
+    statCell(`${g.stats.stationed}`, 'defenders posted', `${g.stats.defendersLost || 0} lost`),
+    statCell(fmtGold(g.stats.damageDealt), 'damage dealt'),
+    statCell(fmtGold(g.stats.goldEarned), 'gold earned'),
   );
+
+  // who fell, and how many of each
+  const bt = g.stats.slainByType || {};
+  endSlainTitle.textContent = `${g.stats.slain} ${{ ork: 'greenskins slain', undead: 'dead laid to rest' }[g.faction] || 'invaders slain'}`;
+  endSlain.replaceChildren(...Object.keys(bt).filter((k) => bt[k] && INVADERS[k]).sort((a, b) => bt[b] - bt[a]).map((k) => {
+    const d = document.createElement('div');
+    d.className = 'troop';
+    const n = document.createElement('b');
+    n.textContent = String(bt[k]);
+    const l = document.createElement('span');
+    l.textContent = INVADERS[k].name;
+    d.append(makePortraitEl(k, 44), n, l);
+    return d;
+  }));
   show(endScreen, true);
 }
 
@@ -1024,8 +1003,7 @@ function onMatchEnd(result) {
 const keys = new Set();
 const PREVENT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const DIGIT_MAP = {
-  Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4,
-  Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3, Numpad5: 4,
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [[`Digit${n}`, n - 1], [`Numpad${n}`, n - 1]])),
 };
 
 window.addEventListener('keydown', (e) => {
@@ -1056,13 +1034,21 @@ function handlePress(code) {
     return;
   }
 
+  if (settingsOpen) {
+    if (code === 'Escape' || code === 'KeyO' || code === 'Enter') openSettings(false);
+    else if (code === 'KeyM') toggleMute();
+    return;
+  }
+
   if (screen === 'title') {
-    if (code === 'ArrowLeft' || code === 'KeyA') cycleCastle(-1);
-    else if (code === 'ArrowRight' || code === 'KeyD') cycleCastle(1);
-    else if (code === 'ArrowUp' || code === 'KeyW') cycleDiff(-1);
-    else if (code === 'ArrowDown' || code === 'KeyS') cycleDiff(1);
+    if (code === 'ArrowUp' || code === 'KeyW') cycleCastle(-1);
+    else if (code === 'ArrowDown' || code === 'KeyS') cycleCastle(1);
+    else if (code === 'ArrowLeft' || code === 'KeyA') cycleDiff(-1);
+    else if (code === 'ArrowRight' || code === 'KeyD') cycleDiff(1);
+    else if (code === 'KeyO') openSettings(true);
     else if (code === 'KeyQ') cycleDirector(-1);
     else if (code === 'KeyE') cycleDirector(1);
+    else if (code === 'KeyG') { const ids = Object.keys(GARRISONS); selectRace(ids[(ids.indexOf(selectedRace) + 1) % ids.length]); audio.uiClick(); }
     else if (code === 'KeyC') openCodex();
     else if (code === 'Enter' || code === 'Space') startMatch();
     return;
@@ -1111,8 +1097,9 @@ function handlePress(code) {
     return;
   }
   const slot = DIGIT_MAP[code];
-  if (slot !== undefined) {
-    station(DEFENDER_ORDER[slot]);
+  const recruit = slot !== undefined && garrisonOf(game).order[slot];
+  if (recruit) {
+    station(recruit);
     hudDirty = true;
   }
 }
@@ -1141,12 +1128,13 @@ btnStart.addEventListener('click', () => { btnStart.blur(); startMatch(); });
 if (btnCodex) btnCodex.addEventListener('click', () => { btnCodex.blur(); openCodex(); });
 if (btnCodexPause) btnCodexPause.addEventListener('click', () => { btnCodexPause.blur(); openCodex(); });
 if (btnCloseCodex) btnCloseCodex.addEventListener('click', () => { btnCloseCodex.blur(); closeCodex(); });
-btnResume.addEventListener('click', () => { btnResume.blur(); togglePause(false); });
+btnResume.addEventListener('click', () => { btnResume.blur(); if (settingsOpen) openSettings(false); else togglePause(false); });
+btnSettings.addEventListener('click', () => { btnSettings.blur(); openSettings(true); });
 if (btnCopyMatchId) btnCopyMatchId.addEventListener('click', () => {
   btnCopyMatchId.blur();
   const id = matchLog.id;
   if (!id) return;
-  const done = () => { btnCopyMatchId.textContent = 'COPIED'; };
+  const done = () => { btnCopyMatchId.textContent = 'Copied'; };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(id).then(done, () => {});
   else { const r = document.createRange(); r.selectNodeContents(matchIdText); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand('copy'); done(); }
 });
@@ -1291,7 +1279,8 @@ function installDebugHook() {
     },
     spawnSiege: (kind, roadId) => { if (!game) return null; matchLog.act('dev', { fn: 'spawnSiege', args: [kind, roadId] }); return spawnSiege(game, kind, roadId); },
     killSiege: (id) => { if (game) { matchLog.act('dev', { fn: 'killSiege', args: [id] }); devDestroySiege(game, id); } },
-    start: (castleId, diffId, directorId) => {
+    start: (castleId, diffId, directorId, race) => {
+      if (race) selectRace(race);
       if (castleId) selectCastle(castleId);
       if (diffId) selectDiff(diffId);
       if (directorId) selectDirector(directorId);
@@ -1353,6 +1342,8 @@ function boot() {
     if (c && CASTLE_LIST.some((x) => x.id === c)) selectedCastle = c;
     if (d && DIFFICULTIES.some((x) => x.id === d)) selectedDiff = d;
     if (w && DIRECTORS.some((x) => x.id === w)) selectedDirector = w;
+    const r = localStorage.getItem(LS_RACE);
+    if (r && GARRISONS[r]) selectedRace = r;
     if (wp !== null) selectedWorldPace = snapWorldPace(wp);
     const br = localStorage.getItem(LS_RULES);
     if (br) battleRules = cleanRules(JSON.parse(br));
@@ -1368,9 +1359,8 @@ function boot() {
     onOpenCodex: () => openCodex(),
     onHoverUnit: (type) => { hoverUnitType = type; hudDirty = true; },
   });
-  buildCastleCards();
-  buildDiffCards();
-  buildDirectorCards();
+  buildWarRoom();
+  buildPauseTabs();
   buildPaceToggle();
   buildRulesToggle();
   buildViewToggles();
@@ -1380,6 +1370,7 @@ function boot() {
   selectCastle(selectedCastle);
   selectDiff(selectedDiff);
   selectDirector(selectedDirector);
+  selectRace(selectedRace);
   setWorldPace(selectedWorldPace);
   installDebugHook();
   resize();

@@ -4,6 +4,7 @@
 
 import { drawWoodcutUnit, drawWoodcutPortrait } from './woodcutArt.js';
 import './garrisonArt.js'; // registers the garrison and its Commander
+import './warbossArt.js'; // registers the Commander of the Ork garrison
 import './goblinArt.js'; // registers the four goblins
 import './orkWarriorArt.js'; // registers the four orks
 import './trollGiantArt.js'; // registers the Troll and the Giant

@@ -88,6 +88,7 @@ const mime = {
   '.png': 'image/png',
   '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
   '.json': 'application/json',
+  '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8',
 };
 
 http.createServer((req, res) => {

@@ -15,6 +15,7 @@
 //     Berserkers on ladders and powder kegs, everywhere at once. GLORY grows when one of them dies
 //     blade to blade and falls when one is shot. Full: THE LAST OATH, a fury and a fresh pack.
 
+import { DEFENDERS } from './config.js';
 import { bark, toast, sfx } from './sim/state.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
 import { frenzy } from './sim/orks.js';
@@ -260,7 +261,7 @@ function skarnPersona(director, g, rand) {
   g.events.on('invaderDeath', ({ inv, sourceType }) => {
     if (inv.type === 'dwarf_miner' && !inv.kegSet) { c.say('keg', { mood: 'glee', gap: 10 }); return; }
     if (inv.type !== 'dwarf_berserker') return;
-    const shot = !sourceType || sourceType === 'oil' || sourceType === 'defender_longbowman' || sourceType === 'defender_crossbowman' || sourceType === 'dwarf_miner';
+    const shot = !sourceType || sourceType === 'oil' || sourceType === 'poison' || !!(DEFENDERS[sourceType] && DEFENDERS[sourceType].proj) || sourceType === 'dwarf_miner';
     c.add(shot ? -2 : 7);
     c.say(shot ? 'shame' : 'good', { mood: shot ? 'grumble' : 'glee', gap: 11 });
   });

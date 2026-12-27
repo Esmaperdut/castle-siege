@@ -3262,32 +3262,40 @@ try {
     for (const c of cards) {
       const nr = c.querySelector('.recruit-name').getBoundingClientRect();
       const kr = c.querySelector('.recruit-key').getBoundingClientRect();
-      if (nr.right > kr.left + 1) cardsOverlap = true;
+      if (nr.right > kr.left + 1 && nr.top < kr.bottom - 1) cardsOverlap = true; // (the name runs below the key)
     }
 
-    const auraCard = document.querySelector('.aura-card').getBoundingClientRect();
-    const auraSub = document.querySelector('.aura-sub').getBoundingClientRect();
-    const auraFits = auraSub.bottom <= auraCard.bottom - 1 && auraSub.right <= auraCard.right - 1;
+    // everything stays inside its panel
+    const contentFits = [...document.querySelectorAll('.hud-panel')].every((p) => {
+      const b = p.getBoundingClientRect();
+      return [...p.querySelectorAll('span, button, canvas, .bar')].every((e) => {
+        const r = e.getBoundingClientRect();
+        return !r.width || (r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1);
+      });
+    });
 
     const frameRect = document.getElementById('frame').getBoundingClientRect();
-    const topCenter = document.querySelector('.hud-top-center').getBoundingClientRect();
-    const topRight = document.querySelector('.hud-top-right').getBoundingClientRect();
-    const speedBtnCount = document.querySelectorAll('.spd-btn').length;
-    const topHudFits = speedBtnCount === 10 && topRight.left >= topCenter.right - 1 && topRight.right <= frameRect.right - 1;
+    // the middle of every side, where armies come in, is never covered
+    const k = frameRect.width / 1280;
+    const sidesClear = [...document.querySelectorAll('.hud-panel')].every((p) => {
+      const r = p.getBoundingClientRect(), x0 = (r.left - frameRect.left) / k, x1 = (r.right - frameRect.left) / k, y0 = (r.top - frameRect.top) / k, y1 = (r.bottom - frameRect.top) / k;
+      return (x1 <= 480 || x0 >= 800) && (y1 <= 90 || y0 >= 630) && x0 >= 0 && x1 <= 1280 && y0 >= 0 && y1 <= 720;
+    });
 
-    return { hudVisible, warlordText, hasVesperNodes, cardCount: cards.length, cardsOverlap, auraFits, speedBtnCount, topHudFits };
+    return { hudVisible, warlordText, hasVesperNodes, cardCount: cards.length, cardsOverlap, contentFits, sidesClear };
   });
 
-  // Test speed pill buttons (0.5 -> 0.75 -> 1 -> 1.5 -> 2)
-  await page.click('.spd-btn[data-speed="2"]');
+  // Test the speed control: faster and slower one step at a time, the number itself back to 1x
+  const clicks = async (sel, n) => { for (let i = 0; i < n; i++) await page.click(sel); };
+  await clicks('.spd-faster', 3);
   const spd2 = await page.evaluate(() => window.__KR_TEST__.speed);
-  await page.click('.spd-btn[data-speed="1.5"]');
+  await clicks('.spd-slower', 1);
   const spd15 = await page.evaluate(() => window.__KR_TEST__.speed);
-  await page.click('.spd-btn[data-speed="0.75"]');
+  await clicks('.spd-slower', 3);
   const spd075 = await page.evaluate(() => window.__KR_TEST__.speed);
-  await page.click('.spd-btn[data-speed="0.5"]');
+  await clicks('.spd-slower', 1);
   const spdHalf = await page.evaluate(() => window.__KR_TEST__.speed);
-  await page.click('.spd-btn[data-speed="1"]');
+  await clicks('.spd-val', 1);
   const spd1 = await page.evaluate(() => window.__KR_TEST__.speed);
 
   // Test recruit card hover tooltip & popup coalescing/throttling in live fx
@@ -3323,6 +3331,7 @@ try {
     const p = document.querySelector('#pauseScreen .panel-sm');
     return p.scrollHeight <= p.clientHeight + 2;
   });
+  await page.click('#pauseTabs [data-page="rules"]');
   await page.click('#paceTogglePause .pace-btn[data-pace="1.2"]');
   const pace50 = await page.evaluate(() => ({
     ui: window.__KR_TEST__.worldPace,
@@ -3362,7 +3371,7 @@ try {
   if (!titleCheck.hudHidden || !titleCheck.noTitleScroll || titleCheck.castleCardCount !== castleTotal || !paceToggleOk) report.P4_FAIL = `Title screen HUD/scroll/${castleTotal}-card/paceToggle check failed`;
   else if (!codexOpenOk.open || !codexOpenOk.hasShield || !codexClosedOk) report.P4_FAIL = 'Codex modal check failed';
   else if (!hudLayout.hudVisible || !hudLayout.warlordText.includes('VESPER') || !hudLayout.hasVesperNodes ||
-           hudLayout.cardCount !== 5 || hudLayout.cardsOverlap || !hudLayout.auraFits || !hudLayout.topHudFits) {
+           hudLayout.cardCount !== 5 || hudLayout.cardsOverlap || !hudLayout.contentFits || !hudLayout.sidesClear) {
     report.P4_FAIL = 'DOM HUD layout/overlap check failed';
   } else if (spd2 !== 2 || spd15 !== 1.5 || spd075 !== 0.75 || spdHalf !== 0.5 || spd1 !== 1) report.P4_FAIL = 'Speed buttons check failed';
   else if (!tooltipOk) report.P4_FAIL = 'Recruit card tooltip check failed';

@@ -3,7 +3,7 @@
 // Pure scheduling: every spawn funnels through the game's own entity APIs.
 
 import { landOrder } from './sim/landing.js';
-import { SURGE_TELEGRAPH, SURGE_BADGE_TIME, TRICKLE, FINAL_WAVE_SECONDS } from './config.js';
+import { SURGE_TELEGRAPH, SURGE_BADGE_TIME, TRICKLE, DEFENDERS, FINAL_WAVE_SECONDS } from './config.js';
 import { clamp, lerp, dist } from './utils.js';
 import { ORK_PERSONAS } from './orkDirectors.js';
 import { UNDEAD_PERSONAS } from './undeadDirectors.js';
@@ -28,6 +28,7 @@ function defenderWeight(type) {
   if (type === 'defender_commander') return 1.5;
   if (type === 'defender_shieldbearer' || type === 'defender_halberdier') return 1.2;
   if (type === 'defender_mason') return 0.5;
+  if (DEFENDERS[type] && DEFENDERS[type].weight) return DEFENDERS[type].weight;
   return 1.0;
 }
 

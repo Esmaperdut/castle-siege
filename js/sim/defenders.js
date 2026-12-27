@@ -9,11 +9,13 @@ import {
   musterPointOf,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
-import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf } from '../config.js';
+import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf, partOf } from '../config.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
 import { bodyGap } from './bodies.js';
+import { ORK_FOR, isGarrisonOrk } from '../orkGarrison.js';
+import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
 import { courtSide, isReachableGroundInvader, isOnBattlefield, isInsideNavBounds } from './movement.js';
 import { joined, findDefenderPath, hasGridLOS, findGridPath, cellCentreNear } from './nav.js';
 import { flowToward, surfaceOf } from './flow.js';
@@ -426,7 +428,7 @@ function assignFronts(g, Z, defs, all) {
     const spotFor = (d) => guardSpot(g, Z, q, d);
     for (const d of guards) if (d._guard && (d._guard.key !== q.key || !isFree(g, d, d._guard, posted(g, Z)))) d._guard = null;
     for (const shields of [true, false]) {
-      for (const d of guards) if (!d._guard && (d.type === 'defender_shieldbearer') === shields) d._guard = spotFor(d);
+      for (const d of guards) if (!d._guard && (partOf(d) === 'defender_shieldbearer') === shields) d._guard = spotFor(d);
     }
     const last = guards.reduce((b, d) => (d._guard && (!b || d._guard.r > b._guard.r) ? d : b), null);
     const nearer = last && spotFor(last);
@@ -691,10 +693,10 @@ export function assignZoneThreats(g) {
             : (t.assigned < t.capacity ? 55 : 280 + (t.assigned - t.capacity) * 160);
           const stickyBonus = d.zoneTargetKey === t.key ? -85 : 0;
           let roleBonus = 0;
-          if (d.type === 'defender_halberdier') {
+          if (partOf(d) === 'defender_halberdier') {
             if (t.isSiege) roleBonus -= 40;
             else if (HEAVY_INVADERS.has(t.ref.type)) roleBonus -= 20;
-          } else if (d.type === 'defender_shieldbearer') {
+          } else if (partOf(d) === 'defender_shieldbearer') {
             if (t.isSiege && t.ref.kind === 'ladder') roleBonus -= 14;
             else if (!t.isSiege && HEAVY_INVADERS.has(t.ref.type)) roleBonus -= 22;
           }
@@ -801,6 +803,8 @@ export function tryStation(g, typeKey) {
   const masonNear = splitGround || c.layer === 0;
   const zone = !zoneMode
     ? null
+    : cfg.yard && c.layer === 1
+      ? groundZoneBelow(g.castle, getZoneAt(g.castle, c.x, c.y, 1, c.zoneId)) || getZoneAt(g.castle, homeDoor.x, homeDoor.y, 0)
     : isMason
       ? (splitGround && c.layer === 1
         ? (groundZoneBelow(g.castle, getZoneAt(g.castle, c.x, c.y, 1, c.zoneId)) || getZoneAt(g.castle, c.x, c.y, 0))
@@ -882,13 +886,14 @@ export function tryStation(g, typeKey) {
 export function placeGarrison(g, list = g.castle.garrison || []) {
   let placed = 0;
   for (const e of list) {
-    const cfg = DEFENDERS[e.type];
+    const type = g.defenderRace === 'ork' ? ORK_FOR[e.type] : e.type;
+    const cfg = DEFENDERS[type];
     if (!cfg) continue;
     const zoneMode = !cfg.ranged;
     const zone = !zoneMode ? null
-      : cfg.repair ? getZoneAt(g.castle, e.x, e.y, 0)
+      : cfg.repair || cfg.yard ? getZoneAt(g.castle, e.x, e.y, 0)
         : getZoneAt(g.castle, e.x, e.y, e.layer);
-    const spot = zoneMode ? findZoneGuardSpot(g, zone, e.x, e.y, null, e.type) : findPostSpot(g, e.x, e.y, e.layer, null, e.type);
+    const spot = zoneMode ? findZoneGuardSpot(g, zone, e.x, e.y, null, type) : findPostSpot(g, e.x, e.y, e.layer, null, type);
     if (!spot) continue;
     const layer = zone ? zone.layer : e.layer;
     let postId = null;
@@ -898,7 +903,7 @@ export function placeGarrison(g, list = g.castle.garrison || []) {
       postId = post.id;
     }
     const d = {
-      id: nid(g), type: e.type, cfg,
+      id: nid(g), type, cfg,
       x: spot.x, y: spot.y, layer,
       postX: spot.x, postY: spot.y, postLayer: layer,
       zoneId: zone ? zone.id : null,
@@ -1173,7 +1178,7 @@ function acquireTarget(g, d, range) {
   const cfg = d.cfg;
   // a bowman under fire shoots back (his aim is free until the arrow leaves: the draw goes on)
   const shooter = cfg.ranged ? shooterAt(g, d, range) : null;
-  if (shooter && d.type === 'defender_longbowman') return shooter;
+  if (shooter && partOf(d) === 'defender_longbowman') return shooter;
   let best = null;
   let bestScore = Infinity;
 
@@ -1203,16 +1208,16 @@ function acquireTarget(g, d, range) {
       if (d.layer === 0 && !isReachableGroundInvader(g, inv.x, inv.y)) return;
     }
     let bonus = 0;
-    if (d.type === 'defender_crossbowman') {
+    if (partOf(d) === 'defender_crossbowman') {
       if (HEAVY_INVADERS.has(inv.type)) bonus += 160;
-    } else if (d.type === 'defender_longbowman') {
+    } else if (partOf(d) === 'defender_longbowman') {
       if (inv.role === 'archer') bonus += inv.type === 'ork_shaman' ? 120 : 95;
       if (inv.role === 'carrier') bonus += 85;
       if (inv.layer === 2) bonus += 95; // (only arrows and bolts reach it up there)
       if (inv.climbing) bonus += 70;
-    } else if (d.type === 'defender_halberdier') {
+    } else if (partOf(d) === 'defender_halberdier') {
       if (inv.climbing) bonus += 60;
-    } else if (d.type === 'defender_shieldbearer') {
+    } else if (partOf(d) === 'defender_shieldbearer') {
       if (inv.climbing) bonus += 60;
     }
     if (cfg.pierce && cfg.pierce[inv.type]) bonus += 30;
@@ -1233,17 +1238,17 @@ function acquireTarget(g, d, range) {
       customMaxDist = siegeMeleeReach(cfg, s);
     }
     let bonus = 0;
-    if (d.type === 'defender_crossbowman') {
+    if (partOf(d) === 'defender_crossbowman') {
       if (s.kind === 'tower') bonus += 220;
       else if (s.kind === 'ram') bonus += 210;
-    } else if (d.type === 'defender_halberdier') {
+    } else if (partOf(d) === 'defender_halberdier') {
       if (s.kind === 'ram') bonus += 130;
       else if (s.kind === 'ladder') bonus += 120;
       else if (s.kind === 'tower') bonus += 110;
-    } else if (d.type === 'defender_shieldbearer') {
+    } else if (partOf(d) === 'defender_shieldbearer') {
       if (s.kind === 'ladder' && s.state === 'docked') bonus += 75;
       else if (s.kind === 'tower' && s.state === 'docked') bonus += 55;
-    } else if (d.type === 'defender_longbowman') {
+    } else if (partOf(d) === 'defender_longbowman') {
       if (s.kind === 'ladder') bonus += 40;
     }
     if (cfg.pierce && cfg.pierce[s.kind]) bonus += 70;
@@ -1269,14 +1274,14 @@ function defenderStrike(g, d, target, range) {
   if (cfg.ranged) {
     const shotDist = dist(d.x, d.y, target.x, target.y);
     const shotDmg = cfg.dmg * rangeDecayMul(cfg, shotDist, range)
-      * (g.rules && g.rules.rangedCut && (d.type === 'defender_longbowman' || d.type === 'defender_crossbowman') ? 1 - g.rules.rangedCut : 1);
+      * (g.rules && g.rules.rangedCut && /^(arrow|bolt)$/.test(cfg.proj) ? 1 - g.rules.rangedCut : 1);
     fireProjectile(g, d, { x: target.x, y: target.y, entity: target.ref, kind: target.kind }, cfg.proj, shotDmg, {
       faction: 'defender',
-      pierce: cfg.pierce || null,
+      pierce: cfg.pierce || null, poison: cfg.poison || null, splash: cfg.splash || 0, arc: cfg.arrowArc,
       ownerType: d.type,
       auraBonus: !!d.buffed,
     });
-    sfxAt(g, d, cfg.proj === 'bolt' ? 'crossbowSnap' : 'bowTwang');
+    sfxAt(g, d, cfg.proj === 'bolt' ? 'crossbowSnap' : cfg.proj === 'greenbolt' ? 'shamanZap' : 'bowTwang');
     return;
   }
 
@@ -1289,12 +1294,14 @@ function defenderStrike(g, d, target, range) {
       victims.push({ ref: inv, kind: 'unit' });
     });
   }
+  const mob = mobMul(g, d);
   for (const v of victims) {
-    let dmg = cfg.dmg;
+    let dmg = cfg.dmg * mob;
     if (cfg.antiSiege && v.kind === 'siege' && (v.ref.kind === 'ladder' || v.ref.kind === 'ram' || v.ref.kind === 'tower')) dmg *= cfg.antiSiege;
     applyDamage(g, v, dmg, d.type, !!d.buffed);
     if (v.kind === 'unit') { v.ref._hitBy = d.id; v.ref._hitT = g.time; }
   }
+  if (cfg.stomp) stomp(g, d, primary.ref);
   const hx = primary.x !== undefined ? primary.x : d.x;
   const hy = primary.y !== undefined ? primary.y : d.y;
   emitBurst(g.fx, hx, hy - 12, { count: 6, kind: 'spark', color: '#ffe6a8', speed: 100, life: 0.28, size: 2 });
@@ -1628,6 +1635,7 @@ export function updateDefender(g, d, dt) {
     if (d.deathT > 1.6) d.remove = true;
     return;
   }
+  if (isGarrisonOrk(d.type)) tickGarrisonOrk(g, d, dt);
   if (clearOfGate(g, d, dt)) return;
 
   if (d.route && d.route.length) {
@@ -1760,7 +1768,7 @@ export function updateDefender(g, d, dt) {
       beginAttack(d);
       d._workT = g.time;
       d._workId = seg.id;
-      if (tickAttack(d, dt, UNIT_TYPES.defender_mason.hitPhase)) doRepair(g, d, seg);
+      if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) doRepair(g, d, seg);
       return;
     }
     const repKeep = cfg.keepRepairAmount ? masonKeep(g, d) : null;
@@ -1785,7 +1793,7 @@ export function updateDefender(g, d, dt) {
       d.repairSegId = null;
       setFacing(g, d, kd.x >= d.x ? 1 : -1);
       beginAttack(d);
-      if (tickAttack(d, dt, UNIT_TYPES.defender_mason.hitPhase)) {
+      if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) {
         const bucket = g.keeps.length > 1 ? `__keep__:${repKeep.id}` : '__keep__';
         const step = consumeRepairStep(g, bucket, cfg.keepRepairAmount, d, '__keep__');
         if (step > 0.05) {
@@ -1972,6 +1980,16 @@ export function updateDefender(g, d, dt) {
       if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) defenderStrike(g, d, opp, range);
       return;
     }
+  }
+
+  // the Giant plucks climbers off the wall beside him while he has nobody in the yard
+  const up = cfg.reachUp && !(ztAlive && zt.kind === 'unit') ? upOnTheWall(g, d) : null;
+  if (up) {
+    d.targetId = up.ref.id;
+    setFacing(g, d, up.x < d.x ? -1 : 1);
+    beginAttack(d);
+    if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) defenderStrike(g, d, up, range);
+    return;
   }
 
   d.targetId = null;

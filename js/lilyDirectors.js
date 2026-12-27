@@ -18,6 +18,7 @@
 //     from above. APPLAUSE grows with time and with every man his flyers strike down, and falls
 //     with every flyer you shoot. Full: THE SKY FALLS, a flight of Pegasus into the yard.
 
+import { DEFENDERS } from './config.js';
 import { bark, toast, sfx } from './sim/state.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
 import { blessUnit } from './sim/lily.js';
@@ -73,7 +74,7 @@ function valmontPersona(director, g, rand) {
 
   g.events.on('invaderDeath', ({ inv, sourceType }) => {
     if (!KNIGHTS.has(inv.type)) return;
-    const shot = sourceType === 'defender_longbowman' || sourceType === 'defender_crossbowman' || sourceType === 'oil';
+    const shot = !!(DEFENDERS[sourceType] && DEFENDERS[sourceType].proj) || sourceType === 'oil';
     c.add(shot ? 8 : -8);
     c.say(shot ? 'insult' : 'honour', { mood: shot ? 'grumble' : 'glee', gap: 9 });
   });

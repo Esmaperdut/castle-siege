@@ -229,6 +229,8 @@ export function updateFlight(g, u, dt) {
 }
 
 function land(g, u, fly) {
+  // (a step short of its spot it may hang over the side of a narrow walk: then on the very spot)
+  if (u.air.floor === 1 && besideDrop(g.castle, u.x, u.y) < onFeet(u)) { u.x = u.air.to.x; u.y = u.air.to.y; }
   u.layer = u.air.floor;
   u.land = null; // (its order is carried out)
   u.air = null;

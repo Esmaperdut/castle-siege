@@ -36,7 +36,7 @@ export const FRONT = {
   foot: 1.5,         // a soldier's footing: his mass x this x brace
   together: 3,   // how much a soldier goes the way of his whole front, against the push he himself feels
   second: 0.5,     // share of it lent by a friend in the line who isn't pressed himself
-  brace: { defender_shieldbearer: 1.5, defender_halberdier: 1.2, defender_commander: 3 },
+  brace: { defender_shieldbearer: 1.5, defender_halberdier: 1.2, defender_commander: 3, defender_ork_boyz: 1.4, defender_ork_black: 1.5, defender_ork_troll: 1.3, defender_ork_giant: 1.5 },
 };
 const AHEAD = 0.7; // within 45 degrees of its way
 const WEDGED = 0.3; // ... of one that makes no headway: two bodies either side of its way stop it too

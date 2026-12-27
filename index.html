@@ -15,197 +15,243 @@
     <!-- ============================ BATTLE HUD ======================== -->
     <div id="hud" class="hud hidden" aria-label="Battlefield HUD"></div>
 
-    <!-- ============================ TITLE ============================= -->
+    <!-- ============================ START ============================= -->
     <div id="titleScreen" class="overlay">
-      <div class="panel">
-        <header class="masthead">
-          <h1>KEEP <span class="amp">&amp;</span> RAMPART</h1>
-          <p class="tagline">Real-Time Medieval Castle Defense &middot; Hold until the final wave and defeat every invader</p>
+      <div class="panel war-room">
+        <header class="wr-top">
+          <h1>Keep <span class="amp">&amp;</span> Rampart</h1>
+          <p class="tagline">Hold the walls until the final wave, then break it.</p>
+          <nav class="wr-nav">
+            <button id="btnCodex" class="btn-ghost" type="button">Codex <kbd>C</kbd></button>
+            <button id="btnSettings" class="btn-ghost" type="button">Settings <kbd>O</kbd></button>
+          </nav>
         </header>
 
-        <div class="section-label">I. Choose your fortress</div>
-        <div id="castleRow" class="castle-row"></div>
+        <div class="wr-cols">
+          <section class="wr-left">
+            <h2 class="wr-h">Fortress</h2>
+            <div id="castleRow" class="castle-row"></div>
+            <h2 class="wr-h">Your garrison</h2>
+            <div id="raceRow" class="race-row"></div>
+            <div id="raceUnits" class="race-units"></div>
+            <h2 class="wr-h">Difficulty</h2>
+            <div id="diffRow" class="diff-row"></div>
+            <p id="diffDesc" class="diff-desc"></p>
+            <div id="diffFacts" class="facts"></div>
+          </section>
 
-        <div class="section-label">II. Choose the siege</div>
-        <div id="diffRow" class="diff-row tier-row"></div>
+          <section class="wr-mid">
+            <div class="map-box">
+              <canvas id="mapCanvas" width="1280" height="720" aria-hidden="true"></canvas>
+              <svg id="mapWays" viewBox="0 0 1280 720" aria-hidden="true"></svg>
+              <span class="map-key">Enemy approaches</span>
+            </div>
+            <div class="castle-info">
+              <h3 id="castleName"></h3>
+              <p id="castleDesc"></p>
+              <div id="castleFacts" class="facts"></div>
+            </div>
+            <div class="troops-box">
+              <h2 id="troopsTitle" class="wr-h"></h2>
+              <div id="troops" class="troops"></div>
+              <p id="engines" class="engines"></p>
+            </div>
+          </section>
 
-        <div class="section-label">III. Choose the enemy warlord</div>
-        <div id="directorRow" class="diff-row"></div>
-
-        <div class="start-row">
-          <button id="btnStart" class="btn-primary" type="button">BEGIN THE SIEGE</button>
-          <button id="btnCodex" class="btn-ghost" type="button">FIELD CODEX [C]</button>
-          <div class="start-hint">
-            <span><b>Enter</b> start</span>
-            <span><b>&larr; &rarr;</b> castle</span>
-            <span><b>&uarr; &darr;</b> difficulty</span>
-            <span><b>Q / E</b> warlord</span>
-            <span><b>C</b> codex</span>
-          </div>
+          <section class="wr-right">
+            <h2 class="wr-h">Enemy warlord</h2>
+            <div id="directorRow" class="warlords"></div>
+            <div id="dossier" class="dossier"></div>
+          </section>
         </div>
+
+        <footer class="wr-foot">
+          <div class="key-hints">
+            <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> fortress</span>
+            <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> difficulty</span>
+            <span><kbd>G</kbd> garrison</span>
+            <span><kbd>Q</kbd><kbd>E</kbd> warlord</span>
+          </div>
+          <p id="planLine" class="plan-line"></p>
+          <button id="btnStart" class="btn-primary" type="button">Begin the siege <kbd>Enter</kbd></button>
+        </footer>
       </div>
     </div>
 
-    <!-- ============================ PAUSE ============================= -->
+    <!-- ============================ PAUSE & SETTINGS ================== -->
     <div id="soundMark" class="sound-mark hidden" role="status"></div>
     <div id="pauseScreen" class="overlay hidden">
-      <div class="panel panel-sm">
-        <h2>SIEGE PAUSED</h2>
-        <p class="tagline">The horns fall silent&hellip; for now.</p>
-        <div id="matchIdRow" class="match-id hidden">
-          <span class="match-id-lbl">MATCH ID</span>
-          <code id="matchIdText"></code>
-          <button id="btnCopyMatchId" class="btn-ghost btn-xs" type="button">COPY</button>
-        </div>
-        <div id="pauseLegend" class="legend"></div>
-        <div id="paceTogglePause" class="pace-control" role="group" aria-label="Units and world speed">
-          <div class="pace-head">
-            <span class="pace-lbl">UNITS &amp; WORLD SPEED</span>
-            <span class="pace-note">Commander remains 100%</span>
+      <div class="panel panel-sm side-panel">
+        <nav class="side-nav">
+          <h2 id="pauseTitle">Paused</h2>
+          <button id="btnResume" class="btn-primary" type="button">Resume <kbd>P</kbd></button>
+          <div id="pauseTabs" class="side-tabs">
+            <button type="button" class="side-tab" data-page="siege">This siege</button>
+            <button type="button" class="side-tab" data-page="rules">Battle rules</button>
+            <button type="button" class="side-tab" data-page="sound">Sound</button>
+            <button type="button" class="side-tab" data-page="keys">Controls</button>
           </div>
-          <div class="pace-group">
-            <button type="button" class="pace-btn" data-pace="1.2">120%</button>
-            <button type="button" class="pace-btn" data-pace="1.15">115%</button>
-            <button type="button" class="pace-btn" data-pace="1.1">110%</button>
-            <button type="button" class="pace-btn" data-pace="1.05">105%</button>
-            <button type="button" class="pace-btn selected" data-pace="1">100%</button>
-            <button type="button" class="pace-btn" data-pace="0.95">95%</button>
-            <button type="button" class="pace-btn" data-pace="0.9">90%</button>
-            <button type="button" class="pace-btn" data-pace="0.85">85%</button>
-            <button type="button" class="pace-btn" data-pace="0.8">80%</button>
+          <div class="side-exits">
+            <button id="btnCodexPause" class="btn-ghost" type="button">Codex <kbd>C</kbd></button>
+            <button id="btnRestartPause" class="btn-ghost" type="button">Restart <kbd>R</kbd></button>
+            <button id="btnMenuPause" class="btn-ghost" type="button">Main menu</button>
           </div>
-        </div>
-        <div id="soundControls" class="pace-control rules-control" role="group" aria-label="Sound">
-          <div class="pace-head">
-            <span class="pace-lbl">SOUND</span>
-            <span id="soundMuted" class="pace-note">Kept for your next sieges</span>
-          </div>
-          <div class="rule-row" title="Everything">
-            <span class="rule-name">MASTER VOLUME</span>
-            <div class="rule-slider">
-              <input id="sndMaster" data-sound="master" type="range" min="0" max="100" step="5" value="100" aria-label="MASTER VOLUME">
-              <span id="sndMasterVal" class="rule-slider-val">100%</span>
+        </nav>
+        <div class="side-pages">
+          <section class="page" data-page="siege">
+            <div id="pauseSiege"></div>
+            <div id="matchIdRow" class="match-id hidden">
+              <span class="match-id-lbl">Match ID</span>
+              <code id="matchIdText"></code>
+              <button id="btnCopyMatchId" class="btn-ghost btn-xs" type="button">Copy</button>
             </div>
-          </div>
-          <div class="rule-row" title="Blows, arrows, engines, falling soldiers and the roar of the fight">
-            <span class="rule-name">BATTLE</span>
-            <div class="rule-slider">
-              <input id="sndBattle" data-sound="battle" type="range" min="0" max="100" step="5" value="100" aria-label="BATTLE">
-              <span id="sndBattleVal" class="rule-slider-val">100%</span>
+          </section>
+
+          <section class="page" data-page="rules">
+            <h3>Battle rules</h3>
+            <p class="page-note">Kept for your next sieges.</p>
+            <div id="paceTogglePause" class="rule-row" role="group" aria-label="World speed">
+              <span class="rule-name">World speed<small>Everyone but the Commander, who stays at 100%.</small></span>
+              <div class="pace-group">
+                <button type="button" class="pace-btn" data-pace="0.8">80%</button>
+                <button type="button" class="pace-btn" data-pace="0.85">85</button>
+                <button type="button" class="pace-btn" data-pace="0.9">90</button>
+                <button type="button" class="pace-btn" data-pace="0.95">95</button>
+                <button type="button" class="pace-btn selected" data-pace="1">100</button>
+                <button type="button" class="pace-btn" data-pace="1.05">105</button>
+                <button type="button" class="pace-btn" data-pace="1.1">110</button>
+                <button type="button" class="pace-btn" data-pace="1.15">115</button>
+                <button type="button" class="pace-btn" data-pace="1.2">120%</button>
+              </div>
             </div>
-          </div>
-          <div class="rule-row" title="Surge calls, breaches, walls about to fall, the Commander and your own orders">
-            <span class="rule-name">ALARMS &amp; ORDERS</span>
-            <div class="rule-slider">
-              <input id="sndAlerts" data-sound="alerts" type="range" min="0" max="100" step="5" value="100" aria-label="ALARMS &amp; ORDERS">
-              <span id="sndAlertsVal" class="rule-slider-val">100%</span>
+            <div id="battleRules" role="group" aria-label="Battle rules">
+              <div class="rule-row">
+                <span class="rule-name">Bow and crossbow damage<small>Of your bowmen, crossbowmen and Forest Goblins.</small></span>
+                <div class="pace-group">
+                  <button type="button" class="pace-btn" data-rule="rangedCut" data-val="0">Full</button>
+                  <button type="button" class="pace-btn" data-rule="rangedCut" data-val="0.2">-20%</button>
+                  <button type="button" class="pace-btn" data-rule="rangedCut" data-val="0.4">-40%</button>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Morale<small>A step for every wall section and yard where you outnumber the enemy, minus open breaches. At zero your men take 40% more damage.</small></span>
+                <div class="pace-group">
+                  <button type="button" class="pace-btn" data-rule="morale" data-val="false">Off</button>
+                  <button type="button" class="pace-btn" data-rule="morale" data-val="true">On</button>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Hold openings<small>On: soldiers in a yard cover breaches first, then walls and gates under attack. Off: each goes for the nearest enemy.</small></span>
+                <div class="pace-group">
+                  <button type="button" class="pace-btn" data-rule="holdOpenings" data-val="false">Off</button>
+                  <button type="button" class="pace-btn" data-rule="holdOpenings" data-val="true">On</button>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Gold per kill<small>100% is the normal bounty.</small></span>
+                <div class="rule-slider">
+                  <input id="ruleBounty" type="range" min="50" max="100" step="5" value="100" aria-label="Gold per kill">
+                  <span id="ruleBountyVal" class="rule-slider-val">100%</span>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Body spacing<small>Room each body keeps from the next. Below zero they may overlap.</small></span>
+                <div class="rule-slider">
+                  <input id="ruleBodyGap" type="range" min="-10" max="10" step="1" value="4" aria-label="Body spacing in pixels">
+                  <span id="ruleBodyGapVal" class="rule-slider-val">4 px</span>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Bows follow the arrow<small>Looks only. On: bows, crossbows and guns point the way their shot leaves. Off: they are held level.</small></span>
+                <div class="pace-group">
+                  <button type="button" class="pace-btn" data-view="arrowFlight" data-val="false">Off</button>
+                  <button type="button" class="pace-btn" data-view="arrowFlight" data-val="true">On</button>
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="rule-row" title="Follows the siege: quiet between surges, stronger in the assault">
-            <span class="rule-name">MUSIC</span>
-            <div class="rule-slider">
-              <input id="sndMusic" data-sound="music" type="range" min="0" max="100" step="5" value="100" aria-label="MUSIC">
-              <span id="sndMusicVal" class="rule-slider-val">100%</span>
+          </section>
+
+          <section class="page" data-page="sound">
+            <h3>Sound</h3>
+            <p id="soundMuted" class="page-note"></p>
+            <div id="soundControls" role="group" aria-label="Sound">
+              <div class="rule-row">
+                <span class="rule-name">Master volume</span>
+                <div class="rule-slider">
+                  <input id="sndMaster" data-sound="master" type="range" min="0" max="100" step="5" value="100" aria-label="Master volume">
+                  <span id="sndMasterVal" class="rule-slider-val">100%</span>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Battle<small>Blows, arrows, engines, falling soldiers and the roar of the fight.</small></span>
+                <div class="rule-slider">
+                  <input id="sndBattle" data-sound="battle" type="range" min="0" max="100" step="5" value="100" aria-label="Battle">
+                  <span id="sndBattleVal" class="rule-slider-val">100%</span>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Alarms and orders<small>Surge calls, breaches, walls about to fall, the Commander and your own orders.</small></span>
+                <div class="rule-slider">
+                  <input id="sndAlerts" data-sound="alerts" type="range" min="0" max="100" step="5" value="100" aria-label="Alarms and orders">
+                  <span id="sndAlertsVal" class="rule-slider-val">100%</span>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Music<small>Quiet between surges, stronger in the assault.</small></span>
+                <div class="rule-slider">
+                  <input id="sndMusic" data-sound="music" type="range" min="0" max="100" step="5" value="100" aria-label="Music">
+                  <span id="sndMusicVal" class="rule-slider-val">100%</span>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Surroundings<small>The air of each castle: wind, river, lava, thunder.</small></span>
+                <div class="rule-slider">
+                  <input id="sndScenery" data-sound="scenery" type="range" min="0" max="100" step="5" value="100" aria-label="Surroundings">
+                  <span id="sndSceneryVal" class="rule-slider-val">100%</span>
+                </div>
+              </div>
+              <div class="rule-row">
+                <span class="rule-name">Night mode<small>Loud and quiet moments come closer together, for low volumes and late hours.</small></span>
+                <div class="pace-group">
+                  <button type="button" class="pace-btn" data-night="false">Off</button>
+                  <button type="button" class="pace-btn" data-night="true">On</button>
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="rule-row" title="The air of each castle: wind, river, lava, thunder">
-            <span class="rule-name">SURROUNDINGS</span>
-            <div class="rule-slider">
-              <input id="sndScenery" data-sound="scenery" type="range" min="0" max="100" step="5" value="100" aria-label="SURROUNDINGS">
-              <span id="sndSceneryVal" class="rule-slider-val">100%</span>
-            </div>
-          </div>
-          <div class="rule-row" title="ON: loud and quiet moments come closer together and the sharp edges go, for low volumes and late hours">
-            <span class="rule-name">NIGHT MODE</span>
-            <div class="pace-group">
-              <button type="button" class="pace-btn" data-night="false">OFF</button>
-              <button type="button" class="pace-btn" data-night="true">ON</button>
-            </div>
-          </div>
-        </div>
-        <div id="battleRules" class="pace-control rules-control" role="group" aria-label="Battle rules">
-          <div class="pace-head">
-            <span class="pace-lbl">BATTLE RULES</span>
-            <span class="pace-note">Kept for your next sieges</span>
-          </div>
-          <div class="rule-row" title="Longbowman and crossbowman damage">
-            <span class="rule-name">BOW &amp; CROSSBOW DMG</span>
-            <div class="pace-group">
-              <button type="button" class="pace-btn" data-rule="rangedCut" data-val="0">-0%</button>
-              <button type="button" class="pace-btn" data-rule="rangedCut" data-val="0.2">-20%</button>
-              <button type="button" class="pace-btn" data-rule="rangedCut" data-val="0.4">-40%</button>
-            </div>
-          </div>
-          <div class="rule-row" title="One step per wall section and yard held (more defenders than attackers there), minus open breaches. At zero, defenders take +40% damage.">
-            <span class="rule-name">MORALE</span>
-            <div class="pace-group">
-              <button type="button" class="pace-btn" data-rule="morale" data-val="false">OFF</button>
-              <button type="button" class="pace-btn" data-rule="morale" data-val="true">ON</button>
-            </div>
-          </div>
-          <div class="rule-row" title="ON: soldiers in a yard defend its openings: each goes where men are shortest, breaches first, then walls and gates under attack, and with nobody to fight they guard them. OFF: each soldier goes for the nearest enemy.">
-            <span class="rule-name">HOLD OPENINGS</span>
-            <div class="pace-group">
-              <button type="button" class="pace-btn" data-rule="holdOpenings" data-val="false">OFF</button>
-              <button type="button" class="pace-btn" data-rule="holdOpenings" data-val="true">ON</button>
-            </div>
-          </div>
-          <div class="rule-row" title="Gold paid for each kill (100% = the normal bounty)">
-            <span class="rule-name">GOLD PER KILL</span>
-            <div class="rule-slider">
-              <input id="ruleBounty" type="range" min="50" max="100" step="5" value="100" aria-label="Gold per kill">
-              <span id="ruleBountyVal" class="rule-slider-val">100%</span>
-            </div>
-          </div>
-          <div class="rule-row" title="Room every body keeps from the next, however hard the crowd presses (negative: they may overlap that much)">
-            <span class="rule-name">BODY SPACING</span>
-            <div class="rule-slider">
-              <input id="ruleBodyGap" type="range" min="-10" max="10" step="1" value="4" aria-label="Body spacing in pixels">
-              <span id="ruleBodyGapVal" class="rule-slider-val">4 px</span>
-            </div>
-          </div>
-          <div class="rule-row" title="Looks only, the fight is the same. ON: bows, crossbows and guns point the way their shot leaves, and arrows tip over along their curve. OFF: weapons are held level.">
-            <span class="rule-name">BOWS FOLLOW THE ARROW</span>
-            <div class="pace-group">
-              <button type="button" class="pace-btn" data-view="arrowFlight" data-val="false">OFF</button>
-              <button type="button" class="pace-btn" data-view="arrowFlight" data-val="true">ON</button>
-            </div>
-          </div>
-        </div>
-        <div class="start-row">
-          <button id="btnResume" class="btn-primary" type="button">RESUME</button>
-          <button id="btnCodexPause" class="btn-ghost" type="button">FIELD CODEX [C]</button>
-          <button id="btnRestartPause" class="btn-ghost" type="button">RESTART</button>
-          <button id="btnMenuPause" class="btn-ghost" type="button">MAIN MENU</button>
+          </section>
+
+          <section class="page" data-page="keys">
+            <h3>Controls</h3>
+            <div id="pauseLegend" class="legend"></div>
+          </section>
         </div>
       </div>
     </div>
 
     <!-- ============================ END =============================== -->
     <div id="endScreen" class="overlay hidden">
-      <div class="panel">
-        <h2 id="endTitle">THE KEEP HOLDS</h2>
+      <div class="panel end-panel">
+        <h2 id="endTitle">The keep holds</h2>
         <p id="endSub" class="tagline"></p>
         <div id="endMeta" class="end-meta"></div>
         <div id="endStats" class="stats-grid"></div>
-        <div class="start-row">
-          <button id="btnRematch" class="btn-primary" type="button">REMATCH &nbsp;[R]</button>
-          <button id="btnMenuEnd" class="btn-ghost" type="button">MAIN MENU &nbsp;[Esc]</button>
+        <h3 id="endSlainTitle" class="wr-h"></h3>
+        <div id="endSlain" class="troops"></div>
+        <div class="end-actions">
+          <button id="btnRematch" class="btn-primary" type="button">Rematch <kbd>R</kbd></button>
+          <button id="btnMenuEnd" class="btn-ghost" type="button">Main menu <kbd>Esc</kbd></button>
         </div>
       </div>
     </div>
 
-    <!-- ============================ FIELD CODEX ======================= -->
+    <!-- ============================ CODEX ============================= -->
     <div id="codexModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="codexTitle">
-      <div class="panel codex-panel">
-        <div class="codex-head">
-          <div>
-            <h2 id="codexTitle">FIELD CODEX &amp; CONTROLS</h2>
-            <p class="tagline">Counters, siege doctrines, warlords, and garrison commands</p>
-          </div>
-          <button id="btnCloseCodex" class="btn-ghost" type="button">CLOSE [Esc]</button>
-        </div>
-        <div id="codexTabs" class="codex-tabs" role="tablist"></div>
+      <div class="panel side-panel codex-panel">
+        <nav class="side-nav">
+          <h2 id="codexTitle">Codex</h2>
+          <div id="codexTabs" class="side-tabs"></div>
+          <button id="btnCloseCodex" class="btn-ghost" type="button">Close <kbd>Esc</kbd></button>
+        </nav>
         <div id="codexBody" class="codex-body"></div>
       </div>
     </div>

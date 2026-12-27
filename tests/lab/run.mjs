@@ -21,12 +21,13 @@ const dirs = list('dirs', 'ironmaw,gorgrak,vaelith');
 const seeds = list('seeds', '777').map(Number);
 const maxT = opt('maxT', null);
 const traceId = opt('trace', null);
+const race = opt('race', null); // who defends (config GARRISONS): only for `stuck`
 const threads = +opt('threads', Math.max(1, cpus().length - 1));
 
 const jobs = [];
 for (const variant of variants) for (const castle of castles) for (const diff of diffs) {
   if (scenario === 'capacity') { jobs.push({ scenario, variant, castle, diff, seed: 1 }); continue; }
-  for (const dir of dirs) for (const seed of seeds) jobs.push({ scenario, variant, castle, diff, dir, seed, ...(maxT ? { maxT: +maxT } : {}), ...(traceId ? { trace: +traceId } : {}) });
+  for (const dir of dirs) for (const seed of seeds) jobs.push({ scenario, variant, castle, diff, dir, seed, ...(maxT ? { maxT: +maxT } : {}), ...(race ? { race } : {}), ...(traceId ? { trace: +traceId } : {}) });
 }
 
 const results = [];

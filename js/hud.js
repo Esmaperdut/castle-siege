@@ -1,29 +1,45 @@
 // js/hud.js
-// Responsive DOM + SVG HUD synced to the fixed-timestep game state with minimal
-// DOM writes (dirty-checked cache). Renders crisp unit portraits onto mini
-// canvases inside recruit cards, plus a 4:00 Warlord surge timeline, speed
-// controls, tooltips, surge banner, toast, and debug telemetry panel.
+// The battle HUD: four panels in the four corners, so that the middle of every side, where armies
+// come in, stays clear. Top left the enemy, top right the castle, bottom left the recruits, bottom
+// right the Commander and the game's speed. (Greyhorn Deep is attacked from the north only: there
+// the top ones move to the bottom, see .north-only in the CSS.) What the panels are made of depends
+// on the race the player defends with (js/hudThemes.js). DOM writes are dirty-checked against the last ones.
 
-import { drawAnyPortrait } from './artStyle.js';
-import { DEFENDERS, DEFENDER_ORDER, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE, realSeconds, GAME_SPEEDS } from './config.js';
+import { drawAnyPortrait, drawAnyUnit } from './artStyle.js';
+import { wearBlue } from './woodcutArt.js';
+import { isGarrisonOrk } from './orkGarrison.js';
+import { DEFENDERS, garrisonOf, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE, realSeconds, GAME_SPEEDS } from './config.js';
 import { fmtClock, fmtGold, clamp } from './utils.js';
+import { plateSvg, foeSkin, WARLORD_FACE } from './hudThemes.js';
 
-const ROLE_SHORT = {
-  defender_shieldbearer: 'TANK',
-  defender_longbowman: 'RANGED',
-  defender_crossbowman: 'PIERCE',
-  defender_halberdier: 'OIL·AOE',
-  defender_mason: 'REPAIR',
+const ROLE = {
+  defender_shieldbearer: 'Holds the line',
+  defender_longbowman: 'Fast arrows',
+  defender_crossbowman: 'Pierces armour',
+  defender_halberdier: 'Breaks engines',
+  defender_mason: 'Repairs walls',
 };
+const SIDE_WORD = { N: 'north', S: 'south', W: 'west', E: 'east' };
 
-const SVG_KEEP = `<svg class="hud-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V9h4V5h4v4h2V5h4v4h4v12H3zm7-6v6h4v-6h-4z" fill="#c9c2b2" stroke="#3a352c" stroke-width="1.4"/></svg>`;
-const SVG_COIN = `<svg class="hud-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#e8b53d" stroke="#8a6420" stroke-width="2"/><circle cx="9.5" cy="9.5" r="2.6" fill="#fff0b8"/></svg>`;
-const SVG_SHIELD = `<svg class="hud-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 4v6c0 5.2-3.4 8.8-8 10-4.6-1.2-8-4.8-8-10V6l8-4z" fill="#6fa8dc" stroke="#1d2b3d" stroke-width="1.8"/></svg>`;
-const SVG_BANNER = `<svg class="hud-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 6-3 13H8L5 8l7-6z" fill="#f0ca72" stroke="#2a1f10" stroke-width="1.6"/><circle cx="12" cy="11" r="2.8" fill="#fff3cf"/></svg>`;
+// each panel's size in px of a 1280 px wide frame (the CSS sizes them alike, in em)
+const PANELS = { foe: [322, 72], keep: [300, 72], muster: [470, 62], lord: [312, 62] };
+const PANELS_OF = { ork: { ...PANELS, muster: [474, 74] } }; // (nine to recruit: taller, narrower cards)
+
+const icon = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${d}"/></svg>`;
+const ICONS = {
+  coin: icon('M12 2a10 10 0 100 20 10 10 0 000-20zm0 3a7 7 0 110 14 7 7 0 010-14zm-1.2 3v8h2.400V8h-2.400z'),
+  men: icon('M12 2a4.5 4.5 0 110 9 4.5 4.5 0 010-9zM4 21c0-5 3.5-8 8-8s8 3 8 8H4z'),
+  pause: icon('M6 4h4v16H6zM14 4h4v16h-4z'),
+  play: icon('M7 4l13 8-13 8z'),
+  sound: icon('M3 9h4l6-5v16l-6-5H3zM16 8c1.5 1 2.3 2.4 2.3 4s-.8 3-2.3 4v-2.200c.5-.5.8-1.1.8-1.800s-.3-1.3-.8-1.800zM16 4c3.3 1.2 5.5 4.3 5.5 8s-2.2 6.8-5.5 8v-2.200c2.1-1 3.5-3.2 3.5-5.800S18.1 7.2 16 6.200z'),
+  mute: icon('M3 9h4l6-5v16l-6-5H3zM15.5 9.900l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.400L20.4 12l2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.100z'),
+  book: icon('M4 3h6.500c.8 0 1.5.7 1.5 1.5 0-.8.7-1.5 1.5-1.500H20v16h-6.500c-.8 0-1.5.7-1.5 1.5 0-.8-.7-1.5-1.5-1.500H4zM6 5v12h4.900V5zm7.1 0v12H18V5z'),
+};
 
 let rootEl = null;
 let refs = null;
 let prev = {};
+let shownGame = null; // the match the panels were last dressed for
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -32,6 +48,7 @@ function el(tag, className, text) {
   return node;
 }
 
+/** A unit's face on a square canvas (`size` px, drawn at twice that). */
 export function paintPortraitCanvas(cv, type, size = 34) {
   cv.dataset.type = type;
   cv.dataset.size = String(size);
@@ -40,16 +57,43 @@ export function paintPortraitCanvas(cv, type, size = 34) {
   cv.height = size * dpr;
   const cx = cv.getContext('2d');
   cx.scale(dpr, dpr);
-  cx.fillStyle = '#241c12';
-  cx.beginPath();
-  cx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
-  cx.fill();
-  drawAnyPortrait(cx, type, size / 2, size / 2, size - 3);
-  cx.strokeStyle = 'rgba(240, 202, 114, 0.55)';
-  cx.lineWidth = 1.2;
-  cx.beginPath();
-  cx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
-  cx.stroke();
+  drawAnyPortrait(cx, type, size / 2, size / 2, size);
+  if (isGarrisonOrk(type)) wearBlue(cx, cv);
+}
+
+/**
+ * A whole soldier standing on the lower edge of a w x h canvas: every kind is made as tall as the
+ * canvas allows and set over its middle, so that a row of different ones lines up. What sticks out
+ * thinly (a spear, a banner pole) doesn't count for his height and may be cut.
+ */
+export function paintFigureCanvas(cv, type, w, h) {
+  const k = 2, R = 150, big = document.createElement('canvas');
+  big.width = big.height = R * 2;
+  const bx = big.getContext('2d', { willReadFrequently: true });
+  drawAnyUnit(bx, type, R, R * 1.72, { state: 'idle', phase: 0, facing: 1, time: 0.6, scale: 1.7, seed: 3 });
+  const p = bx.getImageData(0, 0, R * 2, R * 2).data, rows = [], solid = (x, y) => p[(y * R * 2 + x) * 4 + 3] > 200;
+  for (let y = 0; y < R * 2; y++) { let n = 0; for (let x = 0; x < R * 2; x++) if (solid(x, y)) n++; rows.push(n); }
+  const wide = Math.max(...rows) * 0.2, top = rows.findIndex((n) => n > wide), foot = R * 2 - 1 - [...rows].reverse().findIndex((n) => n > 0);
+  let sum = 0, all = 0, x0 = R * 2, x1 = 0;
+  for (let y = top; y <= foot; y++) for (let x = 0; x < R * 2; x++) if (solid(x, y)) { sum += x; all++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+  const mid = sum / all, s = Math.min((h - 1) / (foot - top + 1), w / (2 * Math.max(mid - x0, x1 - mid)) * 1.25);
+  cv.width = w * k;
+  cv.height = h * k;
+  const cx = cv.getContext('2d');
+  cx.imageSmoothingQuality = 'high';
+  cx.scale(k, k);
+  cx.drawImage(big, w / 2 - mid * s, h - 0.5 - (foot + 1) * s, R * 2 * s, R * 2 * s);
+  if (isGarrisonOrk(type)) wearBlue(cx, cv);
+}
+
+function button(cls, html, title, onClick) {
+  const b = el('button', cls);
+  b.type = 'button';
+  b.innerHTML = html;
+  b.title = title;
+  b.setAttribute('aria-label', title);
+  b.addEventListener('click', () => { b.blur(); onClick(); });
+  return b;
 }
 
 export function initHud(callbacks = {}) {
@@ -57,243 +101,180 @@ export function initHud(callbacks = {}) {
   if (!rootEl) return;
   rootEl.innerHTML = '';
   prev = {};
+  shownGame = null;
+  const none = () => {};
+  const { onStation = none, onSetSpeed = none, onToggleMute = none, onTogglePause = none, onOpenCodex = none, onHoverUnit = none } = callbacks;
 
-  const {
-    onStation = () => {},
-    onSetSpeed = () => {},
-    onToggleMute = () => {},
-    onTogglePause = () => {},
-    onOpenCodex = () => {},
-    onHoverUnit = () => {},
-  } = callbacks;
+  const panels = {};
+  const panel = (id) => {
+    const p = el('section', `hud-panel hud-${id}`);
+    const plate = el('div', 'plate-box');
+    p.appendChild(plate);
+    panels[id] = { el: p, plate };
+    return p;
+  };
 
-  // ---------------- TOP BAR ----------------
-  const top = el('div', 'hud-top');
-
-  // Top-left: Warlord + threat meter + surge status pill
-  const topLeft = el('div', 'hud-top-left');
-  const warlordBox = el('div', 'warlord-box');
-  const warlordLabel = el('div', 'warlord-label', 'IRONMAW · THREAT');
-  const threatBar = el('div', 'threat-bar');
-  const threatFill = el('div', 'threat-fill');
-  const ticks = el('div', 'threat-ticks');
-  for (let i = 0; i < 4; i++) ticks.appendChild(document.createElement('span'));
-  threatBar.append(threatFill, ticks);
-  // Warlord personality meter (Gorgrak's RAGE / Skabnatch's NERVE) — hidden for human warlords.
-  const personaRow = el('div', 'persona-row hidden');
-  const personaLabel = el('span', 'persona-label', 'RAGE');
-  const personaBar = el('div', 'persona-bar');
-  const personaFill = el('div', 'persona-fill');
-  personaBar.appendChild(personaFill);
-  personaRow.append(personaLabel, personaBar);
-  warlordBox.append(warlordLabel, threatBar, personaRow);
-  const surgePill = el('div', 'surge-pill hidden');
-  topLeft.append(warlordBox, surgePill);
-
-  // Top-center: Countdown clock + 4:00 surge timeline
-  const topCenter = el('div', 'hud-top-center');
+  // ---------------- top left: the enemy ----------------
+  const foe = panel('foe');
+  const face = el('div', 'foe-face');
+  face.title = 'Threat: how much of his army is on the field';
+  const faceCv = el('canvas');
+  face.appendChild(faceCv);
+  const foeMain = el('div', 'foe-main');
+  const foeHead = el('div', 'foe-head');
+  const warlordLabel = el('div', 'warlord-label');
   const clockBlock = el('div', 'clock-block');
-  const clockVal = el('div', 'clock', fmtClock(realSeconds(FINAL_WAVE_SECONDS)));
-  const clockSub = el('div', 'clock-sub', 'FINAL WAVE');
-  clockBlock.append(clockVal, clockSub);
-
-  const timelineWrap = el('div', 'timeline-wrap');
+  const clockSub = el('span', 'clock-sub');
+  const clockVal = el('span', 'clock');
+  clockBlock.append(clockSub, clockVal);
+  foeHead.append(warlordLabel, clockBlock);
+  const foeBody = el('div', 'foe-body');
+  const timelineNext = el('div', 'timeline-next');
   const timelineTrack = el('div', 'timeline-track');
   const timelineFill = el('div', 'timeline-fill');
   timelineTrack.appendChild(timelineFill);
   const timelineNodes = [];
   for (let i = 0; i < 4; i++) {
     const node = el('span', 'timeline-node');
-    node.style.left = `${((i + 1) * 20)}%`;
     timelineTrack.appendChild(node);
     timelineNodes.push(node);
   }
-  const timelineNext = el('div', 'timeline-next', 'NEXT SURGE · 0:36');
-  timelineWrap.append(timelineTrack, timelineNext);
-  topCenter.append(clockBlock, timelineWrap);
+  const personaRow = el('div', 'persona-row hidden');
+  const personaLabel = el('span', 'persona-label');
+  const personaBar = el('div', 'bar persona-bar');
+  const personaFill = el('div', 'persona-fill');
+  personaBar.appendChild(personaFill);
+  personaRow.append(personaLabel, personaBar);
+  const barkEl = el('div', 'hud-bark hidden');
+  foeBody.append(timelineNext, timelineTrack, personaRow, barkEl);
+  foeMain.append(foeHead, foeBody);
+  foe.append(face, foeMain);
 
-  // Top-right: Keep / Walls / Gold / Defenders / Commander + Speed / Utility
-  const topRight = el('div', 'hud-top-right');
-  const vitalsGrid = el('div', 'vitals-grid');
-
-  const row1 = el('div', 'vitals-row');
-  row1.insertAdjacentHTML('beforeend', SVG_KEEP);
-  const keepLbl = el('span', 'vital-lbl', 'KEEP');
-  const keepMeter = el('div', 'meter keep-meter');
-  const keepFill = el('div', 'meter-fill');
-  keepMeter.appendChild(keepFill);
-  const keepHpVal = el('span', 'vital-val', '2500');
-  const wallLbl = el('span', 'vital-lbl', 'WALLS');
-  const wallPctVal = el('span', 'vital-val', '100%');
-  const breachChip = el('span', 'breach-chip hidden', '0 BREACH');
-  row1.append(keepLbl, keepMeter, keepHpVal, wallLbl, wallPctVal, breachChip);
-
-  const row2 = el('div', 'vitals-row');
-  row2.insertAdjacentHTML('beforeend', SVG_COIN);
-  const goldVal = el('span', 'vital-gold', '130g');
-  row2.insertAdjacentHTML('beforeend', SVG_SHIELD);
-  const defCountVal = el('span', 'vital-val', '0');
-  const cmdrLbl = el('span', 'vital-lbl', 'CMDR');
-  const cmdrMeter = el('div', 'meter cmdr-meter');
-  const cmdrFill = el('div', 'meter-fill');
-  cmdrMeter.appendChild(cmdrFill);
-  const cmdrDownVal = el('span', 'cmdr-down hidden', 'DOWN');
-  row2.append(goldVal, defCountVal, cmdrLbl, cmdrMeter, cmdrDownVal);
-
-  // Morale (battle rule): one segment per step, the target step lit, the fill easing toward it
-  const row3 = el('div', 'vitals-row morale-row hidden');
-  const moraleLbl = el('span', 'vital-lbl', 'MORALE');
+  // ---------------- top right: the castle ----------------
+  const keep = panel('keep');
+  const plan = el('div', 'castle-plan');
+  plan.title = 'Your walls: green whole, amber worn, red about to fall, flashing where they are open';
+  const keepMain = el('div', 'keep-main');
+  const row = (label, cls) => {
+    const r = el('div', 'vital-row');
+    const bar = el('div', `bar ${cls}`), fill = el('div', 'bar-fill');
+    bar.appendChild(fill);
+    const val = el('span', 'vital-val');
+    r.append(el('span', 'vital-lbl', label), bar, val);
+    return { r, fill, val };
+  };
+  const keepRow = row('Keep', 'keep-bar');
+  const wallRow = row('Walls', 'wall-bar');
+  const menRow = el('div', 'vital-row men-row');
+  menRow.insertAdjacentHTML('beforeend', ICONS.men);
+  const defCountVal = el('span', 'men-count');
+  const moraleBox = el('div', 'morale-box hidden');
+  moraleBox.title = 'Morale: one step per wall section and yard where your defenders outnumber the attackers, minus open breaches. Lower morale: defenders take more damage (up to +40%).';
   const moraleBar = el('div', 'morale-bar');
   const moraleFill = el('div', 'morale-fill');
   const moraleSegs = el('div', 'morale-segs');
   moraleBar.append(moraleFill, moraleSegs);
-  const moraleVal = el('span', 'vital-val morale-val', '');
-  row3.title = 'Morale: one step per wall section and yard where your defenders outnumber the attackers, minus open breaches. Lower morale: defenders take more damage (up to +40%).';
-  row3.append(moraleLbl, moraleBar, moraleVal);
-
-  vitalsGrid.append(row1, row2, row3);
-
-  const divider = el('div', 'hud-divider');
-  const controls = el('div', 'hud-controls');
-  const speedGroup = el('div', 'speed-group');
-  const speedBtns = GAME_SPEEDS.map((spd) => {
-    const b = el('button', 'spd-btn', `${spd}×`);
-    b.type = 'button';
-    b.dataset.speed = String(spd);
-    b.title = spd === 0
-      ? 'Freeze the battle (0×): you can still recruit and give orders (keys [ / ])'
-      : `Simulation speed ${spd}× (keys [ / ])`;
-    b.addEventListener('click', () => { b.blur(); onSetSpeed(spd); });
-    speedGroup.appendChild(b);
-    return b;
-  });
-
-  const muteBtn = el('button', 'hud-icon-btn', 'SND');
-  muteBtn.type = 'button';
-  muteBtn.id = 'btnHudMute';
-  muteBtn.title = 'Mute / Unmute audio [M]';
-  muteBtn.addEventListener('click', () => { muteBtn.blur(); onToggleMute(); });
-
-  const pauseBtn = el('button', 'hud-icon-btn', 'II');
-  pauseBtn.type = 'button';
-  pauseBtn.id = 'btnHudPause';
-  pauseBtn.title = 'Pause / Resume siege [P]';
-  pauseBtn.addEventListener('click', () => { pauseBtn.blur(); onTogglePause(); });
-
-  const codexBtn = el('button', 'hud-icon-btn', '?');
-  codexBtn.type = 'button';
-  codexBtn.id = 'btnHudCodex';
-  codexBtn.title = 'Open Field Codex [C]';
-  codexBtn.addEventListener('click', () => { codexBtn.blur(); onOpenCodex(); });
-
-  controls.append(speedGroup, muteBtn, pauseBtn, codexBtn);
-  topRight.append(vitalsGrid, divider, controls);
-  top.append(topLeft, topCenter, topRight);
-
-  // ---------------- BOTTOM BAR ----------------
-  const bot = el('div', 'hud-bot');
-  const recruitStrip = el('div', 'recruit-strip');
-  const cards = {};
-
-  DEFENDER_ORDER.forEach((type) => {
-    const cfg = DEFENDERS[type];
-    const btn = el('button', 'recruit-card affordable');
-    btn.type = 'button';
-    btn.dataset.type = type;
-
-    const portrait = el('canvas', 'recruit-portrait');
-    paintPortraitCanvas(portrait, type, 34);
-
-    const info = el('div', 'recruit-info');
-    const topR = el('div', 'recruit-top');
-    const nameEl = el('span', 'recruit-name', cfg.name);
-    const keyEl = el('span', 'recruit-key', cfg.hotkey);
-    topR.append(nameEl, keyEl);
-
-    const subR = el('div', 'recruit-sub');
-    const costEl = el('span', 'recruit-cost', `${cfg.cost}g`);
-    const roleEl = el('span', 'recruit-role', ROLE_SHORT[type] || (cfg.ranged ? 'RANGED' : 'MELEE'));
-    subR.append(costEl, roleEl);
-
-    const progEl = el('div', 'recruit-progress');
-    info.append(topR, subR);
-    btn.append(portrait, info, progEl);
-
-    btn.addEventListener('click', () => { btn.blur(); onStation(type); });
-    btn.addEventListener('mouseenter', () => onHoverUnit(type));
-    btn.addEventListener('mouseleave', () => onHoverUnit(null));
-
-    recruitStrip.appendChild(btn);
-    cards[type] = { btn, progEl };
-  });
-
-  // Commander aura panel
-  const auraCard = el('div', 'aura-card');
-  const auraHead = el('div', 'aura-head');
-  const auraTitle = el('span', 'aura-title');
-  auraTitle.insertAdjacentHTML('beforeend', SVG_BANNER);
-  auraTitle.appendChild(document.createTextNode("COMMANDER'S AURA"));
-  const auraCount = el('span', 'aura-count', '0/0');
-  auraHead.append(auraTitle, auraCount);
-
-  const auraMeter = el('div', 'meter aura-meter');
-  const auraFill = el('div', 'meter-fill');
-  auraMeter.appendChild(auraFill);
-  const auraSub = el('div', 'aura-sub', '+20% ATK · +20% GOLD');
-  auraCard.append(auraHead, auraMeter, auraSub);
-
-  // Clean keyboard hints
-  const hints = el('div', 'hud-hints');
-  const h1 = el('div', 'hint-row');
-  h1.innerHTML = '<span><kbd>WASD</kbd> Move</span><span><kbd>1-5</kbd> Station</span><span><kbd>Shift</kbd> Ranges</span>';
-  const h2 = el('div', 'hint-row');
-  h2.innerHTML = '<span><kbd>[ ]</kbd> Speed</span><span><kbd>C</kbd> Codex</span><span><kbd>P</kbd> Pause</span><span><kbd>M</kbd> Mute</span><span><kbd>G</kbd> Debug</span>';
-  hints.append(h1, h2);
-
-  bot.append(recruitStrip, auraCard, hints);
-
-  // ---------------- FLOATING HUD LAYERS ----------------
-  const tooltip = el('div', 'hud-tooltip hidden');
-  tooltip.id = 'hudTooltip';
-  const ttHead = el('div', 'tt-head');
-  const ttName = el('span');
-  const ttCost = el('span');
-  ttHead.append(ttName, ttCost);
-  const ttStats = el('div', 'tt-stats');
-  const ttDesc = el('div', 'tt-desc');
-  tooltip.append(ttHead, ttStats, ttDesc);
-
-  const surgeBanner = el('div', 'hud-surge-banner hidden');
-  surgeBanner.id = 'hudSurgeBanner';
-
+  const moraleVal = el('span', 'vital-val morale-val');
+  moraleBox.append(el('span', 'vital-lbl', 'Morale'), moraleBar, moraleVal);
+  const breachChip = el('span', 'breach-chip hidden');
+  menRow.append(defCountVal, moraleBox, breachChip);
   const toastEl = el('div', 'hud-toast hidden');
   toastEl.id = 'hudToast';
   const toastTitle = el('div', 'toast-title');
   const toastSub = el('div', 'toast-sub');
   toastEl.append(toastTitle, toastSub);
+  keepMain.append(keepRow.r, wallRow.r, menRow, toastEl);
+  keep.append(plan, keepMain);
+
+  // ---------------- bottom left: gold and recruits ----------------
+  const muster = panel('muster');
+  const purse = el('div', 'purse');
+  purse.innerHTML = ICONS.coin;
+  const goldVal = el('span', 'gold-val', '0');
+  purse.appendChild(goldVal);
+  muster.appendChild(purse);
+  const cards = {};
+  const buildCards = (order) => {
+    for (const c of Object.values(cards)) c.btn.remove();
+    for (const k of Object.keys(cards)) delete cards[k];
+    order.forEach((type) => {
+    const cfg = DEFENDERS[type];
+    const btn = el('button', 'recruit-card affordable');
+    btn.type = 'button';
+    btn.dataset.type = type;
+    const progEl = el('div', 'recruit-progress');
+    const portrait = el('canvas', 'recruit-portrait');
+    paintPortraitCanvas(portrait, type, 40);
+    const side = el('div', 'recruit-side');
+    side.append(el('span', 'recruit-key', cfg.hotkey), el('span', 'recruit-cost', String(cfg.cost)));
+    btn.append(progEl, portrait, side, el('span', 'recruit-name', cfg.short || cfg.name.replace('Castle ', '')));
+    btn.setAttribute('aria-label', `${cfg.name}, ${cfg.cost} gold, key ${cfg.hotkey}`);
+    btn.addEventListener('click', () => { btn.blur(); onStation(type); });
+    btn.addEventListener('mouseenter', () => onHoverUnit(type));
+    btn.addEventListener('mouseleave', () => onHoverUnit(null));
+    muster.appendChild(btn);
+    cards[type] = { btn, progEl };
+    });
+  };
+
+  // ---------------- bottom right: the Commander, speed, tools ----------------
+  const lord = panel('lord');
+  const lordFace = el('div', 'lord-face');
+  const lordCv = el('canvas');
+  const cmdrDownVal = el('span', 'cmdr-down hidden');
+  lordFace.append(lordCv, cmdrDownVal);
+  const lordMain = el('div', 'lord-main');
+  lordMain.title = 'Soldiers inside your aura strike 20% faster and earn 20% more gold';
+  const cmdrRow = row('Life', 'cmdr-bar');
+  const auraRow = row('Aura', 'aura-bar');
+  lordMain.append(cmdrRow.r, auraRow.r);
+  const tools = el('div', 'hud-tools');
+  const speedCtl = el('div', 'speed-ctl');
+  let speed = 1; // as last shown
+  const step = (dir) => {
+    const i = GAME_SPEEDS.indexOf(speed), n = GAME_SPEEDS[clamp((i < 0 ? GAME_SPEEDS.indexOf(1) : i) + dir, 0, GAME_SPEEDS.length - 1)];
+    if (n !== speed) onSetSpeed(n);
+  };
+  const slower = button('tool-btn spd-slower', '&minus;', 'Slower [ (down to 0x: the battle stands still, you can still give orders)', () => step(-1));
+  const speedVal = button('spd-val', '1&times;', 'Back to normal speed', () => { if (speed !== 1) onSetSpeed(1); });
+  const faster = button('tool-btn spd-faster', '+', 'Faster ]', () => step(1));
+  speedCtl.append(slower, speedVal, faster);
+  const sysRow = el('div', 'sys-row');
+  const pauseBtn = button('tool-btn', ICONS.pause, 'Pause and settings [P]', onTogglePause);
+  pauseBtn.id = 'btnHudPause';
+  const muteBtn = button('tool-btn', ICONS.sound, 'Sound on / off [M]', onToggleMute);
+  muteBtn.id = 'btnHudMute';
+  const codexBtn = button('tool-btn', ICONS.book, 'Field codex [C]', onOpenCodex);
+  codexBtn.id = 'btnHudCodex';
+  sysRow.append(pauseBtn, muteBtn, codexBtn);
+  tools.append(speedCtl, sysRow);
+  lord.append(lordFace, lordMain, tools);
+
+  // ---------------- over the recruits: what a soldier does, why an order failed ----------------
+  const tooltip = el('div', 'hud-tooltip hidden');
+  tooltip.id = 'hudTooltip';
+  const ttHead = el('div', 'tt-head');
+  const ttName = el('span', 'tt-name');
+  const ttRole = el('span', 'tt-role');
+  ttHead.append(ttName, ttRole);
+  const ttStats = el('div', 'tt-stats');
+  const ttDesc = el('div', 'tt-desc');
+  tooltip.append(ttHead, ttStats, ttDesc);
+  const refusal = el('div', 'hud-refusal hidden');
 
   const debugEl = el('div', 'hud-debug hidden');
   debugEl.id = 'hudDebug';
 
-  // Warlord speech bubble (barks)
-  const barkEl = el('div', 'hud-bark hidden');
-  const barkWho = el('div', 'bark-who');
-  const barkText = el('div', 'bark-text');
-  barkEl.append(barkWho, barkText);
-
-  rootEl.append(top, bot, tooltip, surgeBanner, toastEl, barkEl, debugEl);
+  rootEl.append(foe, keep, muster, lord, tooltip, refusal, debugEl);
 
   refs = {
-    warlordLabel, threatFill, surgePill,
-    personaRow, personaLabel, personaFill, barkEl, barkWho, barkText,
-    clockVal, clockSub, timelineFill, timelineNodes, timelineNext,
-    keepFill, keepHpVal, wallPctVal, breachChip,
-    goldVal, defCountVal, cmdrFill, cmdrDownVal,
-    moraleRow: row3, moraleBar, moraleFill, moraleSegs, moraleVal,
-    speedBtns, muteBtn, pauseBtn,
-    cards, auraCount, auraFill, auraSub,
-    tooltip, ttName, ttCost, ttStats, ttDesc,
-    surgeBanner, toastEl, toastTitle, toastSub, debugEl,
+    panels, face, faceCv, lordCv, warlordLabel, clockVal, clockSub, timelineFill, timelineNodes, timelineNext,
+    personaRow, personaLabel, personaFill, barkEl,
+    plan, keepRow, wallRow, breachChip, defCountVal, purse, goldVal,
+    cmdrRow, auraRow, cmdrDownVal, lordFace,
+    moraleRow: moraleBox, moraleBar, moraleFill, moraleSegs, moraleVal,
+    speedVal, slower, faster, showSpeed: (v) => { speed = v; }, muteBtn, pauseBtn, cards, buildCards,
+    tooltip, ttName, ttRole, ttStats, ttDesc, refusal, toastEl, toastTitle, toastSub, debugEl,
   };
 }
 
@@ -302,14 +283,40 @@ export function setHudVisible(visible) {
   rootEl.classList.toggle('hidden', !visible);
 }
 
-// Morale bar: shown while the Morale rule is on. The fill is the applied morale (it eases one
-// step per MORALE.stepS seconds in the sim); the segment of the target step lights up.
+/** Dresses the panels for the player's race, the enemy army and the castle of match `g`. */
+function dress(g) {
+  shownGame = g;
+  const debugShown = prev.dbgShow;
+  prev = { dbgShow: debugShown };
+  const race = garrisonOf(g);
+  rootEl.dataset.army = g.faction || 'human'; // (whose colour the enemy's name wears)
+  refs.tooltip.dataset.race = refs.refusal.dataset.race = race.id;
+  paintPortraitCanvas(refs.lordCv, race.commander, 48);
+  if (refs.race !== race.id) { refs.race = race.id; refs.buildCards(race.order); }
+  // nobody comes from the south, and they come in all along the top: every panel goes to the bottom
+  rootEl.classList.toggle('north-only', g.castle.approachRoads.every((r) => r.side === 'N'));
+  for (const [id, [w, h]] of Object.entries(PANELS_OF[race.id] || PANELS)) {
+    const skin = id === 'foe' ? foeSkin(g.faction, race.id) : race.id; // (his panel is his own army's)
+    refs.panels[id].el.dataset.race = skin;
+    refs.panels[id].plate.innerHTML = plateSvg(skin, id, w, h);
+  }
+  paintPortraitCanvas(refs.faceCv, WARLORD_FACE[g.directorId] || 'invader_knight', 50);
+
+  // the castle's plan: every wall that can be broken, where it stands
+  const segs = g.castle.segments, o = g.castle.outerRect, pad = 16;
+  const rects = (g.castle.ramparts || []).map((r) => `<rect class="plan-wall" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`).join('');
+  const towers = (g.castle.towers || []).map((t) => `<circle class="plan-tower" cx="${t.x}" cy="${t.y}" r="${t.r * 0.9}"/>`).join('');
+  const keeps = (g.castle.keeps || [g.castle.keep]).filter(Boolean).map((k) => `<rect class="plan-keep" x="${k.x}" y="${k.y}" width="${k.w}" height="${k.h}"/>`).join('');
+  const marks = segs.map((s) => `<rect class="plan-seg" x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}"><title>${s.name}</title></rect>`).join('');
+  refs.plan.innerHTML = `<svg viewBox="${o.x - pad} ${o.y - pad} ${o.w + pad * 2} ${o.h + pad * 2}" aria-hidden="true">${rects}${towers}${keeps}${marks}</svg>`;
+  refs.planSegs = [...refs.plan.querySelectorAll('.plan-seg')];
+}
+
+// Morale: shown while the Morale rule is on. The fill is the applied morale (it eases one step per
+// MORALE.stepS seconds in the sim); the segment of the target step lights up.
 function updateMorale(g) {
   const on = !!(g.rules && g.rules.morale && g.moraleMax);
-  if (prev.moraleOn !== on) {
-    prev.moraleOn = on;
-    refs.moraleRow.classList.toggle('hidden', !on);
-  }
+  setHidden('moraleOff', refs.moraleRow, !on);
   if (!on) return;
   const max = g.moraleMax;
   const segs = refs.moraleSegs;
@@ -325,10 +332,9 @@ function updateMorale(g) {
   }
   const shown = clamp(g.moraleShown ?? g.morale, 0, max);
   setStyle('moraleW', refs.moraleFill, 'width', `${((shown / max) * 100).toFixed(1)}%`);
-  const cls = `morale-bar${shown / max < 0.34 ? ' low' : ''}${target === 0 ? ' zero' : ''}`;
-  if (prev.moraleCls !== cls) { prev.moraleCls = cls; refs.moraleBar.className = cls; }
+  setClass('moraleCls', refs.moraleBar, `morale-bar${shown / max < 0.34 ? ' low' : ''}${target === 0 ? ' zero' : ''}`);
   const dmgUp = Math.round(MORALE.dmg * (1 - shown / max) * 100);
-  setText('moraleVal', refs.moraleVal, `${target}/${max}${dmgUp ? ` · +${dmgUp}% DMG` : ''}`);
+  setText('moraleVal', refs.moraleVal, dmgUp ? `+${dmgUp}% hurt` : `${target}/${max}`);
 }
 
 function setText(key, node, val) {
@@ -341,292 +347,183 @@ function setText(key, node, val) {
 function setStyle(key, node, prop, val) {
   if (prev[key] !== val) {
     prev[key] = val;
-    node.style[prop] = val;
+    if (prop[0] === '-') node.style.setProperty(prop, val);
+    else node.style[prop] = val;
   }
 }
 
+function setClass(key, node, cls) {
+  if (prev[key] !== cls) {
+    prev[key] = cls;
+    node.className = cls;
+  }
+}
+
+function setHidden(key, node, off) {
+  if (prev[key] !== off) {
+    prev[key] = off;
+    node.classList.toggle('hidden', off);
+  }
+}
+
+const health = (pct) => (pct > 0.5 ? 'good' : pct > 0.25 ? 'worn' : 'bad');
+// an order the garrison could not follow: said at the recruits, where the player is looking
+const isRefusal = (toast) => /^(NOT ENOUGH GOLD|NO ROOM)/.test(toast.text);
+
 export function updateHud(g, uiState = {}) {
   if (!refs || !g) return;
-
+  if (shownGame !== g) dress(g);
   updateMorale(g);
 
-  // Warlord + threat
-  const short = (g.directorMeta && g.directorMeta.short) || (g.directorId === 'vesper' ? 'VESPER' : 'IRONMAW');
-  setText('warlord', refs.warlordLabel, `${short} · THREAT`);
-
-  const meter = g.director.personaMeter ? g.director.personaMeter() : null;
-  if (meter) {
-    if (prev.personaShow !== true) {
-      prev.personaShow = true;
-      refs.personaRow.classList.remove('hidden');
-      refs.personaRow.classList.toggle('nerve', !['RAGE', 'SOULS', 'OUTRAGE', 'GRACE', 'APPLAUSE', 'GRUDGES', 'POWDER', 'GLORY'].includes(meter.label));
-      refs.personaRow.classList.toggle('grace', meter.label === 'GRACE' || meter.label === 'APPLAUSE');
-      refs.personaRow.classList.toggle('souls', meter.label === 'SOULS');
-    }
-    setText('personaLbl', refs.personaLabel, meter.label);
-    setStyle('personaW', refs.personaFill, 'width', `${Math.round(clamp(meter.pct, 0, 1) * 100)}%`);
-    const hot = meter.hot ? 'persona-fill hot' : 'persona-fill';
-    if (prev.personaHot !== hot) {
-      prev.personaHot = hot;
-      refs.personaFill.className = hot;
-    }
-  } else if (prev.personaShow !== false) {
-    prev.personaShow = false;
-    refs.personaRow.classList.add('hidden');
-  }
-
-  if (g.bark) {
-    const b = g.bark;
-    const alpha = Math.min(clamp((b.max - b.t) / 0.18, 0, 1), clamp(b.t / 0.5, 0, 1)).toFixed(2);
-    if (prev.barkShow !== true) {
-      prev.barkShow = true;
-      refs.barkEl.classList.remove('hidden');
-    }
-    setText('barkWho', refs.barkWho, (g.directorMeta && g.directorMeta.name) || 'Warlord');
-    setText('barkText', refs.barkText, `“${b.text}”`);
-    const cls = `hud-bark mood-${b.mood || 'normal'}${g.faction && g.faction !== 'human' ? ` ${g.faction}` : ''}`;
-    if (prev.barkCls !== cls) {
-      prev.barkCls = cls;
-      refs.barkEl.className = cls;
-    }
-    setStyle('barkAlpha', refs.barkEl, 'opacity', alpha);
-  } else if (prev.barkShow !== false) {
-    prev.barkShow = false;
-    prev.barkCls = null;
-    refs.barkEl.classList.add('hidden');
-  }
-  const threatPct = `${Math.round(clamp(g.director.threat(), 0, 1) * 100)}%`;
-  setStyle('threatW', refs.threatFill, 'width', threatPct);
-
-  // Surge pill & unified incoming banner
+  // ---- the enemy: his name, or the surge about to land
   const warn = g.surgeWarn;
   const badge = g.surgeBadge;
-  if (warn) {
-    const label = `INCOMING · ${warn.name.toUpperCase()} · ${warn.t.toFixed(1)}s`;
-    if (prev.pillMode !== 'incoming') {
-      prev.pillMode = 'incoming';
-      refs.surgePill.className = 'surge-pill incoming';
-    }
-    setText('pillTxt', refs.surgePill, label);
-
-    const sides = (warn.sides || []).join(' · ');
-    const bannerTxt = `${warn.name.toUpperCase()} INCOMING · ${warn.t.toFixed(1)}s` + (sides ? `  [FLANKS: ${sides}]` : '');
-    if (prev.bannerOpen !== true) {
-      prev.bannerOpen = true;
-      refs.surgeBanner.classList.remove('hidden');
-    }
-    setText('bannerTxt', refs.surgeBanner, bannerTxt);
-  } else if (badge) {
-    if (prev.pillMode !== 'active') {
-      prev.pillMode = 'active';
-      refs.surgePill.className = 'surge-pill active';
-    }
-    setText('pillTxt', refs.surgePill, `SURGE · ${badge.name.toUpperCase()}`);
-    if (prev.bannerOpen !== false) {
-      prev.bannerOpen = false;
-      refs.surgeBanner.classList.add('hidden');
-    }
-  } else {
-    if (prev.pillMode !== 'none') {
-      prev.pillMode = 'none';
-      refs.surgePill.className = 'surge-pill hidden';
-    }
-    if (prev.bannerOpen !== false) {
-      prev.bannerOpen = false;
-      refs.surgeBanner.classList.add('hidden');
-    }
-  }
-
-  // Countdown clock to the final wave (real time at normal speed: 5:00) -> Clear Field attacker counter
+  const name = (g.directorMeta && (g.directorMeta.short || g.directorMeta.name)) || g.directorId;
   const inClearPhase = g.time >= FINAL_WAVE_SECONDS;
-  setText('clock', refs.clockVal, g.routing ? 'ROUTING!' : inClearPhase ? `${g.remainingAttackers || 0} LEFT` : fmtClock(realSeconds(g.timeLeft))); // real time at normal speed
-  setText('clockSub', refs.clockSub, g.routing ? 'VICTORY' : inClearPhase ? `ROUT AT ≤${ROUT_THRESHOLD}` : 'FINAL WAVE');
-  const urgent = inClearPhase || realSeconds(g.timeLeft) <= 30;
-  if (prev.urgent !== urgent) {
-    prev.urgent = urgent;
-    refs.clockVal.classList.toggle('urgent', urgent);
-  }
-  const timePct = `${(clamp(g.time / FINAL_WAVE_SECONDS, 0, 1) * 100).toFixed(2)}%`;
-  setStyle('tlFill', refs.timelineFill, 'width', timePct);
+  setClass('foeCls', refs.panels.foe.el, `hud-panel hud-foe${warn ? ' alarm' : badge ? ' surging' : ''}`);
+  setText('warlord', refs.warlordLabel, warn ? warn.name.toUpperCase() : badge ? badge.name.toUpperCase() : name.toUpperCase().replace(/^(LORD|LADY) /, ''));
+  setStyle('threat', refs.face, '--threat', clamp(g.director.threat(), 0, 1).toFixed(2));
 
+  // countdown to the final wave (real time at normal speed), then to the surge while one is announced
+  setText('clock', refs.clockVal, warn ? warn.t.toFixed(1) : g.routing ? 'ROUT' : inClearPhase ? `${g.remainingAttackers || 0}` : fmtClock(realSeconds(g.timeLeft)));
+  setText('clockSub', refs.clockSub, warn ? 'lands in' : g.routing ? 'they run' : inClearPhase ? 'left' : 'final wave');
+  const urgent = !!warn || inClearPhase || realSeconds(g.timeLeft) <= 30;
+  if (prev.urgent !== urgent) { prev.urgent = urgent; refs.clockVal.classList.toggle('urgent', urgent); }
+
+  setStyle('tlFill', refs.timelineFill, 'width', `${(clamp(g.time / FINAL_WAVE_SECONDS, 0, 1) * 100).toFixed(2)}%`);
   let nextSurge = null;
   for (let i = 0; i < refs.timelineNodes.length; i++) {
     const node = refs.timelineNodes[i];
     const s = g.director.surges[i];
     if (!s) continue;
-    const leftPct = `${((s.at / FINAL_WAVE_SECONDS) * 100).toFixed(1)}%`;
-    setStyle(`tlLeft${i}`, node, 'left', leftPct);
-    const title = `${s.name} (${fmtClock(realSeconds(s.at))} elapsed)`;
-    if (prev[`tlTitle${i}`] !== title) {
-      prev[`tlTitle${i}`] = title;
-      node.title = title;
-    }
-    const state = s.launched ? 'launched' : s.telegraphed ? 'telegraphed' : 'upcoming';
-    if (prev[`tlState${i}`] !== state) {
-      prev[`tlState${i}`] = state;
-      node.className = `timeline-node ${state}`;
-    }
+    setStyle(`tlLeft${i}`, node, 'left', `${((s.at / FINAL_WAVE_SECONDS) * 100).toFixed(1)}%`);
+    const title = `${s.name} (${fmtClock(realSeconds(s.at))} into the siege)`;
+    if (prev[`tlTitle${i}`] !== title) { prev[`tlTitle${i}`] = title; node.title = title; }
+    setClass(`tlState${i}`, node, `timeline-node ${s.launched ? 'launched' : s.telegraphed ? 'telegraphed' : 'upcoming'}`);
     if (!s.launched && !nextSurge) nextSurge = s;
   }
+  let next = 'Hold until the final wave';
+  if (warn && warn.sides && warn.sides.length) next = `From the ${warn.sides.map((s) => SIDE_WORD[s] || s).join(' and ')}`;
+  else if (g.routing) next = 'The enemy army is running';
+  else if (inClearPhase) next = g.director.spawningComplete && !g.director.spawningComplete() ? 'The final wave is coming in' : `They run when ${ROUT_THRESHOLD} or fewer are left`;
+  else if (nextSurge) next = `Next: ${nextSurge.name} in ${fmtClock(realSeconds(Math.max(0, nextSurge.at - g.time)))}`;
+  setText('tlNext', refs.timelineNext, next);
 
-  let nextTxt = 'HOLD UNTIL THE FINAL WAVE';
-  if (g.routing) {
-    nextTxt = 'ENEMY ARMY ROUTING!';
-  } else if (inClearPhase) {
-    nextTxt = (g.director && g.director.spawningComplete && !g.director.spawningComplete())
-      ? 'FINAL WAVE DEPLOYING...'
-      : `BREAK THE ASSAULT (${g.remainingAttackers || 0} LEFT · ROUT AT ≤${ROUT_THRESHOLD})`;
-  } else if (warn) {
-    nextTxt = `INBOUND · ${warn.name.toUpperCase()}`;
-  } else if (nextSurge) {
-    const rem = Math.max(0, nextSurge.at - g.time);
-    nextTxt = `${nextSurge.name.toUpperCase()} · ${fmtClock(realSeconds(rem))}`;
+  // his own meter (Gorgrak's RAGE, Skabnatch's NERVE...): none for the human ones
+  const meter = g.director.personaMeter ? g.director.personaMeter() : null;
+  setHidden('personaOff', refs.personaRow, !meter);
+  if (meter) {
+    setText('personaLbl', refs.personaLabel, meter.label);
+    setStyle('personaW', refs.personaFill, 'width', `${Math.round(clamp(meter.pct, 0, 1) * 100)}%`);
+    setClass('personaHot', refs.personaFill, meter.hot ? 'persona-fill hot' : 'persona-fill');
   }
-  setText('tlNext', refs.timelineNext, nextTxt);
 
-  // Vitals
+  // what he shouts takes his panel's lower lines for a moment
+  setHidden('barkOff', refs.barkEl, !g.bark || !!warn);
+  if (g.bark && !warn) {
+    const b = g.bark;
+    setText('barkText', refs.barkEl, `“${b.text}”`);
+    setStyle('barkAlpha', refs.barkEl, 'opacity', Math.min(clamp((b.max - b.t) / 0.12, 0, 1), clamp(b.t / 0.3, 0, 1)).toFixed(2));
+  }
+
+  // ---- the castle
   const keepPct = clamp(g.keepHp / g.keepMaxHp, 0, 1);
-  setStyle('keepW', refs.keepFill, 'width', `${(keepPct * 100).toFixed(1)}%`);
-  const keepColor = keepPct > 0.5 ? '#79c96a' : keepPct > 0.25 ? '#e8a838' : '#d9483b';
-  setStyle('keepCol', refs.keepFill, 'background', keepColor);
-  setText('keepHp', refs.keepHpVal, `${Math.ceil(g.keepHp)}`);
+  setStyle('keepW', refs.keepRow.fill, 'width', `${(keepPct * 100).toFixed(1)}%`);
+  setClass('keepCol', refs.keepRow.fill, `bar-fill ${health(keepPct)}`);
+  setText('keepHp', refs.keepRow.val, `${Math.ceil(g.keepHp)}`);
 
-  const wallSum = Object.values(g.segmentHp).reduce((a, v) => a + v, 0);
-  const wallMax = g.castle.segments.reduce((a, s) => a + s.maxHp, 0);
-  const wallPct = wallMax > 0 ? Math.round((wallSum / wallMax) * 100) : 0;
-  setText('wallPct', refs.wallPctVal, `${wallPct}%`);
-  const wallCol = wallPct > 50 ? '#f0e8d6' : wallPct > 25 ? '#e8a838' : '#e8735c';
-  setStyle('wallCol', refs.wallPctVal, 'color', wallCol);
+  const segs = g.castle.segments;
+  let wallSum = 0, wallMax = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i], hp = Math.max(0, g.segmentHp[s.id] || 0);
+    wallSum += hp;
+    wallMax += s.maxHp;
+    const cls = `plan-seg ${g.breached.has(s.id) ? 'open' : health(hp / s.maxHp)}`;
+    if (prev[`seg${i}`] !== cls) { prev[`seg${i}`] = cls; refs.planSegs[i].setAttribute('class', cls); }
+  }
+  const wallPct = wallMax > 0 ? wallSum / wallMax : 0;
+  setStyle('wallW', refs.wallRow.fill, 'width', `${(wallPct * 100).toFixed(1)}%`);
+  setClass('wallCol', refs.wallRow.fill, `bar-fill ${health(wallPct)}`);
+  setText('wallPct', refs.wallRow.val, `${Math.round(wallPct * 100)}%`);
 
   const breaches = g.breached.size;
-  if (breaches > 0) {
-    if (prev.breachShow !== true) {
-      prev.breachShow = true;
-      refs.breachChip.classList.remove('hidden');
-    }
-    setText('breachTxt', refs.breachChip, `${breaches} BREACH${breaches > 1 ? 'ES' : ''}`);
-  } else if (prev.breachShow !== false) {
-    prev.breachShow = false;
-    refs.breachChip.classList.add('hidden');
-  }
+  setHidden('breachOff', refs.breachChip, !breaches);
+  if (breaches) setText('breachTxt', refs.breachChip, `${breaches} breach${breaches > 1 ? 'es' : ''}`);
 
-  setText('gold', refs.goldVal, `${fmtGold(g.gold)}g`);
-  setText('defs', refs.defCountVal, `${g.defenders.length}`);
+  let live = 0, inAura = 0;
+  for (const d of g.defenders) if (d.state !== 'death') { live++; if (d.buffed) inAura++; }
+  setText('defs', refs.defCountVal, `${live}${g.rules && g.rules.morale ? '' : live === 1 ? ' defender' : ' defenders'}`);
+  setText('gold', refs.goldVal, fmtGold(g.gold));
 
+  // ---- the Commander
   const c = g.commander;
   const cmdPct = c.dead ? 0 : clamp(c.hp / c.maxHp, 0, 1);
-  setStyle('cmdrW', refs.cmdrFill, 'width', `${(cmdPct * 100).toFixed(1)}%`);
-  setStyle('cmdrCol', refs.cmdrFill, 'background', c.dead ? '#5a4a3a' : '#6fa8dc');
-  if (c.dead) {
-    if (prev.cmdrDown !== true) {
-      prev.cmdrDown = true;
-      refs.cmdrDownVal.classList.remove('hidden');
-    }
-    setText('cmdrDownTxt', refs.cmdrDownVal, `${Math.ceil(c.respawnT)}s`);
-  } else if (prev.cmdrDown !== false) {
-    prev.cmdrDown = false;
-    refs.cmdrDownVal.classList.add('hidden');
-  }
+  setStyle('cmdrW', refs.cmdrRow.fill, 'width', `${(cmdPct * 100).toFixed(1)}%`);
+  setClass('cmdrCol', refs.cmdrRow.fill, `bar-fill ${cmdPct > 0.35 ? 'lordly' : 'bad'}`);
+  setText('cmdrHp', refs.cmdrRow.val, c.dead ? 'down' : `${Math.ceil(c.hp)}`);
+  setHidden('cmdrUp', refs.cmdrDownVal, !c.dead);
+  setClass('lordCls', refs.lordFace, `lord-face${c.dead ? ' dead' : ''}`);
+  if (c.dead) setText('cmdrDownTxt', refs.cmdrDownVal, `${Math.ceil(c.respawnT)}`);
+  setText('auraCnt', refs.auraRow.val, `${inAura}/${live}`);
+  setStyle('auraW', refs.auraRow.fill, 'width', `${(live ? (inAura / live) * 100 : 0).toFixed(1)}%`);
 
-  // Controls state
+  // ---- speed and tools
   const curSpd = uiState.speed ?? 1;
-  refs.speedBtns.forEach((b) => {
-    const active = Number(b.dataset.speed) === curSpd;
-    const k = `spd${b.dataset.speed}`;
-    if (prev[k] !== active) {
-      prev[k] = active;
-      b.classList.toggle('active', active);
-    }
-  });
+  if (prev.speed !== curSpd) {
+    prev.speed = curSpd;
+    refs.showSpeed(curSpd);
+    refs.speedVal.textContent = `${curSpd}×`;
+    refs.speedVal.classList.toggle('changed', curSpd !== 1);
+    refs.slower.disabled = curSpd <= GAME_SPEEDS[0];
+    refs.faster.disabled = curSpd >= GAME_SPEEDS[GAME_SPEEDS.length - 1];
+  }
   const muted = !!g.muted;
   if (prev.muted !== muted) {
     prev.muted = muted;
     refs.muteBtn.classList.toggle('active', muted);
-    refs.muteBtn.textContent = muted ? 'OFF' : 'SND';
+    refs.muteBtn.innerHTML = muted ? ICONS.mute : ICONS.sound;
   }
   const paused = !!uiState.paused;
   if (prev.paused !== paused) {
     prev.paused = paused;
     refs.pauseBtn.classList.toggle('active', paused);
-    refs.pauseBtn.textContent = paused ? '▶' : 'II';
+    refs.pauseBtn.innerHTML = paused ? ICONS.play : ICONS.pause;
   }
 
-  // Recruit cards
+  // ---- recruits
   const playing = g.phase === 'playing';
-  DEFENDER_ORDER.forEach((type) => {
+  garrisonOf(g).order.forEach((type) => {
     const cfg = DEFENDERS[type];
     const card = refs.cards[type];
     const afford = g.gold >= cfg.cost;
-    const cls = `recruit-card ${afford ? 'affordable' : 'unaffordable'}${playing ? '' : ' disabled'}`;
-    if (prev[`cardCls${type}`] !== cls) {
-      prev[`cardCls${type}`] = cls;
-      card.btn.className = cls;
-    }
-    const pct = afford ? '0%' : `${Math.round(clamp(g.gold / cfg.cost, 0, 1) * 100)}%`;
-    setStyle(`cardProg${type}`, card.progEl, 'width', pct);
+    setClass(`cardCls${type}`, card.btn, `recruit-card ${afford ? 'affordable' : 'unaffordable'}${playing ? '' : ' disabled'}`);
+    setStyle(`cardProg${type}`, card.progEl, 'transform', `scaleX(${afford ? 1 : clamp(g.gold / cfg.cost, 0, 1).toFixed(2)})`);
   });
 
-  // Commander Aura panel
-  const totalLive = g.defenders.filter((d) => d.state !== 'death').length;
-  const buffedCount = g.defenders.filter((d) => d.buffed && d.state !== 'death').length;
-  setText('auraCnt', refs.auraCount, `${buffedCount}/${totalLive}`);
-  const auraPct = totalLive > 0 ? Math.min(1, buffedCount / totalLive) : 0;
-  setStyle('auraW', refs.auraFill, 'width', `${(auraPct * 100).toFixed(1)}%`);
-
-  // Recruit tooltip
   const hoverType = uiState.hoverUnitType;
-  if (hoverType && DEFENDERS[hoverType] && g.phase === 'playing') {
+  const tip = !!(hoverType && DEFENDERS[hoverType] && playing);
+  setHidden('ttOff', refs.tooltip, !tip);
+  if (tip && prev.ttType !== hoverType) {
+    prev.ttType = hoverType;
     const cfg = DEFENDERS[hoverType];
-    if (prev.ttShow !== true) {
-      prev.ttShow = true;
-      refs.tooltip.classList.remove('hidden');
-    }
-    if (prev.ttType !== hoverType) {
-      prev.ttType = hoverType;
-      refs.ttName.textContent = `[${cfg.hotkey}] ${cfg.name}`;
-      refs.ttCost.textContent = `${cfg.cost}g`;
-      refs.ttStats.textContent = `HP ${cfg.hp} · DMG ${cfg.dmg} · RNG ${cfg.ranged ? `${cfg.range}px` : 'Melee'} · ${cfg.atkDur.toFixed(2)}s`;
-      refs.ttDesc.textContent = cfg.blurb;
-
-      const btn = refs.cards[hoverType].btn;
-      const rootRect = rootEl.getBoundingClientRect();
-      const btnRect = btn.getBoundingClientRect();
-      const frameW = rootRect.width || 1280;
-      const btnCenter = (btnRect.left - rootRect.left) + btnRect.width * 0.5;
-      const tipW = refs.tooltip.offsetWidth || (frameW * (17.5 / 80));
-      const minX = 10;
-      const maxX = Math.max(minX, frameW - tipW - 10);
-      refs.tooltip.style.left = `${Math.round(clamp(btnCenter - tipW * 0.5, minX, maxX))}px`;
-    }
-  } else if (prev.ttShow !== false) {
-    prev.ttShow = false;
-    prev.ttType = null;
-    refs.tooltip.classList.add('hidden');
+    refs.ttName.textContent = cfg.name;
+    refs.ttRole.textContent = ROLE[hoverType] || cfg.role || '';
+    refs.ttStats.innerHTML = [['Health', cfg.hp], ['Damage', cfg.dmg], ['Reach', cfg.ranged ? cfg.range : 'melee'], ['Every', `${cfg.atkDur.toFixed(2)}s`]]
+      .map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('');
+    refs.ttDesc.textContent = cfg.blurb;
   }
 
-  // Toast
-  if (g.toast) {
-    const t = g.toast;
-    const fadeIn = clamp((t.max - t.t) / 0.14, 0, 1);
-    const fadeOut = clamp(t.t / 0.4, 0, 1);
-    const alpha = Math.min(fadeIn, fadeOut).toFixed(2);
-    if (prev.toastShow !== true) {
-      prev.toastShow = true;
-      refs.toastEl.classList.remove('hidden');
-    }
-    const shifted = !!warn;
-    if (prev.toastShift !== shifted) {
-      prev.toastShift = shifted;
-      refs.toastEl.classList.toggle('shifted', shifted);
-    }
+  // ---- what just happened
+  const t = g.toast, refused = !!t && isRefusal(t);
+  setHidden('toastOff', refs.toastEl, !t || refused);
+  setHidden('refusalOff', refs.refusal, !refused || tip);
+  if (prev.short !== refused) { prev.short = refused; refs.purse.classList.toggle('short', refused && t.text === 'NOT ENOUGH GOLD'); }
+  if (refused) setText('refusal', refs.refusal, t.sub || t.text);
+  else if (t) {
     setText('toastTitle', refs.toastTitle, t.text);
     setText('toastSub', refs.toastSub, t.sub || '');
-    setStyle('toastCol', refs.toastTitle, 'color', t.color || '#f0ca72');
-    setStyle('toastBorder', refs.toastEl, 'borderColor', t.color || '#f0ca72');
-    setStyle('toastAlpha', refs.toastEl, 'opacity', alpha);
-  } else if (prev.toastShow !== false) {
-    prev.toastShow = false;
-    refs.toastEl.classList.add('hidden');
+    setStyle('toastCol', refs.toastEl, '--toast', t.color || '#f0ca72');
+    setStyle('toastAlpha', refs.toastEl, 'opacity', Math.min(clamp((t.max - t.t) / 0.1, 0, 1), clamp(t.t / 0.3, 0, 1)).toFixed(2));
   }
 
   // Debug overlay

@@ -196,7 +196,7 @@ export function drawPopups(ctx, fx) {
   for (const p of fx.popups) {
     const t = Math.max(0, p.life / p.maxLife);
     ctx.globalAlpha = t > 0.75 ? 1 : t / 0.75;
-    ctx.font = `bold ${p.size}px Georgia, 'Times New Roman', serif`;
+    ctx.font = `700 ${(p.size * 1.15).toFixed(1)}px "Barlow Condensed", sans-serif`;
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(24, 18, 10, 0.85)';
     ctx.strokeText(p.text, p.x, p.y);

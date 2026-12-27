@@ -7,7 +7,7 @@ import { bakeAnyCastleBase } from '../artStyle.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS, SIEGE,
   BUFF_ATK_SPEED, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
-  getDifficulty, getDirector, DIRECTORS, INVADERS, BATTLE_RULES, bodyRadius,
+  getDifficulty, getDirector, DIRECTORS, INVADERS, BATTLE_RULES, GARRISONS, bodyRadius,
 } from '../config.js';
 import { makeFx } from '../particles.js';
 import { createSiegeDirector } from '../siegeDirector.js';
@@ -254,7 +254,7 @@ export function endMatch(g, result) {
  * Creates a fresh simulation state. `spawnInvaderFn` and `spawnSiegeFn` are
  * injected by the top-level factory to avoid circular module initialization.
  */
-export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1, garrison = 'empty', rules = null }, { spawnInvaderFn, spawnSiegeFn }) {
+export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1, garrison = 'empty', defenderRace = 'human', rules = null }, { spawnInvaderFn, spawnSiegeFn }) {
   const castle = getCastle(castleId);
   const battleRules = { ...BATTLE_RULES, ...(rules || {}) };
   setClosedGates(castle, null); // inner gates start open
@@ -329,6 +329,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     keepMaxHp: getKeeps(castle).reduce((a, k) => a + k.maxHp, 0),
     keepHit: false,
     garrisonMode: garrison,
+    defenderRace: GARRISONS[defenderRace] ? defenderRace : 'human', // who the player defends with
 
     segmentById,
     slotById,
