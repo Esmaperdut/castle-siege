@@ -1150,6 +1150,7 @@ let last = performance.now();
 let acc = 0;
 let fpsTimer = 0;
 let fpsFrames = 0;   // screen refreshes kept up with (what the adaptive resolution judges by)
+let busyMs = 0;      // ms the game's own code took in them
 let drawnFrames = 0; // pictures drawn among them
 const resScale = createResScale();
 
@@ -1230,6 +1231,7 @@ function render(ui, now = performance.now()) {
 
 function frame(now) {
   requestAnimationFrame(frame);
+  const began = performance.now();
 
   let dt = (now - last) / 1000;
   last = now;
@@ -1245,13 +1247,14 @@ function frame(now) {
       game.drawnFps = Math.round(drawnFrames / fpsTimer);
       // only a match actually running says anything about how fast this machine draws it
       if (screen !== 'playing' || game.phase !== 'playing' || gameSpeed <= 0 || document.hidden) resScale.hold();
-      else if (resScale.sample(fps, fpsTimer, gameSpeed)) resize();
+      else if (resScale.sample(fps, fpsTimer, gameSpeed, busyMs / 1000 / fpsTimer)) resize();
       game.resPct = Math.round(resScale.scale * 100);
       game.resMaxPct = Math.round(RES_LEVELS[resScale.limitAt(gameSpeed)] * 100);
     }
     fpsTimer = 0;
     fpsFrames = 0;
     drawnFrames = 0;
+    busyMs = 0;
   }
   if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
 
@@ -1283,6 +1286,7 @@ function frame(now) {
 
   audio.frame(screen === 'title' ? null : game, { paused: screen === 'paused', speed: gameSpeed });
   render(uiStateObj(), now);
+  busyMs += performance.now() - began;
 }
 
 // ---------------------------------------------------------------- debug hook
