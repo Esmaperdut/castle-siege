@@ -23,7 +23,7 @@ import {
   layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo, layer1FlowTo, breachDescent,
   nearestStairTop, stepDescent, wallStandPoint, wayToWall, crowdDepth, wallStrikeReach, nearestSegmentTo,
   wallFaceDist, wallStrikePoint, courtSide, blockingInnerGate, intactInnerGate,
-  onFallenWalk, dropIntoBreach,
+  onFallenWalk, dropIntoBreach, breachedSegs,
 } from './movement.js';
 import { inLineOfFire, unitHigh } from './lineOfFire.js';
 import {
@@ -42,7 +42,7 @@ import { updateBonePile } from './undead.js';
 import { mourn } from './funeral.js';
 import { flowToward } from './flow.js';
 import { ringHasRoom, ringRadius, takeRoom, leaveRoom } from './slots.js';
-import { wayToFoe, wayToPlace } from './crowd.js';
+import { wayToFoe, wayToPlace, wayToHold } from './crowd.js';
 import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
 import { LILY_UNIT_TYPES } from '../lilyMeta.js';
 import { DWARF_UNIT_TYPES } from '../dwarfMeta.js';
@@ -536,6 +536,20 @@ function invKeepFlow(g, inv) {
   // still outside with its own wall standing: any way to the hold, else the inner gate
   if (sampleFlow(g.nav.invGround, kf, inv.x, inv.y, inv).ok) return kf;
   return getSegmentFlow(g, ig.id) || kf;
+}
+
+const AT_GAP = 40; // px from a gap: in the crowd going in by it
+/**
+ * On by the way in (`kf`, the flow to the hold): near the castle down the crowd map of it, so
+ * round those who stand there busy with a wall or a foe, or by a gap less crowded.
+ */
+function walkIn(g, inv, kf, dt) {
+  const k = invKeep(g, inv);
+  const toHold = invKeepFlow(g, inv) === (g.keeps.length <= 1 ? getKeepFlow(g) : getKeepFlow(g, k)); // (not to an inner gate still shut)
+  let way = toHold && !inv.viaBreach ? wayToHold(g, inv, k) : null; // (one who was in already and stepped back onto a gap: straight in again)
+  // (once at a gap he is in it with the rest: round those before him, but never back out for another)
+  if (way && way.x * kf.vx + way.y * kf.vy < 0 && breachedSegs(g).some((s) => rectDist(inv.x, inv.y, s) < AT_GAP)) way = null;
+  invaderSteer(g, inv, way ? way.x : kf.vx, way ? way.y : kf.vy, inv.speed, dt);
 }
 
 function keepGoal(g, inv) {
@@ -1134,7 +1148,7 @@ function updateArcher(g, inv, dt) {
       inv.holdX = inv.x; inv.holdY = inv.y;
       inv.dbg = 'archer-breach';
       // the hold's attackers packing the way in: stand a moment, then try again
-      invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt);
+      walkIn(g, inv, kf, dt);
       tickLocomotion(inv, dt, true, inv.speed);
       return;
     }
@@ -1442,7 +1456,8 @@ export function updateInvader(g, inv, dt) {
       endAttack(inv);
       const kf = keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv);
       if (kf.ok && (kf.vx !== 0 || kf.vy !== 0)) {
-        invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt);
+        if (!inv.viaBreach) inv.dbg = 'way-in'; // (else he keeps the errand he has inside)
+        walkIn(g, inv, kf, dt);
       } else {
         invaderNavigateTo(g, inv, seg.entryPoint.x, seg.entryPoint.y, inv.speed, dt);
       }

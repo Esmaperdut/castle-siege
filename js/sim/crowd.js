@@ -6,6 +6,7 @@
 // when that is shorter than waiting behind them, and otherwise closes up behind them. Whether it
 // fits is for sim/bodies.js alone to say: held up behind someone, it has arrived.
 import { bodyRadius, MOVE } from '../config.js';
+import { rectDist } from '../utils.js';
 import { hasGridLOS } from './nav.js';
 import { FCELL, FCOLS, FROWS, fineGrid, sizeClass } from './flow.js';
 
@@ -17,6 +18,8 @@ const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], 
 
 /** One that stands where it is: fighting, waiting, or held up by the others. */
 export const stands = (u) => u.attacking || u._held || u.state === 'idle';
+/** The same, for the map of the way in: one who only halts between two steps is no obstacle yet (the way round him changed with every halt). */
+const settled = (u, now) => u.attacking || u._held || now - (u._steerAt ?? -9) > 1;
 
 /**
  * The field round a goal, laid again every REFRESH s.
@@ -41,6 +44,13 @@ export function crowdField(g, u, key, box, goal, shut = null, surf = 'inv0', foe
 }
 
 function lay(g, F, c, box, goal, shut, surf, foe) {
+  const f = begin(g, F, c, box, goal, shut, surf, foe);
+  spread(f, Infinity);
+  return f;
+}
+
+/** A field with the bodies on it and its goal, for `spread` to fill in. */
+function begin(g, F, c, box, goal, shut, surf, foe, counts = stands) {
   const cx0 = Math.max(0, Math.floor(box.x0 / FCELL)), cy0 = Math.max(0, Math.floor(box.y0 / FCELL));
   const cx1 = Math.min(FCOLS - 1, Math.floor(box.x1 / FCELL)), cy1 = Math.min(FROWS - 1, Math.floor(box.y1 / FCELL));
   const w = Math.max(1, cx1 - cx0 + 1), h = Math.max(1, cy1 - cy0 + 1);
@@ -53,7 +63,7 @@ function lay(g, F, c, box, goal, shut, surf, foe) {
   }
   const layer = +surf[3];
   const stamp = (b) => {
-    if (b === foe || b.layer !== layer || b.state === 'death' || b.remove || !stands(b)) return;
+    if (b === foe || b.layer !== layer || b.state === 'death' || b.remove || !counts(b, g.time)) return;
     const r = bodyRadius(b) + CLASS_R[c] * 0.85;
     const ax = Math.max(0, Math.floor((b.x - r) / FCELL) - cx0), bx = Math.min(w - 1, Math.floor((b.x + r) / FCELL) - cx0);
     const ay = Math.max(0, Math.floor((b.y - r) / FCELL) - cy0), by = Math.min(h - 1, Math.floor((b.y + r) / FCELL) - cy0);
@@ -64,17 +74,33 @@ function lay(g, F, c, box, goal, shut, surf, foe) {
   };
   for (const b of g.invaders) stamp(b);
   for (const b of g.defenders) stamp(b);
-  // the way to the goal area, from every cell (a small Dijkstra with a bucket per px of cost)
   const dist = new Float32Array(w * h).fill(INF);
   const buckets = [];
-  const put = (i, d) => { dist[i] = d; const k = d | 0; (buckets[k] || (buckets[k] = [])).push(i); };
+  const f = { t: g.time, ver: F.ver, cx0, cy0, w, h, dist, cost, buckets, at: 0 };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
-    if (cost[i] && goal((cx0 + x + 0.5) * FCELL, (cy0 + y + 0.5) * FCELL)) put(i, cost[i] - FCELL);
+    if (cost[i] && goal((cx0 + x + 0.5) * FCELL, (cy0 + y + 0.5) * FCELL)) put(f, i, cost[i] - FCELL);
   }
-  for (let k = 0; k < buckets.length; k++) {
-    const b = buckets[k];
+  return f;
+}
+
+function put(f, i, d) {
+  f.dist[i] = d;
+  const k = d | 0;
+  (f.buckets[k] || (f.buckets[k] = [])).push(i);
+}
+
+/**
+ * The way to the goal area, from every cell (a small Dijkstra with a bucket per px of cost):
+ * goes on with it for about `cells` cells; true once it is whole.
+ */
+function spread(f, cells) {
+  const { w, h, dist, cost, buckets } = f;
+  for (let done = 0; f.at < buckets.length; f.at++) {
+    if (done >= cells) return false;
+    const k = f.at, b = buckets[k];
     if (!b) continue;
+    done += b.length;
     for (let q = 0; q < b.length; q++) {
       const i = b[q];
       if ((dist[i] | 0) !== k) continue;
@@ -85,11 +111,12 @@ function lay(g, F, c, box, goal, shut, surf, foe) {
         const j = ny * w + nx;
         if (!cost[j] || (ox && oy && (!cost[y * w + nx] || !cost[ny * w + x]))) continue;
         const d = dist[i] + (cost[i] + cost[j]) * 0.5 * l;
-        if (d < dist[j] - 0.01) put(j, d);
+        if (d < dist[j] - 0.01) put(f, j, d);
       }
     }
   }
-  return { t: g.time, ver: F.ver, cx0, cy0, w, h, dist };
+  f.cost = f.buckets = null;
+  return true;
 }
 
 /** Way to the goal from (x, y): the cost still ahead, blended between cells (INF: no way). */
@@ -156,6 +183,40 @@ export function wayToPlace(g, u, key, p, surf) {
   const dx = p.x - u.x, dy = p.y - u.y, d = Math.hypot(dx, dy);
   if (openWay(f, u.x, u.y, way) < d + 16 || !hasGridLOS(g.nav.invGround, u.x, u.y, p.x, p.y)) { u._inCrowd = null; return way; }
   return { x: dx / d, y: dy / d };
+}
+
+const HOLD_BOX = 200;   // px round the castle the map of the way in covers
+const HOLD_CELLS = 1500; // cells of it filled in per step: it is a big one, laid over several
+
+/** The crowd map of the way in to hold `k`: the last whole one, while the next is being laid. */
+function holdField(g, u, k) {
+  const c = sizeClass(u), F = fineGrid(g, 'inv0'), id = `${k.id || ''}|${c}`;
+  const all = g._holdFields || (g._holdFields = new Map());
+  let h = all.get(id);
+  if (!h || h.ver !== F.ver) all.set(id, h = { ver: F.ver, now: null, next: null, tick: -1 }); // (a wall fell or rose)
+  if (h.tick === g.tick) return h.now;
+  h.tick = g.tick;
+  if (!h.next && (!h.now || g.time - h.now.t >= REFRESH)) {
+    const o = g.castle.outerRect;
+    h.next = begin(g, F, c, { x0: o.x - HOLD_BOX, y0: o.y - HOLD_BOX, x1: o.x + o.w + HOLD_BOX, y1: o.y + o.h + HOLD_BOX }, (x, y) => rectDist(x, y, k) < 24, null, 'inv0', null, settled);
+  } else if (h.next && spread(h.next, HOLD_CELLS)) { h.now = h.next; h.next = null; }
+  return h.now;
+}
+
+/**
+ * Which way `u` goes in to hold `k`: by whatever gap and to whatever side of it is soonest
+ * reached through those who stand there; null further off.
+ */
+export function wayToHold(g, u, k) {
+  const f = holdField(g, u, k);
+  const way = f && downField(f, u.x, u.y, u._wantX || 0, u._wantY || 0);
+  if (!way || g.time < (u._stayT ?? -9)) return null;
+  // (two sharp turns close together: no pacing before the crowd, it keeps to the shortest way for a while)
+  if (way.x * (u._wantX || 0) + way.y * (u._wantY || 0) < 0.3) {
+    if (g.time - (u._turnT ?? -9) < 2.5) { u._stayT = g.time + 6; return null; }
+    u._turnT = g.time;
+  }
+  return way;
 }
 
 const FOE_BOX = 110; // px round a foe its field covers
