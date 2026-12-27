@@ -3,6 +3,7 @@
 
 import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf } from '../castles.js';
 import { isReachableGroundInvader, floorOf } from './movement.js';
+import { tickHold } from './holdGap.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED } from '../config.js';
 import { dist, dist2 } from '../utils.js';
@@ -112,6 +113,7 @@ export function updateCommander(g, dt) {
     else if (vx > 10) setFacing(g, c, 1);
   }
 
+  tickHold(g);
   const target = findCommanderTarget(g);
   if (target) {
     if (target.x < c.x - 2) setFacing(g, c, -1);

@@ -7,7 +7,7 @@ import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
   isOnCourtyardFloor, isOnRampartSurface, pointInRect,
   getZoneAt, getZoneById, isPointInZone, inClosedGate, waterSpeedMul, hasSplitGround, groundZoneBelow,
-  musterPointOf, inBreachCut,
+  musterPointOf,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf, partOf } from '../config.js';
@@ -15,6 +15,7 @@ import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from 
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
 import { bodyGap } from './bodies.js';
+import { holdsGap, inGap, driveOut } from './holdGap.js';
 import { ORK_FOR, isGarrisonOrk } from '../orkGarrison.js';
 import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
 import { courtSide, isReachableGroundInvader, isOnBattlefield, isInsideNavBounds } from './movement.js';
@@ -1340,14 +1341,14 @@ function workClear(g, key, near) {
   if (foe) lastFoe[key] = g.time;
   return (at[key] = !foe && (begun || g.time - (lastFoe[key] ?? -99) > CLEAR_S));
 }
-/** Can a mason work on `seg`? No enemy in or about an open breach, nor on his side of a wall that stands. */
+/** Can a mason work on `seg`? No enemy in or about an open breach (unless the Commander holds it), nor on his side of the wall. */
 function safeWork(g, seg) {
-  const open = g.breached.has(seg.id);
+  const open = g.breached.has(seg.id) && !holdsGap(g, seg);
   const p = innerFacePoint(seg), yard = courtSide(g, seg.entryPoint.x, seg.entryPoint.y);
   return workClear(g, seg.id, (u, begun) => {
     // (a south wall's face hangs below it: those at its foot stand further out)
     const pad = !begun ? WORK_CLEAR : seg.approachDir === 'up' ? 24 : 12;
-    if (open && (pointInRectPad(u.x, u.y, seg, pad) || (seg.corner && inBreachCut(seg, u.x, u.y, pad)))) return true;
+    if (open && inGap(seg, u.x, u.y, pad)) return true;
     return (seg.inner ? courtSide(g, u.x, u.y) === yard : u.inCourt)
       && dist(u.x, u.y, p.x, p.y) < (begun ? WORK_LEAVE : WORK_CLEAR);
   });
@@ -1546,16 +1547,16 @@ function doRepair(g, d, seg) {
     g.stats.repairs++;
 
     // (our own men walk through an inner gate, and the Commander through any gap: the last plank waits till they are out of it)
-    const inGap = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && (pointInRectPad(u.x, u.y, seg, 6) || (seg.corner && inBreachCut(seg, u.x, u.y, 6)));
-    const him = nextProg >= shut && inGap(g.commander);
+    const inWay = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && inGap(seg, u.x, u.y, 6);
+    const him = nextProg >= shut && inWay(g.commander);
     if (him && g.time > (g._asideT || 0)) { g._asideT = g.time + 3; emitPopup(g.fx, g.commander.x, g.commander.y - 40, 'THE MASONS WAIT FOR YOU', '#7dd3fc', 12, { priority: true }); }
-    if (nextProg < shut || him || (seg.inner && g.defenders.some(inGap))) {
+    if (nextProg < shut || him || (seg.inner && g.defenders.some(inWay))) {
       emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });
       sfxAt(g, np, 'hammerTap');
       return;
     }
 
-    // shut with timber (nobody is in the gap: see safeWork); from here on it is a weak wall to mend
+    // shut with timber (enemies are in the gap only if the Commander held it); from here on it is a weak wall to mend
     g.rebuildProgress[seg.id] = 0;
     if (g.repairBuckets) delete g.repairBuckets[`${seg.id}:rebuild`];
     g.segmentHp[seg.id] = shut;
@@ -1564,6 +1565,7 @@ function doRepair(g, d, seg) {
     if (seg.kind === 'tower') asItStands(g);
     if (g.castle.whole) joinGaps(g);
     if (g.nav) g.nav.markDirty();
+    driveOut(g, seg);
     const label = seg.kind === 'gate' ? 'GATE CLOSED!' : 'BREACH CLOSED!';
     emitPopup(g.fx, np.x, np.y - 16, label, '#7dd3fc', 12.5, { priority: true });
     emitBurst(g.fx, np.x, np.y, { count: 16, kind: 'dust', color: '#d8cdb2', speed: 75, life: 0.75, size: 3.4, gravity: 40 });

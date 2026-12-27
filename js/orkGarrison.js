@@ -64,7 +64,7 @@ export const ORK_DEFENDERS = {
     name: 'Scrap Mason', short: 'Mason', role: 'Nails walls shut', cost: 140, weight: 0.6,
     hp: 235, dmg: 9, range: 26, atkDur: 1.2, ranged: false, cleave: 1,
     marchSpeed: 80, repair: true, repairRange: 130, repairAmount: 11.6, rebuildStep: 38, keepRepairAmount: 7,
-    blurb: 'Works wherever no enemy is near, like a Castle Mason. Closes a breach a little faster, mends walls, gates and the Keep a little slower, and is harder to kill.',
+    blurb: 'Works wherever no enemy is near, and behind the Warboss while he holds a breach, like a Castle Mason. Closes a breach a little faster, mends walls, gates and the Keep a little slower, and is harder to kill.',
   },
 };
 export const ORK_DEFENDER_ORDER = Object.keys(ORK_DEFENDERS);

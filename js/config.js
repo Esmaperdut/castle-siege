@@ -147,7 +147,7 @@ export const DEFENDERS = {
     id: 'defender_mason', hotkey: '5', name: 'Castle Mason', cost: 150,
     hp: 210, dmg: 7, range: 26, atkDur: 1.20, ranged: false, cleave: 1,
     marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 13.6, rebuildStep: 34.4, keepRepairAmount: 8,
-    blurb: 'Master builder. Works wherever no enemy is near: closes breaches with timber, then mends walls, gates & the Keep.',
+    blurb: 'Master builder. Works wherever no enemy is near, and behind the Commander while he holds a breach: closes it with timber, then mends walls, gates & the Keep.',
   },
   ...ORK_DEFENDERS,
 };
