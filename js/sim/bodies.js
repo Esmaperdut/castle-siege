@@ -13,6 +13,7 @@ import { resolveDefenderMovement, isOnCourtyardFloor, isOnRampartSurface, isPoin
 import { crowdMayPlace, roomOf } from './movement.js';
 import { openFor } from './flow.js';
 import { homeOf } from './state.js';
+import { folding } from './flight.js';
 
 export const BODY = {
   gap: 4,          // px always kept between two bodies (g.rules.bodyGap overrides it)
@@ -71,7 +72,7 @@ const attackers = (g) => ({
   want: null,
   place: (u, x, y) => crowdMayPlace(g, u, x, y),
   comfort: (u) => BODY.comfort * roomOf(g, u),
-  firm: (u) => !!u.firm,
+  firm: (u) => !!u.firm || folding(g, u), // (one just down from the air stands where it landed)
   speed: (u) => u.speed,
   stall: { t: 0.7, d: 5 },
   swaps: true,

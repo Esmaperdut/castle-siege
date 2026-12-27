@@ -144,7 +144,7 @@ for (const castle of names) {
     const road = g.castle.approachRoads[0], u = G.spawnInvader(g, cfg.id, road.id), who = `${castle} ${cfg.id} down on a crowd at the ${at}`;
     u.land = landOrder(at, road.side); u.hp = u.maxHp = 1e5;
     const mates = [0, 1, 2].map(() => G.spawnInvader(g, 'lily_footman', road.id));
-    let to = null, crowd = [];
+    let to = null, crowd = [], off = 0;
     run(g, 25, () => {
       if (!to && u.air && u.air.down) { // it has chosen: they all stand there, at the last moment
         to = { ...u.air.to }; const floor = u.air.floor;
@@ -160,12 +160,13 @@ for (const castle of names) {
         });
         crowd = crowd.filter((d) => d._set);
       }
+      if (u._landed && g.time - u.landT < 0.4) off = Math.max(off, dist(u, to));
       return u._landed && g.time - u.landT > 1.2;
     });
     if (!to) { check('F9', false, `${who}: never came down`); continue; }
     check('F9', crowd.length >= 4 && u._landed, `${who}: ${crowd.length} stood there`);
-    globalThis.MOST = Math.max(globalThis.MOST || 0, dist(u, to));
-    check('F9', dist(u, to) < 16, `${who}: ended ${dist(u, to).toFixed(0)} px from its spot`);
+    globalThis.MOST = Math.max(globalThis.MOST || 0, off);
+    check('F9', off < 4, `${who}: stood ${off.toFixed(0)} px from its spot`);
     for (const d of crowd) {
       if (!alive(d) || d.layer !== u.layer) continue;
       const deep = CONFIG.bodyRadius(d) + CONFIG.bodyRadius(u) - dist(d, u);
