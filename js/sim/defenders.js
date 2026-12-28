@@ -934,7 +934,7 @@ export function placeGarrison(g, list = g.castle.garrison || []) {
 }
 
 /**
- * One more for the player, free and for `life` seconds only: `type` gets up at (x, y), and guards the zone of
+ * One more for the player, free, for `life` seconds only (0: for good): `type` gets up at (x, y), and guards the zone of
  * defender `by`. (Null where he couldn't stand, or if that zone has no room.)
  */
 export function raiseDefender(g, by, type, x, y, layer, life) {
@@ -951,7 +951,7 @@ export function raiseDefender(g, by, type, x, y, layer, life) {
     hp: cfg.hp, maxHp: cfg.hp, flash: 0, buffed: false, buffRate: 1, deathT: 0, remove: false,
     route: [], routeNavVer: g.nav ? g.nav.version : 0, oilCd: 0,
     targetId: null, onTower: false, rangeMult: 1, postId: null, postOnTower: false,
-    lifeT: life, risingT: 0.7,
+    lifeT: life, risingT: 0.7, whole: true, risen: true, // (he has got up once already)
   };
   registerDefender(g, d);
   sfxAt(g, d, 'graveMoan');

@@ -156,7 +156,9 @@ export const DEFENDERS = {
 export const GARRISONS = {
   human: { id: 'human', name: 'Castle Garrison', commander: 'defender_commander', order: DEFENDER_ORDER, desc: 'Steady men with one job each. Longbows and boiling oil do the killing.' },
   ork: { id: 'ork', name: 'Ork Horde', commander: 'defender_warboss', order: HOST_ORDER.ork, desc: 'From a cheap goblin to a Giant. Weaker bows, stronger brawlers. Trolls and Giants stand only in the yard.' },
-  undead: { id: 'undead', name: 'Undead Host', commander: 'defender_lateking', order: HOST_ORDER.undead, desc: 'Skeletons get up once, and whoever a zombie kills fights for you. Frail, but hard to be rid of.' },
+  undead: { id: 'undead', name: 'Undead Host', commander: 'defender_lateking', order: HOST_ORDER.undead,
+    raises: { type: 'defender_undead_skeleton', health: 0.5 }, blade: 20, // (whoever the Late King himself kills serves him for good; he pays with a weaker blow than the others' 30)
+    desc: 'Skeletons get up once, and whoever a zombie kills fights for you a while. Those the Late King himself kills serve him for good. The king strikes softer than other Commanders.' },
   dwarf: { id: 'dwarf', name: 'Grudge Hold', commander: 'defender_keywarden', order: HOST_ORDER.dwarf, desc: 'Slow, stubborn and well armoured. Guns that no armour stops, powder over the wall, the best builder.' },
   lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily, desc: 'Cheap crowds behind good shields, a Maiden to protect them, and knights to ride down who gets in.' },
 };

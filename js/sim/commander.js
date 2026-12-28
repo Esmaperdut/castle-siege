@@ -4,7 +4,7 @@
 import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf } from '../castles.js';
 import { isReachableGroundInvader } from './movement.js';
 import { UNIT_TYPES } from '../unitArt.js';
-import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED } from '../config.js';
+import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, garrisonOf } from '../config.js';
 import { dist, dist2 } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { sfxAt, setFacing, reachBonus, nearestLiveKeep } from './state.js';
@@ -12,6 +12,8 @@ import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, applyDamage,
 } from './combat.js';
+import { raiseDefender } from './defenders.js';
+import { kingRaises } from './garrisonHosts.js';
 
 export function respawnCommander(g) {
   const c = g.commander;
@@ -68,7 +70,9 @@ export function findCommanderTarget(g) {
 export function commanderStrike(g, c, target) {
   emitBurst(g.fx, target.x, target.y - 12, { count: 7, kind: 'spark', color: '#fff0c0', speed: 110, life: 0.32, size: 2.2 });
   sfxAt(g, target, 'commanderHit');
-  applyDamage(g, target, COMMANDER.dmg, 'defender_commander');
+  const u = target.kind === 'unit' && target.ref.state !== 'death' ? target.ref : null;
+  applyDamage(g, target, garrisonOf(g).blade || COMMANDER.dmg, 'defender_commander');
+  if (u && u.state === 'death') kingRaises(g, c, u, raiseDefender);
   if (target.ref) { target.ref._hitBy = c.id; target.ref._hitT = g.time; }
 }
 

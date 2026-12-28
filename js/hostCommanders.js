@@ -1,7 +1,7 @@
 // js/hostCommanders.js
 // Who leads each of the other armies when it defends for the player, and the builder each has: the Undead,
 // the dwarfs and the Lily (the orks': js/warbossArt.js, js/orkWarriorArt.js). A Commander differs from the
-// king in looks only (sim/commander.js). The designs they were chosen from: tests/commander-proposals.html.
+// king in looks only (sim/commander.js), but for the Late King, who raises those he kills. The designs they were chosen from: tests/commander-proposals.html.
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { UNIT_TYPES } from './unitArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';

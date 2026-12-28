@@ -46,11 +46,12 @@ Or defend with the **Ork Horde** (start screen, `G`): Night Goblin 20g, Forest G
 Savage Ork 60g, Black Ork 95g, Ork Shaman 85g, Troll 180g, Giant 340g, Scrap Mason 140g. Trolls and
 Giants only stand in the yard.
 
-The other three armies defend too, each with its own Commander (looks only), builder and HUD:
+The other three armies defend too, each with its own Commander, builder and HUD:
 
 - **Undead Host** (the Late King): Plague Zombie 30g, Skeleton Spearman 45g, Barrow Bowman 55g, Skeleton Swordsman 60g,
   Shroud Reaper 110g, Dread Rider 140g, Charnel Hulk 270g, Gravedigger 145g. Skeletons get up once; whoever a zombie kills
-  fights for you for 20 s; the Hulk bursts into three zombies.
+  fights for you for 20 s; the Hulk bursts into three zombies. Whoever the Late King kills with
+  his own blade gets up as a Skeleton Spearman at half health, for good; his blow does 20, other Commanders' 30.
 - **Grudge Hold** (the Keywarden): Hold Warrior 50g, Oathless Berserker 65g, Handgunner 80g, Powder Miner 90g, Hammer Guard 95g,
   Stone Ancestor 300g, Hold Mason 160g. Lead ignores armour; kegs fall on crowds; every third hammer blow throws its man back.
 - **Lily Kingdom** (the Lady Marshal): Peasant Mob 20g, Man-at-Arms 40g, Village Bowman 45g, Knight of the Lily 85g,

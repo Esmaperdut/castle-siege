@@ -44,6 +44,13 @@ for (const [race, type] of [['undead', 'rider'], ['lily', 'tourney']]) {
   run(g, 4, () => { if (u.hp < h) hits.push(h - u.hp); h = u.hp; });
   ok(`the ${type}'s first blow after a gallop`, hits.length > 1 && Math.abs(hits[0] / hits[1] - 2.4) < 0.05, hits.map(Math.round).join());
 }
+for (const type of ['invader_raider', 'ork_giant', 'undead_zombie']) {
+  const g = war('undead'), c = g.commander; run(g, 1); const u = foe(g, c, type, 26); u.hp = 5; run(g, 2.5);
+  const d = g.defenders[0]; ok(`the Late King raises the ${type} he kills`, g.defenders.length === 1 && d.type === 'defender_undead_skeleton' && d.state !== 'death' && d.maxHp === 68, d && d.maxHp);
+  run(g, 60); ok('... for good', g.defenders.length === 1 && d.hp === 68); damageDefender(g, d, 999, 'invader_knight'); run(g, 6); ok('... until he falls, once', !g.defenders.length);
+}
+{ const g = war('undead'), c = g.commander; run(g, 1); const u = foe(g, c, 'invader_raider', 26); u.hp = 5; damageInvader(g, u, 50, 'defender_undead_archer'); run(g, 2); ok('... but not one an arrow kills', !g.defenders.length); }
+{ const g = war('dwarf'), c = g.commander; run(g, 1); const u = foe(g, c, 'invader_raider', 26); u.hp = 5; run(g, 2.5); ok('... and no other Commander does', !g.defenders.length); }
 // the dwarfs
 { const g = war('dwarf'), d = post(g, 'berserker'); run(g, 6); alone(g, d); d.hp = d.maxHp * 0.25; run(g, 0.1); ok('an Oathless strikes faster when hurt', d.rage > 1.5, d.rage.toFixed(2)); }
 { const g = war('dwarf'), d = post(g, 'gunner'); run(g, 6); alone(g, d); const u = foe(g, d, 'ork_black', 60); const h = u.hp; damageInvader(g, u, 50, d.type); ok('no armour stops a Handgunner', Math.abs(h - u.hp - 50) < 0.01, h - u.hp); }

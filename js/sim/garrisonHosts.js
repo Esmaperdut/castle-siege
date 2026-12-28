@@ -3,10 +3,11 @@
 //   Skeletons        the first time they fall, their bones knit again (whatever felled them)
 //   Plague Zombie    whoever he slays gets up on the player's side for a while
 //   Charnel Hulk     bursts into zombies when he falls
+//   Late King        whoever falls to his own blade, whatever he was, gets up as a spearman of his
 //   Reaper           his scythe gives him life;  Hammer Guard: every third blow throws its man back
 //   Riders           the first blow after a gallop;  Maiden: a ward for those round her
 import { clamp, dist } from '../utils.js';
-import { bodyRadius } from '../config.js';
+import { bodyRadius, garrisonOf } from '../config.js';
 import { isOnRampartSurface } from '../castles.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { sfxAt } from './state.js';
@@ -57,6 +58,19 @@ export function afterBlow(g, d, victims, dealt, raise) {
   }
 }
 
+/** The Commander has killed `u` with his own hand: the Late King has him up again, on his side for good. */
+export function kingRaises(g, c, u, raise) {
+  const r = garrisonOf(g).raises;
+  if (!r || u.boneT > 0) return; // (an enemy skeleton whose bones will knit: not dead yet)
+  // (one who fell in a gateway or off the floor gets up at his feet)
+  const d = raise(g, c, r.type, u.x, u.y, u.layer, 0) || raise(g, c, r.type, c.x, c.y, c.layer, 0);
+  if (!d) return;
+  d.maxHp = d.hp = Math.round(d.maxHp * r.health);
+  g.stats.raised = (g.stats.raised || 0) + 1;
+  emitPopup(g.fx, d.x, d.y - 28, 'RISE AND SERVE', '#8cf0aa', 11);
+  emitRing(g.fx, d.x, d.y, { r0: 4, r1: 24, life: 0.5, color: 'rgba(140, 240, 170, 0.85)', width: 2.5 });
+}
+
 /** Would he fall now? Then his bones lie a while instead, and he is not dead yet. */
 export function fallsToBones(g, d) {
   if (!d.cfg.rise || d.risen || d.lifeT > 0) return false;
@@ -76,7 +90,7 @@ export function tickBones(g, d, dt) {
     if (d.risingT <= 0) {
       d.risingT = 0; d.phase = 0;
       d.state = 'idle';
-      d.hp = Math.max(1, d.maxHp * (d.lifeT > 0 ? 1 : d.cfg.rise.hpFrac));
+      d.hp = Math.max(1, d.maxHp * (d.whole ? 1 : d.cfg.rise.hpFrac));
       emitRing(g.fx, d.x, d.y - 2, { r0: 3, r1: 18, life: 0.45, color: 'rgba(140, 240, 170, 0.85)', width: 2 });
     }
     return true;
