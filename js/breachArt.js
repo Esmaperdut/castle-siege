@@ -5,6 +5,7 @@
 // (drawTimberPatch); drawWallBar shows a wall's strength.
 
 import { WALL_FACE_H, breachInsets } from './castles.js';
+import { faceOf } from './wholeCastle.js';
 
 const INK = '#17110a';
 const TAU = Math.PI * 2;
@@ -74,12 +75,13 @@ function hatch(ctx, pts, gap = 2.4, alpha = 0.35, d = 1, lw = 0.7) {
 
 // ------------------------------------------------------------------ local frame
 function frameFor(seg) {
-  if (seg.side === 'N') return { L: seg.w, T: seg.h, face: 0, m: [1, 0, 0, 1, seg.x, seg.y] };
-  if (seg.side === 'S') return { L: seg.w, T: seg.h + WALL_FACE_H, face: WALL_FACE_H, m: [1, 0, 0, -1, seg.x, seg.y + seg.h + WALL_FACE_H] };
+  const face = faceOf(seg);
+  if (face === 'N') return { L: seg.w, T: seg.h, face: 0, m: [1, 0, 0, 1, seg.x, seg.y] };
+  if (face === 'S') return { L: seg.w, T: seg.h + WALL_FACE_H, face: WALL_FACE_H, m: [1, 0, 0, -1, seg.x, seg.y + seg.h + WALL_FACE_H] };
   // a side wall that breaks out through the castle's south-facing corner takes that
   // corner's hanging face with it: the gap runs on over the face band
   const L = seg.h + (seg.openEnd === 'end' ? WALL_FACE_H : 0);
-  if (seg.side === 'W') return { L, T: seg.w, face: 0, m: [0, 1, 1, 0, seg.x, seg.y] };
+  if (face === 'W') return { L, T: seg.w, face: 0, m: [0, 1, 1, 0, seg.x, seg.y] };
   return { L, T: seg.w, face: 0, m: [0, 1, -1, 0, seg.x + seg.w, seg.y] };
 }
 
@@ -324,13 +326,13 @@ export function drawTimberPatch(ctx, castle, seg, k, stone = 0) {
  * (`notch`: the share of strength at which it is shut again).
  */
 export function drawWallBar(ctx, seg, pct, { notch = 0, time = 0 } = {}) {
-  const across = seg.side === 'N' || seg.side === 'S';
+  const face = faceOf(seg), across = face === 'N' || face === 'S';
   const len = Math.max(40, Math.min(76, (across ? seg.w : seg.h) * 0.62)), H = 6;
   const cx = seg.x + seg.w / 2, cy = seg.y + seg.h / 2, off = H / 2 + 1;
   ctx.save();
-  if (seg.side === 'N') ctx.translate(cx, seg.y + seg.h - 9); // (on the parapet: masons stand close below it)
-  else if (seg.side === 'S') ctx.translate(cx, seg.y - off);
-  else { ctx.translate(seg.side === 'W' ? seg.x + seg.w + off : seg.x - off, cy); ctx.rotate(-Math.PI / 2); }
+  if (face === 'N') ctx.translate(cx, seg.y + seg.h - 9); // (on the parapet: masons stand close below it)
+  else if (face === 'S') ctx.translate(cx, seg.y - off);
+  else { ctx.translate(face === 'W' ? seg.x + seg.w + off : seg.x - off, cy); ctx.rotate(-Math.PI / 2); }
   const low = pct < 0.25 && !notch;
   const col = notch ? '#6fa8dc' : pct > 0.5 ? '#6cc05c' : pct > 0.25 ? '#f0ab35' : '#e2493a';
   if (low) { ctx.fillStyle = `rgba(226, 73, 58, ${(0.35 + 0.3 * Math.sin(time * 8)).toFixed(3)})`; ctx.fillRect(-len / 2 - 4, -H / 2 - 4, len + 8, H + 8); }

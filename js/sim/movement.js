@@ -205,17 +205,18 @@ function outerWallGroundSolid(c, x, y) {
 //  (the citadel yard) off from the rest of the courtyard. Defenders pass it freely; invaders
 //  must break it, or come over the walls.
 // ---------------------------------------------------------------------
+const innerGates = (g) => g._innerGates || (g._innerGates = g.castle.segments.filter((s) => s.inner));
 /** The first inner gate still standing, or null (also null on castles without an inner ward). */
 export function intactInnerGate(g) {
   if (!g.castle.innerWard) return null;
-  for (const s of g.castle.segments) if (s.inner && !g.breached.has(s.id)) return s;
+  for (const s of innerGates(g)) if (!g.breached.has(s.id)) return s;
   return null;
 }
 /** True inside a standing inner gate (solid for invaders). */
 export function innerGateSolid(g, x, y, pad = 0) {
   if (!g.castle.innerWard) return false;
-  for (const s of g.castle.segments) {
-    if (!s.inner || g.breached.has(s.id)) continue;
+  for (const s of innerGates(g)) {
+    if (g.breached.has(s.id)) continue;
     if (x >= s.x - pad && x <= s.x + s.w + pad && y >= s.y - pad && y <= s.y + s.h + pad) return true;
   }
   return false;
@@ -226,7 +227,7 @@ export function courtSide(g, x, y) {
   const w = g.castle.innerWard;
   if (!w || !intactInnerGate(g)) return 1;
   if (innerGateSolid(g, x, y, 0)) return 2;
-  return x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h ? 2 : 1;
+  return (x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h) || g.castle.courtyardRects.some((r) => r.ward && pointInRectPad(x, y, r, 0)) ? 2 : 1;
 }
 /** The standing inner gate between a courtyard point and the inner ward, if any. */
 export function blockingInnerGate(g, x, y) {
@@ -948,7 +949,8 @@ function brokenEnds(g) {
   for (const id of g.breached) {
     const seg = getSegment(g, id), c = seg && seg.corner;
     // (a corner of the castle: the gap in each of its two walls, open at the end away from the corner)
-    if (c) gaps.push({ seg: c.foot[0], horiz: true, ends: [c.w ? 1 : -1] }, { seg: c.foot[1], horiz: false, ends: [c.n ? 1 : -1] });
+    if (c && c.joint) gaps.push({ seg: c.foot[0], horiz: true, ends: [-1] }, { seg: c.foot[1], horiz: true, ends: [1] });
+    else if (c) gaps.push({ seg: c.foot[0], horiz: true, ends: [c.w !== !!c.notch ? 1 : -1] }, { seg: c.foot[1], horiz: false, ends: [c.n !== !!c.notch ? 1 : -1] });
     else if (seg) gaps.push({ seg, horiz: seg.approachDir === 'up' || seg.approachDir === 'down', ends: [-1, 1] });
   }
   for (const { seg, horiz, ends: at } of gaps) {

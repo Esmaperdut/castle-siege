@@ -1,7 +1,7 @@
 // js/sim/collapse.js: castles that can fall whole (js/wholeCastle.js)
 //   A stretch that falls shakes the ones beside it: holes grow from holes.
 //   Two gaps side by side are one gap. A corner tower that falls is raised again as any wall: in timber, then in stone.
-import { standing } from '../wholeCastle.js';
+import { standing, faceOf } from '../wholeCastle.js';
 import { emitBurst, emitRing } from '../particles.js';
 import { bakeRuined, pictureOf, cornerSpace } from '../ruinArt.js';
 
@@ -9,24 +9,27 @@ const SHAKES = 0.1;        // of its full health each stretch beside it loses
 const SHAKES_TOWER = 0.15; // ... and a tower whose wall is gone
 
 const touch = (a, b) => a !== b && a.x <= b.x + b.w + 48 && b.x <= a.x + a.w + 48 && a.y <= b.y + b.h + 48 && b.y <= a.y + a.h + 48
-  && (a.side === b.side || a.kind === 'tower' || b.kind === 'tower');
+  && (faceOf(a) === faceOf(b) || a.kind === 'tower' || b.kind === 'tower' || !!a.corner || !!b.corner);
 
 /** Which ends of each open stretch still have wall beside them. */
 export function joinGaps(g) {
   const E = 6, all = g.castle.segments;
   for (const s of all) {
     if (s.corner) continue;
-    const horiz = s.side === 'N' || s.side === 'S';
-    const gone = (end) => all.some((o) => o !== s && g.breached.has(o.id) && (o.corner ? cornerAt(g, o, s, end) : o.side === s.side
+    const horiz = lies(s);
+    const gone = (end) => all.some((o) => o !== s && g.breached.has(o.id) && (o.corner ? cornerAt(o, s, end) : faceOf(o) === faceOf(s) && inLine(o, s, horiz)
       && Math.abs((horiz ? (end ? o.x - s.x - s.w : o.x + o.w - s.x) : (end ? o.y - s.y - s.h : o.y + o.h - s.y))) < E));
     const full = horiz ? [8, 8] : [18, 6];
     s.ins = [gone(0) ? 0 : full[0], gone(1) ? 0 : full[1]];
   }
 }
-function cornerAt(g, t, s, end) {
-  const { n, w, wx, wy } = t.corner, o = g.castle.outerRect, E = 6;
-  if (s.side === 'N' || s.side === 'S') return (s.side === 'N') === n && (w ? !end && Math.abs(s.x - o.x - wx) < E : !!end && Math.abs(s.x + s.w - o.x - o.w + wx) < E);
-  return (s.side === 'W') === w && (n ? !end && Math.abs(s.y - o.y - wy) < E : !!end && Math.abs(s.y + s.h - o.y - o.h + wy) < E);
+const lies = (s) => s.approachDir === 'up' || s.approachDir === 'down';
+/** Do two stretches lie on one wall? */
+const inLine = (a, b, horiz) => (horiz ? a.y < b.y + b.h && b.y < a.y + a.h : a.x < b.x + b.w && b.x < a.x + a.w);
+/** Does the ground of corner `t` begin where stretch `s` ends? */
+function cornerAt(t, s, end) {
+  const E = 6, horiz = lies(s);
+  return (t.corner.joint ? t.corner.foot.slice(0, 2) : [t.corner.foot[horiz ? 0 : 1]]).some((f) => inLine(f, s, horiz) && Math.abs(horiz ? (end ? f.x - s.x - s.w : f.x + f.w - s.x) : (end ? f.y - s.y - s.h : f.y + f.h - s.y)) < E);
 }
 
 /** The castle and its picture after a stretch with a tower or a stair has come down, or stands again. */
@@ -34,14 +37,19 @@ export function asItStands(g) {
   const ruins = g.castle.segments.filter((s) => s.takes && g.breached.has(s.id));
   standing(g.castle, ruins);
   for (const s of g.castle.segments) if (s.takes?.tower && g.patched[s.id]) g.castle.towers.find((t) => t.id === s.takes.tower).timber = true;
-  if (typeof document !== 'undefined') g.base = bakeRuined(g.castle, ruins, g.base);
+  if (typeof document === 'undefined') return;
+  // only where something has come down or stands again is the picture painted anew: the land and the yard stay as they were
+  const was = g._stood || {}, now = {};
+  for (const s of g.castle.segments) if (s.takes) now[s.id] = g.breached.has(s.id) ? 'down' : g.patched[s.id] ? 'timber' : undefined;
+  g._stood = now;
+  g.base = bakeRuined(g.castle, ruins, g.base, g.castle.segments.filter((s) => now[s.id] !== was[s.id]));
 }
 
 /** `seg` has just been breached. `strike(g, id, dmg)` hurts another stretch. */
 export function collapse(g, seg, from, strike) {
-  const c = g.castle, tower = seg.kind === 'tower', face = seg.side === 'S' || tower ? 16 : 0;
-  const box = seg.corner ? cornerBox(c, seg) : { x: seg.x, y: seg.y, w: seg.w, h: seg.h + face };
-  const of = [seg.takes?.tower && c.towers.find((t) => t.id === seg.takes.tower), ...(tower ? c.ramparts.map((r) => overlap(r, box)) : [{ ...box }]), seg.takes?.stair && c.stairs.find((s) => s.id === seg.takes.stair)].filter(Boolean).map((s) => ({ ...s }));
+  const c = g.castle, tower = seg.kind === 'tower' || !!seg.corner, face = faceOf(seg) === 'S' || tower ? 16 : 0;
+  const box = seg.corner ? cornerBox(seg) : { x: seg.x, y: seg.y, w: seg.w, h: seg.h + face };
+  const of = [seg.takes?.tower && c.towers.find((t) => t.id === seg.takes.tower), ...(seg.corner ? seg.corner.foot.slice(0, 2).map((f, i) => (i || seg.corner.n ? f : { ...f, h: f.h + 16 })) : tower ? c.ramparts.map((r) => overlap(r, box)) : [{ ...box }]), seg.takes?.stair && c.stairs.find((s) => s.id === seg.takes.stair)].filter(Boolean).map((s) => ({ ...s }));
   if (!seg.corner) for (const s of of) { // (the box holds all of it: a bastion's drum, a stair against the wall)
     const x = Math.min(box.x, s.x - (s.r || 0)), y = Math.min(box.y, s.y - (s.r || 0)), x1 = Math.max(box.x + box.w, s.x + (s.r || s.w)), y1 = Math.max(box.y + box.h, s.y + (s.r ? s.r + 14 : s.h));
     Object.assign(box, { x, y, w: x1 - x, h: y1 - y });
@@ -64,9 +72,9 @@ function overlap(a, b) {
   return w > 0 && h > 0 ? { x, y, w, h: h + (a.side === 'S' ? 16 : 0) } : null;
 }
 
-function cornerBox(c, seg) {
-  const { n, w, wx, wy } = seg.corner, o = c.outerRect, T = 26;
-  const x0 = w ? seg.x : o.x + o.w - wx, x1 = w ? o.x + wx : seg.x + seg.w, y0 = n ? seg.y : o.y + o.h - wy, y1 = n ? o.y + wy : seg.y + seg.h + 14;
+function cornerBox(seg) {
+  const { n, foot } = seg.corner;
+  const x0 = Math.min(...foot.map((f) => f.x)), x1 = Math.max(...foot.map((f) => f.x + f.w)), y0 = Math.min(...foot.map((f) => f.y)), y1 = Math.max(...foot.map((f) => f.y + f.h)) + (n ? 0 : 14);
   return { x: x0 - 2, y: y0 - (n ? 4 : 0), w: x1 - x0 + 4, h: y1 - y0 + 4 };
 }
 

@@ -2,7 +2,7 @@
 // Single source of truth for castle geometry, elevation layers, staircases,
 // watchtowers, breachable walls/gates, ladder/tower dock slots, and approach roads.
 // Canonical logical coordinate system: 1280 x 720.
-import { makeWhole } from './wholeCastle.js';
+import { makeWhole, faceOf } from './wholeCastle.js';
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
@@ -191,6 +191,7 @@ export const CASTLES = {
 
   riverwatch: {
     id: 'riverwatch',
+    whole: true, // all of it the enemy can reach can fall (js/wholeCastle.js)
     name: 'Riverwatch Keep',
     subtitle: 'River Island · T-Shaped Barbican & Enfilade Wings',
     description: 'T-shaped river citadel. A northern Keep sits safely behind the river while overhanging West/East wings create lethal crossfire pockets around the narrow Southern Barbican.',
@@ -314,6 +315,7 @@ export const CASTLES = {
 
   emberhold: {
     id: 'emberhold',
+    whole: true, // all of it the enemy can reach can fall (js/wholeCastle.js)
     name: 'Emberhold Caldera',
     subtitle: 'Volcanic Crucible · Cruciform Star Fortress',
     description: 'Cruciform obsidian fortress with four protruding 72px bastion arms and four recessed Star-Notch mega-towers. Each inner tower overlaps fire across two arms while cross-corridors force defense-in-depth.',
@@ -400,24 +402,6 @@ export const CASTLES = {
         rampartPoint: { x: 640, y: 572 },
         hasTurrets: true,
       },
-      {
-        id: 'west_wall', name: 'NW Basalt Breachway', kind: 'wall', side: 'W', zoneGroup: 'W',
-        x: 312, y: 208, w: 72, h: 110, maxHp: 800, // the whole wall end: the arm's corner to round tower
-        openEnd: 'start', // ...so the breach opens through that corner, no stub left
-        approachDir: 'right',
-        dockPoint: { x: 276, y: 264 },
-        entryPoint: { x: 402, y: 294 },
-        rampartPoint: { x: 348, y: 264 },
-      },
-      {
-        id: 'east_wall', name: 'SE Basalt Breachway', kind: 'wall', side: 'E', zoneGroup: 'E',
-        x: 896, y: 402, w: 72, h: 110, maxHp: 800, // the whole wall end: round tower to the arm's corner
-        openEnd: 'end', // ...so the breach opens through that corner, no stub left
-        approachDir: 'left',
-        dockPoint: { x: 1004, y: 456 },
-        entryPoint: { x: 878, y: 426 },
-        rampartPoint: { x: 932, y: 456 },
-      },
     ],
     dockSlots: [
       { id: 'n_left',  side: 'N', zoneGroup: 'N', approachDir: 'down',  types: ['ladder', 'tower'], groundPt: { x: 526, y: 82 },  rampartPt: { x: 526, y: 148 }, segmentId: 'north_gate' },
@@ -452,6 +436,7 @@ export const CASTLES = {
 
   frostmarch: {
     id: 'frostmarch',
+    whole: true, // (js/wholeCastle.js)
     name: 'Frostmarch Bastion',
     subtitle: 'Frozen Plains · H-Shaped Citadel',
     description: 'Open snowfields on every side with zero natural cliffs. Twin forward bastion wings carve deep North and South killing pockets where recessed horn-towers crossfire.',
@@ -585,6 +570,8 @@ export const CASTLES = {
   },
   greyhorn: {
     id: 'greyhorn',
+    whole: true, // (js/wholeCastle.js) the Long Wall and the citadel's front, not the wall between its two yards
+    placesStand: true,
     name: 'Greyhorn Deep',
     subtitle: 'Mountain Gorge · Long Wall & Rock Citadel',
     description: 'A storm-lashed gorge sealed by a long curving wall. The Horn Tower stands on a walled platform in a citadel backed against the mountain, reached by a walled causeway or through the inner gate from the Deep.',
@@ -658,18 +645,18 @@ export const CASTLES = {
     ramparts: [
       // the citadel: a north wall from the mountain to the Long Wall, and an east wall down to
       // the inner gate (the mountains close its west and south sides)
-      { id: 'cit_n',  side: 'N', zoneGroup: 'W', x: 80,   y: 280, w: 390, h: 56, faceH: 18 },
-      { id: 'cit_e',  side: 'E', zoneGroup: 'W', x: 414,  y: 280, w: 56,  h: 242 },
+      { id: 'cit_n',  side: 'N', zoneGroup: 'W', runs: true, x: 80,   y: 280, w: 390, h: 56, faceH: 18 },
+      { id: 'cit_e',  side: 'E', zoneGroup: 'W', stands: true, x: 414,  y: 280, w: 56,  h: 242 },
       // the Horn Tower's walled platform
-      { id: 'kp_n',   side: 'N', zoneGroup: 'E', x: 175,  y: 416, w: 144, h: 52 },
-      { id: 'kp_s',   side: 'S', zoneGroup: 'E', x: 175,  y: 508, w: 144, h: 52 },
-      { id: 'kp_w',   side: 'W', zoneGroup: 'E', x: 175,  y: 468, w: 52,  h: 40 },
-      { id: 'kp_e',   side: 'E', zoneGroup: 'E', x: 267,  y: 468, w: 52,  h: 40 },
-      { id: 'lw_1',   side: 'N', zoneGroup: 'N', x: 470,  y: 322, w: 140, h: 56, faceH: 12 },
-      { id: 'lw_2',   side: 'N', zoneGroup: 'N', x: 610,  y: 294, w: 140, h: 56, faceH: 12 },
-      { id: 'lw_3',   side: 'N', zoneGroup: 'N', x: 750,  y: 274, w: 140, h: 56, faceH: 12 },
-      { id: 'lw_4',   side: 'N', zoneGroup: 'N', x: 890,  y: 294, w: 140, h: 56, faceH: 12 },
-      { id: 'lw_5',   side: 'N', zoneGroup: 'N', x: 1030, y: 322, w: 140, h: 56, faceH: 12 },
+      { id: 'kp_n', stands: true,   side: 'N', zoneGroup: 'E', x: 175,  y: 416, w: 144, h: 52 },
+      { id: 'kp_s', stands: true,   side: 'S', zoneGroup: 'E', x: 175,  y: 508, w: 144, h: 52 },
+      { id: 'kp_w', stands: true,   side: 'W', zoneGroup: 'E', x: 175,  y: 468, w: 52,  h: 40 },
+      { id: 'kp_e', stands: true,   side: 'E', zoneGroup: 'E', x: 267,  y: 468, w: 52,  h: 40 },
+      { id: 'lw_1',   side: 'N', zoneGroup: 'N', runs: true, x: 470,  y: 322, w: 140, h: 56, faceH: 12 },
+      { id: 'lw_2',   side: 'N', zoneGroup: 'N', runs: true, x: 610,  y: 294, w: 140, h: 56, faceH: 12 },
+      { id: 'lw_3',   side: 'N', zoneGroup: 'N', runs: true, x: 750,  y: 274, w: 140, h: 56, faceH: 12 },
+      { id: 'lw_4',   side: 'N', zoneGroup: 'N', runs: true, x: 890,  y: 294, w: 140, h: 56, faceH: 12 },
+      { id: 'lw_5',   side: 'N', zoneGroup: 'N', runs: true, x: 1030, y: 322, w: 140, h: 56, faceH: 12 },
     ],
     towers: [
       { id: 'tower_cit_nw', name: 'Citadel North-West', x: 112, y: 312, r: 42, rangeBonus: 1.40 },
@@ -724,12 +711,28 @@ export const CASTLES = {
         rampartPoint: { x: 540, y: 350 },
       },
       {
+        id: 'wall_second', name: 'Second Wall Run', kind: 'wall', side: 'N', zoneGroup: 'N',
+        x: 640, y: 292, w: 80, h: 60, maxHp: 780,
+        approachDir: 'down',
+        dockPoint: { x: 680, y: 260 },
+        entryPoint: { x: 680, y: 366 },
+        rampartPoint: { x: 680, y: 322 },
+      },
+      {
         id: 'culvert', name: 'The Culvert', kind: 'wall', side: 'N', zoneGroup: 'N',
         x: 780, y: 272, w: 80, h: 60, maxHp: 585, // the river undercuts it: 25% weaker than the other runs
         approachDir: 'down',
         dockPoint: { x: 820, y: 240 },
         entryPoint: { x: 820, y: 346 },
         rampartPoint: { x: 820, y: 302 },
+      },
+      {
+        id: 'wall_fourth', name: 'Fourth Wall Run', kind: 'wall', side: 'N', zoneGroup: 'N',
+        x: 920, y: 292, w: 80, h: 60, maxHp: 780,
+        approachDir: 'down',
+        dockPoint: { x: 960, y: 260 },
+        entryPoint: { x: 960, y: 366 },
+        rampartPoint: { x: 960, y: 322 },
       },
       {
         id: 'wall_east', name: 'East Wall Run', kind: 'wall', side: 'N', zoneGroup: 'N',
@@ -745,7 +748,7 @@ export const CASTLES = {
       { id: 'lw_1',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder'], single: true, groundPt: { x: 500,  y: 292 }, rampartPt: { x: 500,  y: 340 }, segmentId: 'wall_west' },
       { id: 'lw_2',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 680,  y: 264 }, rampartPt: { x: 680,  y: 312 }, segmentId: 'culvert' },
       { id: 'lw_4',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder', 'tower'], groundPt: { x: 960,  y: 264 }, rampartPt: { x: 960,  y: 312 }, segmentId: 'culvert' },
-      { id: 'lw_5',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder'], groundPt: { x: 1150, y: 292 }, rampartPt: { x: 1150, y: 340 }, segmentId: 'wall_east' },
+      { id: 'lw_5',  side: 'N', zoneGroup: 'N', approachDir: 'down', types: ['ladder'], single: true, groundPt: { x: 1150, y: 292 }, rampartPt: { x: 1150, y: 340 }, segmentId: 'wall_east' },
       // inside: the citadel's east wall over the Deep, beside the inner gate. Ladders only, carried
       // in through a breach in the Long Wall (none is offered while the Long Wall stands)
       { id: 'cit_e', side: 'N', zoneGroup: 'W', approachDir: 'left', inner: true, types: ['ladder'], groundPt: { x: 494, y: 427 }, rampartPt: { x: 442, y: 427 }, segmentId: 'inner_gate' },
@@ -841,7 +844,9 @@ export function onKeepPlatform(castle, x, y, pad = 0) {
 export function inCausewayWall(castle, x, y, pad = 0) {
   const cw = castle.causeway;
   if (!cw) return false;
-  const pts = cw.pts;
+  const pts = cw.pts, far = cw.halfWidth + cw.wall + pad;
+  const o = cw.box || (cw.box = { x0: Math.min(...pts.map((p) => p.x)), x1: Math.max(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), y1: Math.max(...pts.map((p) => p.y)) });
+  if (x < o.x0 - far || x > o.x1 + far || y < o.y0 - far || y > o.y1 + far) return false;
   let best = Infinity;
   let bestI = 0;
   let bestT = 0;
@@ -1020,8 +1025,40 @@ function inDrumFoot(castle, towers, x, y, pad) {
   return false;
 }
 
+/**
+ * Is (x, y) in any of `rects`, each grown by the pads? Remembered for every 8 px cell that lies wholly in or
+ * wholly out (a whole castle has many rects, and the bodies ask this all the time); worked out where an edge
+ * runs through it. The memory sits on the list, which is made anew when the castle changes. `key`: one per set of pads.
+ */
+function inAnyOf(rects, key, x, y, padN, padS, padW, padE) {
+  const cx = x >> 3, cy = y >> 3;
+  let known = 3, at = 0, mem = null;
+  if (cx >= 0 && cy >= 0 && cx < 160 && cy < 90) {
+    mem = rects[key];
+    if (!mem || mem.n !== rects.length) { mem = new Uint8Array(160 * 90); mem.n = rects.length; Object.defineProperty(rects, key, { value: mem, enumerable: false, configurable: true }); }
+    at = cy * 160 + cx; known = mem[at];
+    if (known === 0) {
+      const x0 = cx * 8, y0 = cy * 8, x1 = x0 + 8, y1 = y0 + 8;
+      known = 1;
+      for (const r of rects) {
+        const a = r.x - padW, b = r.x + r.w + padE, c = r.y - padN, d = r.y + r.h + padS;
+        if (x0 >= a && x1 <= b && y0 >= c && y1 <= d) { known = 2; break; }
+        if (x1 >= a && x0 <= b && y1 >= c && y0 <= d) known = 3;
+      }
+      mem[at] = known;
+    }
+  }
+  if (known !== 3) return known === 2;
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i];
+    if (x >= r.x - padW && x <= r.x + r.w + padE && y >= r.y - padN && y <= r.y + r.h + padS) return true;
+  }
+  return false;
+}
+
 export function isInCourtyardArea(castle, x, y, pad = 0) {
   const rects = getCourtyardRects(castle);
+  if (pad === 0 && castle.whole) return inAnyOf(rects, '_in', x, y, 0, 0, 0, 0);
   for (let i = 0; i < rects.length; i++) {
     if (pointInRect(x, y, rects[i], pad)) return true;
   }
@@ -1031,6 +1068,7 @@ export function isInCourtyardArea(castle, x, y, pad = 0) {
 /** Asymmetric outer-footprint hit test matching 2.5D vertical South masonry walls. */
 export function isInOuterFootprintAsym(castle, x, y, padN = 0, padS = 0, padW = 0, padE = 0) {
   const rects = getOuterRects(castle);
+  if (castle.whole && padS === 18 && (padW === 7 || padW === 8)) return inAnyOf(rects, padW === 7 ? '_foot' : '_apron', x, y, padN, padS, padW, padE); // (the two the bodies ask)
   for (let i = 0; i < rects.length; i++) {
     const r = rects[i];
     if (x >= r.x - padW && x <= r.x + r.w + padE && y >= r.y - padN && y <= r.y + r.h + padS) {
@@ -1087,8 +1125,9 @@ function buildCastleZones(castle) {
   }
   for (const seg of castle.segments) {
     if (!seg.entryPoint) continue;
-    const dx = seg.side === 'W' ? 22 : seg.side === 'E' ? -22 : 0;
-    const dy = seg.side === 'N' ? 22 : seg.side === 'S' ? -22 : 0;
+    const face = faceOf(seg);
+    const dx = face === 'W' ? 22 : face === 'E' ? -22 : 0;
+    const dy = face === 'N' ? 22 : face === 'S' ? -22 : 0;
     rawCourtPts.push({ x: seg.entryPoint.x + dx, y: seg.entryPoint.y + dy });
   }
   const courtGuardPts = rawCourtPts.filter((pt) => isOnCourtyardFloor(castle, pt.x, pt.y, 12));
@@ -1259,8 +1298,8 @@ function absorbStubs(castle) {
 const LADDER_RISE = 48;   // ground point to rampart point, as on a wall
 const TOWER_LIP = 12;     // rampart point inside the tower's face
 const TOWER_PAIR_R = 36;  // a tower this wide (radius) takes a pair of ladders
-for (const c of CASTLE_LIST) if (c.whole) makeWhole(c);
 for (const c of CASTLE_LIST) placeTowerSlots(c);
+for (const c of CASTLE_LIST) if (c.whole) makeWhole(c);
 for (const c of CASTLE_LIST) if (!c.whole) absorbStubs(c);
 
 for (const c of CASTLE_LIST) buildCastleZones(c);
@@ -1326,7 +1365,7 @@ function towerSpotFits(castle, slot, gp, rp) {
   if (isInOuterFootprint(castle, gp.x, gp.y, 0) || nearCauseway(castle, gp.x, gp.y, 8)) return false;
   for (const t of castle.towers) if (Math.hypot(gp.x - t.x, gp.y - t.y) < t.r + LADDER_CLEAR.tower) return false;
   for (const seg of castle.segments || []) {
-    if (seg.inner || !seg.dockPoint) continue;
+    if (seg.inner || !seg.dockPoint || (castle.whole && seg.id === slot.segmentId)) continue;
     if (Math.hypot(gp.x - seg.dockPoint.x, gp.y - seg.dockPoint.y) < LADDER_CLEAR.ram) return false;
   }
   return true;
@@ -1403,7 +1442,7 @@ export function ownCopy(castle) {
   const { zones, zoneById, ladderSpots, ...rest } = castle, c = structuredClone(rest);
   buildCastleZones(c);
   buildLadderSpots(c);
-  c.plan = { towers: c.towers, stairs: c.stairs, ramparts: c.ramparts.map((r) => ({ ...r })), courtyardRects: c.courtyardRects, zoneTowers: c.zones.map((z) => z.towerIds) };
+  c.plan = { towers: c.towers, stairs: c.stairs, outerRects: c.outerRects, ramparts: c.ramparts.map((r) => ({ ...r })), courtyardRects: c.courtyardRects, zoneTowers: c.zones.map((z) => z.towerIds) };
   return c;
 }
 
@@ -1501,7 +1540,7 @@ export function getZoneAt(castle, x, y, layer, prevZoneId = null) {
   if (matches.length === 1) return matches[0];
 
   if (matches.length > 1) {
-    if (castle.outerRects && !castle.whole) { // (a whole castle is a plain square all the same)
+    if (castle.outerRects && !(castle.whole && castle.outerRects.filter((r) => r.yard).length === 1)) { // (one with a single yard is a plain square all the same)
       if (prevZoneId && matches.some((z) => z.id === prevZoneId)) {
         return matches.find((z) => z.id === prevZoneId);
       }

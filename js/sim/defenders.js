@@ -1406,7 +1406,7 @@ function findRepairTarget(g, d, prevRepairId = null) {
 const MASON_WALL_GAP = 2;
 
 function innerFacePoint(seg, lat = 0, dep = 18) {
-  if (seg.corner) return { ...seg.entryPoint };
+  if (seg.corner && !seg.corner.notch) return { ...seg.entryPoint };
   const cx = seg.x + seg.w * 0.5;
   const cy = seg.y + seg.h * 0.5;
   switch (seg.approachDir) {
@@ -1427,8 +1427,14 @@ function innerFacePoint(seg, lat = 0, dep = 18) {
  */
 const STEPS_FROM = 0.62; // of a gap's timber (the picture starts on them at 0.7: js/ruinArt.js)
 const stairDown = (g, seg) => !!seg.takes?.stair && g.breached.has(seg.id) && (g.rebuildProgress?.[seg.id] || 0) < seg.maxHp * BREACH_SHUT * STEPS_FROM;
+/** (a corner with no stair in it: the quarter of the yard it opens to) */
+function cornerFan({ corner: c }) {
+  if (!c || c.notch) return null;
+  const mid = Math.atan2(c.n ? 1 : -1, c.w ? 1 : -1);
+  return { cx: c.yard.x, cy: c.yard.y, r: 8, a0: mid - Math.PI / 4, a1: mid + Math.PI / 4 };
+}
 function* roundTheStair(g, seg) {
-  const st = seg.takes?.stair && g.castle.plan.stairs.find((s) => s.id === seg.takes.stair), f = st && st.fan;
+  const st = seg.takes?.stair && g.castle.plan.stairs.find((s) => s.id === seg.takes.stair), f = st ? st.fan : cornerFan(seg);
   if (!f) return;
   const none = stairDown(g, seg);
   if (none && !seg.corner) return; // (then it is a gap like any other)

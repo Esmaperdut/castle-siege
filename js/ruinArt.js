@@ -12,8 +12,10 @@ const DROP = 0.42;            // s one piece takes
 const easeIn = (k) => k * k;
 
 /** Which way is the yard from a tower, for the direction (c, z)? 1 straight at it, -1 straight away. */
-const yardward = (seg) => (seg.corner ? (c, z) => c * (seg.corner.w ? 1 : -1) + z * (seg.corner.n ? 1 : -1) : (c, z) => z * (seg.side === 'N' ? 1 : -1));
-const drumOf = (castle, seg) => (castle.plan || castle).towers.find((t) => t.id === seg.takes.tower);
+const yardward = (seg) => (seg.corner && !seg.corner.joint ? (c, z) => c * (seg.corner.w ? 1 : -1) + z * (seg.corner.n ? 1 : -1) : (c, z) => ({ down: z, up: -z, right: c, left: -c })[seg.approachDir]);
+/** The tower that stood there; at a corner without one, the middle of the corner (`bare`). */
+const drumOf = (castle, seg) => (castle.plan || castle).towers.find((t) => t.id === seg.takes.tower)
+  || { bare: true, r: castle.wallThickness * 0.55, x: seg.corner.yard.x + (seg.corner.w ? -0.5 : 0.5) * castle.wallThickness, y: seg.corner.yard.y + (seg.corner.n ? -0.5 : 0.5) * castle.wallThickness };
 
 /** The heap a tower leaves. */
 export function drawCornerRuin(ctx, castle, seg) {
@@ -28,7 +30,7 @@ export function drawCornerRuin(ctx, castle, seg) {
   }
   inkPoly(ctx, ring, pal.dust, 0); hatch(ctx, ring, 2.6, 0.18, -1, 0.6);
   // the stump of the drum: a broken ring of its own courses, open towards the yard
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 15 && !t.bare; i++) {
     const a = i / 15 * Math.PI * 2;
     if (inn(Math.cos(a), Math.sin(a)) > 0.35) continue;
     const a1 = a + 0.34, r0 = R * 0.72, r1 = R * (0.98 + rng() * 0.06), hi = 3 + rng() * 6;
@@ -48,17 +50,25 @@ export function drawCornerRuin(ctx, castle, seg) {
   for (let i = 0; i < 6; i++) { const a = rng() * Math.PI * 2; merlonBlock(ctx, cx + Math.cos(a) * R * (0.5 + rng() * 0.7), cy + Math.sin(a) * R * (0.5 + rng() * 0.6), rng() * 3, pal); }
 }
 
-/** The land and the castle as they are now, ruins and all. */
-export function bakeRuined(castle, segs, was) {
-  // (only the castle: the land round it keeps every tree and stone where it was)
-  const now = bakeAnyCastleBase(castle, 2), o = castle.outerRect, P = 34;
+/** All the ground stretch `s` can cover, standing or fallen: its walls, its tower and its stair, with their shadows and the stones that roll off. */
+function groundOf(castle, s) {
+  const P = 34, t = s.takes.tower && drumOf(castle, s), st = s.takes.stair && castle.plan.stairs.find((q) => q.id === s.takes.stair);
+  const all = [...(s.corner ? s.corner.foot : [s])]; if (t) all.push({ x: t.x - t.r * 1.3, y: t.y - t.r * 1.3, w: t.r * 2.6, h: t.r * 2.6 + 16 });
+  return [...all.map((r) => ({ x: r.x - P, y: r.y - P, w: r.w + 2 * P, h: r.h + 2 * P + 14 })), ...(st ? [{ x: st.x - 8, y: st.y - 8, w: st.w + 16, h: st.h + 20 }] : [])];
+}
+
+/** The land and the castle as they are now, ruins and all: `was`, with the ground of the stretches that `changed` painted anew. */
+export function bakeRuined(castle, segs, was, changed) {
+  const now = bakeAnyCastleBase(castle, 2);
   const cv = document.createElement('canvas'); cv.width = now.width; cv.height = now.height;
-  const ctx = cv.getContext('2d'), k = cv.width / WORLD_W, box = [o.x - P, o.y - P, o.w + 2 * P, o.h + 2 * P];
+  const ctx = cv.getContext('2d'), k = cv.width / WORLD_W;
   ctx.drawImage(was, 0, 0);
-  ctx.drawImage(now, ...box.map((v) => v * k), ...box.map((v) => v * k));
   ctx.scale(k, k); ctx.lineJoin = 'round';
+  ctx.beginPath(); for (const s of changed) for (const r of groundOf(castle, s)) ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.clip();
+  ctx.drawImage(now, 0, 0, WORLD_W, WORLD_H);
   for (const s of segs) {
-    if (!s.takes.tower) continue; // (a bay's own rubble is drawn over the picture)
+    if (!s.takes.tower && !s.corner) continue; // (a bay's own rubble is drawn over the picture)
     // the bits of wall on both sides of the tower, as any fallen stretch
     for (const a of arms(castle, s)) drawBreachRubble(ctx, castle, a);
     drawCornerRuin(ctx, castle, s);
@@ -111,17 +121,25 @@ export function drawFalls(ctx, g, onLand) {
 
 /** The bits of wall on both sides of a corner tower, as stretches of their own. */
 function arms(castle, s) {
-  if (!s.corner) { const o = castle.outerRect, T = castle.wallThickness; return [{ id: s.id, kind: 'wall', side: s.side, approachDir: s.approachDir, ins: s.ins || [8, 8], x: s.x, y: s.side === 'N' ? o.y : o.y + o.h - T, w: s.w, h: T }]; }
-  const { n, w, wx, wy } = s.corner, o = castle.outerRect, T = castle.wallThickness, R = s.w - 20;
+  const T = castle.wallThickness, d = s.approachDir, piece = { id: s.id, kind: 'wall', side: s.side, approachDir: d };
+  if (!s.corner) { // (a bastion: the strip of wall it stands on)
+    const flat = d === 'up' || d === 'down';
+    return [{ ...piece, ins: s.ins || (flat ? [8, 8] : [18, 6]), x: d === 'right' ? s.x + s.w - T : s.x, y: d === 'down' ? s.y + s.h - T : s.y, w: flat ? s.w : T, h: flat ? T : s.h }];
+  }
+  const { n, w, notch, foot: [H, V] } = s.corner, bare = !s.takes.tower;
+  if (notch) return (s.corner.joint ? [H, V] : [H]).map((f) => ({ ...piece, ins: [0, 0], ...f }));
+  const R = bare ? 0 : s.w - 34, off = bare ? T : R; // (what its drum covers is left out; without one the second begins where the first ends)
   return [
-    { id: s.id, kind: 'wall', side: n ? 'N' : 'S', approachDir: n ? 'down' : 'up', ins: [0, 0], x: w ? o.x + R - 14 : o.x + o.w - wx, y: n ? o.y : o.y + o.h - T, w: wx - R + 14, h: T },
-    { id: s.id, kind: 'wall', side: w ? 'W' : 'E', approachDir: w ? 'right' : 'left', ins: [0, 0], x: w ? o.x : o.x + o.w - T, y: n ? o.y + R - 14 : o.y + o.h - wy, w: T, h: wy - R + 14 },
-  ];
+    { id: s.id, kind: 'wall', side: n ? 'N' : 'S', approachDir: n ? 'down' : 'up', ins: [0, 0], x: w ? H.x + R : H.x, y: H.y, w: H.w - R, h: T },
+    { id: s.id, kind: 'wall', side: w ? 'W' : 'E', approachDir: w ? 'right' : 'left', ins: [0, 0], x: V.x, y: n ? V.y + off : V.y, w: T, h: V.h - off },
+  ].filter((a) => a.w > 6 && a.h > 6);
 }
 const cornerSpace = (castle, s) => {
   if (!s.corner) { const t = drumOf(castle, s); return { x: t.x - t.r - 26, y: t.y - t.r - 26, w: t.r * 2 + 52, h: t.r * 2 + 66 }; }
-  const { n, w, wx, wy } = s.corner, o = castle.outerRect, P = 26;
-  return { x: w ? o.x - P : o.x + o.w - wx, y: n ? o.y - P : o.y + o.h - wy, w: wx + P, h: wy + P };
+  const { n, w, notch, foot } = s.corner, P = 26, q = notch ? P : 0, on = notch ? foot : foot.slice(0, 2);
+  const x0 = Math.min(...on.map((f) => f.x)), y0 = Math.min(...on.map((f) => f.y)), x1 = Math.max(...on.map((f) => f.x + f.w)), y1 = Math.max(...on.map((f) => f.y + f.h));
+  const x = x0 - (w ? P : q), y = y0 - (n ? P : q);
+  return { x, y, w: x1 + (w ? q : P) - x, h: y1 + (n ? q : P) - y };
 };
 
 /** The ruin of corner `s` as the picture `base` shows it (it lies under the timber when the picture has the tower again). */
@@ -145,20 +163,23 @@ export function drawTimberSteps(ctx, castle, s, steps) {
 export function drawTimberTower(ctx, castle, s, k, stone = 0) {
   if (k <= 0) return;
   const { inkPoly, hatch } = RUBBLE_KIT, { circlePts } = TERRAIN_KIT, pal = breachPalette(castle.biome);
-  const t = drumOf(castle, s), w = s.corner ? s.corner.w : true, n = s.corner ? s.corner.n : s.side === 'N', b = s.space, cx = t.x, cy = t.y, r = t.r - 1, inn = yardward(s), FACE = 15, rng = mulberry32((s.x * 3 + s.y) | 0);
+  const beside = s.corner && !s.corner.joint; // (a joint is mended as a bastion is)
+  const t = drumOf(castle, s), w = beside ? s.corner.w : true, n = beside ? s.corner.n : s.approachDir === 'down', b = s.space, cx = t.x, cy = t.y, r = t.r - 1, inn = yardward(s), FACE = 15, rng = mulberry32((s.x * 3 + s.y) | 0);
   const rect = (x, y, rw, h) => [x, y, x + rw, y, x + rw, y + h, x, y + h];
   const part = (a, z) => Math.max(0, Math.min(1, (k - a) / (z - a)));
   ctx.save(); ctx.lineJoin = 'round';
   if (stone > 0) { // (what is stone again shows the tower in the picture)
     const q = 1 - stone; ctx.beginPath();
-    if (s.corner) ctx.rect(w ? b.x : b.x + b.w * stone, n ? b.y : b.y + b.h * stone, b.w * q, b.h * q);
-    else ctx.rect(b.x + b.w * stone / 2, b.y, b.w * q, b.h); // (a bastion: from both ends)
+    if (beside) ctx.rect(w ? b.x : b.x + b.w * stone, n ? b.y : b.y + b.h * stone, b.w * q, b.h * q);
+    else if (s.approachDir === 'up' || s.approachDir === 'down') ctx.rect(b.x + b.w * stone / 2, b.y, b.w * q, b.h); // (a bastion: from both ends)
+    else ctx.rect(b.x, b.y + b.h * stone / 2, b.w, b.h * q);
     ctx.clip();
   }
   if (k >= 1 && s.ruin) ctx.drawImage(s.ruin, b.x, b.y, b.w, b.h);
   // steps of planks in the corner of the yard
   drawTimberSteps(ctx, castle, s, part(0.7, 1));
   for (const a of arms(castle, s)) drawTimberPatch(ctx, castle, a, part(0.1, 0.75));
+  if (t.bare) { ctx.restore(); return; }
   // the frame: posts set in the old drum, braced crosswise, open to look through
   const up = part(0, 0.35), N = 14, P = (i, rr, dy = 0) => [cx + Math.cos(i / N * Math.PI * 2) * rr, cy + Math.sin(i / N * Math.PI * 2) * rr + dy];
   if (up > 0) {
@@ -186,7 +207,7 @@ export function drawTimberTower(ctx, castle, s, k, stone = 0) {
   const stakes = part(0.75, 1), M = 30;
   for (let i = 0; i < M * stakes; i++) {
     const a = i / M * Math.PI * 2 - Math.PI / 2, c = Math.cos(a), z = Math.sin(a);
-    if (s.corner ? c * (w ? 1 : -1) > 0.62 || z * (n ? 1 : -1) > 0.62 || inn(c, z) > 0.7 : inn(c, z) > -0.2) continue;
+    if (beside ? c * (w ? 1 : -1) > 0.62 || z * (n ? 1 : -1) > 0.62 || inn(c, z) > 0.7 : inn(c, z) > -0.2) continue;
     const x = cx + c * (r - 2.5), y = cy + z * (r - 2.5), L = 10 + (i * 7 % 3);
     inkPoly(ctx, [x - 3.2, y + 4, x - 3.2, y - L + 5, x, y - L, x + 3.2, y - L + 5, x + 3.2, y + 4], i % 2 ? pal.wood : pal.woodL, 1.3);
   }

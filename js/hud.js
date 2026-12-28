@@ -308,7 +308,8 @@ function dress(g) {
   const rects = (g.castle.ramparts || []).map((r) => `<rect class="plan-wall" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`).join('');
   const towers = (g.castle.towers || []).map((t) => `<circle class="plan-tower" cx="${t.x}" cy="${t.y}" r="${t.r * 0.9}"/>`).join('');
   const keeps = (g.castle.keeps || [g.castle.keep]).filter(Boolean).map((k) => `<rect class="plan-keep" x="${k.x}" y="${k.y}" width="${k.w}" height="${k.h}"/>`).join('');
-  const marks = segs.map((s) => `<rect class="plan-seg" x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}"><title>${s.name}</title></rect>`).join('');
+  // (a corner is its tower, if any, and the bit of wall on both its sides)
+  const marks = segs.map((s) => `<path class="plan-seg" d="${(s.corner ? s.corner.foot : [s]).map((r) => `M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z`).join('')}"><title>${s.name}</title></path>`).join('');
   refs.plan.innerHTML = `<svg viewBox="${o.x - pad} ${o.y - pad} ${o.w + pad * 2} ${o.h + pad * 2}" aria-hidden="true">${rects}${towers}${keeps}${marks}</svg>`;
   refs.planSegs = [...refs.plan.querySelectorAll('.plan-seg')];
 }

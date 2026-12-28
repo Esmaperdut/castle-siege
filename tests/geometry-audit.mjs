@@ -1638,7 +1638,7 @@ try {
     let newMapsFullSim = false;
     const violRw = [], violEh = [];
     {
-      // Riverwatch Keep: Northern river blocks ground entry on N, 0 N dock slots, W->S ram reroute cleanly
+      // Riverwatch Keep: Northern river blocks ground entry on N, 0 N dock slots, a ram whose gate is down goes on to other wall
       const gRw = A.createGame({ castleId: 'riverwatch', difficultyId: 'siege', seed: 702 });
       const northRiverSolid = A.solidAt(gRw, 640, 80) && A.engineSolidAt(gRw, 640, 80);
       const noNorthDocks = gRw.castle.dockSlots.filter((sl) => sl.side === 'N').length === 0;
@@ -1650,12 +1650,12 @@ try {
       A.damageSegment(gRw, 'west_gate', 9999);
       const rwRam = A.spawnSiege(gRw, 'ram', 'road_w_top');
       const rwRamId = rwRam && rwRam.id;
-      let rwRamPressedSouthOrEast = false;
+      let rwRamPressedOn = false;
       const idleRw = A.idleTracker(3), combatRw = A.combatTracker(6);
       for (let t = 0; t < 110; t += DT) {
         A.stepGameSeconds(gRw, DT);
         const r = gRw.sieges.find((s) => s.id === rwRamId && !s.remove && s.state !== 'destroyed');
-        if (r && r.state === 'attack' && (r.segId === 'south_gate' || r.segId === 'east_gate')) rwRamPressedSouthOrEast = true;
+        if (r && r.state === 'attack' && r.segId !== 'west_gate') rwRamPressedOn = true;
         if (Math.round(t / DT) % 6 === 0) sweep(gRw, idleRw, combatRw, violRw, t);
         if (gRw.phase !== 'playing') break;
       }
@@ -1676,7 +1676,7 @@ try {
         if (gEh.phase !== 'playing') break;
       }
 
-      newMapsFullSim = northRiverSolid && noNorthDocks && rwRamPressedSouthOrEast
+      newMapsFullSim = northRiverSolid && noNorthDocks && rwRamPressedOn
         && violRw.length === 0 && gRw.ejectCount === 0
         && sixTowersAndLava && violEh.length === 0 && gEh.ejectCount === 0;
     }
@@ -1941,18 +1941,18 @@ try {
   // ---- Phase 9: Compound castles (T-Barbican, Cruciform, H-Frostmarch open plains) ----
   {
     const gRw = A.createGame({ castleId: 'riverwatch', difficultyId: 'siege', seed: 901 });
-    const rwShapeOk = Array.isArray(gRw.castle.outerRects) && gRw.castle.outerRects.length === 2
+    const rwShapeOk = gRw.castle.outerRects.filter((r) => r.yard).length === 2
       && !A.solidAt(gRw, 400, 460) && !A.solidAt(gRw, 880, 460)
       && A.solidAt(gRw, 510, 460) && A.solidAt(gRw, 640, 280);
 
     const gEh = A.createGame({ castleId: 'emberhold', difficultyId: 'siege', seed: 902 });
-    const ehShapeOk = Array.isArray(gEh.castle.outerRects) && gEh.castle.outerRects.length === 2
+    const ehShapeOk = gEh.castle.outerRects.filter((r) => r.yard).length === 2
       && !A.solidAt(gEh, 370, 160) && !A.solidAt(gEh, 910, 560)
       && gEh.castle.towers.length === 6 && A.solidAt(gEh, 486, 242);
 
     const gFm = A.createGame({ castleId: 'frostmarch', difficultyId: 'siege', seed: 903 });
     const fmShapeOk = gFm.castle.cliffs.length === 0 && gFm.castle.biome === 'frost'
-      && Array.isArray(gFm.castle.outerRects) && gFm.castle.outerRects.length === 3
+      && gFm.castle.outerRects.filter((r) => r.yard).length === 3
       && !A.solidAt(gFm, 640, 165) && !A.solidAt(gFm, 640, 555)
       && gFm.castle.towers.length === 4;
 

@@ -4,6 +4,7 @@
 
 import { drawTimberTower, drawTimberSteps } from './ruinArt.js';
 import { WALL_FACE_H } from './castles.js';
+import { faceOf } from './wholeCastle.js';
 import { BREACH_SHUT } from './config.js';
 import { drawBreachRubble, drawTimberPatch } from './breachArt.js';
 
@@ -19,7 +20,7 @@ function getBakedRubble(castle, seg) {
   const ins = seg.ins ? seg.ins.join() : '';
   if (entry && entry.ins === ins) return entry;
 
-  const breachH = seg.side === 'S' ? seg.h + WALL_FACE_H : seg.h;
+  const breachH = faceOf(seg) === 'S' ? seg.h + WALL_FACE_H : seg.h;
   const pad = 26; // rubble spills past both faces
   const w = seg.w + pad * 2;
   const h = breachH + pad * 2;
@@ -175,7 +176,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     const hp = segmentHp[seg.id] !== undefined ? segmentHp[seg.id] : seg.maxHp;
     const pct = Math.max(0, Math.min(1, hp / seg.maxHp));
     const isBreached = breached ? breached.has(seg.id) : pct <= 0;
-    if (seg.takes?.tower && (isBreached || patched[seg.id])) { // (its ruin is in the picture of the land)
+    if ((seg.takes?.tower || seg.corner) && (isBreached || patched[seg.id])) { // (its ruin is in the picture of the land)
       const k = isBreached ? Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT)) : 1;
       drawTimberTower(ctx, castle, seg, k, isBreached ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT)));
       continue;
@@ -196,7 +197,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
       // (an inner gate is an opening with doors: it keeps its timber until it is whole)
       const stone = seg.inner ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT));
       const baked = getBakedRubble(castle, seg);
-      const across = seg.side === 'N' || seg.side === 'S';
+      const across = faceOf(seg) === 'N' || faceOf(seg) === 'S';
       const cut = (stone * (across ? seg.w : seg.h)) / 2;
       const spill = stone > 0 ? 0 : baked.pad;
       ctx.beginPath();
