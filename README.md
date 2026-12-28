@@ -44,8 +44,20 @@ wherever they can reach them, and chew walls down until they breach.
 
 Or defend with the **Ork Horde** (start screen, `G`): Night Goblin 20g, Forest Goblin 40g, Orc Boyz 45g,
 Savage Ork 60g, Black Ork 95g, Ork Shaman 85g, Troll 180g, Giant 340g, Scrap Mason 140g. Trolls and
-Giants only stand in the yard. Prices come from `tests/garrison-value.mjs`; `tests/garrison-orks.mjs`
-checks what each can do.
+Giants only stand in the yard.
+
+The other three armies defend too, each with its own Commander (looks only), builder and HUD:
+
+- **Undead Host** (the Late King): Plague Zombie 30g, Skeleton Spearman 45g, Barrow Bowman 55g, Skeleton Swordsman 60g,
+  Shroud Reaper 110g, Dread Rider 140g, Charnel Hulk 270g, Gravedigger 145g. Skeletons get up once; whoever a zombie kills
+  fights for you for 20 s; the Hulk bursts into three zombies.
+- **Grudge Hold** (the Keywarden): Hold Warrior 50g, Oathless Berserker 65g, Handgunner 80g, Powder Miner 90g, Hammer Guard 95g,
+  Stone Ancestor 300g, Hold Mason 160g. Lead ignores armour; kegs fall on crowds; every third hammer blow throws its man back.
+- **Lily Kingdom** (the Lady Marshal): Peasant Mob 20g, Man-at-Arms 40g, Village Bowman 45g, Knight of the Lily 85g,
+  Maiden of the Lake 60g, Tourney Knight 135g, Cathedral Mason 150g. The Maiden wards those round her every 8 s.
+
+Riders, the Hulk and the Ancestor only stand in the yard. Prices come from `tests/garrison-value.mjs`;
+`tests/garrison-orks.mjs` and `tests/garrison-hosts.mjs` check what each can do.
 
 Defenders inside the Commander's golden aura gain a **permanent passive: +20% attack speed,
 and +20% gold for the kills they make** — no key press, the presence alone is the buff. Standing near the
@@ -153,6 +165,8 @@ js/render.js          world draw order: terrain → decals → ground → towers
 js/hud.js             battle HUD: one panel per corner (enemy, castle, recruits, Commander), sides kept clear
 js/hudThemes.js       what the HUD panels are made of, by the race you defend with; emblems and warlord faces
 js/orkGarrison.js     the Ork Horde as defenders: numbers and prices (what they do: js/sim/garrisonOrks.js)
+js/garrisons.js       every other army as defenders: the Undead, the dwarfs, the Lily (what they do: js/sim/garrisonHosts.js)
+js/hostCommanders.js  their Commanders and builders, drawn
 js/warlordTroops.js   what each warlord really sends (written by tests/warlord-troops.mjs)
 js/warRoom.js         start screen: fortress, garrison, difficulty, warlord
 js/audio.js           the one audio object: first-click start, remembered volumes

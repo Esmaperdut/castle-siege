@@ -22,7 +22,7 @@ function jab(phase, hit) {
 }
 
 // ------------------------------------------------------------------ the bare skeleton
-function boneLegs(ctx, k, c) {
+export function boneLegs(ctx, k, c) {
   const { stride } = gait(k);
   for (const s of [-1, 1]) {
     const fx = s * 2.4 + s * stride * 5, up = k.isWalk ? Math.max(0, Math.cos(k.phase * TAU) * s) * 2.6 : 0;
@@ -31,13 +31,13 @@ function boneLegs(ctx, k, c) {
   }
 }
 /** Ribs are one bright block with three dark gaps: still a ribcage at game size. */
-function ribs(ctx, c) {
+export function ribs(ctx, c) {
   aLimb(ctx, -0.6, -12, -0.2, -8, 1.7, c);
   aFill(ctx, [-3, -9.4, 3, -9.4, 2.2, -7, -2.2, -7], c, 1.1);
   aFill(ctx, [-4.2, -17.4, -2.8, -18.8, 3, -18.8, 4.6, -17, 4, -12.4, 0.6, -11.6, -2.8, -12.4], c, 1.4);
   for (const y of [-16.6, -14.8, -13.1]) seg(ctx, -1.2, y, 4.2, y + 0.2, 0.95, VOID, 'butt');
 }
-function skull(ctx, x, y, s, c, o = {}) {
+export function skull(ctx, x, y, s, c, o = {}) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(o.rot || 0); ctx.scale(s, s);
   const g = o.gape || 0;
   aFill(ctx, [0.2, 3, 5, 3, 4.6, 6.6 + g, 1.6, 6.6 + g], c, 1.2);

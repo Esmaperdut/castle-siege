@@ -106,11 +106,12 @@ h3 { font-size: 2rem; }
 .card-name { display: block; font-size: 1.7rem; font-weight: 600; line-height: 1.15; white-space: nowrap; }
 .card-sub { display: block; font-size: 1.3rem; line-height: 1.2; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.race-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.race-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.race-name { float: right; color: var(--gold); }
 .race-btn { display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .6rem 0; font-size: 1.45rem; font-weight: 600; white-space: nowrap; color: var(--soft); background: var(--raised); transition: background-color .08s; }
 .race-btn:hover { background: var(--raised-2); color: var(--text); }
 .race-btn.selected { color: #1a1408; background: var(--gold); }
-.race-btn .emblem { width: 1.9rem; height: 1.9rem; }
+.race-btn .emblem { width: 2.2rem; height: 2.2rem; }
 .race-units { display: flex; margin-top: .6rem; }
 .race-unit { flex: 0 0 3rem; text-align: center; font-size: 1.25rem; font-weight: 600; line-height: 1.2; color: var(--gold); }
 .race-figure { width: 3rem; height: 3.2rem; }
@@ -339,7 +340,7 @@ h3 { font-size: 2rem; }
 .recruit-portrait { position: absolute; left: .2rem; top: .1rem; width: 3.8rem; height: 3.8rem; }
 .recruit-side { position: absolute; right: .5rem; top: .4rem; display: grid; justify-items: end; gap: .1rem; }
 .recruit-key { min-width: 1.5rem; padding: 0 .3rem; font-size: 1.25rem; font-weight: 700; line-height: 1.5rem; text-align: center; color: #14181d; background: #d9d6cb; border-radius: 2px; }
-.recruit-cost { font-size: 1.55rem; font-weight: 700; line-height: 1; color: var(--gold); }
+.recruit-cost { text-shadow: 0 0 3px #14181d, 0 0 3px #14181d, 0 0 2px #14181d; font-size: 1.55rem; font-weight: 700; line-height: 1; color: var(--gold); }
 .recruit-name { position: absolute; left: 0; right: 0; bottom: .2rem; font-size: 1.25rem; font-weight: 600; line-height: 1.2rem; text-align: center; }
 .recruit-card.unaffordable .recruit-portrait { filter: grayscale(.8) brightness(.7); }
 .recruit-card.unaffordable .recruit-cost { color: #ff8a6a; }
@@ -400,16 +401,16 @@ h3 { font-size: 2rem; }
 [data-race='ork'] .castle-plan { height: 5.1rem; }
 [data-race='ork'] .vital-row { height: 1.45rem; }
 
-/* nine to recruit: narrow cards, the face over the name */
-#hud .hud-muster[data-race='ork'] { width: 47.4rem; height: 7.4rem; gap: .25rem; padding-left: .5rem; padding-right: .7rem; }
-[data-race='ork'] .purse { width: 4.8rem; }
-[data-race='ork'] .recruit-card { height: 6rem; }
-[data-race='ork'] .recruit-portrait { left: 50%; top: 1rem; width: 3.6rem; height: 3.6rem; margin-left: -1.8rem; }
-[data-race='ork'] .recruit-side { left: .3rem; right: .4rem; top: .2rem; display: flex; justify-content: space-between; align-items: center; }
-[data-race='ork'] .recruit-key { min-width: 1.2rem; padding: 0 .2rem; font-size: 1.1rem; line-height: 1.2rem; }
-[data-race='ork'] .recruit-cost { font-size: 1.4rem; }
-[data-race='ork'] .recruit-name { font-size: 1.15rem; line-height: 1.1rem; }
-.hud-tooltip[data-race='ork'], .hud-refusal[data-race='ork'] { bottom: 8.4rem; }
+/* seven to nine to recruit (every army but the castle's own): narrow cards, the face over the name */
+#hud .hud-muster:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']) { width: 47.4rem; height: 7.4rem; gap: .25rem; padding-left: .5rem; padding-right: .7rem; }
+:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']) .purse { width: 4.8rem; }
+:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']) .recruit-card { height: 6rem; }
+:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']) .recruit-portrait { left: 50%; top: 1rem; width: 3.6rem; height: 3.6rem; margin-left: -1.8rem; }
+:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']) .recruit-side { left: .3rem; right: .4rem; top: .2rem; display: flex; justify-content: space-between; align-items: center; }
+:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']) .recruit-key { min-width: 1.2rem; padding: 0 .2rem; font-size: 1.1rem; line-height: 1.2rem; }
+:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']) .recruit-cost { font-size: 1.4rem; }
+:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']) .recruit-name { font-size: 1.15rem; line-height: 1.1rem; }
+.hud-tooltip:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']), .hud-refusal:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily']) { bottom: 8.4rem; }
 
 /* ---------------------------------------------------------------- the castle's garrison: banner and battlement, azure and gold */
 #hud [data-race='human'] { --hud-accent: #f0c765; --groove: #0f1a2c; --card: #243a5c; --card-ready: #34558a; --card-hover: #4470b2; --bark-bg: #1f3558; --soft: #c3cee0; --good: #7cc76a; --bad: #ff6a4a; }
@@ -453,9 +454,12 @@ h3 { font-size: 2rem; }
 [data-race='human'] .tool-btn .ico { width: 1.4rem; height: 1.4rem; }
 [data-race='human'] .hud-tools { gap: .25rem; }
 
-/* ---------------------------------------------------------------- the enemy armies nobody plays yet: only their warlord's panel */
+/* ---------------------------------------------------------------- the other three armies */
 /* the Undead: a split grave slab, soul-light */
-#hud [data-race='undead'] { --hud-accent: #8df2c2; --groove: #0c1012; --bark-bg: #20262b; --soft: #b4c4c0; --bad: #e8604a; }
+#hud [data-race='undead'] { --hud-accent: #8df2c2; --groove: #0c1012; --bark-bg: #20262b; --soft: #b4c4c0; --bad: #e8604a; --card: #2d373c; --card-ready: #35534d; --card-hover: #437064; --good: #58d69c; }
+.hud-keep[data-race='undead'] { padding: .8rem 1.3rem 1rem 2.3rem; }
+#hud .hud-muster[data-race='undead'] { padding-right: 1.6rem; }
+.hud-lord[data-race='undead'] { padding: .9rem 1.1rem .7rem 2.2rem; }
 .hud-foe[data-race='undead'] { padding: .8rem 2.3rem 1rem 1.1rem; gap: 1.7rem; }
 [data-race='undead'] .foe-face { width: 4.4rem; height: 5.4rem; padding: .35rem; border-radius: 0; clip-path: polygon(28% 0, 72% 0, 100% 28%, 80% 100%, 20% 100%, 0 28%); }
 [data-race='undead'] .foe-face canvas { height: 100%; object-fit: cover; border-radius: 0; background: #2f4a45; clip-path: inherit; }
@@ -465,7 +469,10 @@ h3 { font-size: 2rem; }
 [data-race='undead'] .timeline-node.launched { background: #5d6765; }
 
 /* the Grudge Hold: forged iron, hot runes */
-#hud [data-race='dwarf'] { --hud-accent: #ffb469; --groove: #120e0c; --bark-bg: #2b2624; --soft: #d3c2b0; --bad: #ff5630; }
+#hud [data-race='dwarf'] { --hud-accent: #ffb469; --groove: #120e0c; --bark-bg: #2b2624; --soft: #d3c2b0; --bad: #ff5630; --card: #40342c; --card-ready: #66472f; --card-hover: #8a5c36; --good: #8fbf5a; }
+.hud-keep[data-race='dwarf'] { padding: .6rem 1.2rem 1.5rem 3.2rem; }
+#hud .hud-muster[data-race='dwarf'] { padding: 1.5rem 3rem .5rem .9rem; }
+.hud-lord[data-race='dwarf'] { padding: 1.5rem 1.1rem .6rem 3.1rem; }
 .hud-foe[data-race='dwarf'] { padding: .6rem 3.2rem 1.5rem 1.2rem; }
 [data-race='dwarf'] .foe-face { width: 4.8rem; height: 4.8rem; padding: .35rem; border-radius: 0; clip-path: polygon(20% 0, 80% 0, 80% 9%, 91% 9%, 91% 20%, 100% 20%, 100% 80%, 91% 80%, 91% 91%, 80% 91%, 80% 100%, 20% 100%, 20% 91%, 9% 91%, 9% 80%, 0 80%, 0 20%, 9% 20%, 9% 9%, 20% 9%); }
 [data-race='dwarf'] .foe-face canvas { border-radius: 0; background: #6a4a35; clip-path: inherit; }
@@ -479,7 +486,10 @@ h3 { font-size: 2rem; }
 [data-race='dwarf'] .persona-row { height: 1rem; margin-top: .3rem; }
 
 /* the Lily Kingdom: a pennon on a striped lance */
-#hud [data-race='lily'] { --hud-accent: #ffe2a0; --groove: #3d0d16; --bark-bg: #74202c; --soft: #f0cfc4; --bad: #ff7a4a; }
+#hud [data-race='lily'] { --hud-accent: #ffe2a0; --groove: #3d0d16; --bark-bg: #74202c; --soft: #f0cfc4; --bad: #ff7a4a; --card: #571722; --card-ready: #96394a; --card-hover: #b34d5c; --good: #a9cf6a; }
+.hud-keep[data-race='lily'] { padding: 1.2rem 1.6rem .7rem 2.2rem; }
+#hud .hud-muster[data-race='lily'] { padding: 1.2rem 1.9rem .6rem 1.7rem; }
+.hud-lord[data-race='lily'] { padding: 1.2rem 1.5rem .6rem 2.1rem; }
 .hud-foe[data-race='lily'] { padding: 1.2rem 2.2rem .7rem 1.6rem; }
 [data-race='lily'] .foe-face { width: 4.8rem; height: 4.8rem; padding: .35rem; border-radius: 0; --lobe: #000 96%, transparent;
   -webkit-mask: radial-gradient(circle 1.45rem at 50% 1.45rem, var(--lobe)), radial-gradient(circle 1.45rem at 50% 3.35rem, var(--lobe)), radial-gradient(circle 1.45rem at 1.45rem 50%, var(--lobe)), radial-gradient(circle 1.45rem at 3.35rem 50%, var(--lobe));
@@ -494,5 +504,20 @@ h3 { font-size: 2rem; }
 [data-race='lily'] .timeline-node.launched { background: #a56a68; }
 [data-race='undead'] .timeline-node.telegraphed, [data-race='dwarf'] .timeline-node.telegraphed, [data-race='lily'] .timeline-node.telegraphed { background: var(--bad); }
 [data-race='lily'] .persona-row { margin-top: .3rem; }
+:is([data-race='undead'], [data-race='dwarf'], [data-race='lily']) :is(.tool-btn, .spd-val) { height: 1.9rem; }
+:is([data-race='undead'], [data-race='dwarf'], [data-race='lily']) .tool-btn .ico { width: 1.4rem; height: 1.4rem; }
+:is([data-race='undead'], [data-race='dwarf'], [data-race='lily']) .hud-tools { width: 9rem; gap: .25rem; }
+:is([data-race='undead'], [data-race='dwarf'], [data-race='lily']) .castle-plan { width: 7.8rem; height: 4.8rem; }
+:is([data-race='undead'], [data-race='dwarf'], [data-race='lily']) .vital-row { height: 1.4rem; }
+:is([data-race='undead'], [data-race='dwarf'], [data-race='lily']) .lord-face { width: 4.2rem; height: 4.2rem; border-radius: 0; }
+:is([data-race='undead'], [data-race='dwarf'], [data-race='lily']) .lord-main { gap: .4rem; }
+[data-race='undead'] .lord-face { clip-path: polygon(28% 0, 72% 0, 100% 28%, 80% 100%, 20% 100%, 0 28%); }
+[data-race='undead'] .recruit-card { clip-path: polygon(8% 0, 92% 0, 100% 9%, 100% 100%, 0 100%, 0 9%); }
+[data-race='dwarf'] .lord-face, [data-race='dwarf'] .tool-btn { clip-path: polygon(12% 0, 88% 0, 88% 12%, 100% 12%, 100% 88%, 88% 88%, 88% 100%, 12% 100%, 12% 88%, 0 88%, 0 12%, 12% 12%); }
+[data-race='dwarf'] .recruit-card { height: 5rem; border-top: 2px solid #c9803f; }
+[data-race='dwarf'] .recruit-portrait { top: .8rem; width: 3.1rem; height: 3.1rem; margin-left: -1.55rem; }
+[data-race='lily'] .lord-face { border-radius: 50%; box-shadow: 0 0 0 .2rem #f3e8cf; }
+[data-race='lily'] .recruit-card { height: 5.2rem; border-bottom: 2px solid #d9a441; }
+[data-race='lily'] .recruit-portrait { top: .8rem; width: 3.3rem; height: 3.3rem; margin-left: -1.65rem; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

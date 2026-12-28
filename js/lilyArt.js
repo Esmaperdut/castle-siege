@@ -37,7 +37,7 @@ function face(ctx, x, y, hat, back) {
   ctx.fillStyle = A_INK; ctx.fillRect(3, -1.4, 1.5, 2.2); hat(); ctx.restore();
 }
 /** Great helm: flat top, gold cross over the slit. crest() is drawn behind it, standing on top. */
-function greatHelm(ctx, x, y, crest, metal = STEEL) {
+export function greatHelm(ctx, x, y, crest, metal = STEEL) {
   ctx.save(); ctx.translate(x, y); crest();
   const h = [-6, 5.4, -6.4, -5.6, -4.6, -7.8, 4.8, -7.8, 6.6, -5.4, 7.4, 1, 5.4, 6.2]; aFill(ctx, h, metal, 1.6); aHatch(ctx, h, -1.8, 1.4, 0.45);
   aFill(ctx, [0, -2.6, 7.2, -2.4, 7.3, -0.4, 0, -0.6], '#141216', 0.5); aFill(ctx, [2.6, -7.2, 4.4, -7.2, 4.6, 5.6, 2.8, 5.8], GOLD, 0.8); seg(ctx, 0, -3.3, 7, -3.1, 1.2, GOLD, 'butt');

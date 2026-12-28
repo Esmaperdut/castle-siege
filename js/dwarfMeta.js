@@ -6,6 +6,7 @@
 
 const F = 'dwarf';
 export const DWARF_UNIT_TYPES = {
+  dwarf_mason: { id: 'dwarf_mason', name: 'Hold Mason', faction: F, hitPhase: 0.48, baseScale: 1.0, barY: -30, barW: 16 }, // (garrison only)
   dwarf_warrior: { id: 'dwarf_warrior', name: 'Hold Warrior', faction: F, hitPhase: 0.50, baseScale: 1.0, barY: -30, barW: 16 },
   dwarf_gunner: { id: 'dwarf_gunner', name: 'Handgunner', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -30, barW: 16 },
   dwarf_hammer: { id: 'dwarf_hammer', name: 'Hammer Guard', faction: F, hitPhase: 0.52, baseScale: 1.12, barY: -34, barW: 18 },

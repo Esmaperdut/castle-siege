@@ -56,6 +56,12 @@ const RECRUIT = {
   defender_halberdier: 'recruitHalberd', defender_mason: 'recruitMason',
   defender_ork_night_goblin: 'shriek', defender_ork_forest_goblin: 'shriek', defender_ork_boyz: 'roar', defender_ork_savage: 'roar',
   defender_ork_black: 'roarBig', defender_ork_shaman: 'chant', defender_ork_troll: 'roarBig', defender_ork_giant: 'stomp', defender_ork_mason: 'recruitMason',
+  defender_undead_zombie: 'moan', defender_undead_skeleton: 'rattle', defender_undead_archer: 'rattle', defender_undead_swordsman: 'rattle',
+  defender_undead_wraith: 'moan', defender_undead_rider: 'moan', defender_undead_hulk: 'moan', defender_undead_gravedigger: 'recruitMason',
+  defender_dwarf_warrior: 'recruitShield', defender_dwarf_berserker: 'roar', defender_dwarf_gunner: 'recruitCrossbow', defender_dwarf_miner: 'recruitHalberd',
+  defender_dwarf_hammer: 'recruitHalberd', defender_dwarf_ancestor: 'stomp', defender_dwarf_mason: 'recruitMason',
+  defender_lily_peasant: 'recruitShield', defender_lily_footman: 'recruitShield', defender_lily_bowman: 'recruitBow', defender_lily_knight: 'recruitHalberd',
+  defender_lily_maiden: 'blessing', defender_lily_tourney: 'recruitHalberd', defender_lily_mason: 'recruitMason',
 };
 const HOST = { ork: 'Ork', undead: 'Undead', lily: 'Lily', dwarf: 'Dwarf' };
 const call = (when) => (sides, faction) => when + (HOST[faction] || 'Human');
@@ -107,7 +113,7 @@ export const CUES = {
   error: { s: () => 'no', k: 'own', gap: 0.35, far: 0 },
   uiClick: { s: () => 'ui', k: 'own', gap: 0.04, far: 0, ui: true },
   // alarms
-  defenderDeath: { s: (type) => (/^ork_/.test(type) ? fall('ork', type) : 'fallOurs'), gap: 0.25, far: 5 },
+  defenderDeath: { s: (type) => (/^(ork|undead|lily|dwarf)_/.test(type) ? fall(type.split('_')[0], type) || 'fallOurs' : 'fallOurs'), gap: 0.25, far: 5 },
   greatFall: { s: (fac, type) => GREAT[type], duck: [-5, 0.9], far: 3 },
   // the great moment of a warlord of the later armies: his whole meter, spent at once
   warlordPower: { s: (who) => `power${who[0].toUpperCase()}${who.slice(1)}`, gap: 2, duck: [-7, 1.6], far: 0 },

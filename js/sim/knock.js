@@ -12,11 +12,12 @@ const up = (d) => d && !d.remove && !d.dead && d.state !== 'death';
 const isInvader = (g, d) => d !== g.commander && d.postLayer === undefined;
 const throwTo = (g, who, dx, dy) => (g.knocks || (g.knocks = [])).push({ who, layer: who.layer, dx, dy, t: 0 });
 
-/** Throws defender `who` `push` px away from `from`. (The Commander stands: he is the player's own man.) */
+/** Throws `who`, a defender or an attacker, `push` px away from `from`. (The Commander stands: he is the player's own man.) */
 export function knockBack(g, from, who, push) {
   if (who === g.commander) return;
   const dx = who.x - from.x, dy = who.y - from.y, l = Math.hypot(dx, dy) || 1;
   throwTo(g, who, dx / l * push, dy / l * push);
+  if (isInvader(g, who)) g.knocks.at(-1).reels = true; // (his own blow is lost: it would hold him where he strikes from)
 }
 
 /** Those who stand where `u` comes down, friend or foe: it lands with force, and they are thrown clear. */
@@ -67,6 +68,7 @@ export function stepKnocks(g, dt) {
     const x = d.x + k.dx * v, y = d.y + k.dy * v;
     if (isInvader(g, d)) {
       d._held = false;
+      if (k.reels && d.attacking) endAttack(d);
       if (crowdMayPlace(g, d, x, y)) { d.x = x; d.y = y; } else if (crowdMayPlace(g, d, x, d.y)) d.x = x; else if (crowdMayPlace(g, d, d.x, y)) d.y = y;
       continue;
     }

@@ -7,7 +7,7 @@
 
 import { drawAnyPortrait, drawAnyUnit } from './artStyle.js';
 import { wearBlue } from './woodcutArt.js';
-import { isGarrisonOrk } from './orkGarrison.js';
+import { isHost } from './garrisons.js';
 import { DEFENDERS, garrisonOf, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE, realSeconds, GAME_SPEEDS } from './config.js';
 import { fmtClock, fmtGold, clamp } from './utils.js';
 import { plateSvg, foeSkin, WARLORD_FACE } from './hudThemes.js';
@@ -23,7 +23,7 @@ const SIDE_WORD = { N: 'north', S: 'south', W: 'west', E: 'east' };
 
 // each panel's size in px of a 1280 px wide frame (the CSS sizes them alike, in em)
 const PANELS = { foe: [322, 72], keep: [300, 72], muster: [470, 62], lord: [312, 62] };
-const PANELS_OF = { ork: { ...PANELS, muster: [474, 74] } }; // (nine to recruit: taller, narrower cards)
+const PANELS_HOST = { ...PANELS, muster: [474, 74] }; // (seven to nine to recruit: taller, narrower cards)
 
 const icon = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${d}"/></svg>`;
 const ICONS = {
@@ -58,7 +58,7 @@ export function paintPortraitCanvas(cv, type, size = 34) {
   const cx = cv.getContext('2d');
   cx.scale(dpr, dpr);
   drawAnyPortrait(cx, type, size / 2, size / 2, size);
-  if (isGarrisonOrk(type)) wearBlue(cx, cv);
+  if (isHost(type)) wearBlue(cx, cv, type);
 }
 
 /**
@@ -83,7 +83,7 @@ export function paintFigureCanvas(cv, type, w, h) {
   cx.imageSmoothingQuality = 'high';
   cx.scale(k, k);
   cx.drawImage(big, w / 2 - mid * s, h - 0.5 - (foot + 1) * s, R * 2 * s, R * 2 * s);
-  if (isGarrisonOrk(type)) wearBlue(cx, cv);
+  if (isHost(type)) wearBlue(cx, cv, type);
 }
 
 function button(cls, html, title, onClick) {
@@ -295,7 +295,7 @@ function dress(g) {
   if (refs.race !== race.id) { refs.race = race.id; refs.buildCards(race.order); }
   // nobody comes from the south, and they come in all along the top: every panel goes to the bottom
   rootEl.classList.toggle('north-only', g.castle.approachRoads.every((r) => r.side === 'N'));
-  for (const [id, [w, h]] of Object.entries(PANELS_OF[race.id] || PANELS)) {
+  for (const [id, [w, h]] of Object.entries(race.id === 'human' ? PANELS : PANELS_HOST)) {
     const skin = id === 'foe' ? foeSkin(g.faction, race.id) : race.id; // (his panel is his own army's)
     refs.panels[id].el.dataset.race = skin;
     refs.panels[id].plate.innerHTML = plateSvg(skin, id, w, h);

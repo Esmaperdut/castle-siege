@@ -8,7 +8,9 @@ import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
 import { newPostNear } from './defenders.js';
 import { toppleOnFoes } from './garrisonOrks.js';
-import { isGarrisonOrk, orkOf } from '../orkGarrison.js';
+import { fallsToBones, burstOpen } from './garrisonHosts.js';
+import { raiseDefender } from './defenders.js';
+import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
 import {
   nid, sfxAt, getSegment, getSlot, getInvader, engineOnBreach,
@@ -17,8 +19,8 @@ import {
 } from './state.js';
 import { dropIntoBreach } from './movement.js';
 
-const PROJ_SPEED = { bomb: 95, shot: 820, ball: 460, arrow: 430, bolt: 540, oil: 250, greenbolt: 300, gravearrow: 400 };
-export const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, greenbolt: 0.42, gravearrow: 0.28 };
+const PROJ_SPEED = { bomb: 95, shot: 820, ball: 460, arrow: 430, bolt: 540, oil: 250, powder: 230, greenbolt: 300, gravearrow: 400 };
+export const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, powder: 0.55, greenbolt: 0.42, gravearrow: 0.28 };
 
 // =====================================================================
 //  attack-cycle helpers (exact hitPhase sync)
@@ -174,6 +176,7 @@ export function projectileImpact(g, p) {
     return;
   }
 
+  if (p.kind === 'powder') { powderBurst(g, p); return; }
   if (p.kind === 'ball' || p.kind === 'keg') { blastWall(g, p); return; }
 
   // arrows loosed at a wooden gate thud into its timbers
@@ -216,7 +219,7 @@ export function projectileImpact(g, p) {
       t.poisonT = Math.max(t.poisonT || 0, p.poison.dur);
       t.poisonDps = p.poison.dps;
     }
-    if (p.chill && p.faction === 'invader') {
+    if (p.chill && p.targetKind !== 'siege') {
       t.chillT = Math.max(t.chillT || 0, p.chill.dur);
       t.chillMul = p.chill.mul;
     }
@@ -229,6 +232,21 @@ export function projectileImpact(g, p) {
     emitBurst(g.fx, p.ex, p.ey - 8, { count: 5, kind: 'spark', color: mult > 1 ? '#fff3b0' : '#e8dcc0', speed: 90, life: 0.25, size: 1.8 });
   } else {
     emitBurst(g.fx, p.ex, p.ey, { count: 4, kind: 'dust', color: '#c9bb99', speed: 50, life: 0.3, size: 2, gravity: 80 });
+  }
+}
+
+/** A Powder Miner's keg: all of it on every enemy in it, twice on engines. */
+function powderBurst(g, p) {
+  const r = p.splash;
+  emitRing(g.fx, p.ex, p.ey, { r0: 6, r1: r, life: 0.4, color: 'rgba(255, 170, 60, 0.95)', width: 4 });
+  emitBurst(g.fx, p.ex, p.ey, { count: 14, kind: 'ember', color: '#ffb43c', speed: 130, life: 0.45, size: 2.6, gravity: 90 });
+  emitBurst(g.fx, p.ex, p.ey, { count: 8, kind: 'smoke', color: '#6b5a45', speed: 45, life: 0.9, size: 5, gravity: -10 });
+  sfxAt(g, { x: p.ex, y: p.ey }, 'bombBurst');
+  g.invaderGrid.forEachInRadius(p.ex, p.ey, r, (inv) => { if (!inv.insideTower && inv.layer !== 2) damageInvader(g, inv, p.dmg, 'oil', p.auraBonus); });
+  for (const s of g.sieges) {
+    if (s.state === 'destroyed' || s.remove) continue;
+    const at = siegeStrikePoint(s);
+    if (dist(p.ex, p.ey, at.x, at.y) <= r || dist(p.ex, p.ey, s.x, s.y) <= r) damageSiege(g, s, p.dmg * (s.kind === 'cannon' ? 1 : 2), 'oil', p.auraBonus);
   }
 }
 
@@ -267,15 +285,17 @@ export function applyDamage(g, target, amount, sourceType, auraBonus = false) {
 /** What defender `type` shoots ('arrow', 'bolt', 'greenbolt'); undefined for blades, and for anyone else. */
 export const shotOf = (type) => (DEFENDERS[type] ? DEFENDERS[type].proj : undefined);
 
+const isArrow = (shot) => shot === 'arrow' || shot === 'gravearrow';
+
 /** Black Ork plate: arrows glance off, blades bite less; bolts and oil ignore it. */
 function armorMul(cfg, sourceType) {
   // Shroud Reapers: arrows AND bolts pass through
   const shot = shotOf(sourceType);
-  if (cfg.ethereal && (shot === 'arrow' || shot === 'bolt')) return 1 - cfg.ethereal;
+  if (cfg.ethereal && (isArrow(shot) || shot === 'bolt')) return 1 - cfg.ethereal;
   const a = cfg.armor;
   if (!a || !sourceType) return 1;
-  if (sourceType === 'oil' || shot === 'bolt' || shot === 'greenbolt') return 1;
-  if (shot === 'arrow') return 1 - a.arrow;
+  if (sourceType === 'oil' || shot === 'bolt' || shot === 'greenbolt' || shot === 'shot') return 1;
+  if (isArrow(shot)) return 1 - a.arrow;
   if (sourceType.indexOf('defender_') === 0) return 1 - a.melee;
   return 1;
 }
@@ -412,23 +432,32 @@ export function damageDefender(g, d, amount, sourceType = null) {
     dmg *= (1 - d.cfg.arrowResist);
   }
   if (d.cfg && d.cfg.armor && srcCfg) dmg *= 1 - (!srcCfg.proj ? d.cfg.armor.melee : srcCfg.proj === 'arrow' ? d.cfg.armor.arrow : 0);
+  if (d.cfg && d.cfg.ethereal && srcCfg && isArrow(srcCfg.proj)) dmg *= 1 - d.cfg.ethereal; // (a Reaper: they pass through)
   if (d.cfg && d.cfg.ranged && d.onTower && d.layer === 1 && srcCfg && srcCfg.proj) {
     dmg *= (1 - TOWER_RANGED_COVER);
   }
   // Morale rule: up to +MORALE.dmg as the castle is lost (the applied morale eases one step per MORALE.stepS)
   if (g.rules && g.rules.morale && g.moraleMax) dmg *= 1 + MORALE.dmg * (1 - g.moraleShown / g.moraleMax);
+  if (d.ward > 0) { // a Maiden's blessing takes the blow first
+    const took = Math.min(d.ward, dmg);
+    d.ward -= took;
+    dmg -= took;
+    if (!(dmg > 0)) return;
+  }
   d.hp -= dmg;
   d.flash = 1;
   if (d.hp <= 0) {
+    if (fallsToBones(g, d)) return; // (a skeleton, the first time)
     d.state = 'death';
     d.deathT = 0;
     d.attacking = false;
     d.buffed = false;
     g.stats.defendersLost++;
     g.posts = g.posts.filter((p) => p.ownerId !== d.id);
-    emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: isGarrisonOrk(d.type) ? '#4f6a1e' : '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });
-    sfxAt(g, d, 'defenderDeath', orkOf(d.type));
+    emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: /^(ork|undead)_/.test(artOf(d.type)) ? '#4f6a1e' : '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });
+    sfxAt(g, d, 'defenderDeath', artOf(d.type));
     if (d.cfg.topple) toppleOnFoes(g, d);
+    if (d.cfg.burst) burstOpen(g, d, raiseDefender);
     if (g.events) g.events.emit('defenderDeath', { d, sourceType });
   }
 }
@@ -454,7 +483,7 @@ export function damageCommander(g, amount) {
 export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) {
   if (s.state === 'destroyed' || s.remove) return;
   const resist = s.arrowResist !== undefined ? s.arrowResist : SIEGE[s.kind].arrowResist;
-  if (resist && (shotOf(sourceType) === 'arrow' || sourceType === 'invader_archer')) {
+  if (resist && (isArrow(shotOf(sourceType)) || sourceType === 'invader_archer')) {
     amount *= (1 - resist);
   }
   g.stats.damageDealt += Math.min(Math.max(0, s.hp), Math.max(0, amount));
