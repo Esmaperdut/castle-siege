@@ -14,7 +14,7 @@ import { clamp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } fro
 import { emitBurst, emitPopup } from '../particles.js';
 import {
   nid, sfxAt, bark, getSegment, getSlot, getSiege, getRoad, resolveRoad,
-  registerInvader, setFacing,
+  registerInvader, setFacing, getInvader,
   nearestLiveKeep, reachBonus, noteMeleeHit,
 } from './state.js';
 import {
@@ -23,12 +23,13 @@ import {
   layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo, layer1FlowTo, breachDescent,
   nearestStairTop, stepDescent, wallStandPoint, wayToWall, crowdDepth, wallStrikeReach, nearestSegmentTo,
   wallFaceDist, wallStrikePoint, courtSide, blockingInnerGate, intactInnerGate,
-  onFallenWalk, dropIntoBreach,
+  onFallenWalk, dropIntoBreach, breachedSegs,
 } from './movement.js';
 import { inLineOfFire, unitHigh } from './lineOfFire.js';
 import {
   hasGridLOS, findGridPath, sampleFlow, getKeepFlow, getStairFlow, getSegmentFlow,
 } from './nav.js';
+import { worthClimbing } from './walkways.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   fireProjectile, applyDamage, damageSegment, damageKeep, finishInvaderDeath, stepFall,
@@ -38,9 +39,10 @@ import {
   giantRampartTarget, orkMeleeRange,
 } from './orks.js';
 import { updateBonePile } from './undead.js';
+import { mourn } from './funeral.js';
 import { flowToward } from './flow.js';
 import { ringHasRoom, ringRadius, takeRoom, leaveRoom } from './slots.js';
-import { wayToFoe, wayToPlace } from './crowd.js';
+import { wayToFoe, wayToPlace, wayToHold, wayInCost } from './crowd.js';
 import { UNDEAD_UNIT_TYPES } from '../undeadMeta.js';
 import { LILY_UNIT_TYPES } from '../lilyMeta.js';
 import { DWARF_UNIT_TYPES } from '../dwarfMeta.js';
@@ -359,17 +361,51 @@ export function invaderIsKeepRush(g, inv) {
 // climbing it, queued at its foot or walking to it. The rest keep to their own target, so a
 // ladder that docks no longer drags a whole gate mob off and back again when it falls.
 const ASCENT_WINDOW = 10;
-function ascentCap(s) {
-  const lift = s.kind === 'tower' ? (SIEGE.tower.capacity || 3) : (s.capacity || 2);
-  const dur = s.kind === 'tower' ? SIEGE.tower.stairClimb + SIEGE.tower.bridgeWalk : (s.climbDur || SIEGE.ladder.climbDur);
-  return Math.ceil(lift * ASCENT_WINDOW / dur);
+/** How many climb it at once, and how long each takes to the top. */
+const lifts = (s) => (s.kind === 'tower' ? SIEGE.tower.capacity || 3 : s.capacity || 2);
+const climbTime = (s) => (s.kind === 'tower' ? SIEGE.tower.stairClimb + SIEGE.tower.bridgeWalk : s.climbDur || SIEGE.ladder.climbDur);
+const ascentCap = (s) => Math.ceil(lifts(s) * ASCENT_WINDOW / climbTime(s));
+/** s between one man off the ground on this engine and the next. */
+const liftTime = (s) => climbTime(s) / lifts(s);
+/** s till `inv` is at the hold by way of engine `s`: the walk to it, those before him there, the climb, and on from the top. */
+function timeUp(g, inv, s, walk, before) {
+  const slot = getSlot(g, s.slotId), k = invKeep(g, inv), v = Math.max(20, inv.speed);
+  return walk / v + before * liftTime(s) + climbTime(s) + rectDist(slot.rampartPt.x, slot.rampartPt.y, k) * 1.3 / v;
 }
+/** ... and by the gaps on foot. */
+const timeIn = (g, inv) => (g.breached.size && !intactInnerGate(g) ? wayInCost(g, inv, invKeep(g, inv)) / Math.max(20, inv.speed) : Infinity);
+
+/** To the gaps, on foot: his wall is the nearest that is down. */
+function takeGap(g, inv) {
+  let best = null, bd = Infinity;
+  for (const q of breachedSegs(g)) { const d = q.inner ? Infinity : rectDist(inv.x, inv.y, q); if (d < bd) { bd = d; best = q; } }
+  if (!best) return false;
+  inv.segId = best.id; inv._navPath = null; inv.ladderId = null; inv.waitClimb = false; inv.seekCd = 8;
+  return true;
+}
+
+const SOONER = 2; // s another way must save to leave the queue he is in
+/** One waiting at an engine's foot, once a second: is there a sooner way by now? Then he leaves for it. */
+function leavesQueue(g, inv, s) {
+  if (g.time < (inv._thinkT ?? 0)) return false;
+  inv._thinkT = g.time + 1;
+  const here = timeUp(g, inv, s, 0, Math.max(0, lineAt(g, s).indexOf(inv.id)) + s.climberIds.length * 0.5);
+  if (timeIn(g, inv) + SOONER < here) return takeGap(g, inv);
+  const other = inv.role === 'archer' ? null : findClimbableAscent(g, inv, null, ASCENT_RADIUS, s.id);
+  if (!other) return false;
+  const p = getSlot(g, other.slotId).groundPt;
+  if (timeUp(g, inv, other, dist(inv.x, inv.y, p.x, p.y), ascentTakers(g).get(other.id) || 0) + SOONER >= here) return false;
+  inv.ladderId = null; inv.waitClimb = false; inv._thinkT = g.time + 5;
+  takeAscent(g, inv, other);
+  return true;
+}
+
 const ASCENT_RADIUS = 260; // how far a wall attacker looks for a docked ladder or tower
 const isStriking = (u) => u.attacking && u.dbg === 'hack';
 // wall attackers not striking (waiting, back row, walking up): first in line for a ladder
 const FREE_DBG = new Set(['hack-wait', 'stand-walk', 'gate-approach']);
-function climbableNow(s) {
-  if (s.remove || s.state !== 'docked') return false;
+function climbableNow(g, s) {
+  if (s.remove || s.state !== 'docked' || !worthClimbing(g, getSlot(g, s.slotId))) return false;
   return s.kind === 'ladder' || (s.kind === 'tower' && s.phase >= 1 && s.squadLeft <= 0);
 }
 /**
@@ -382,32 +418,29 @@ function ascentTakers(g) {
   const m = new Map();
   const free = new Map();
   const feet = [];
+  const able = []; // those who might climb and have not chosen yet
   for (const s of g.sieges) {
-    if (!climbableNow(s)) continue;
+    if (!climbableNow(g, s)) continue;
     const slot = getSlot(g, s.slotId);
-    if (slot) feet.push({ id: s.id, x: slot.groundPt.x, y: slot.groundPt.y });
+    if (slot) feet.push({ id: s.id, x: slot.groundPt.x, y: slot.groundPt.y, cap: ascentCap(s) });
   }
   for (const u of g.invaders) {
     if (u.state === 'death' || u.remove || u.layer !== 0) continue;
-    const id = u.ladderId ?? (g.time - (u._ascentAt ?? -9) < 0.25 ? u.ascentId : null);
-    if (id != null) { m.set(id, (m.get(id) || 0) + 1); continue; }
-    if (!FREE_DBG.has(u.dbg) || u.role === 'archer' || (u.cfg && u.cfg.noClimb) || u.inCourt) continue;
-    for (const f of feet) {
-      if (dist(u.x, u.y, f.x, f.y) <= ASCENT_RADIUS) free.set(f.id, (free.get(f.id) || 0) + 1);
+    const taking = g.time - (u._ascentAt ?? -9) < 0.25;
+    const id = u.ladderId ?? (taking ? u.ascentId : null);
+    if (id != null) m.set(id, (m.get(id) || 0) + 1);
+    if (!feet.length || u.role === 'archer' || (u.cfg && u.cfg.noClimb) || u.inCourt) continue;
+    const idle = FREE_DBG.has(u.dbg);
+    if (id == null && idle) {
+      for (const f of feet) if (dist(u.x, u.y, f.x, f.y) <= ASCENT_RADIUS) free.set(f.id, (free.get(f.id) || 0) + 1);
     }
+    if (u.entered && !u.ladderId && !taking && (idle || u.dbg === 'hack')) able.push(u);
   }
   m.free = free;
   m.near = new Map();
   for (const f of feet) {
-    const left = ascentCap(g.sieges.find((s) => s.id === f.id)) - (m.get(f.id) || 0);
-    const off = [];
-    for (const u of g.invaders) {
-      if (u.state === 'death' || u.remove || u.layer !== 0 || !u.entered || u.inCourt || u.role === 'archer' || (u.cfg && u.cfg.noClimb)) continue;
-      if (u.ladderId || g.time - (u._ascentAt ?? -9) < 0.25 || !(FREE_DBG.has(u.dbg) || u.dbg === 'hack')) continue;
-      off.push(dist(u.x, u.y, f.x, f.y));
-    }
-    off.sort((a, b) => a - b);
-    m.near.set(f.id, left <= 0 ? 0 : off.length > left ? off[left - 1] + 1 : Infinity);
+    const left = f.cap - (m.get(f.id) || 0);
+    m.near.set(f.id, left <= 0 ? 0 : able.length > left ? able.map((u) => dist(u.x, u.y, f.x, f.y)).sort((a, b) => a - b)[left - 1] + 1 : Infinity);
   }
   g._takers = m;
   g._takersAt = g.time;
@@ -426,7 +459,7 @@ function takeAscent(g, inv, s) {
   inv._ascentAt = g.time;
 }
 
-function findClimbableAscent(g, inv, seg, radius = 180) {
+function findClimbableAscent(g, inv, seg, radius = 180, not = null) {
   if (inv.cfg && inv.cfg.noClimb) return null;
   const takers = ascentTakers(g);
   // one striking its wall goes last: only where the free attackers near the foot can't fill it
@@ -435,7 +468,7 @@ function findClimbableAscent(g, inv, seg, radius = 180) {
   let best = null;
   let bestScore = Infinity;
   for (const s of g.sieges) {
-    if (!climbableNow(s)) continue;
+    if (s.id === not || !climbableNow(g, s)) continue;
     const isBridge = s.kind === 'tower';
     const slot = getSlot(g, s.slotId);
     if (!slot) continue;
@@ -449,7 +482,7 @@ function findClimbableAscent(g, inv, seg, radius = 180) {
     if (walk.ok) dd = walk.dist;
     if (dd > radius) continue;
     // nearer, at its own wall, a bridge, and with fewer already making for it
-    const score = dd - (seg && s.segId === seg.id ? 90 : 0) - (isBridge ? 20 : 0) + n * 25;
+    const score = dd - (seg && s.segId === seg.id ? 90 : 0) - (isBridge ? 20 : 0) + n * liftTime(s) * inv.speed;
     if (score < bestScore) { bestScore = score; best = s; }
   }
   return best;
@@ -463,6 +496,12 @@ export function startClimb(g, inv, ladder) {
   inv.insideTower = ladder.kind === 'tower';
   inv.attacking = false;
   ladder.climberIds.push(inv.id);
+}
+
+/** Those waiting at an engine's foot, first come first. */
+export function lineAt(g, s) {
+  s.line = (s.line || []).filter((id) => { const u = getInvader(g, id); return u && u.state !== 'death' && !u.remove && u.ladderId === s.id && u.waitClimb; });
+  return s.line;
 }
 
 function ladderQueueSpot(g, ladder, inv) {
@@ -483,11 +522,13 @@ function joinOrQueueLadder(g, inv, ladder, dt) {
   const slot = getSlot(g, ladder.slotId);
   const gp = slot ? slot.groundPt : { x: ladder.x, y: ladder.y };
   if (dist(inv.x, inv.y, gp.x, gp.y) >= 30) return false;
-  const cap = ladder.kind === 'tower' ? (SIEGE.tower.capacity || 3) : (ladder.capacity || 2);
-  if (ladder.climberIds.length < cap) {
+  const cap = lifts(ladder);
+  const line = lineAt(g, ladder);
+  if (ladder.climberIds.length < cap && !line.length) {
     startClimb(g, inv, ladder);
     return true;
   }
+  line.push(inv.id);
   inv.dbg = 'ladder-queue';
   inv.ladderId = ladder.id;
   inv.waitClimb = true;
@@ -534,6 +575,20 @@ function invKeepFlow(g, inv) {
   // still outside with its own wall standing: any way to the hold, else the inner gate
   if (sampleFlow(g.nav.invGround, kf, inv.x, inv.y, inv).ok) return kf;
   return getSegmentFlow(g, ig.id) || kf;
+}
+
+const AT_GAP = 40; // px from a gap: in the crowd going in by it
+/**
+ * On by the way in (`kf`, the flow to the hold): near the castle down the crowd map of it, so
+ * round those who stand there busy with a wall or a foe, or by a gap less crowded.
+ */
+function walkIn(g, inv, kf, dt) {
+  const k = invKeep(g, inv);
+  const toHold = invKeepFlow(g, inv) === (g.keeps.length <= 1 ? getKeepFlow(g) : getKeepFlow(g, k)); // (not to an inner gate still shut)
+  let way = toHold && !inv.viaBreach ? wayToHold(g, inv, k) : null; // (one who was in already and stepped back onto a gap: straight in again)
+  // (once at a gap he is in it with the rest: round those before him, but never back out for another)
+  if (way && way.x * kf.vx + way.y * kf.vy < 0 && breachedSegs(g).some((s) => rectDist(inv.x, inv.y, s) < AT_GAP)) way = null;
+  invaderSteer(g, inv, way ? way.x : kf.vx, way ? way.y : kf.vy, inv.speed, dt);
 }
 
 function keepGoal(g, inv) {
@@ -918,6 +973,16 @@ function shootWoodenGate(g, inv, dt, approach = true) {
   return true;
 }
 
+/** One up on a wall-walk with no stair left to it: down the rubble at its nearest broken end. */
+function downTheRubble(g, inv, speed, dt) {
+  if (!g.breached.size) return false;
+  g.nav.ensureBuilt(g);
+  if (sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv).ok || !breachDescent(g, inv, speed, dt)) return false;
+  endAttack(inv);
+  tickLocomotion(inv, dt, true, speed);
+  return true;
+}
+
 function updateArcher(g, inv, dt) {
   const c = g.commander;
   const armed = !inv.cfg.bless; // (a Maiden keeps to the archers' line, and shoots nobody)
@@ -965,6 +1030,7 @@ function updateArcher(g, inv, dt) {
       if (dd < minD) { minD = dd; targetPt = c; }
     }
     if (targetPt && minD > inv.cfg.range * 0.85) {
+      if (downTheRubble(g, inv, inv.speed, dt)) return;
       const stair = nearestStairTop(g, inv);
       if (stair) {
         const sd = dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y);
@@ -977,7 +1043,6 @@ function updateArcher(g, inv, dt) {
         }
         inv.dbg = 'archer-stair-walk';
         const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv);
-        if (!flow.ok && breachDescent(g, inv, inv.speed, dt)) { tickLocomotion(inv, dt, true, inv.speed); return; }
         if (sd > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
           layer1Steer(g, inv, flow.vx, flow.vy, inv.speed, dt);
         } else {
@@ -1122,7 +1187,7 @@ function updateArcher(g, inv, dt) {
       inv.holdX = inv.x; inv.holdY = inv.y;
       inv.dbg = 'archer-breach';
       // the hold's attackers packing the way in: stand a moment, then try again
-      invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt);
+      walkIn(g, inv, kf, dt);
       tickLocomotion(inv, dt, true, inv.speed);
       return;
     }
@@ -1186,6 +1251,7 @@ export function updateInvader(g, inv, dt) {
       inv.waitClimb = false;
       inv.dbg = 'rout';
       if (inv.layer === 1) {
+        if (downTheRubble(g, inv, inv.speed * 1.25, dt)) return;
         const stair = nearestStairTop(g, inv);
         if (stair && dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y) <= 14) {
           inv.descending = { top: stair.topPt, bot: stair.botPt, t: 0 };
@@ -1195,7 +1261,6 @@ export function updateInvader(g, inv, dt) {
         if (stair) {
           g.nav.ensureBuilt(g);
           const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv);
-          if (!flow.ok && breachDescent(g, inv, inv.speed * 1.25, dt)) { tickLocomotion(inv, dt, true, inv.speed * 1.25); return; }
           if (dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y) > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
             layer1Steer(g, inv, flow.vx, flow.vy, inv.speed * 1.25, dt);
           } else {
@@ -1239,22 +1304,27 @@ export function updateInvader(g, inv, dt) {
   if (!inv.entered && (inv.layer === 1 || isInsideNavBounds(inv.x, inv.y, 16))) inv.entered = true;
   if (isHorde(inv) && updateOrkTraits(g, inv, dt)) return;
   if (inv.cfg.bless && updateLilyTraits(g, inv, dt)) return;
+  if (inv.rite && mourn(g, inv, dt)) return;
 
 
   if (inv.ladderId) {
     const ladder = getSiege(g, inv.ladderId);
-    if (ladder && !ladder.remove && ladder.state !== 'destroyed') {
+    // (one still waiting for its turn leaves a ladder that has come to lead nowhere)
+    if (ladder && !ladder.remove && ladder.state !== 'destroyed' && !(inv.waitClimb && !worthClimbing(g, getSlot(g, ladder.slotId)))) {
       if (inv.waitClimb) {
         const slot = getSlot(g, ladder.slotId);
         const gp = slot ? slot.groundPt : { x: ladder.x, y: ladder.y };
-        const cap = ladder.kind === 'tower' ? (SIEGE.tower.capacity || 3) : (ladder.capacity || 2);
-        if (ladder.climberIds.length < cap && dist(inv.x, inv.y, gp.x, gp.y) < 36) {
+        const cap = lifts(ladder);
+        // (the first of those near enough to step onto it: one shut out further back holds nobody up)
+        const first = lineAt(g, ladder).find((id) => { const u = getInvader(g, id); return dist(u.x, u.y, gp.x, gp.y) < 36; }) === inv.id;
+        if (first && ladder.climberIds.length < cap && dist(inv.x, inv.y, gp.x, gp.y) < 36) {
           inv.waitClimb = false;
           inv._queueWalk = false;
           startClimb(g, inv, ladder);
         } else {
           // (its turn, and still a step off: up to the foot of it)
-          const turn = ladder.climberIds.length < cap;
+          if (leavesQueue(g, inv, ladder)) return;
+          const turn = first && ladder.climberIds.length < cap;
           const qSpot = turn ? gp : ladderQueueSpot(g, ladder, inv);
           const qd = dist(inv.x, inv.y, qSpot.x, qSpot.y);
           const wantWalk = turn || (inv._queueWalk ? qd > 5 : qd > 14);
@@ -1386,13 +1456,13 @@ export function updateInvader(g, inv, dt) {
         return;
       }
     }
+    if (downTheRubble(g, inv, inv.speed, dt)) return;
     const stair = nearestStairTop(g, inv);
     if (stair) {
       const dd = dist(inv.x, inv.y, stair.topPt.x, stair.topPt.y);
       inv.dbg = 'stair-walk';
       endAttack(inv);
       const flow = sampleFlow(g.nav.invL1, getStairFlow(g), inv.x, inv.y, inv);
-      if (!flow.ok && breachDescent(g, inv, inv.speed, dt)) { tickLocomotion(inv, dt, true, inv.speed); return; }
       if (dd > 18 && flow.ok && (flow.vx !== 0 || flow.vy !== 0)) {
         layer1Steer(g, inv, flow.vx, flow.vy, inv.speed, dt);
       } else {
@@ -1428,7 +1498,8 @@ export function updateInvader(g, inv, dt) {
       endAttack(inv);
       const kf = keepFlow || sampleFlow(g.nav.invGround, invKeepFlow(g, inv), inv.x, inv.y, inv);
       if (kf.ok && (kf.vx !== 0 || kf.vy !== 0)) {
-        invaderSteer(g, inv, kf.vx, kf.vy, inv.speed, dt);
+        if (!inv.viaBreach) inv.dbg = 'way-in'; // (else he keeps the errand he has inside)
+        walkIn(g, inv, kf, dt);
       } else {
         invaderNavigateTo(g, inv, seg.entryPoint.x, seg.entryPoint.y, inv.speed, dt);
       }
@@ -1572,6 +1643,12 @@ export function updateInvader(g, inv, dt) {
     ascent = null;
     inv.seekCd = Math.max(inv.seekCd || 0, 3);
     if (inv._ascentSeg && !g.breached.has(inv._ascentSeg)) { inv.segId = inv._ascentSeg; inv._navPath = null; return hackWall(g, inv, getSegment(g, inv.segId), dt, true); }
+  }
+  // by a gap, if that is the sooner way
+  if (ascent && g.breached.size && g.time >= (inv._thinkT ?? 0)) {
+    inv._thinkT = g.time + 1;
+    const p = getSlot(g, ascent.slotId).groundPt;
+    if (timeIn(g, inv) + SOONER < timeUp(g, inv, ascent, dist(inv.x, inv.y, p.x, p.y), Math.max(0, (ascentTakers(g).get(ascent.id) || 0) - 1)) && takeGap(g, inv)) return;
   }
   if (ascent) {
     if (joinOrQueueLadder(g, inv, ascent, dt)) return;

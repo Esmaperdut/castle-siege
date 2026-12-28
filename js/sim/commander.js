@@ -2,7 +2,8 @@
 // Player-controlled Commander movement, melee combat, respawn, and passive golden aura.
 
 import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf } from '../castles.js';
-import { isReachableGroundInvader } from './movement.js';
+import { isReachableGroundInvader, floorOf } from './movement.js';
+import { tickHold } from './holdGap.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, garrisonOf } from '../config.js';
 import { dist, dist2 } from '../utils.js';
@@ -99,7 +100,7 @@ export function updateCommander(g, dt) {
   if (mag > 0) {
     const nx = c.x + mx * speed * dt;
     const ny = c.y + my * speed * dt;
-    const res = resolveDefenderMovement(g.castle, c.x, c.y, c.layer, nx, ny, g.breached);
+    const res = resolveDefenderMovement(floorOf(g, c), c.x, c.y, c.layer, nx, ny, g.breached);
     const dx = res.x - c.x;
     const dy = res.y - c.y;
     c.x = res.x;
@@ -116,6 +117,7 @@ export function updateCommander(g, dt) {
     else if (vx > 10) setFacing(g, c, 1);
   }
 
+  tickHold(g);
   const target = findCommanderTarget(g);
   if (target) {
     if (target.x < c.x - 2) setFacing(g, c, -1);

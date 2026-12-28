@@ -210,7 +210,7 @@ export const ARMY_NAMES = { human: 'Human Host', ork: 'Ork Horde', undead: 'Unde
 export const WARLORD_FACE = {
   ironmaw: 'invader_knight', vesper: 'invader_archer',
   gorgrak: 'ork_black', skabnatch: 'ork_night_goblin', grubnak: 'ork_cave_goblin', ulka: 'ork_wolf_rider',
-  vaelith: 'undead_wraith',
+  vaelith: 'undead_wraith', tallow: 'undead_widow',
   valmont: 'lily_tourney', ysolde: 'lily_maiden', perrin: 'lily_pegasus',
   hargrim: 'dwarf_king', brunna: 'dwarf_gunner', skarn: 'dwarf_berserker',
 };

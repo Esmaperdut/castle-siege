@@ -66,7 +66,7 @@ export function inCourtyard(g, x, y) {
 export function isInBreachGap(g, x, y, pad = 2) {
   if (!g.breached || g.breached.size === 0) return false;
   for (const seg of breachedSegs(g)) {
-    if (pointInRectPad(x, y, seg, pad)) return true;
+    if (pointInRectPad(x, y, seg, pad) || (seg.corner && inBreachCut(seg, x, y, pad))) return true;
   }
   return false;
 }
@@ -77,16 +77,17 @@ export function breachedSegs(g) {
   if (c && c.tick === g.tick && c.size === g.breached.size && c.time === g.time) return c.list;
   const list = [];
   for (const id of g.breached) { const seg = getSegment(g, id); if (seg) list.push(seg); }
-  g._breachSegs = { tick: g.tick, time: g.time, size: g.breached.size, list };
+  g._breachSegs = { tick: g.tick, time: g.time, size: g.breached.size, list, boxes: null };
   return list;
 }
 
 /** Extended breach corridor piercing the padded exterior/interior wall aprons. */
 export function isInBreachPass(g, x, y) {
   if (!g.breached || g.breached.size === 0) return false;
-  const segs = breachedSegs(g);
-  for (let i = 0; i < segs.length; i++) {
-    const p = breachPassBox(g, segs[i]);
+  const segs = breachedSegs(g), at = g._breachSegs;
+  const boxes = at.boxes || (at.boxes = segs.map((s) => breachPassBox(g, s)));
+  for (let i = 0; i < boxes.length; i++) {
+    const p = boxes[i];
     if (x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1) return true;
   }
   return false;
@@ -96,7 +97,7 @@ const _passBox = new WeakMap();
 /** A breached segment's pass corridor as a box (fixed by the castle's geometry: worked out once). */
 function breachPassBox(g, seg) {
   let p = _passBox.get(seg);
-  if (p) return p;
+  if (p && !seg.ins) return p;
   const [a, b] = breachInsets(seg); // the opening the art draws, between its two stubs
   if (seg.approachDir === 'up') {
     p = { x0: seg.x + a, x1: seg.x + seg.w - b, y0: seg.y - 12, y1: seg.y + seg.h + WALL_FACE_H + 8 };
@@ -109,6 +110,20 @@ function breachPassBox(g, seg) {
   return p;
 }
 
+/** The castle as `u`'s feet know it: to the Commander the floor of every gap, out to the wall's outer face, is floor too. */
+export function floorOf(g, u) {
+  if (u !== g.commander || !g.breached || !g.breached.size) return g.castle;
+  const c = g._floor;
+  if (c && c.tick === g.tick && c.size === g.breached.size) return c.castle;
+  const gaps = breachedSegs(g).filter((s) => !s.inner && !s.corner).map((s) => {
+    const p = breachPassBox(g, s), d = s.approachDir;
+    const x0 = d === 'right' ? s.x : p.x0, x1 = d === 'left' ? s.x + s.w : p.x1, y0 = d === 'down' ? s.y : p.y0, y1 = d === 'up' ? s.y + s.h : p.y1;
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  });
+  g._floor = { tick: g.tick, size: g.breached.size, castle: Object.assign(Object.create(g.castle), { gaps }) };
+  return g._floor.castle;
+}
+
 export function isReachableGroundInvader(g, x, y) {
   return inCourtyard(g, x, y) || isInBreachGap(g, x, y, 2);
 }
@@ -117,14 +132,17 @@ export function isReachableGroundInvader(g, x, y) {
 export function pointInCliffs(castle, x, y, pad = 0) {
   const cliffs = castle.cliffs;
   if (!cliffs || !cliffs.length) return false;
-  for (let i = 0; i < cliffs.length; i++) {
-    const r = cliffs[i];
-    if (x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad) {
-      return true;
-    }
+  if (cliffs !== flat.of) { // (asked thousands of times a step: plain numbers in a row are read far faster)
+    flat.of = cliffs;
+    flat.box = Float64Array.from(cliffs.flatMap((r) => [r.x, r.x + r.w, r.y, r.y + r.h]));
+  }
+  const b = flat.box;
+  for (let i = 0; i < b.length; i += 4) {
+    if (x >= b[i] - pad && x <= b[i + 1] + pad && y >= b[i + 2] - pad && y <= b[i + 3] + pad) return true;
   }
   return false;
 }
+const flat = { of: null, box: null }; // the cliffs last asked about, as x0, x1, y0, y1
 
 /** Moves any entity (no facing bookkeeping). Returns true when the goal is reached. */
 export function moveEntity(e, tx, ty, speed, dt) {
@@ -187,17 +205,18 @@ function outerWallGroundSolid(c, x, y) {
 //  (the citadel yard) off from the rest of the courtyard. Defenders pass it freely; invaders
 //  must break it, or come over the walls.
 // ---------------------------------------------------------------------
+const innerGates = (g) => g._innerGates || (g._innerGates = g.castle.segments.filter((s) => s.inner));
 /** The first inner gate still standing, or null (also null on castles without an inner ward). */
 export function intactInnerGate(g) {
   if (!g.castle.innerWard) return null;
-  for (const s of g.castle.segments) if (s.inner && !g.breached.has(s.id)) return s;
+  for (const s of innerGates(g)) if (!g.breached.has(s.id)) return s;
   return null;
 }
 /** True inside a standing inner gate (solid for invaders). */
 export function innerGateSolid(g, x, y, pad = 0) {
   if (!g.castle.innerWard) return false;
-  for (const s of g.castle.segments) {
-    if (!s.inner || g.breached.has(s.id)) continue;
+  for (const s of innerGates(g)) {
+    if (g.breached.has(s.id)) continue;
     if (x >= s.x - pad && x <= s.x + s.w + pad && y >= s.y - pad && y <= s.y + s.h + pad) return true;
   }
   return false;
@@ -208,7 +227,7 @@ export function courtSide(g, x, y) {
   const w = g.castle.innerWard;
   if (!w || !intactInnerGate(g)) return 1;
   if (innerGateSolid(g, x, y, 0)) return 2;
-  return x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h ? 2 : 1;
+  return (x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h) || g.castle.courtyardRects.some((r) => r.ward && pointInRectPad(x, y, r, 0)) ? 2 : 1;
 }
 /** The standing inner gate between a courtyard point and the inner ward, if any. */
 export function blockingInnerGate(g, x, y) {
@@ -922,21 +941,22 @@ export function layer1FlowTo(g, u, tx, ty, speed, dt) {
   return true;
 }
 
-/**
- * An attacker on a stretch of wall-walk that breaches have cut off from every
- * staircase climbs down the rubble of the nearest breach it can reach. Returns true while
- * it is handling the unit (walking to the broken end, or starting down).
- */
-export function breachDescent(g, inv, speed, dt) {
-  if (!g.breached || !g.breached.size) return false;
-  let best = null;
+/** The broken ends of the wall-walk at every breach, and where one who climbs down there lands (worked out anew when a wall changes). */
+function brokenEnds(g) {
+  if (g._ends && g._ends.version === g.nav.version) return g._ends.all;
+  const ends = [];
+  const gaps = [];
   for (const id of g.breached) {
-    const seg = getSegment(g, id);
-    if (!seg) continue;
-    const horiz = seg.approachDir === 'up' || seg.approachDir === 'down';
+    const seg = getSegment(g, id), c = seg && seg.corner;
+    // (a corner of the castle: the gap in each of its two walls, open at the end away from the corner)
+    if (c && c.joint) gaps.push({ seg: c.foot[0], horiz: true, ends: [-1] }, { seg: c.foot[1], horiz: true, ends: [1] });
+    else if (c) gaps.push({ seg: c.foot[0], horiz: true, ends: [c.w !== !!c.notch ? 1 : -1] }, { seg: c.foot[1], horiz: false, ends: [c.n !== !!c.notch ? 1 : -1] });
+    else if (seg) gaps.push({ seg, horiz: seg.approachDir === 'up' || seg.approachDir === 'down', ends: [-1, 1] });
+  }
+  for (const { seg, horiz, ends: at } of gaps) {
     const cx = seg.x + seg.w * 0.5;
     const cy = seg.y + seg.h * 0.5;
-    for (const sgn of [-1, 1]) {
+    for (const sgn of at) {
       // the broken end of the wall-walk: the walkable point nearest the gap on this side
       let end = null;
       let endD = Infinity;
@@ -963,10 +983,24 @@ export function breachDescent(g, inv, speed, dt) {
         if (!invaderSolidAt(g, lx, ly) && isInBreachGap(g, lx, ly)) land = { x: lx, y: ly };
       }
       if (!land) continue;
-      const f = flowToward(g, inv, end.x, end.y, 'inv1');
-      if (!f.ok) continue;
-      if (!best || f.dist < best.f.dist) best = { end, land, f };
+      ends.push({ end, land });
     }
+  }
+  g._ends = { version: g.nav.version, all: ends };
+  return ends;
+}
+
+/**
+ * An attacker on a stretch of wall-walk that breaches have cut off from every
+ * staircase climbs down the rubble of the nearest breach it can reach. Returns true while
+ * it is handling the unit (walking to the broken end, or starting down).
+ */
+export function breachDescent(g, inv, speed, dt) {
+  if (!g.breached || !g.breached.size) return false;
+  let best = null;
+  for (const { end, land } of brokenEnds(g)) {
+    const f = flowToward(g, inv, end.x, end.y, 'inv1');
+    if (f.ok && (!best || f.dist < best.f.dist)) best = { end, land, f };
   }
   if (!best) return false;
   if (dist(inv.x, inv.y, best.end.x, best.end.y) <= 10 || (best.f.vx === 0 && best.f.vy === 0)) {
@@ -1031,6 +1065,7 @@ export function nearestStairTop(g, inv) {
 function stairBlocked(g, u, st, to) {
   const dx = to.x - u.x, dy = to.y - u.y, d = Math.hypot(dx, dy) || 1, r = bodyRadius(u);
   return g.invaders.some((q) => {
+    if (Math.abs(q.x - u.x) > 90 || Math.abs(q.y - u.y) > 90) return false; // (far off, as most are)
     if (q === u || q.remove || q.state === 'death' || (q.descending ? q.descending.dir !== st.dir || q.descending.traveled < st.traveled : q.layer !== (st.dir === 'up' ? 1 : 0) || q.climbing)) return false;
     const qx = q.x - u.x, qy = q.y - u.y, qd = Math.hypot(qx, qy);
     return qd < r + bodyRadius(q) && qx * dx + qy * dy > 0.4 * qd * d;

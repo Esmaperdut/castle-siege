@@ -507,26 +507,29 @@ function drawCitadel(ctx, castle, rng) {
     ctx.fillRect(st.x, run.y, 50, run.h + 12);
   }
   // the east wall's shadow falls across the yard's east lane
-  shadowFill(ctx, rectPts(we.x - 10, we.y + wn.h, 10, we.h - wn.h), 0.12);
+  shadowFill(ctx, rectPts(we.x - 10, Math.max(we.y, wn.y + wn.h), 10, we.y + we.h - Math.max(we.y, wn.y + wn.h)), 0.12);
 
   // inner faces seen from behind: the tall north wall, and the foot of the east wall
-  faceStrip(ctx, wn.x, wn.y + wn.h, we.x - wn.x, wn.faceH);
+  faceStrip(ctx, wn.x, wn.y + wn.h, Math.min(we.x - wn.x, wn.w), wn.faceH);
 
   // wall-walks
-  const outline = [wn.x, wn.y, we.x + we.w, wn.y, we.x + we.w, we.y + we.h, we.x, we.y + we.h, we.x, wn.y + wn.h, wn.x, wn.y + wn.h];
-  inkPoly(ctx, outline, P.stone, 0);
-  ctx.save();
-  trace(ctx, outline);
-  ctx.clip();
-  stoneCourses(ctx, wn.x, wn.y, wn.w, wn.h, true, rng, P, 10, 17);
-  stoneCourses(ctx, we.x, wn.y + wn.h, we.w, we.h - wn.h, false, rng, P, 10, 17);
-  ctx.restore();
-  trace(ctx, outline); ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.stroke();
+  const joined = we.y === wn.y, top = joined ? wn.y + wn.h : we.y; // (not joined: the corner tower is down)
+  const outlines = joined ? [[wn.x, wn.y, we.x + we.w, wn.y, we.x + we.w, we.y + we.h, we.x, we.y + we.h, we.x, wn.y + wn.h, wn.x, wn.y + wn.h]] : [rectPts(wn.x, wn.y, wn.w, wn.h), rectPts(we.x, we.y, we.w, we.h)];
+  for (const outline of outlines) {
+    inkPoly(ctx, outline, P.stone, 0);
+    ctx.save();
+    trace(ctx, outline);
+    ctx.clip();
+    stoneCourses(ctx, wn.x, wn.y, wn.w, wn.h, true, mulberry32(castle.seed + 4), P, 10, 17);
+    stoneCourses(ctx, we.x, top, we.w, we.y + we.h - top, false, mulberry32(castle.seed + 5), P, 10, 17);
+    ctx.restore();
+    trace(ctx, outline); ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.stroke();
+  }
 
   // battlements: along the north face (not over towers or the gate) and down the east face
   const skip = (x, y) => towers.some((t) => Math.hypot(x - t.x, y - t.y) < t.r + 4) || inRect(gate, x, y, 2);
-  merlonRun(ctx, wn.x, wn.y, we.x + we.w, wn.y, skip);
-  merlonRun(ctx, we.x + we.w, wn.y, we.x + we.w, we.y + we.h, skip);
+  merlonRun(ctx, wn.x, wn.y, joined ? we.x + we.w : wn.x + wn.w, wn.y, skip);
+  merlonRun(ctx, we.x + we.w, we.y, we.x + we.w, we.y + we.h, skip);
 
   // where the lower Long Wall butts against the citadel: a tall end face and a heavy edge
   for (const st of castle.wallSteps || []) {
@@ -710,7 +713,7 @@ function drawHornTower(ctx, k, rng) {
 
 // ------------------------------------------------------------------ the Long Wall
 function drawLongWall(ctx, castle, rng) {
-  const runs = castle.ramparts.filter((r) => r.zoneGroup === 'N');
+  const runs = castle.ramparts.filter((r) => r.zoneGroup === 'N' && r.w > 0);
   const bastions = castle.towers.filter((t) => t.id.startsWith('bastion'));
   const culvert = castle.segments.find((s) => s.id === 'culvert');
   // inner faces (seen from behind) with timber hoardings
@@ -720,7 +723,7 @@ function drawLongWall(ctx, castle, rng) {
   }
   // timber hoardings and scaffold walks against the inner face, clear of stairs and wall runs
   const stairsX = castle.stairs.map((st) => st.fan ? st.fan.cx : st.x + st.w / 2);
-  const entries = castle.segments.map((sg) => sg.entryPoint.x);
+  const entries = castle.segments.filter((sg) => sg.kind !== 'tower').map((sg) => sg.entryPoint.x);
   for (const r of runs) {
     let start = null;
     const y = r.y + r.h + 12;
@@ -765,6 +768,7 @@ function drawLongWall(ctx, castle, rng) {
   for (let i = 0; i < runs.length - 1; i++) {
     const a = runs[i], b = runs[i + 1];
     const x = a.x + a.w;
+    if (Math.abs(b.x - x) > 1) continue; // (the tower between them is down)
     ctx.beginPath();
     ctx.moveTo(x, Math.min(a.y, b.y)); ctx.lineTo(x, Math.max(a.y + a.h, b.y + b.h));
     ctx.strokeStyle = 'rgba(23, 17, 10, 0.35)';
@@ -790,8 +794,10 @@ export function bakeGorgeBase(castle, scale = 2) {
   ctx.scale(scale, scale);
   ctx.lineJoin = 'round';
   const rng = mulberry32(castle.seed);
+  // (the land and the yards as planned, whatever has fallen since: nothing in them moves)
+  const land = castle.plan ? { ...castle, outerRects: castle.plan.outerRects, courtyardRects: castle.plan.courtyardRects } : castle;
 
-  drawGround(ctx, castle, rng);
+  drawGround(ctx, land, rng);
 
   // puddles on the coomb and in the Deep (never on the walls, tracks or stream)
   const stream = castle.stream || [];
@@ -799,7 +805,7 @@ export function bakeGorgeBase(castle, scale = 2) {
   const blocked = (x, y, r) => castle.cliffs.some((c) => inRect(c, x, y, r + 6))
     || nearPolyline(stream, x, y, r + 16)
     || roads.some((rd) => nearPolyline(rd.waypoints, x, y, r + (rd.causeway ? 34 : 16)))
-    || (isInOuterFootprint(castle, x, y, r + 6) && !getCourtyardRects(castle).some((c) => inRect(c, x, y, -r - 14)));
+    || (isInOuterFootprint(land, x, y, r + 6) && !getCourtyardRects(land).some((c) => inRect(c, x, y, -r - 14)));
   let tries = 0;
   for (let placed = 0; placed < 9 && tries < 400; tries++) {
     const x = 40 + rng() * (WORLD_W - 80), y = 30 + rng() * 560, r = 10 + rng() * 16;
@@ -819,13 +825,13 @@ export function bakeGorgeBase(castle, scale = 2) {
   for (const [x, y] of [[30, 120], [62, 70], [1240, 70], [1210, 140], [130, 30], [1150, 40], [470, 18], [1000, 30], [640, 60]]) shrub(ctx, x, y, 9 + rng() * 5, rng);
 
   // castle ground shadow
-  for (const o of castle.outerRects) shadowFill(ctx, rectPts(o.x + 10, o.y + 12, o.w, Math.min(o.h, 600 - o.y)), 0.14);
+  for (const o of land.outerRects) shadowFill(ctx, rectPts(o.x + 10, o.y + 12, o.w, Math.min(o.h, 600 - o.y)), 0.14);
 
   // the Deep floor
-  for (const cr of castle.courtyardRects.filter((r) => r.x >= 470)) { ctx.fillStyle = P.court; ctx.fillRect(cr.x, cr.y, cr.w, cr.h); }
+  for (const cr of land.courtyardRects.filter((r) => r.x >= 470)) { ctx.fillStyle = P.court; ctx.fillRect(cr.x, cr.y, cr.w, cr.h); }
   ctx.save();
   ctx.beginPath();
-  for (const cr of castle.courtyardRects.filter((r) => r.x >= 470)) ctx.rect(cr.x, cr.y, cr.w, cr.h);
+  for (const cr of land.courtyardRects.filter((r) => r.x >= 470)) ctx.rect(cr.x, cr.y, cr.w, cr.h);
   ctx.clip();
   for (let i = 0; i < 10; i++) {
     const p = blob(480 + rng() * 680, 380 + rng() * 220, 30 + rng() * 50, 9, rng, 0.3, 0.6);
@@ -860,8 +866,8 @@ export function bakeGorgeBase(castle, scale = 2) {
   if (castle.causeway) drawCauseway(ctx, castle.causeway);
 
   // citadel ring, Long Wall, stairs, towers, gate
-  drawLongWall(ctx, castle, rng);
-  drawCitadel(ctx, castle, rng);
+  drawLongWall(ctx, castle, mulberry32(castle.seed + 1));
+  drawCitadel(ctx, castle, mulberry32(castle.seed + 2));
   for (const s of castle.stairs) drawStairs(ctx, s, PAL_STAIRS, castle);
   for (const t of castle.towers) {
     if (t.id.startsWith('bastion')) continue;

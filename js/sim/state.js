@@ -2,12 +2,12 @@
 // Game state creation, O(1) entity/geometry registries, event helpers,
 // and frozen read-only debug snapshots.
 
-import { WORLD_W, WORLD_H, getCastle, getZoneAt, getKeeps, setClosedGates, inBreachCut } from '../castles.js';
+import { WORLD_W, WORLD_H, getCastle, ownCopy, getZoneAt, getKeeps, setClosedGates, inBreachCut } from '../castles.js';
 import { bakeAnyCastleBase } from '../artStyle.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS, SIEGE,
   BUFF_ATK_SPEED, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
-  getDifficulty, getDirector, DIRECTORS, INVADERS, BATTLE_RULES, GARRISONS, bodyRadius,
+  getDifficulty, getDirector, DIRECTORS, INVADERS, DEFENDERS, BATTLE_RULES, GARRISONS, bodyRadius,
 } from '../config.js';
 import { makeFx } from '../particles.js';
 import { createSiegeDirector } from '../siegeDirector.js';
@@ -145,6 +145,7 @@ export function registerDefender(g, d) {
   shapeDefender(d); // (every field it will use, so all defenders share one object shape)
   g.defenders.push(d);
   g.defenderById.set(d.id, d);
+  g.stats.served[d.type] = (g.stats.served[d.type] || 0) + 1;
 }
 
 export function registerSiege(g, s) {
@@ -191,6 +192,17 @@ export function addGold(g, amt) {
   if (g.rules && g.rules.bountyMul != null) amt *= g.rules.bountyMul; // Gold per kill rule
   g.gold += amt;
   g.stats.goldEarned += amt;
+}
+
+// what kills in another's name: a pot of oil, poison on an arrow
+const brewer = (what) => Object.keys(DEFENDERS).find((k) => DEFENDERS[k][what]);
+
+/** Gold a defender's kill is worth, to his kind's account (without what the Commander's aura adds to it). */
+export function creditGold(g, sourceType, amt) {
+  const by = sourceType === 'oil' || sourceType === 'poison' ? brewer(sourceType) : sourceType;
+  if (!by || !by.startsWith('defender_')) return;
+  if (g.rules && g.rules.bountyMul != null) amt *= g.rules.bountyMul;
+  g.stats.goldBy[by] = (g.stats.goldBy[by] || 0) + amt;
 }
 
 // ---------------------------------------------------------------- holds (keeps)
@@ -255,7 +267,7 @@ export function endMatch(g, result) {
  * injected by the top-level factory to avoid circular module initialization.
  */
 export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1, garrison = 'empty', defenderRace = 'human', rules = null }, { spawnInvaderFn, spawnSiegeFn }) {
-  const castle = getCastle(castleId);
+  const castle = getCastle(castleId).whole ? ownCopy(getCastle(castleId)) : getCastle(castleId);
   const battleRules = { ...BATTLE_RULES, ...(rules || {}) };
   setClosedGates(castle, null); // inner gates start open
   const diff = getDifficulty(difficultyId);
@@ -366,6 +378,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
       slain: 0, engines: 0, stationed: 0, defendersLost: 0, damageDealt: 0,
       goldEarned: 0, repairs: 0, breaches: 0, flips: 0, leaks: 0,
       slainByType: Object.fromEntries(Object.keys(INVADERS).map((k) => [k, 0])),
+      goldBy: {}, served: {}, // by defender type: gold his kills brought, and how many fought
     },
     flipLog: [],
 
@@ -512,7 +525,7 @@ export function buildSnapshot(g) {
     stats: {
       ...g.stats,
       damageDealt: Math.round(g.stats.damageDealt),
-      slainByType: { ...g.stats.slainByType },
+      slainByType: { ...g.stats.slainByType }, goldBy: { ...g.stats.goldBy }, served: { ...g.stats.served },
     },
   };
 

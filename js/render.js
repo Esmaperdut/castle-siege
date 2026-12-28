@@ -31,6 +31,9 @@ import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
 import { drawParticles, drawPopups } from './particles.js';
 import { BREACH_SHUT, SCRATCHED, POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius, partOf, garrisonOf } from './config.js';
 import { clamp } from './utils.js';
+import { drawFalls } from './ruinArt.js';
+import { dustAt } from './sim/collapse.js';
+import { drawWake, wakeThings } from './tallowArt.js';
 import { isHost, artOf } from './garrisons.js';
 import { ARROW_ARC, siegeStrikePoint } from './sim/combat.js';
 
@@ -172,7 +175,20 @@ function clipUnitBehindMasonry(ctx, g, u) {
   return clipped;
 }
 
+const HURL_S = 0.6; // s
 function drawUnitEntity(ctx, g, u, t) {
+  if (u.hurled) { // thrown clear of a wall that came down under him: over in an arc to where he is now
+    const k = (t - u.hurled.t0) / HURL_S, q = 1 - (1 - k) * (1 - k);
+    if (k >= 1 || u.state === 'death') u.hurled = null;
+    else {
+      ctx.save();
+      ctx.translate((u.hurled.x - u.x) * (1 - q), (u.hurled.y - u.y) * (1 - q) - 30 * 4 * k * (1 - k));
+      ctx.translate(u.x, u.y - 12); ctx.rotate((u.x < u.hurled.x ? -1 : 1) * 0.5 * Math.sin(k * Math.PI)); ctx.translate(-u.x, 12 - u.y);
+      drawUnitBody(ctx, g, u, t);
+      ctx.restore();
+      return;
+    }
+  }
   if (u.insideTower && !u.bridgeOf) return; // on the inner stair (those on the deck and bridge show)
   if (u.bridgeOf && u.rise < 1) { // coming up through a siege tower's trapdoor
     ctx.save();
@@ -985,7 +1001,7 @@ function drawRangePreview(ctx, g, uiState) {
           'rgba(121, 201, 106, 0.85)', 'rgba(121, 201, 106, 0.10)',
           `${cfg.name.toUpperCase()} REPAIR · ${cfg.repairRange}px`, [6, 5], active.alpha, t,
         );
-      } else if (cfg.oil) {
+      } else if (cfg.oil && active.layer === 1) {
         drawSingleRangeRing(
           ctx, active.x, active.y, cfg.oil.triggerRange,
           'rgba(245, 158, 11, 0.82)', 'rgba(245, 158, 11, 0.08)',
@@ -1016,7 +1032,7 @@ function drawRangePreview(ctx, g, uiState) {
         drawSingleRangeRing(ctx, d.x, d.y, r, 'rgba(125, 211, 252, 0.45)', null, null, [6, 6], 0.85, t);
       } else if (cfg.repair) {
         drawSingleRangeRing(ctx, d.x, d.y, cfg.repairRange, 'rgba(121, 201, 106, 0.42)', null, null, [5, 6], 0.85, t);
-      } else if (cfg.oil) {
+      } else if (cfg.oil && d.layer === 1) {
         drawSingleRangeRing(ctx, d.x, d.y, cfg.oil.triggerRange, 'rgba(245, 158, 11, 0.42)', null, null, [5, 6], 0.85, t);
       }
     }
@@ -1074,7 +1090,7 @@ function drawSurgeArrows(ctx, g, t) {
   };
   const IN = { N: [640, M, Math.PI / 2], S: [640, WORLD_H - M, -Math.PI / 2], W: [M, 360, 0], E: [WORLD_W - M, 360, Math.PI] };
   for (const side of warn.sides) {
-    const roads = g.castle.approachRoads.filter((r) => r.side === side);
+    const roads = (g.freeRoads ? g.freeRoads.filter((r) => r.deg % 15 === 0) : g.castle.approachRoads).filter((r) => r.side === side);
     if (!roads.length && IN[side]) arrow(...IN[side]);
     for (const r of roads) {
       const [a, b] = r.waypoints, x = clamp(a.x, M, WORLD_W - M), y = clamp(a.y, M, WORLD_H - M);
@@ -1164,6 +1180,8 @@ export function renderWorld(ctx, g, uiState = null) {
     keepHpPct: g.keepHp / g.keepMaxHp,
     keepHit: !!g.keepHit,
   });
+  drawFalls(ctx, g, (x, y) => dustAt(g, x, y));
+  drawWake(ctx, g, WORLD_W, WORLD_H);
   // inner gates (Greyhorn Deep): open until attacked, then shut
   if (g.castle.innerWard) {
     for (const s of g.castle.segments) {
@@ -1278,9 +1296,11 @@ export function renderWorld(ctx, g, uiState = null) {
   const all = towers;
   for (const e of ground) all.push(e);
   for (const e of upper) all.push(e);
+  wakeThings(g, all);
   all.sort(byRenderY);
   for (const e of all) {
-    if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower' || e.kind === 'cannon') drawSiegeEntity(ctx, g, e, t);
+    if (e.paint) e.paint(ctx, t);
+    else if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower' || e.kind === 'cannon') drawSiegeEntity(ctx, g, e, t);
     else drawUnitEntity(ctx, g, e, t);
   }
   // those in the air pass over everything

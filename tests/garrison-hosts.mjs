@@ -55,7 +55,12 @@ for (const type of ['invader_raider', 'ork_giant', 'undead_zombie']) {
 { const g = war('dwarf'), d = post(g, 'berserker'); run(g, 6); alone(g, d); d.hp = d.maxHp * 0.25; run(g, 0.1); ok('an Oathless strikes faster when hurt', d.rage > 1.5, d.rage.toFixed(2)); }
 { const g = war('dwarf'), d = post(g, 'gunner'); run(g, 6); alone(g, d); const u = foe(g, d, 'ork_black', 60); const h = u.hp; damageInvader(g, u, 50, d.type); ok('no armour stops a Handgunner', Math.abs(h - u.hp - 50) < 0.01, h - u.hp); }
 { const g = war('dwarf'), d = post(g, 'miner'); run(g, 6); alone(g, d); const us = [40, 50, 60].map((x) => foe(g, d, 'invader_raider', x)); us.forEach((u) => { u.hp = u.maxHp = 900; u.cfg = { ...u.cfg, dmg: 0, speed: 0 }; }); fireProjectile(g, d, { x: d.x + 50, y: d.y, entity: null, kind: 'ground' }, 'powder', 32, { faction: 'defender', splash: 54, arc: 0.4 }); run(g, 0.6); ok('a keg hits everyone in it', us.every((u) => u.hp <= 868), us.map((u) => Math.round(u.hp)).join()); }
-{ const g = war('dwarf'), d = post(g, 'miner'); run(g, 6); alone(g, d); d.oilCd = 0; const us = [30, 40, 50].map((x) => foe(g, d, 'invader_raider', x)); us.forEach((u) => { u.hp = u.maxHp = 900; }); let k = false; run(g, 3, () => { k = k || g.projectiles.some((p) => p.kind === 'powder'); }); ok('the Powder Miner drops a keg on a crowd', k); }
+{ // (from the wall, as oil: in the yard he has his pick)
+  const g = war('dwarf'), z = g.castle.zones.find((q) => q.id === 'wall_n'), o = g.castle.outerRect; Object.assign(g.commander, { x: z.guardPts[0].x, y: z.guardPts[0].y, layer: 1 });
+  const d = post(g, 'miner'); run(g, 6); alone(g, d); d.oilCd = 0;
+  const us = [-14, 0, 14].map((x) => Object.assign(foe(g, d, 'invader_raider', x), { y: o.y - 16, layer: 0, inCourt: false })); us.forEach((u) => { u.hp = u.maxHp = 900; });
+  let k = false; run(g, 3, () => { k = k || g.projectiles.some((p) => p.kind === 'powder'); }); ok('the Powder Miner drops a keg on a crowd under his wall', d.layer === 1 && k);
+}
 { const g = war('dwarf'), d = post(g, 'hammer'); run(g, 6); alone(g, d); const u = foe(g, d, 'invader_raider', 26); u.hp = u.maxHp = 5000; let far = 0; run(g, 6, () => { far = Math.max(far, Math.hypot(u.x - d.x, u.y - d.y)); }); ok('every third blow of a Hammer Guard throws his man back', far > 36, Math.round(far)); }
 { const g = war('dwarf'), d = post(g, 'ancestor'); run(g, 10); const h = d.hp; damageDefender(g, d, 100, 'invader_archer'); ok('a Stone Ancestor hardly feels arrows', Math.abs(h - d.hp - 40) < 0.01); }
 // the Lily

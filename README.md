@@ -39,7 +39,7 @@ wherever they can reach them, and chew walls down until they breach.
 | 1 | Shieldbearer | 35g | Front-line blocker; stops ladder climbers, plugs breaches |
 | 2 | Longbowman | 45g | Arcing arrows; ×1.35–1.45 range on watchtowers / bastion |
 | 3 | Crossbowman | 60g | Bolts, **2.2×** vs Heavy Knights, siege towers & rams |
-| 4 | Halberdier | 70g | Cleave + boiling-oil AoE; **2×** vs ladders & rams |
+| 4 | Halberdier | 70g | Cleave; boiling-oil AoE from the walls; **2×** vs ladders & rams |
 | 5 | Castle Mason | 50g | Repairs walls within 130px; rebuilds a *clear* breach to 25% |
 
 Or defend with the **Ork Horde** (start screen, `G`): Night Goblin 20g, Forest Goblin 40g, Orc Boyz 45g,

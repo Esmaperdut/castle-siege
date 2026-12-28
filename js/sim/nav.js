@@ -104,7 +104,7 @@ function walkableFrom(grid, x, y, tx, ty) {
 // fromX/fromY: the unit's own position (the cell must be walkable to from there);
 // toX/toY: where it is heading — among equally near cells, take the one on the way
 // rather than one behind it (otherwise a unit on a cell edge steps back and forth).
-function findNearestWalkableCell(grid, cx0, cy0, maxR = 4, fromX = null, fromY = null, toX = null, toY = null) {
+export function findNearestWalkableCell(grid, cx0, cy0, maxR = 4, fromX = null, fromY = null, toX = null, toY = null) {
   const i0 = cellIdx(cx0, cy0);
   if (grid[i0] === 1) return i0;
   let best = -1;
@@ -578,6 +578,27 @@ export function getSegmentFlow(g, segId) {
 export function findEnginePath(g, sx, sy, tx, ty) {
   g.nav.ensureBuilt(g);
   return findGridPath(g.nav.engineGrid, sx, sy, tx, ty);
+}
+
+/** How far an engine rolls from `pt` to anywhere, in px: one flood over its ground, then ask it for each point. */
+export function engineWalks(g, pt) {
+  g.nav.ensureBuilt(g);
+  const grid = g.nav.engineGrid, D = new Float32Array(COLS * ROWS).fill(Infinity), rings = [[]];
+  const at = (p) => { const c = worldToCell(clamp(p.x, 1, COLS * CELL - 1), clamp(p.y, 1, ROWS * CELL - 1)); return findNearestWalkableCell(grid, c.cx, c.cy, 4); };
+  const s = at(pt);
+  if (s >= 0) { D[s] = 0; rings[0].push(s); }
+  for (let k = 0; k < rings.length; k++) for (const i of rings[k] || []) { // (rings half a cell apart)
+    if (D[i] < k / 2 - 1e-3) continue;
+    const cx = i % COLS, cy = (i - cx) / COLS;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const x = cx + a, y = cy + b, j = y * COLS + x;
+      if ((!a && !b) || x < 0 || y < 0 || x >= COLS || y >= ROWS || !grid[j]) continue;
+      if (a && b && !(grid[cy * COLS + x] && grid[y * COLS + cx])) continue;
+      const d = D[i] + (a && b ? 1.414 : 1);
+      if (d < D[j] - 1e-3) { D[j] = d; const r = Math.floor(d * 2); (rings[r] || (rings[r] = [])).push(j); }
+    }
+  }
+  return (p) => { const i = at(p); return i < 0 ? Infinity : D[i] * CELL; };
 }
 
 /**

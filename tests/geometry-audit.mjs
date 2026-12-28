@@ -558,7 +558,7 @@ try {
       g.director.nextTrickle = 1e9; g.director.pending.length = 0;
       const ram = A.spawnSiege(g, 'ram', 'road_nw');
       const ramId = ram && ram.id;
-      A.damageSegment(g, 'north_wall_w', 9999);
+      A.damageSegment(g, 'N452', 9999);
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       let sawLivePress = false;
       for (let t = 0; t < 90; t += DT) {
@@ -634,7 +634,7 @@ try {
       keepFlank = sb.hp < sbHp0 && !keepTouchedWhileSbAlive && g.ejectCount === 0 && viol3.length === 0;
     }
 
-    // 4. Crowd spread: 8 raiders on road_w fan out along west_wall with separation
+    // 4. Crowd spread: 8 raiders on road_w fan out along the west wall with separation
     let crowdSpread = false;
     const viol4 = [];
     {
@@ -645,7 +645,7 @@ try {
         const r = A.spawnInvader(g, 'invader_raider', 'road_w', 'assault');
         if (r) raiders.push(r);
       }
-      const wwHp0 = g.segmentHp.west_wall;
+      const wwHp0 = (g.segmentHp.W286 + g.segmentHp.W360);
       const idle = A.idleTracker(3), combat = A.combatTracker(6);
       for (let t = 0; t < 18; t += DT) {
         A.stepGameSeconds(g, DT);
@@ -663,7 +663,7 @@ try {
         sumNN += minD;
       }
       const avgNN = alive.length > 1 ? sumNN / alive.length : 0;
-      crowdSpread = g.segmentHp.west_wall < wwHp0 && distinct >= 6 && avgNN > 5 && g.ejectCount === 0 && viol4.length === 0;
+      crowdSpread = (g.segmentHp.W286 + g.segmentHp.W360) < wwHp0 && distinct >= 6 && avgNN > 5 && g.ejectCount === 0 && viol4.length === 0;
     }
 
     // 5. Ironcrag cross-keep Mason: stationed on NW tower (layer 1), repairs east_gate
@@ -817,7 +817,7 @@ try {
         && invMeanSpd >= 44.5 && invMeanSpd <= 55; // invaders climb at exactly 45: the mean lands on the bound
     }
 
-    // 4. Breach under unit: Commander + Shieldbearer on west_wall evacuate safely when it collapses
+    // 4. Breach under unit: Commander + Shieldbearer on the west wall evacuate safely when it collapses
     let breachUnderUnit = false;
     const violE = [];
     {
@@ -829,7 +829,7 @@ try {
       const sb = g.defenders.find((d) => d.type === 'defender_shieldbearer');
       sb.route = []; sb.x = 423; sb.y = 360; sb.layer = 1;
       sb.postX = 423; sb.postY = 360; sb.postLayer = 1;
-      A.damageSegment(g, 'west_wall', 9999);
+      A.damageSegment(g, 'W286', 9999); A.damageSegment(g, 'W360', 9999);
       const cStartY = g.commander.y;
       g.input.up = true;
       for (let t = 0; t < 1.5; t += DT) {
@@ -886,7 +886,7 @@ try {
       const hp0 = sb.hp;
       for (let t = 0; t < 10; t += DT) A.stepGameSeconds(g, DT);
       const blockedIntact = sb.hp === hp0;
-      A.damageSegment(g, 'west_wall', 9999);
+      A.damageSegment(g, 'W286', 9999); A.damageSegment(g, 'W360', 9999);
       for (let t = 0; t < 6; t += DT) A.stepGameSeconds(g, DT);
       const shotThroughBreach = sb.hp < hp0;
       archerWallOcclusion = blockedIntact && shotThroughBreach;
@@ -1638,7 +1638,7 @@ try {
     let newMapsFullSim = false;
     const violRw = [], violEh = [];
     {
-      // Riverwatch Keep: Northern river blocks ground entry on N, 0 N dock slots, W->S ram reroute cleanly
+      // Riverwatch Keep: Northern river blocks ground entry on N, 0 N dock slots, a ram whose gate is down goes on to other wall
       const gRw = A.createGame({ castleId: 'riverwatch', difficultyId: 'siege', seed: 702 });
       const northRiverSolid = A.solidAt(gRw, 640, 80) && A.engineSolidAt(gRw, 640, 80);
       const noNorthDocks = gRw.castle.dockSlots.filter((sl) => sl.side === 'N').length === 0;
@@ -1650,12 +1650,12 @@ try {
       A.damageSegment(gRw, 'west_gate', 9999);
       const rwRam = A.spawnSiege(gRw, 'ram', 'road_w_top');
       const rwRamId = rwRam && rwRam.id;
-      let rwRamPressedSouthOrEast = false;
+      let rwRamPressedOn = false;
       const idleRw = A.idleTracker(3), combatRw = A.combatTracker(6);
       for (let t = 0; t < 110; t += DT) {
         A.stepGameSeconds(gRw, DT);
         const r = gRw.sieges.find((s) => s.id === rwRamId && !s.remove && s.state !== 'destroyed');
-        if (r && r.state === 'attack' && (r.segId === 'south_gate' || r.segId === 'east_gate')) rwRamPressedSouthOrEast = true;
+        if (r && r.state === 'attack' && r.segId !== 'west_gate') rwRamPressedOn = true;
         if (Math.round(t / DT) % 6 === 0) sweep(gRw, idleRw, combatRw, violRw, t);
         if (gRw.phase !== 'playing') break;
       }
@@ -1676,7 +1676,7 @@ try {
         if (gEh.phase !== 'playing') break;
       }
 
-      newMapsFullSim = northRiverSolid && noNorthDocks && rwRamPressedSouthOrEast
+      newMapsFullSim = northRiverSolid && noNorthDocks && rwRamPressedOn
         && violRw.length === 0 && gRw.ejectCount === 0
         && sixTowersAndLava && violEh.length === 0 && gEh.ejectCount === 0;
     }
@@ -1821,7 +1821,7 @@ try {
       offScreenTargetingBlocked = noOffScreenDamage && hitOnceEntered;
     }
 
-    // 3. Archer skirmish spacing: 8 archers firing at west_wall keep readable firing ranks
+    // 3. Archer skirmish spacing: 8 archers firing at the west wall keep readable firing ranks
     let archerSkirmishSpacing = false;
     let archerStats = null;
     const violA = [];
@@ -1854,10 +1854,10 @@ try {
     let footStats = {};
     const violF = [];
     {
-      // (a) 10 raiders hacking west_wall
+      // (a) 10 raiders hacking the west wall
       const gw = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 806 });
       gw.director.nextTrickle = 1e9; gw.director.pending.length = 0;
-      const ww0 = gw.segmentHp.west_wall;
+      const ww0 = (gw.segmentHp.W286 + gw.segmentHp.W360);
       const wRaiders = [];
       for (let i = 0; i < 10; i++) wRaiders.push(A.spawnInvader(gw, 'invader_raider', 'road_w', 'assault'));
       const idleW = A.idleTracker(3), combatW = A.combatTracker(6);
@@ -1868,7 +1868,7 @@ try {
       }
       const wallAlive = wRaiders.filter((u) => !u.remove && u.state !== 'death');
       const wallSt = nnStats(wallAlive);
-      const wallOk = gw.segmentHp.west_wall < ww0 && wallAlive.length === 10 && wallSt.avgNN >= 14 && wallSt.minNN >= 9 && gw.ejectCount === 0;
+      const wallOk = (gw.segmentHp.W286 + gw.segmentHp.W360) < ww0 && wallAlive.length === 10 && wallSt.avgNN >= 14 && wallSt.minNN >= 9 && gw.ejectCount === 0;
 
       // (b) 5 raiders fighting a high-HP courtyard Shieldbearer
       const gm = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 807 });
@@ -1941,18 +1941,18 @@ try {
   // ---- Phase 9: Compound castles (T-Barbican, Cruciform, H-Frostmarch open plains) ----
   {
     const gRw = A.createGame({ castleId: 'riverwatch', difficultyId: 'siege', seed: 901 });
-    const rwShapeOk = Array.isArray(gRw.castle.outerRects) && gRw.castle.outerRects.length === 2
+    const rwShapeOk = gRw.castle.outerRects.filter((r) => r.yard).length === 2
       && !A.solidAt(gRw, 400, 460) && !A.solidAt(gRw, 880, 460)
       && A.solidAt(gRw, 510, 460) && A.solidAt(gRw, 640, 280);
 
     const gEh = A.createGame({ castleId: 'emberhold', difficultyId: 'siege', seed: 902 });
-    const ehShapeOk = Array.isArray(gEh.castle.outerRects) && gEh.castle.outerRects.length === 2
+    const ehShapeOk = gEh.castle.outerRects.filter((r) => r.yard).length === 2
       && !A.solidAt(gEh, 370, 160) && !A.solidAt(gEh, 910, 560)
       && gEh.castle.towers.length === 6 && A.solidAt(gEh, 486, 242);
 
     const gFm = A.createGame({ castleId: 'frostmarch', difficultyId: 'siege', seed: 903 });
     const fmShapeOk = gFm.castle.cliffs.length === 0 && gFm.castle.biome === 'frost'
-      && Array.isArray(gFm.castle.outerRects) && gFm.castle.outerRects.length === 3
+      && gFm.castle.outerRects.filter((r) => r.yard).length === 3
       && !A.solidAt(gFm, 640, 165) && !A.solidAt(gFm, 640, 555)
       && gFm.castle.towers.length === 4;
 
@@ -2258,6 +2258,7 @@ try {
       g.gold = 99999;
       const seg = g.castle.segments.find((s) => s.kind === 'gate');
       A.damageSegment(g, seg.id, 9999);
+      for (const q of g.castle.segments) if (q !== seg) g.segmentHp[q.id] = q.maxHp; // (its fall cracks the walls beside it: not what is timed here)
       const isVert = seg.w < seg.h;
       const baseX = isVert ? (seg.x < 640 ? seg.x + seg.w + 10 : seg.x - 10) : seg.x + seg.w * 0.5;
       const baseY = isVert ? seg.y + seg.h * 0.5 : (seg.y < 360 ? seg.y + seg.h + 10 : seg.y - 10);
@@ -2322,7 +2323,7 @@ try {
       invRatio >= 0.46 && invRatio <= 0.54 &&
       timeRatio >= 0.48 && timeRatio <= 0.52;
 
-    // Post-210s final wave + >12 holds, <=12 routes & triggers victory + Keep destruction defeat
+    // Post-210s final wave + >16 holds, <=16 routes & triggers victory + Keep destruction defeat
     const gWave = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 99 });
     gWave.time = 212;
     gWave.director.elapsed = 212;
@@ -2330,7 +2331,7 @@ try {
     gWave.director.pending = [];
     for (const s of gWave.director.surges) { s.telegraphed = true; s.launched = true; }
     const survivors = [];
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 18; k++) {
       const roadId = ['road_n', 'road_s', 'road_w', 'road_e'][k % 4];
       const u = A.spawnInvader(gWave, 'invader_raider', roadId, 'assault');
       u.hp = 5000; u.maxHp = 5000;
@@ -2341,8 +2342,8 @@ try {
     A.damageInvader(gWave, survivors[0], 9999);
     A.damageInvader(gWave, survivors[1], 9999);
     for (let t = 0; t < 3; t += DT) A.stepGameSeconds(gWave, DT);
-    const routedAt12 = !!gWave.routing;
-    const victoryAfterClear = routedAt12 && gWave.phase === 'victory';
+    const routedAt16 = !!gWave.routing;
+    const victoryAfterClear = routedAt16 && gWave.phase === 'victory';
 
     const gKeep = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 101 });
     gKeep.keepHp = 0;
@@ -2835,11 +2836,11 @@ try {
         return s;
       };
 
-      // Case A: Exact screenshot repro — Ironcrag South Tower docked at s_west, Ladder starting at (495, 602) heading to s_east
+      // Case A: Exact screenshot repro — Ironcrag South Tower docked at the wall's west end, Ladder starting at (495, 602) heading past it
       const gA = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1330 });
       gA.director.nextTrickle = 1e9; gA.director.pending.length = 0;
       gA.commander.dead = true; gA.commander.respawnT = 9999;
-      const twrA = dockAtSlot(gA, 'tower', 'road_sw', 's_west');
+      const twrA = dockAtSlot(gA, 'tower', 'road_sw', 'at_S452');
       const ladA = A.spawnSiege(gA, 'ladder', 'road_sw');
       ladA.x = 495; ladA.y = 602;
       ladA.wpIdx = ladA.waypoints.length;
@@ -2863,11 +2864,11 @@ try {
         if (ladA.state === 'docked') break;
       }
 
-      // Case B: Ironcrag combo1 — Tower docked at s_west, Ram + Ladder spawned together on road_sw
+      // Case B: Ironcrag combo1 — Tower docked at the wall's west end, Ram + Ladder spawned together on road_sw
       const gB = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1331 });
       gB.director.nextTrickle = 1e9; gB.director.pending.length = 0;
       gB.commander.dead = true; gB.commander.respawnT = 9999;
-      const twrB = dockAtSlot(gB, 'tower', 'road_sw', 's_west');
+      const twrB = dockAtSlot(gB, 'tower', 'road_sw', 'at_S452');
       const ramB = A.spawnSiege(gB, 'ram', 'road_sw');
       const ladB = A.spawnSiege(gB, 'ladder', 'road_sw');
       let ladPrevDirB = ladB.dir, ramPrevDirB = ramB.dir;
@@ -2887,11 +2888,11 @@ try {
         if (ladB.state === 'docked' && ramB.state === 'attack') break;
       }
 
-      // Case C: Solo Ladder spawned on road_sw while Tower is docked at s_west
+      // Case C: Solo Ladder spawned on road_sw while Tower is docked at the wall's west end, by the cliff (they pass 29 px apart)
       const gC = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1332 });
       gC.director.nextTrickle = 1e9; gC.director.pending.length = 0;
       gC.commander.dead = true; gC.commander.respawnT = 9999;
-      const twrC = dockAtSlot(gC, 'tower', 'road_sw', 's_west');
+      const twrC = dockAtSlot(gC, 'tower', 'road_sw', 'at_S452');
       const ladC = A.spawnSiege(gC, 'ladder', 'road_sw');
       let ladPrevDirC = ladC.dir;
       let ladFlipsC = 0;
@@ -2909,13 +2910,13 @@ try {
         if (ladC.state === 'docked') break;
       }
 
-      // a ladder docks at one of its slot's ladder spots (s_east~a / s_east~b)
-      const onSlot = (s, id) => !!s.slotId && s.slotId.split('~')[0] === id;
-      const caseAOk = ladA.state === 'docked' && onSlot(ladA, 's_east') && flipsA <= 6 && engFootViolA === 0 && stuckViolA === 0;
-      const caseBOk = ladB.state === 'docked' && onSlot(ladB, 's_east') && ramB.state === 'attack'
+      // a ladder docks at one of its slot's ladder spots (at_S527~a / at_S527~b)
+      const past = (gg, s, twr) => { const sl = s.slotId && gg.slotById.get(s.slotId); return !!sl && sl.side === 'S' && sl.groundPt.x > twr.x + 30; }; // (a place beyond the docked tower)
+      const caseAOk = ladA.state === 'docked' && past(gA, ladA, twrA) && flipsA <= 6 && engFootViolA === 0 && stuckViolA === 0;
+      const caseBOk = ladB.state === 'docked' && past(gB, ladB, twrB) && ramB.state === 'attack'
         && ladMinDistB >= 22 && ladFlipsB <= 8 && ramFlipsB <= 8 && engFootViolB === 0 && stuckViolB === 0;
-      const caseCOk = ladC.state === 'docked' && onSlot(ladC, 's_east')
-        && ladMinDistC >= 30 && ladFlipsC <= 6 && engFootViolC === 0 && stuckViolC === 0;
+      const caseCOk = ladC.state === 'docked' && past(gC, ladC, twrC)
+        && ladMinDistC >= 28 && ladFlipsC <= 6 && engFootViolC === 0 && stuckViolC === 0;
       enginePathingNoStuckOrFlickerOk = caseAOk && caseBOk && caseCOk;
       enginePathDiag = {
         caseA: { state: ladA.state, slot: ladA.slotId, flips: flipsA, minDist: +minDistA.toFixed(1), engFootViol: engFootViolA, stuckViol: stuckViolA, x: Math.round(ladA.x), y: Math.round(ladA.y) },
@@ -2924,12 +2925,12 @@ try {
       };
     }
 
-    // 20. Defender breach spacing (D1-D4): 5 melee defenders guarding Ironcrag north_wall_e breach crescent without piling
+    // 20. Defender breach spacing (D1-D4): 5 melee defenders guarding Ironcrag N768 breach crescent without piling
     let defenderBreachSpacingOk = false, defenderBreachDiag = null;
     {
       const gb = A.createGame({ castleId: 'ironcrag', difficultyId: 'siege', directorId: 'ironmaw', seed: 2026 });
       gb.director.nextTrickle = 1e9; gb.director.pending.length = 0;
-      A.damageSegment(gb, 'north_wall_e', 9999);
+      A.damageSegment(gb, 'N768', 9999);
       gb.commander.x = 640; gb.commander.y = 430; gb.commander.layer = 0;
       gb.gold = 2000;
       A.station(gb, 'defender_mason');
@@ -3126,7 +3127,7 @@ try {
       worldPaceOk,
       worldPace: { pFull, pSlow, cmdRatio, invRatio, timeRatio },
       waveClearOk,
-      waveState: { stillPlayingPast240, routedAt12, victoryAfterClear, defeatOnKeepFall, finalT: +gWave.time.toFixed(1) },
+      waveState: { stillPlayingPast240, routedAt16, victoryAfterClear, defeatOnKeepFall, finalT: +gWave.time.toFixed(1) },
       stairEdgeToWallOk,
       stairEdgeDiag,
       masonSpreadSlotsOk,

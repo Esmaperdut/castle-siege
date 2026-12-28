@@ -2,9 +2,10 @@
 // Garrison stationing, dual-layer A* marching, target acquisition, combat,
 // boiling oil, and Castle Mason repairs.
 
+import { joinGaps, asItStands } from './collapse.js';
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
-  isOnCourtyardFloor, isOnRampartSurface, pointInRect,
+  isOnCourtyardFloor, isOnRampartSurface, isOnStair, pointInRect,
   getZoneAt, getZoneById, isPointInZone, inClosedGate, waterSpeedMul, hasSplitGround, groundZoneBelow,
   musterPointOf,
 } from '../castles.js';
@@ -14,6 +15,7 @@ import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from 
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
 import { bodyGap } from './bodies.js';
+import { holdsGap, inGap, driveOut } from './holdGap.js';
 import { STAND_IN, isHost } from '../garrisons.js';
 import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
 import { tickGarrisonHost, gallopMul, afterBlow, tickBones, tickBlessing } from './garrisonHosts.js';
@@ -1239,6 +1241,7 @@ function acquireTarget(g, d, range) {
     } else if (partOf(d) === 'defender_longbowman') {
       if (inv.role === 'archer') bonus += inv.type === 'ork_shaman' ? 120 : 95;
       if (inv.role === 'carrier') bonus += 85;
+      if (inv.rite) bonus += 160; // (a Mourner at his lights comes before all but those upon him)
       if (inv.layer === 2) bonus += 95; // (only arrows and bolts reach it up there)
       if (inv.climbing) bonus += 70;
     } else if (partOf(d) === 'defender_halberdier') {
@@ -1368,13 +1371,14 @@ function workClear(g, key, near) {
   if (foe) lastFoe[key] = g.time;
   return (at[key] = !foe && (begun || g.time - (lastFoe[key] ?? -99) > CLEAR_S));
 }
-/** Can a mason work on `seg`? No enemy in or about an open breach, nor on his side of a wall that stands. */
+/** Can a mason work on `seg`? No enemy in or about an open breach (unless the Commander holds it), nor on his side of the wall. */
 function safeWork(g, seg) {
-  const open = g.breached.has(seg.id);
+  const open = g.breached.has(seg.id) && !holdsGap(g, seg);
   const p = innerFacePoint(seg), yard = courtSide(g, seg.entryPoint.x, seg.entryPoint.y);
   return workClear(g, seg.id, (u, begun) => {
     // (a south wall's face hangs below it: those at its foot stand further out)
-    if (open && pointInRectPad(u.x, u.y, seg, !begun ? WORK_CLEAR : seg.approachDir === 'up' ? 24 : 12)) return true;
+    const pad = !begun ? WORK_CLEAR : seg.approachDir === 'up' ? 24 : 12;
+    if (open && inGap(seg, u.x, u.y, pad)) return true;
     return (seg.inner ? courtSide(g, u.x, u.y) === yard : u.inCourt)
       && dist(u.x, u.y, p.x, p.y) < (begun ? WORK_LEAVE : WORK_CLEAR);
   });
@@ -1432,6 +1436,7 @@ function findRepairTarget(g, d, prevRepairId = null) {
 const MASON_WALL_GAP = 2;
 
 function innerFacePoint(seg, lat = 0, dep = 18) {
+  if (seg.corner && !seg.corner.notch) return { ...seg.entryPoint };
   const cx = seg.x + seg.w * 0.5;
   const cy = seg.y + seg.h * 0.5;
   switch (seg.approachDir) {
@@ -1445,6 +1450,30 @@ function innerFacePoint(seg, lat = 0, dep = 18) {
   }
 }
 
+/**
+ * Where masons stand at a stretch with a stair in it (a whole castle's corner, say): round the foot of
+ * the stair, first beside the walls; while the stair lies in ruins right up at the rubble, and out of
+ * its way again before the new steps go up.
+ */
+const STEPS_FROM = 0.62; // of a gap's timber (the picture starts on them at 0.7: js/ruinArt.js)
+const stairDown = (g, seg) => !!seg.takes?.stair && g.breached.has(seg.id) && (g.rebuildProgress?.[seg.id] || 0) < seg.maxHp * BREACH_SHUT * STEPS_FROM;
+/** (a corner with no stair in it: the quarter of the yard it opens to) */
+function cornerFan({ corner: c }) {
+  if (!c || c.notch) return null;
+  const mid = Math.atan2(c.n ? 1 : -1, c.w ? 1 : -1);
+  return { cx: c.yard.x, cy: c.yard.y, r: 8, a0: mid - Math.PI / 4, a1: mid + Math.PI / 4 };
+}
+function* roundTheStair(g, seg) {
+  const st = seg.takes?.stair && g.castle.plan.stairs.find((s) => s.id === seg.takes.stair), f = st ? st.fan : cornerFan(seg);
+  if (!f) return;
+  const none = stairDown(g, seg);
+  if (none && !seg.corner) return; // (then it is a gap like any other)
+  const r = none ? 24 : f.r, mid = (f.a0 + f.a1) / 2;
+  for (const dep of [10, 27, 44]) {
+    for (let a = (f.a1 - f.a0) / 2; a >= 0; a -= 0.05) for (const s of [1, -1]) yield { x: f.cx + Math.cos(mid + s * a) * (r + dep), y: f.cy + Math.sin(mid + s * a) * (r + dep) };
+  }
+}
+
 /** Where mason `d` works on `seg`: the free place nearest the middle of its inside; he keeps it while he is at it. */
 function repairStandPoint(g, seg, d) {
   const taken = [];
@@ -1454,12 +1483,14 @@ function repairStandPoint(g, seg, d) {
     else if (o._place && o._place.key === seg.id && (o.activeRepairId === seg.id || o.repairSegId === seg.id)) taken.push({ x: o._place.x, y: o._place.y, r: postGap(g, d, o.type) });
   }
   const ok = (p, slack) => isOnCourtyardFloor(g.castle, p.x, p.y, 8) && !taken.some((o) => dist(p.x, p.y, o.x, o.y) < o.r - slack);
-  if (d._place && d._place.key === seg.id && ok(d._place, 1)) return d._place;
+  const near = stairDown(g, seg);
+  if (d._place && d._place.key === seg.id && d._place.near === near && ok(d._place, 1)) return d._place;
+  for (const p of roundTheStair(g, seg)) if (ok(p, 0) && !isOnStair(g.castle, p.x, p.y, 6)) return (d._place = { key: seg.id, x: p.x, y: p.y, near });
   const half = Math.max(12, ((seg.approachDir === 'up' || seg.approachDir === 'down' ? seg.w : seg.h) - 16) / 2);
   for (const dep of [18, 10, 34, 50]) {
     for (let k = 0; k * 5 <= 2 * half; k++) {
       const p = innerFacePoint(seg, (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 5, dep);
-      if (ok(p, 0)) return (d._place = { key: seg.id, x: p.x, y: p.y });
+      if (ok(p, 0)) return (d._place = { key: seg.id, x: p.x, y: p.y, near });
     }
   }
   return innerFacePoint(seg, 0, 10);
@@ -1571,21 +1602,26 @@ function doRepair(g, d, seg) {
     g.rebuildProgress[seg.id] = nextProg;
     g.stats.repairs++;
 
-    // (our own men walk through an inner gate: the last plank waits till they are out of it)
-    const inGap = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && pointInRectPad(u.x, u.y, seg, 6);
-    if (nextProg < shut || (seg.inner && (inGap(g.commander) || g.defenders.some(inGap)))) {
+    // (our own men walk through an inner gate, and the Commander through any gap: the last plank waits till they are out of it)
+    const inWay = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && inGap(seg, u.x, u.y, 6);
+    const him = nextProg >= shut && inWay(g.commander);
+    if (him && g.time > (g._asideT || 0)) { g._asideT = g.time + 3; emitPopup(g.fx, g.commander.x, g.commander.y - 40, 'THE MASONS WAIT FOR YOU', '#7dd3fc', 12, { priority: true }); }
+    if (nextProg < shut || him || (seg.inner && g.defenders.some(inWay))) {
       emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });
       sfxAt(g, np, 'hammerTap');
       return;
     }
 
-    // shut with timber (nobody is in the gap: see safeWork); from here on it is a weak wall to mend
+    // shut with timber (enemies are in the gap only if the Commander held it); from here on it is a weak wall to mend
     g.rebuildProgress[seg.id] = 0;
     if (g.repairBuckets) delete g.repairBuckets[`${seg.id}:rebuild`];
     g.segmentHp[seg.id] = shut;
     g.patched[seg.id] = true;
     g.breached.delete(seg.id);
+    if (seg.takes) asItStands(g);
+    if (g.castle.whole) joinGaps(g);
     if (g.nav) g.nav.markDirty();
+    driveOut(g, seg);
     const label = seg.kind === 'gate' ? 'GATE CLOSED!' : 'BREACH CLOSED!';
     emitPopup(g.fx, np.x, np.y - 16, label, '#7dd3fc', 12.5, { priority: true });
     emitBurst(g.fx, np.x, np.y, { count: 16, kind: 'dust', color: '#d8cdb2', speed: 75, life: 0.75, size: 3.4, gravity: 40 });
@@ -1595,7 +1631,7 @@ function doRepair(g, d, seg) {
     const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
     if (step <= 0.05) return;
     g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + step);
-    if (g.segmentHp[seg.id] >= seg.maxHp) delete g.patched[seg.id];
+    if (g.segmentHp[seg.id] >= seg.maxHp && g.patched[seg.id]) { delete g.patched[seg.id]; if (seg.takes?.tower) g.castle.towers.find((t) => t.id === seg.takes.tower).timber = false; }
     const gained = Math.round(g.segmentHp[seg.id] - before);
     if (gained <= 0) return;
     g.stats.repairs++;
@@ -1604,6 +1640,7 @@ function doRepair(g, d, seg) {
   }
 }
 
+/** Oil is tipped off a wall: the thickest press below or before him, or an engine at the wall's foot. */
 function findOilCluster(g, d, oilCfg) {
   let n = 0;
   let sx = 0;
@@ -1613,7 +1650,6 @@ function findOilCluster(g, d, oilCfg) {
 
   g.invaderGrid.forEachInRadius(d.x, d.y, oilCfg.triggerRange, (inv) => {
     if (n >= 6 || inv.insideTower || inv.layer === 2) return;
-    if (d.layer === 0 && inv.layer !== 0) return;
     const dd = dist(d.x, d.y, inv.x, inv.y);
     n++;
     sx += inv.x;
@@ -1630,14 +1666,14 @@ function findOilCluster(g, d, oilCfg) {
     if (s.state !== 'docked' && s.state !== 'attack') continue;
     const sp = siegeStrikePoint(s);
     const dd = Math.min(dist(d.x, d.y, s.x, s.y), dist(d.x, d.y, sp.x, sp.y));
-    if (dd <= bestEngD && (d.layer === 1 || s.kind === 'ram' || s.kind === 'tower')) {
+    if (dd <= bestEngD) {
       bestEngD = dd;
       bestEngine = { x: s.x, y: s.y, count: 1 };
     }
   }
   if (bestEngine) return bestEngine;
 
-  if (d.layer === 1 && nearest) return { x: nearest.x, y: nearest.y, count: 1 };
+  if (nearest) return { x: nearest.x, y: nearest.y, count: 1 };
   return null;
 }
 
@@ -1755,7 +1791,7 @@ export function updateDefender(g, d, dt) {
   const cfg = d.cfg;
   const range = effectiveRange(g, d);
 
-  if (cfg.oil) {
+  if (cfg.oil && d.layer === 1) { // no oil on level ground: in a yard he has his halberd
     d.oilCd -= dt * (d.buffed ? d.buffRate : 1);
     if (d.oilCd <= 0) {
       const cluster = findOilCluster(g, d, cfg.oil);

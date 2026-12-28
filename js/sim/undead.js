@@ -74,7 +74,8 @@ function scatterPile(g, inv, finish) {
 export function updateBonePile(g, inv, dt, finish) {
   if (inv.risingT > 0) {
     inv.risingT -= dt;
-    inv.phase = clamp(inv.risingT / 0.7, 0, 1); // the crumble played backwards
+    inv.phase = clamp(inv.risingT / (inv.climbs || 0.7), 0, 1); // the crumble played backwards
+    if (inv.risingT <= 0 && inv.climbs) { inv.climbs = inv.risingT = 0; inv.state = 'idle'; inv.phase = 0; inv.flash = 0.4; return true; }
     if (inv.risingT <= 0) {
       inv.risingT = 0;
       inv.state = 'idle';
@@ -111,7 +112,7 @@ export function updateBonePile(g, inv, dt, finish) {
 /** Puts a fresh undead unit at a point (layer 0 = ground, 1 = rampart). */
 export function spawnUndeadAt(g, type, x, y, layer = 0, roadId = null) {
   const road = roadId || (g.castle.approachRoads[0] && g.castle.approachRoads[0].id);
-  const inv = g.spawnInvader(type, road, 'assault');
+  const inv = g.spawnInvader(type, road, type === 'undead_archer' ? 'archer' : 'assault');
   if (!inv) return null;
   inv.x = x;
   inv.y = y;
@@ -122,6 +123,16 @@ export function spawnUndeadAt(g, type, x, y, layer = 0, roadId = null) {
     inv.state = 'idle';
   }
   return inv;
+}
+
+/** Just placed: it claws its way out of the ground, for `dur` s (its fall played backwards). */
+export function climbOut(g, inv, dur = 0.7, light = '#8ff0a8') {
+  inv.risen = true;
+  inv.state = 'death'; // (not there yet: nobody can hit it)
+  inv.climbs = inv.risingT = dur;
+  inv.phase = 1;
+  emitBurst(g.fx, inv.x, inv.y, { count: 5, kind: 'dust', color: '#5d5a48', speed: 55, life: 0.6, size: 3.4, gravity: 40 });
+  emitBurst(g.fx, inv.x, inv.y - 4, { count: 4, kind: 'ember', color: light, speed: 40, life: 0.7, size: 1.8, gravity: -40 });
 }
 
 /** Infection and bursting: hooked once per match from js/game.js. */

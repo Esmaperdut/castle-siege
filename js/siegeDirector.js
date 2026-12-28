@@ -2,7 +2,10 @@
 // Adaptive, personality-driven Siege Director ("Lord Ironmaw" vs "Lady Vesper").
 // Pure scheduling: every spawn funnels through the game's own entity APIs.
 
+import { freePick, engineEntry } from './sim/freeRoads.js';
+import { engineWalks } from './sim/nav.js';
 import { landOrder } from './sim/landing.js';
+import { worthClimbing } from './sim/walkways.js';
 import { SURGE_TELEGRAPH, SURGE_BADGE_TIME, TRICKLE, DEFENDERS, FINAL_WAVE_SECONDS } from './config.js';
 import { clamp, lerp, dist } from './utils.js';
 import { ORK_PERSONAS } from './orkDirectors.js';
@@ -49,6 +52,7 @@ export function createSiegeDirector(g) {
   const surgeTemplates = () => (persona ? persona.surges : isVesper ? VESPER_SURGES : IRONMAW_SURGES);
 
   const director = {
+    free: !!(g.directorMeta && g.directorMeta.free), // (needs no road: sim/freeRoads.js)
     elapsed: 0,
     nextTrickle: TRICKLE.firstAt,
     pending: [],
@@ -177,6 +181,7 @@ export function createSiegeDirector(g) {
      */
     slotBusy(slotId) {
       const asked = g.slotById.get(slotId);
+      if (castle.whole && asked && director.ramAt(asked.segmentId)) return true;
       for (const s of g.sieges) {
         if (s.state === 'destroyed' || s.remove || !s.slotId) continue;
         if (s.slotId === slotId) return true;
@@ -192,11 +197,11 @@ export function createSiegeDirector(g) {
       return castle.segments.some((s) => !s.inner && g.breached.has(s.id));
     },
 
+    ramAt(segId) { return g.sieges.some((s) => s.segId === segId && s.kind === 'ram' && s.state !== 'destroyed' && !s.remove); },
+
+    /** (The stretches of a whole castle are short: each has room for a ram, or for ladders or a siege tower.) */
     segmentBusy(segId) {
-      for (const s of g.sieges) {
-        if (s.segId === segId && s.kind === 'ram' && s.state !== 'destroyed' && !s.remove) return true;
-      }
-      return false;
+      return director.ramAt(segId) || !!(castle.whole && g.sieges.some((s) => s.segId === segId && s.slotId && s.state !== 'destroyed' && !s.remove));
     },
 
     pickRoad(preferSide) {
@@ -218,28 +223,46 @@ export function createSiegeDirector(g) {
       return road;
     },
 
-    pickFreeSlot(types, side, nearPt) {
+    /** How far a point is from `from`: as the crow flies; for a free warlord, as an engine rolls. */
+    away(from) { return director.free ? engineWalks(g, from) : (p) => Math.hypot(p.x - from.x, p.y - from.y); },
+
+    freeSlots(types) {
       // ladders take a slot's ladder spots, towers the whole slot
       const pool = types.length === 1 && types[0] === 'ladder' ? (castle.ladderSpots || castle.dockSlots) : castle.dockSlots;
-      const free = pool.filter(
+      return pool.filter(
         (s) => s.types.some((t) => types.includes(t)) && !director.slotBusy(s.id) && !g.breached.has(s.segmentId)
-          && (!s.inner || director.wayIn()),
+          && (!s.inner || director.wayIn()) && worthClimbing(g, s),
       );
+    },
+
+    pickFreeSlot(types, side, nearPt) {
+      const free = director.freeSlots(types), away = nearPt && director.away(nearPt);
       if (!free.length) return null;
       let best = null;
       let bestScore = Infinity;
       for (const s of free) {
         let score = 0;
         if (side && s.side !== side) score += 1000;
-        if (nearPt) score += Math.hypot(s.groundPt.x - nearPt.x, s.groundPt.y - nearPt.y);
+        if (nearPt) score += away(s.groundPt);
         if (score < bestScore) { bestScore = score; best = s; }
       }
       return best;
     },
 
+    /** Where an engine comes in and what it goes for, for a free warlord; null for one with roads. */
+    entry(kind, road) {
+      if (!director.free || !road.free) return null;
+      return engineEntry(g, road, kind === 'ram' ? director.freeWalls().map((s) => ({ side: s.side, pt: s.dockPoint, seg: s }))
+        : director.freeSlots([kind]).map((s) => ({ side: s.side, pt: s.groundPt, slot: s })));
+    },
+
     /** `shared`: a wall another engine is at will do (cannons shoot from afar). */
+    freeWalls(shared = false) {
+      return castle.segments.filter((s) => !s.inner && (shared || !director.segmentBusy(s.id)) && !g.breached.has(s.id));
+    },
+
     pickRamTarget(side, nearPt, shared = false) {
-      const free = castle.segments.filter((s) => !s.inner && (shared || !director.segmentBusy(s.id)) && !g.breached.has(s.id));
+      const free = director.freeWalls(shared), away = nearPt && director.away(nearPt);
       if (!free.length) return null;
       let best = null;
       let bestScore = Infinity;
@@ -248,7 +271,7 @@ export function createSiegeDirector(g) {
         if (side && s.side !== side) score += 1000;
         if (s.kind === 'gate') score -= 60;
         score += ((g.segmentHp[s.id] || 0) / s.maxHp) * 40;
-        if (nearPt) score += Math.hypot(s.dockPoint.x - nearPt.x, s.dockPoint.y - nearPt.y);
+        if (nearPt) score += away(s.dockPoint);
         if (score < bestScore) { bestScore = score; best = s; }
       }
       return best;
@@ -560,6 +583,7 @@ export function createSiegeDirector(g) {
   if (makePersona) {
     persona = makePersona(director, g, rand);
     director.persona = persona;
+    if (director.free) director.pickRoad = persona.pickRoad || freePick(g, rand); // (he needs no road)
     if (persona.rollTowerSquad) director.rollTowerSquad = persona.rollTowerSquad;
   }
   director.surges = surgeTemplates().map((s) => ({ ...s, sides: [], waves: [], telegraphed: false, launched: false }));

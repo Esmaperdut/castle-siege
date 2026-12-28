@@ -6,6 +6,7 @@
 // when that is shorter than waiting behind them, and otherwise closes up behind them. Whether it
 // fits is for sim/bodies.js alone to say: held up behind someone, it has arrived.
 import { bodyRadius, MOVE } from '../config.js';
+import { rectDist } from '../utils.js';
 import { hasGridLOS } from './nav.js';
 import { FCELL, FCOLS, FROWS, fineGrid, sizeClass } from './flow.js';
 
@@ -13,10 +14,13 @@ const REFRESH = 0.25;             // s a field stands before it is laid again
 const THROUGH = 4;                // a px where somebody stands counts as this many more
 export const CLASS_R = [8.5, 12.5, 21];  // a body of each size class (sim/flow.js)
 const INF = 1e9;
-const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+// the eight cells round one: straight ones first
+const OX = [1, -1, 0, 0, 1, 1, -1, -1], OY = [0, 0, 1, -1, 1, -1, 1, -1];
 
 /** One that stands where it is: fighting, waiting, or held up by the others. */
 export const stands = (u) => u.attacking || u._held || u.state === 'idle';
+/** The same, for the map of the way in: one who only halts between two steps is no obstacle yet (the way round him changed with every halt). */
+const settled = (u, now) => u.attacking || u._held || now - (u._steerAt ?? -9) > 1;
 
 /**
  * The field round a goal, laid again every REFRESH s.
@@ -41,19 +45,34 @@ export function crowdField(g, u, key, box, goal, shut = null, surf = 'inv0', foe
 }
 
 function lay(g, F, c, box, goal, shut, surf, foe) {
+  const f = begin(g, F, c, ground(F, c, box, goal, shut, surf), surf, foe);
+  spread(f, Infinity);
+  return f;
+}
+
+/** The ground a field covers, before anybody stands on it: what a cell costs (0 = shut), and which are the goal. */
+function ground(F, c, box, goal, shut, surf) {
   const cx0 = Math.max(0, Math.floor(box.x0 / FCELL)), cy0 = Math.max(0, Math.floor(box.y0 / FCELL));
   const cx1 = Math.min(FCOLS - 1, Math.floor(box.x1 / FCELL)), cy1 = Math.min(FROWS - 1, Math.floor(box.y1 / FCELL));
   const w = Math.max(1, cx1 - cx0 + 1), h = Math.max(1, cy1 - cy0 + 1);
   const need = surf[0] === 'd' ? MOVE.classClear[0] : MOVE.classClear[c];
-  const cost = new Float32Array(w * h); // px-cost of a cell; 0 = shut
+  const open = new Float32Array(w * h), goals = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (F.clear[(cy0 + y) * FCOLS + cx0 + x] < need) continue;
-    if (shut && shut((cx0 + x + 0.5) * FCELL, (cy0 + y + 0.5) * FCELL)) continue;
-    cost[y * w + x] = FCELL;
+    const px = (cx0 + x + 0.5) * FCELL, py = (cy0 + y + 0.5) * FCELL;
+    if (shut && shut(px, py)) continue;
+    open[y * w + x] = FCELL;
+    if (goal(px, py)) goals.push(y * w + x);
   }
+  return { cx0, cy0, w, h, open, goals };
+}
+
+/** A field with the bodies on it and its goal, for `spread` to fill in. */
+function begin(g, F, c, { cx0, cy0, w, h, open, goals }, surf, foe, counts = stands) {
+  const cost = open.slice(); // px-cost of a cell
   const layer = +surf[3];
   const stamp = (b) => {
-    if (b === foe || b.layer !== layer || b.state === 'death' || b.remove || !stands(b)) return;
+    if (b === foe || b.layer !== layer || b.state === 'death' || b.remove || !counts(b, g.time)) return;
     const r = bodyRadius(b) + CLASS_R[c] * 0.85;
     const ax = Math.max(0, Math.floor((b.x - r) / FCELL) - cx0), bx = Math.min(w - 1, Math.floor((b.x + r) / FCELL) - cx0);
     const ay = Math.max(0, Math.floor((b.y - r) / FCELL) - cy0), by = Math.min(h - 1, Math.floor((b.y + r) / FCELL) - cy0);
@@ -64,52 +83,69 @@ function lay(g, F, c, box, goal, shut, surf, foe) {
   };
   for (const b of g.invaders) stamp(b);
   for (const b of g.defenders) stamp(b);
-  // the way to the goal area, from every cell (a small Dijkstra with a bucket per px of cost)
   const dist = new Float32Array(w * h).fill(INF);
   const buckets = [];
-  const put = (i, d) => { dist[i] = d; const k = d | 0; (buckets[k] || (buckets[k] = [])).push(i); };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x;
-    if (cost[i] && goal((cx0 + x + 0.5) * FCELL, (cy0 + y + 0.5) * FCELL)) put(i, cost[i] - FCELL);
+  for (const i of goals) {
+    const d = cost[i] - FCELL;
+    dist[i] = d;
+    (buckets[d | 0] || (buckets[d | 0] = [])).push(i);
   }
-  for (let k = 0; k < buckets.length; k++) {
-    const b = buckets[k];
+  return { t: g.time, ver: F.ver, cx0, cy0, w, h, dist, cost, buckets, at: 0 };
+}
+
+/**
+ * The way to the goal area, from every cell (a small Dijkstra with a bucket per px of cost):
+ * goes on with it for about `cells` cells; true once it is whole.
+ */
+function spread(f, cells) {
+  const { w, h, dist, cost, buckets } = f;
+  for (let done = 0; f.at < buckets.length; f.at++) {
+    if (done >= cells) return false;
+    const k = f.at, b = buckets[k];
     if (!b) continue;
+    done += b.length;
     for (let q = 0; q < b.length; q++) {
-      const i = b[q];
-      if ((dist[i] | 0) !== k) continue;
+      const i = b[q], di = dist[i], ci = cost[i];
+      if ((di | 0) !== k) continue;
       const x = i % w, y = (i / w) | 0;
-      for (const [ox, oy, l] of DIRS) {
-        const nx = x + ox, ny = y + oy;
+      for (let n = 0; n < 8; n++) {
+        const nx = x + OX[n], ny = y + OY[n];
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        const j = ny * w + nx;
-        if (!cost[j] || (ox && oy && (!cost[y * w + nx] || !cost[ny * w + x]))) continue;
-        const d = dist[i] + (cost[i] + cost[j]) * 0.5 * l;
-        if (d < dist[j] - 0.01) put(j, d);
+        const j = ny * w + nx, cj = cost[j];
+        if (cj === 0 || (n > 3 && (cost[y * w + nx] === 0 || cost[ny * w + x] === 0))) continue;
+        const d = n > 3 ? di + (ci + cj) * 0.5 * Math.SQRT2 : di + (ci + cj) * 0.5;
+        if (d >= dist[j] - 0.01) continue;
+        dist[j] = d;
+        const to = buckets[d | 0];
+        if (to) to.push(j); else buckets[d | 0] = [j];
       }
     }
+    buckets[k] = undefined;
   }
-  return { t: g.time, ver: F.ver, cx0, cy0, w, h, dist };
+  f.cost = f.buckets = null;
+  return true;
 }
 
 /** Way to the goal from (x, y): the cost still ahead, blended between cells (INF: no way). */
 function costAt(f, x, y) {
+  const { dist, w, h } = f;
   const fx = x / FCELL - 0.5 - f.cx0, fy = y / FCELL - 0.5 - f.cy0;
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
   let s = 0, ws = 0;
-  for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
-    const cx = x0 + a, cy = y0 + b;
-    if (cx < 0 || cy < 0 || cx >= f.w || cy >= f.h) continue;
-    const d = f.dist[cy * f.w + cx];
+  for (let k = 0; k < 4; k++) {
+    const a = k & 1, b = k >> 1, cx = x0 + a, cy = y0 + b;
+    if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
+    const d = dist[cy * w + cx];
     if (d >= INF) continue;
-    const w = (a ? tx : 1 - tx) * (b ? ty : 1 - ty);
-    s += d * w; ws += w;
+    const v = (a ? tx : 1 - tx) * (b ? ty : 1 - ty);
+    s += d * v; ws += v;
   }
   return ws > 0.3 ? s / ws : INF;
 }
 
 const KEEP_ON = 6; // px of way another direction must save before it leaves the one it has
-const RAYS = Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)]);
+const RAYS = 16, RX = [], RY = [], gain = new Float64Array(RAYS);
+for (let k = 0; k < RAYS; k++) { RX.push(Math.cos(k * Math.PI / 8)); RY.push(Math.sin(k * Math.PI / 8)); }
 
 /**
  * Which way from (x, y): the direction that brings it nearest to the goal over its next steps,
@@ -117,19 +153,18 @@ const RAYS = Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8), Ma
  */
 export function downField(f, x, y, hx = 0, hy = 0, look = 14) {
   const here = costAt(f, x, y);
-  let sx = 0, sy = 0, best = 0;
-  const gain = [];
-  for (const [rx, ry] of RAYS) {
-    const c = costAt(f, x + rx * look, y + ry * look);
-    const v = c >= INF ? -INF : (here >= INF ? 1e4 : here) - c + Math.max(0, rx * hx + ry * hy) * KEEP_ON;
-    gain.push(v);
+  let best = 0;
+  for (let k = 0; k < RAYS; k++) {
+    const c = costAt(f, x + RX[k] * look, y + RY[k] * look);
+    const v = gain[k] = c >= INF ? -INF : (here >= INF ? 1e4 : here) - c + Math.max(0, RX[k] * hx + RY[k] * hy) * KEEP_ON;
     if (v > best) best = v;
   }
   if (best <= 0) return null;
   // the best way and those nearly as good beside it, blended (no 22-degree steps)
-  RAYS.forEach(([rx, ry], k) => { const w = gain[k] - best * 0.8; if (w > 0) { sx += rx * w; sy += ry * w; } });
+  let sx = 0, sy = 0;
+  for (let k = 0; k < RAYS; k++) { const w = gain[k] - best * 0.8; if (w > 0) { sx += RX[k] * w; sy += RY[k] * w; } }
   const l = Math.hypot(sx, sy);
-  if (l < 1e-6) { const k = gain.indexOf(best); return { x: RAYS[k][0], y: RAYS[k][1], cost: here }; }
+  if (l < 1e-6) { const k = gain.indexOf(best); return { x: RX[k], y: RY[k], cost: here }; }
   return { x: sx / l, y: sy / l, cost: here };
 }
 
@@ -156,6 +191,48 @@ export function wayToPlace(g, u, key, p, surf) {
   const dx = p.x - u.x, dy = p.y - u.y, d = Math.hypot(dx, dy);
   if (openWay(f, u.x, u.y, way) < d + 16 || !hasGridLOS(g.nav.invGround, u.x, u.y, p.x, p.y)) { u._inCrowd = null; return way; }
   return { x: dx / d, y: dy / d };
+}
+
+const HOLD_BOX = 200;   // px round the castle the map of the way in covers
+const HOLD_CELLS = 1500; // cells of it filled in per step: it is a big one, laid over several
+
+/** The crowd map of the way in to hold `k`: the last whole one, while the next is being laid. */
+function holdField(g, u, k) {
+  const c = sizeClass(u), F = fineGrid(g, 'inv0'), id = `${k.id || ''}|${c}`;
+  const all = g._holdFields || (g._holdFields = new Map());
+  let h = all.get(id);
+  if (!h || h.ver !== F.ver) { // (a wall fell or rose)
+    const o = g.castle.outerRect, box = { x0: o.x - HOLD_BOX, y0: o.y - HOLD_BOX, x1: o.x + o.w + HOLD_BOX, y1: o.y + o.h + HOLD_BOX };
+    all.set(id, h = { ver: F.ver, ground: ground(F, c, box, (x, y) => rectDist(x, y, k) < 24, null, 'inv0'), now: null, next: null, tick: -1 });
+  }
+  if (h.tick === g.tick) return h.now;
+  h.tick = g.tick;
+  if (!h.next && (!h.now || g.time - h.now.t >= REFRESH)) {
+    h.next = begin(g, F, c, h.ground, 'inv0', null, settled);
+  } else if (h.next && spread(h.next, HOLD_CELLS)) { h.now = h.next; h.next = null; }
+  return h.now;
+}
+
+/**
+ * Which way `u` goes in to hold `k`: by whatever gap and to whatever side of it is soonest
+ * reached through those who stand there; null further off.
+ */
+export function wayToHold(g, u, k) {
+  const f = holdField(g, u, k);
+  const way = f && downField(f, u.x, u.y, u._wantX || 0, u._wantY || 0);
+  if (!way || g.time < (u._stayT ?? -9)) return null;
+  // (two sharp turns close together: no pacing before the crowd, it keeps to the shortest way for a while)
+  if (way.x * (u._wantX || 0) + way.y * (u._wantY || 0) < 0.3) {
+    if (g.time - (u._turnT ?? -9) < 2.5) { u._stayT = g.time + 6; return null; }
+    u._turnT = g.time;
+  }
+  return way;
+}
+
+/** Px to hold `k` by the gaps for `u` where it stands, those in the way counted; Infinity with no way in. */
+export function wayInCost(g, u, k) {
+  const f = holdField(g, u, k), c = f ? costAt(f, u.x, u.y) : INF;
+  return c >= INF ? Infinity : c;
 }
 
 const FOE_BOX = 110; // px round a foe its field covers

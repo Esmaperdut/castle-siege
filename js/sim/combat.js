@@ -1,6 +1,7 @@
 // js/sim/combat.js
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
+import { collapse } from './collapse.js';
 import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut } from '../castles.js';
 import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, TOWER_CREW, INVADERS, DEFENDERS, MORALE, UNIT_WALL_DMG_MUL, wallDmgMul } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
@@ -14,7 +15,7 @@ import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
 import {
   nid, sfxAt, getSegment, getSlot, getInvader, engineOnBreach,
-  addGold, toast, endMatch,
+  addGold, creditGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals, noteShot,
 } from './state.js';
 import { dropIntoBreach } from './movement.js';
@@ -362,6 +363,7 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
     const auraKill = sourceType === 'defender_commander' || !!auraBonus;
     const bounty = auraKill ? Math.ceil(baseBounty * (1 + BUFF_GOLD_BONUS)) : baseBounty;
     addGold(g, bounty);
+    creditGold(g, sourceType, baseBounty);
     g.stats.slain++;
     if (g.stats.slainByType && g.stats.slainByType[inv.type] !== undefined) {
       g.stats.slainByType[inv.type]++;
@@ -503,6 +505,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
   const auraKill = sourceType === 'defender_commander' || !!auraBonus;
   const bounty = auraKill ? Math.ceil(baseBounty * (1 + BUFF_GOLD_BONUS)) : baseBounty;
   addGold(g, bounty);
+  creditGold(g, sourceType, baseBounty);
   g.stats.engines++;
   g.events.emit('engineDestroyed', { s, how });
   if (auraKill || bounty >= 20) {
@@ -531,6 +534,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
         continue;
       }
       damageInvader(g, inv, inv.hp + 999);
+      if (inv.state === 'death') creditGold(g, sourceType, Math.round(inv.cfg.bounty * g.diff.goldMul)); // his who broke the tower
       trappedDeaths++;
     }
     if ((s.squadQueue && s.squadQueue.length) || s.squadLeft > 0) {
@@ -541,6 +545,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
       for (const uType of rem) {
         const bounty = Math.round((INVADERS[uType]?.bounty || 6) * g.diff.goldMul);
         addGold(g, bounty);
+        creditGold(g, sourceType, bounty);
         g.stats.slain++;
         if (g.stats.slainByType && g.stats.slainByType[uType] !== undefined) {
           g.stats.slainByType[uType]++;
@@ -615,6 +620,15 @@ function safeBreachEvacPt(g, seg, x, y) {
 
 function evacuateBreachedRampart(g, seg) {
   const c = g.commander;
+  // (where they stood: the picture shows them thrown clear from there, render.js)
+  const were = g.castle.whole ? [c, ...g.defenders, ...g.invaders].filter((u) => u.layer === 1).map((u) => [u, u.x, u.y]) : [];
+  // (in a castle that can fall whole, the stub an older gap had here goes as well: js/sim/collapse.js)
+  for (const s of g.castle.whole ? g.castle.segments.filter((q) => g.breached.has(q.id)) : [seg]) moveOffRampart(g, s);
+  for (const [u, x, y] of were) if (dist(x, y, u.x, u.y) > 6) u.hurled = { x, y, t0: g.time };
+}
+
+function moveOffRampart(g, seg) {
+  const c = g.commander;
   if (!c.dead && c.layer === 1 && inBreachCut(seg, c.x, c.y, 4)) {
     const pt = safeBreachEvacPt(g, seg, c.x, c.y);
     c.x = pt.x;
@@ -670,7 +684,7 @@ function evacuateBreachedRampart(g, seg) {
   }
 }
 
-export function damageSegment(g, segId, amount) {
+export function damageSegment(g, segId, amount, from = null) {
   const seg = getSegment(g, segId);
   if (!seg) return;
   const cur = g.segmentHp[segId];
@@ -685,6 +699,7 @@ export function damageSegment(g, segId, amount) {
     delete g.patched[segId];
     if (g.repairBuckets) delete g.repairBuckets[`${segId}:rebuild`];
     if (g.nav) g.nav.markDirty();
+    if (g.castle.whole) collapse(g, seg, from, damageSegment);
     evacuateBreachedRampart(g, seg);
     g.stats.breaches++;
     const cx = seg.x + seg.w * 0.5;

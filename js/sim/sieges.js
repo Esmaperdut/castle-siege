@@ -19,8 +19,9 @@ import {
   engineSolidAt, engineAdvance, invaderNavigateTo, isOnBattlefield, ENGINE_RADIUS,
 } from './movement.js';
 import { tickAttack, destroySiege, damageSegment } from './combat.js';
-import { spawnInvader, startClimb } from './invaders.js';
+import { lineAt, spawnInvader, startClimb } from './invaders.js';
 import { findInvaderPath } from './nav.js';
+import { worthClimbing } from './walkways.js';
 import { updateCannon, addCrew, nextWall } from './dwarfs.js';
 import { deckSpot } from '../towerDeck.js';
 
@@ -64,10 +65,12 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
   // on an open ladder each climber keeps below the one ahead, as far as their two bodies need
   const long = dist(gp.x, gp.y, rp.x, rp.y) || 1;
   let ahead = null, aheadT = Infinity;
+  const worth = worthClimbing(g, getSlot(g, s.slotId)); // (those on the rungs go on up, nobody else)
   for (const id of s.climberIds.slice()) {
     const c = getInvader(g, id);
-    if (!c || c.state === 'death' || c.remove) {
+    if (!c || c.state === 'death' || c.remove || (!worth && !(c.climbT > 0) && !c.crossDur)) {
       s.climberIds.splice(s.climberIds.indexOf(id), 1);
+      if (c) { c.climbing = false; c.insideTower = false; c.ladderId = null; }
       continue;
     }
     c.climbing = true;
@@ -127,7 +130,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       s.climberIds.splice(s.climberIds.indexOf(id), 1);
     }
   }
-  g.invaderGrid.forEachInRadius(gp.x, gp.y, boardRadius, (inv) => {
+  if (worth && !lineAt(g, s).length) g.invaderGrid.forEachInRadius(gp.x, gp.y, boardRadius, (inv) => {
     if (s.climberIds.length >= capacity) return;
     if (inv.layer !== 0 || inv.climbing || inv.descending || inv.ladderId) return;
     if (inv.cfg && inv.cfg.noClimb) return;
@@ -226,9 +229,14 @@ function rollTowerSquad(g) {
   return queue;
 }
 
+const RAMS_WHOLE = 2; // rams at one time against a castle all of whose walls can be rammed (its many short walls would each get one)
+
 export function spawnSiege(g, kind, roadId, opts = {}) {
-  const road = resolveRoad(g, roadId, opts.side);
-  if (!road) return null;
+  if (kind === 'ram' && g.castle.whole && g.sieges.filter((s) => s.kind === 'ram' && s.state !== 'destroyed' && !s.remove).length >= RAMS_WHOLE) return null;
+  const asked = resolveRoad(g, roadId, opts.side);
+  if (!asked) return null;
+  const way = g.director.entry(kind, asked); // (a free warlord's: the place first, then the way in)
+  const road = way ? way.road : asked;
 
   const entry = roadEntryBasis(road);
   const startPt = findClearSiegeSpawn(g, road, kind);
@@ -236,7 +244,7 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   const startedIn = isInsideNavBounds(startPt.x, startPt.y, 18);
 
   if (kind === 'ram' || kind === 'cannon') {
-    const seg = kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : g.director.pickRamTarget(road.side, startPt);
+    const seg = kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : way ? way.place.seg : g.director.pickRamTarget(road.side, startPt);
     if (!seg) return null;
     const fr = kind === 'cannon' ? SIEGE.cannon : factionSiege(g) ? factionSiege(g).ram : null;
     const maxHp = Math.round((fr ? fr.hp : SIEGE.ram.hp) * g.diff.hpMul);
@@ -269,7 +277,7 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
     return s;
   }
 
-  const slot = g.director.pickFreeSlot([kind], road.side, startPt);
+  const slot = way ? way.place.slot : g.director.pickFreeSlot([kind], road.side, startPt);
   if (!slot) return null;
 
   const okCfg = factionSiege(g) ? factionSiege(g)[kind] : null;
@@ -402,19 +410,20 @@ function inwardReachable(g, s, slot) {
 }
 
 /**
- * A ladder whose way to its wall has closed goes to the nearest free ladder spot (looked for
- * every 2 s). With none free for 10 s its carriers drop it and join the assault on foot.
- * True while it stays put.
+ * A ladder or siege tower whose way to its wall has closed, or whose wall has come to lead nowhere,
+ * goes to the nearest free place for one (looked for every 2 s). With none free for 10 s its men
+ * leave it and join the assault on foot. True while it stays put.
  */
 const RESLOT_GIVE_UP = 10;
-function reslotLadder(g, s) {
+function reslot(g, s) {
   if (g.time < (s._reslotT || 0)) return true;
   s._reslotT = g.time + 2;
-  const next = g.director.pickFreeSlot(['ladder'], null, { x: s.x, y: s.y });
+  const next = g.director.pickFreeSlot([s.kind], null, { x: s.x, y: s.y });
   if (!next || next.id === s.slotId) {
     s._strandT = s._strandT ?? g.time;
     if (g.time - s._strandT >= RESLOT_GIVE_UP) {
       for (const id of s.carrierIds) { const c = getInvader(g, id); if (c && c.ladderId === s.id) { c.carrying = false; c.ladderId = null; } }
+      if (s.kind === 'tower') leaveTower(g, s);
     }
     return true;
   }
@@ -427,6 +436,17 @@ function reslotLadder(g, s) {
   s.path = null;
   s.wpIdx = s.waypoints ? s.waypoints.length : 0;
   return false;
+}
+
+/** No wall anywhere is worth its bridge: its squad gets off where it stands, and the tower is left to fall. */
+function leaveTower(g, s) {
+  const crew = s.squadQueue && s.squadQueue.length ? s.squadQueue.splice(0) : Array(s.squadLeft).fill(TOWER_CREW[s.faction || 'human']);
+  s.squadLeft = 0;
+  crew.forEach((type, i) => {
+    const u = spawnInvader(g, type, s.roadId, 'assault');
+    if (u) { u.x = s.x + (i % 2 ? 14 : -14); u.y = s.y + 10 + Math.floor(i / 2) * 12; u.entered = isInsideNavBounds(u.x, u.y, 16); }
+  });
+  s.state = 'destroyed'; s.hp = 0; s.wreckT = 0;
 }
 
 /**
@@ -467,7 +487,7 @@ export function updateSiege(g, s, dt) {
         return;
       }
       // bound for an inner wall and the way in has closed (its breach rebuilt): another wall
-      if (s.inward && !inwardReachable(g, s, slot) && reslotLadder(g, s)) return;
+      if (((s.inward && !inwardReachable(g, s, slot)) || !worthClimbing(g, slot)) && reslot(g, s)) return;
       const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
       // it waits for a carrier trailing its place, but never long: one that hasn't caught up
       // within CARRY_WAIT (blocked, jostled by the crowd) catches up as the ladder goes on
@@ -581,7 +601,9 @@ export function updateSiege(g, s, dt) {
           : SIEGE.tower.noEscortSpeedMul;
       s.rollSpeed = (s.baseRoll || SIEGE.tower.rollSpeed) * speedMul;
 
-      const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
+      if (!worthClimbing(g, slot) && reslot(g, s)) return;
+      const place = getSlot(g, s.slotId);
+      const gp = place ? place.groundPt : { x: s.groundX, y: s.groundY };
       const arrived = engineAdvance(g, s, gp, dt);
       if (arrived && slot) {
         s.state = 'docked';

@@ -100,10 +100,10 @@
         <div class="side-pages">
           <section class="page" data-page="siege">
             <div id="pauseSiege"></div>
-            <div id="matchIdRow" class="match-id hidden">
+            <div class="match-id hidden">
               <span class="match-id-lbl">Match ID</span>
-              <code id="matchIdText"></code>
-              <button id="btnCopyMatchId" class="btn-ghost btn-xs" type="button">Copy</button>
+              <code></code>
+              <button class="btn-ghost btn-xs" type="button">Copy</button>
             </div>
           </section>
 
@@ -157,8 +157,8 @@
               <div class="rule-row">
                 <span class="rule-name">Body spacing<small>Room each body keeps from the next. Below zero they may overlap.</small></span>
                 <div class="rule-slider">
-                  <input id="ruleBodyGap" type="range" min="-10" max="10" step="1" value="4" aria-label="Body spacing in pixels">
-                  <span id="ruleBodyGapVal" class="rule-slider-val">4 px</span>
+                  <input id="ruleBodyGap" type="range" min="-10" max="10" step="1" value="3" aria-label="Body spacing in pixels">
+                  <span id="ruleBodyGapVal" class="rule-slider-val">3 px</span>
                 </div>
               </div>
               <div class="rule-row">
@@ -235,11 +235,18 @@
         <p id="endSub" class="tagline"></p>
         <div id="endMeta" class="end-meta"></div>
         <div id="endStats" class="stats-grid"></div>
+        <h3 class="wr-h">Gold earned per defender</h3>
+        <div id="endGold" class="troops earners"></div>
         <h3 id="endSlainTitle" class="wr-h"></h3>
         <div id="endSlain" class="troops"></div>
         <div class="end-actions">
           <button id="btnRematch" class="btn-primary" type="button">Rematch <kbd>R</kbd></button>
           <button id="btnMenuEnd" class="btn-ghost" type="button">Main menu <kbd>Esc</kbd></button>
+          <div class="match-id hidden">
+            <span class="match-id-lbl">Match ID</span>
+            <code></code>
+            <button class="btn-ghost btn-xs" type="button">Copy</button>
+          </div>
         </div>
       </div>
     </div>

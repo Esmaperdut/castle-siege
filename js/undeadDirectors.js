@@ -14,7 +14,9 @@ import { FINAL_WAVE_SECONDS } from './config.js';
 import { dirVec } from './utils.js';
 import { invaderSolidAt, inCourtyard, isOnBattlefield } from './sim/movement.js';
 import { emitPopup, emitRing, emitBurst } from './particles.js';
-import { spawnUndeadAt } from './sim/undead.js';
+import { spawnUndeadAt, climbOut } from './sim/undead.js';
+import { makeFreeRoads } from './sim/freeRoads.js';
+import { tallowPersona } from './tallowDirector.js';
 
 function weightedPick(rand, table) {
   let total = 0;
@@ -117,9 +119,27 @@ function vaelithPersona(director, g, rand) {
     return null;
   }
 
+  /** Anywhere in the open on that side: the dead need no road. */
+  function fieldSpot(side) {
+    for (let i = 0; i < 12; i++) {
+      const w = director.pickRoad(side).waypoints, k = 0.12 + rand() * 0.42;
+      const x = w[1].x + (w[2].x - w[1].x) * k + (rand() - 0.5) * 50, y = w[1].y + (w[2].y - w[1].y) * k + (rand() - 0.5) * 50;
+      if (isOnBattlefield(x, y, 30) && !invaderSolidAt(g, x, y) && !inCourtyard(g, x, y)) return { x, y };
+    }
+    return null;
+  }
+
+  /** A few of them claw up out of the field, quietly: churned earth for `delay` s, no cry. */
+  function stir(side, spawn, delay = 2.6) {
+    const p = fieldSpot(side);
+    if (!p) return false;
+    st.graves.push({ ...p, t: delay, ringT: 0, spawn, side, quiet: true });
+    return true;
+  }
+
   /** Telegraphs a churning grave for `delay` s, then the dead claw out of it. */
   function openGrave(side, spawn, delay = 3) {
-    const segs = g.castle.segments.filter((s) => s.side === side && !s.inner);
+    const segs = g.castle.segments.filter((s) => s.side === side && !s.inner && !g.breached.has(s.id));
     const seg = segs.length ? segs[Math.floor(rand() * segs.length) % segs.length] : null;
     const p = seg && graveSpot(seg);
     if (!p) {
@@ -134,8 +154,9 @@ function vaelithPersona(director, g, rand) {
     emitBurst(g.fx, gr.x, gr.y, { count: 18, kind: 'dust', color: '#5d5a48', speed: 90, life: 0.9, size: 4.5, gravity: 40 });
     emitBurst(g.fx, gr.x, gr.y - 6, { count: 12, kind: 'ember', color: '#8ff0a8', speed: 70, life: 0.8, size: 2, gravity: -40 });
     emitRing(g.fx, gr.x, gr.y, { r0: 4, r1: 40, life: 0.7, color: 'rgba(140, 240, 170, 0.9)', width: 3 });
-    sfxAt(g, gr, 'graveMoan');
-    const road = director.pickRoad(gr.side);
+    if (!gr.quiet) sfxAt(g, gr, 'graveMoan');
+    const near = (r) => Math.hypot(r.waypoints[1].x - gr.x, r.waypoints[1].y - gr.y);
+    const road = makeFreeRoads(g).reduce((a, b) => (near(a) <= near(b) ? a : b)); // (they go for the wall before them)
     let k = 0;
     for (const [type, n] of gr.spawn) {
       for (let i = 0; i < n; i++, k++) {
@@ -146,7 +167,7 @@ function vaelithPersona(director, g, rand) {
           let y = gr.y + Math.sin(a) * (4 + (kk % 4) * 3);
           if (invaderSolidAt(g, x, y)) { x = gr.x; y = gr.y; }
           const inv = spawnUndeadAt(g, type, x, y, 0, road && road.id);
-          if (inv) inv.risen = true;
+          if (inv) climbOut(g, inv);
         });
       }
     }
@@ -162,6 +183,8 @@ function vaelithPersona(director, g, rand) {
     const spawn = [['undead_skeleton', n], ['undead_swordsman', 1 + Math.floor(st.tides / 2)]];
     if (st.tides >= 2) spawn.push(['undead_archer', 1]);
     openGrave(s0, spawn, 3);
+    // ... and all round it, an arc of graves
+    for (let i = 0; i < 2 + Math.min(3, st.tides); i++) stir(s0, [[i % 2 ? 'undead_zombie' : 'undead_skeleton', 2]], 3 + i * 0.35);
     if (st.tides >= 3 && ranked[1]) openGrave(ranked[1].side, [['undead_skeleton', 3], ['undead_zombie', 2]], 3.6);
     sfx(g, 'hollowToll');
     toast(g, 'GRAVE TIDE!', `The dead claw up below the ${SIDE_NAMES[s0] || ''} wall in 3s`, '#8ff0a8');
@@ -246,6 +269,7 @@ function vaelithPersona(director, g, rand) {
       const n = Math.max(1, Math.round(group * 0.5));
       let delay = 0;
       let spawned = 0;
+      const risers = new Map(); // (those on foot come up out of the ground, two or three to a grave)
       for (let i = 0; i < n; i++) {
         let type = weightedPick(rand, table);
         if (type === 'undead_hulk' && aliveOfType(g, 'undead_hulk') >= 2) type = 'undead_swordsman';
@@ -253,11 +277,13 @@ function vaelithPersona(director, g, rand) {
         // the night riders swing round to the second wall
         const rRoad = type === 'undead_rider' ? director.pickRoad(secondary) : road;
         const copies = type === 'undead_zombie' && rand() < 0.5 ? 2 : 1; // zombies often shamble in pairs
+        if (type === 'undead_skeleton' || type === 'undead_zombie' || type === 'undead_swordsman') { risers.set(type, (risers.get(type) || 0) + copies); spawned += copies; continue; }
         for (let c = 0; c < copies; c++) {
           director.at(delay, () => g.spawnInvader(type, rRoad.id, roleFor(type)));
           spawned++;
         }
       }
+      for (const [type, k] of risers) if (!stir(side, [[type, k]])) for (let i = 0; i < k; i++) director.at(0, () => g.spawnInvader(type, director.pickRoad(side).id, roleFor(type)));
       if (t > 38 && rand() < 0.30 * diff.siegeMul) {
         const r = rand();
         let kind = r < 0.45 ? 'ladder' : 'ram';
@@ -344,5 +370,6 @@ function vaelithPersona(director, g, rand) {
 
 export const UNDEAD_PERSONAS = {
   vaelith: vaelithPersona,
+  tallow: tallowPersona,
 };
 

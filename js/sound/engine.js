@@ -45,7 +45,7 @@ const fall = (fac, type = '') => FALL_AS[type] || (/goblin/.test(type) ? 'fallGo
 // each warlord's throat: how far the voice (an ork's, or a man's) is lowered or raised
 const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86 };
 const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn']);
-const SPEAKS = { ysolde: 'barkMere', brunna: 'barkSteam' }; // no voice of their own: a harp and a choir, a steam whistle
+const SPEAKS = { ysolde: 'barkMere', brunna: 'barkSteam', tallow: 'barkLullaby' }; // no voice of their own: a harp and a choir, a steam whistle
 const MOOD = { rage: 'Rage', glee: 'Glee' };
 const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : SPEAKS[who] ? SPEAKS[who] : !THROAT[who] ? null : MANLY.has(who) ? `barkMan${MOOD[mood] || 'Say'}` : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
 // each trade shouts as it answers when recruited
@@ -83,6 +83,7 @@ export const CUES = {
   gobShriek: { s: () => 'shriek', k: 'voices', gap: 0.5 },
   graveMoan: { s: () => 'moan', k: 'voices', gap: 1 },
   boneRattle: { s: () => 'rattle', k: 'voices', gap: 0.4 },
+  tollStroke: { s: () => 'tollStroke', k: 'voices', gap: 4, far: 0, underCall: true },
   hollowToll: { s: () => 'warnUndead', k: 'voices', gap: 4, far: 0, underCall: true },
   orkSmash: { s: () => 'smash', k: 'heavy', bed: ['melee', 3] },
   ramImpact: { s: (kind) => (kind === 'gate' ? 'ramGate' : 'ramWall'), k: 'heavy', far: 5 },

@@ -48,7 +48,7 @@ const INVADERS = unitShape([
   '_keepPost', '_postBlockT', '_postBest', '_rerouteCd',
   'viaBreach', '_navVer', '_navGoal', '_navTime', '_navProgT', '_navBestWpD',
   'frenzyT', 'fleeT', 'panicCd', 'dazeT', 'burnT', 'stupidT', 'chantT', '_px', '_py', '_runDist',
-  'frenzyRate', 'frenzySpeed', '_mobShown', 'boneT', 'risingT', 'reassembled', 'risen',
+  'frenzyRate', 'frenzySpeed', '_mobShown', 'boneT', 'risingT', 'reassembled', 'risen', 'climbs', 'rite', 'hurled',
   'routing', '_stairUpStall',
   'rampartRaidUntil', '_keepStairId',
   'air', 'landT', '_flyAt', '_landed', 'land', 'ward', 'blessT',
