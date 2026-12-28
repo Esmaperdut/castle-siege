@@ -5,6 +5,7 @@
 // Pegasus and Griffin fly in js/sim/flight.js.
 
 export const LILY_UNIT_TYPES = {
+  lily_mason: { id: 'lily_mason', name: 'Cathedral Mason', faction: 'lily', hitPhase: 0.48, baseScale: 1.0, barY: -38, barW: 16 }, // (garrison only)
   lily_peasant: { id: 'lily_peasant', name: 'Peasant Mob', faction: 'lily', hitPhase: 0.50, baseScale: 0.92, barY: -32, barW: 13 },
   lily_footman: { id: 'lily_footman', name: 'Man-at-Arms', faction: 'lily', hitPhase: 0.50, baseScale: 1.0, barY: -36, barW: 16 },
   lily_bowman: { id: 'lily_bowman', name: 'Village Bowman', faction: 'lily', hitPhase: 0.65, baseScale: 0.98, barY: -36, barW: 16 },

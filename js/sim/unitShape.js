@@ -62,6 +62,7 @@ const DEFENDERS = unitShape([
   'garrison', 'routeT', 'stuckT', '_animX', '_animY', '_animV', 'animState', '_combatTargetPt',
   '_faceAt', 'repairRoute', 'repairWalk', '_hitBy', '_hitT', '_hitFrom', 'activeRepairId',
   'poisonT', 'poisonAcc', 'poisonDps', 'rage', 'frenzyT', 'frenzyRate', 'chantT',
+  'lifeT', 'risen', 'boneT', 'risingT', 'ward', 'blessT', '_runDist', '_stillT', '_px', '_py', '_blows',
   'repairSegId', 'repairNavVer', 'chillT', 'chillMul', '_repairKeepId',
 ]);
 

@@ -23,7 +23,7 @@ export function rune(ctx, x, y, s, n = 0, glow = 1) {
   if (glow > 0.6) for (let i = 0; i < R.length; i += 4) seg(ctx, x + R[i] * s, y + R[i + 1] * s, x + R[i + 2] * s, y + R[i + 3] * s, s * 0.18, GLOW_L);
 }
 /** Short tunic: a hem in a second colour, one belt. */
-function coat(ctx, col = PINE, w = 5.8, hem = CREAM) {
+export function coat(ctx, col = PINE, w = 5.8, hem = CREAM) {
   const t = [-w, -9.8, -w + 1.6, -11.8, w - 1.6, -11.8, w - 0.2, -9.8, w + 0.6, -2.2, -w - 0.7, -2.2];
   aFill(ctx, t, col, 1.6); if (hem) flat(ctx, [-w - 0.3, -4.2, w + 0.2, -4.2, w + 0.3, -2.9, -w - 0.4, -2.9], hem); aHatch(ctx, t, -2, 1.5, 0.4);
   aFill(ctx, [-w - 0.2, -7, w, -7, w + 0.1, -5, -w - 0.3, -5], LEATHER, 1);
@@ -35,7 +35,7 @@ const BEARDS = {
   braids: [-4.4, -0.8, -1.4, 0.4, 1.4, 2, 6.8, 1.8, 8.4, 4.4, 8, 11.6, 5, 11.6, 4.4, 6.6, 3, 11.6, 0.2, 11.6, -0.8, 4.8],
 };
 /** Face, nose, beard and moustache at (x, y); hat() over them. */
-function head(ctx, x, y, hair, style, hat, back, extra) {
+export function head(ctx, x, y, hair, style, hat, back, extra) {
   ctx.save(); ctx.translate(x, y); if (back) back();
   aFill(ctx, [-5, -2, -3.4, -5, 4.2, -5, 5.6, -1, 5.6, 4, -2, 5, -5, 2.4], SKIN, 1.4);
   ctx.fillStyle = A_INK; ctx.fillRect(2.6, -2.2, 1.7, 2.3);
@@ -46,7 +46,7 @@ function head(ctx, x, y, hair, style, hat, back, extra) {
   ctx.translate(0, -1.3); hat(); ctx.translate(0, 1.3); seg(ctx, 1.4, -3.5, 5.2, -2.9, 1.7, hair, 'butt'); ctx.restore();
 }
 /** Round helmet with a band and a crest ridge. */
-function dome(ctx, col = STEEL, band = BRASS, ridge = band) {
+export function dome(ctx, col = STEEL, band = BRASS, ridge = band) {
   const h = [-6.2, 1.4, -6.6, -3, -4.8, -7.4, -0.4, -9.4, 3.8, -7.8, 6, -4.4, 6.2, -2.8, -1.8, -2.8, -2.8, 1.4];
   aFill(ctx, h, col, 1.6); aHatch(ctx, h, -1.6, 1.4, 0.45); aFill(ctx, [-6.8, -4.6, 6.4, -4.8, 6.6, -2.6, -6.8, -2.4], band, 1);
   if (ridge) aFill(ctx, [-1, -9.8, 1.2, -9.8, 1.6, -4.6, -0.8, -4.6], ridge, 0.9);

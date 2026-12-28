@@ -1299,7 +1299,7 @@ const LADDER_RISE = 48;   // ground point to rampart point, as on a wall
 const TOWER_LIP = 12;     // rampart point inside the tower's face
 const TOWER_PAIR_R = 36;  // a tower this wide (radius) takes a pair of ladders
 for (const c of CASTLE_LIST) placeTowerSlots(c);
-for (const c of CASTLE_LIST) if (c.whole) makeWhole(c);
+for (const c of CASTLE_LIST) if (c.whole) makeWhole(c, inCausewayWall);
 for (const c of CASTLE_LIST) if (!c.whole) absorbStubs(c);
 
 for (const c of CASTLE_LIST) buildCastleZones(c);

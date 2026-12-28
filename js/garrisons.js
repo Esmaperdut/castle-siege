@@ -1,0 +1,175 @@
+// js/garrisons.js
+// The armies the player can defend with, besides the castle's own men: the same soldiers as among
+// the attackers (INVADERS, js/config.js), on the walls instead of at them. The orks' numbers are in
+// js/orkGarrison.js, the other three armies' here. Attackers are glass cannons; these have a
+// garrison's health, and prices set by what they do in a match (tests/garrison-value.mjs).
+//
+//   like: whose part he plays among the defenders: what he aims at first, how he holds a mouth
+//   yard: too heavy (or too mounted) for the stairs: always posted in the yard
+//   weight: how strong a front with him in it looks to a warlord (js/siegeDirector.js)
+// What each can do beyond the numbers is in js/sim/garrisonOrks.js and js/sim/garrisonHosts.js.
+import { ORK_DEFENDERS, ORK_FOR } from './orkGarrison.js';
+
+const SHIELD = 'defender_shieldbearer', BOW = 'defender_longbowman', HALBERD = 'defender_halberdier', XBOW = 'defender_crossbowman', MASON = 'defender_mason';
+const RISE = { delay: 4, hpFrac: 0.5 }; // a skeleton's bones: how long they lie, and how much of him gets up (once)
+
+const UNDEAD = {
+  defender_undead_zombie: {
+    name: 'Plague Zombie', short: 'Zombie', role: 'The slain join you', cost: 30, like: SHIELD, weight: 0.7,
+    hp: 150, dmg: 11, range: 26, atkDur: 1.4, ranged: false, cleave: 1, marchSpeed: 56, chaseSpeed: 52,
+    infect: { life: 20, maxHp: 250 },
+    blurb: 'Slow, soft and cheap. An enemy he kills gets up again on your side for 20 seconds. The great ones, and the dead, do not.',
+  },
+  defender_undead_skeleton: {
+    name: 'Skeleton Spearman', short: 'Spear', role: 'Long reach, gets up once', cost: 45, like: SHIELD, weight: 1,
+    hp: 135, dmg: 14, range: 38, atkDur: 1.05, ranged: false, cleave: 1,
+    armor: { arrow: 0.25, melee: 0 }, rise: RISE,
+    blurb: 'Strikes from behind the man in front. The first time he falls his bones knit again: 4 seconds later he stands at half health.',
+  },
+  defender_undead_archer: {
+    name: 'Barrow Bowman', short: 'Bow', role: 'Arrows that chill', cost: 55, like: BOW, weight: 0.9,
+    hp: 85, dmg: 12, range: 190, atkDur: 1.3, ranged: true, proj: 'gravearrow', arrowArc: 0.28,
+    rangeDecay: { fullFrac: 0.25, minMul: 0.82 }, armor: { arrow: 0.25, melee: 0 }, rise: RISE,
+    chill: { dur: 3, mul: 1.3 },
+    blurb: 'A weaker bow than a Longbowman, but whoever he hits strikes 30% more slowly for 3 seconds. His bones knit again once.',
+  },
+  defender_undead_swordsman: {
+    name: 'Skeleton Swordsman', short: 'Sword', role: 'Hold the line', cost: 60, like: SHIELD, weight: 1.2,
+    hp: 175, dmg: 16, range: 29, atkDur: 0.95, ranged: false, cleave: 1,
+    armor: { arrow: 0.4, melee: 0.1 }, rise: RISE,
+    blurb: 'Your line. His shield stops 40% of arrow damage and 10% of a blade\'s, and his bones knit again once, at half health.',
+  },
+  defender_undead_wraith: {
+    name: 'Shroud Reaper', short: 'Reaper', role: 'Reaps life', cost: 110, like: HALBERD, weight: 1.8,
+    hp: 210, dmg: 24, range: 36, atkDur: 1.4, ranged: false, cleave: 3, ethereal: 0.6, reap: 0.3,
+    blurb: 'Arrows pass through him (60% less). His scythe takes three enemies at once and gives him back a third of the harm as health.',
+  },
+  defender_undead_rider: {
+    name: 'Dread Rider', short: 'Rider', role: 'Lance charge, yard only', cost: 140, like: HALBERD, weight: 2.2, yard: true,
+    hp: 330, dmg: 30, range: 38, atkDur: 1.3, ranged: false, cleave: 1, antiSiege: 1.4,
+    armor: { arrow: 0.4, melee: 0.15 }, pounce: { dist: 60, mul: 2.4 }, marchSpeed: 105, chaseSpeed: 118,
+    blurb: 'Rides down whoever gets into the yard: his first blow after a gallop hits 2.4x. Black plate stops 40% of arrow damage. Always stands in the yard.',
+  },
+  defender_undead_hulk: {
+    name: 'Charnel Hulk', short: 'Hulk', role: 'Bursts into zombies, yard only', cost: 270, like: HALBERD, weight: 4, yard: true,
+    hp: 900, dmg: 56, range: 42, atkDur: 2, ranged: false, cleave: 2, antiSiege: 1.8, marchSpeed: 50, chaseSpeed: 50,
+    burst: { type: 'defender_undead_zombie', count: 3, life: 20 },
+    blurb: 'His cleaver takes two at once and breaks engines. When he falls he bursts, and three zombies crawl out to fight for you for 20 seconds. Always stands in the yard.',
+  },
+  defender_undead_gravedigger: {
+    name: 'Gravedigger', short: 'Digger', role: 'Walls of coffin wood', cost: 145, like: MASON, weight: 0.5,
+    hp: 150, dmg: 9, range: 28, atkDur: 1.2, ranged: false, cleave: 1, rise: RISE,
+    marchSpeed: 84, repair: true, repairRange: 130, repairAmount: 12, rebuildStep: 37, keepRepairAmount: 7,
+    blurb: 'Works wherever no enemy is near, like a Castle Mason. Closes a breach faster, mends a little slower, and gets up once if he is killed.',
+  },
+};
+
+const DWARF = {
+  defender_dwarf_warrior: {
+    name: 'Hold Warrior', short: 'Warrior', role: 'Hold the line', cost: 50, like: SHIELD, weight: 1.3,
+    hp: 290, dmg: 17, range: 28, atkDur: 1.1, ranged: false, cleave: 1, arrowResist: 0.25, marchSpeed: 64, chaseSpeed: 62,
+    blurb: 'Your line: slow on his feet and very hard to kill. His round shield stops 25% of arrow damage.',
+  },
+  defender_dwarf_berserker: {
+    name: 'Oathless Berserker', short: 'Oathless', role: 'Faster when hurt', cost: 65, like: SHIELD, weight: 1.2,
+    hp: 190, dmg: 21, range: 29, atkDur: 0.95, ranged: false, cleave: 1, berserk: { maxRate: 2 }, chaseSpeed: 88,
+    blurb: 'An axe in each fist and no armour. Strikes faster the more he bleeds, up to twice as fast.',
+  },
+  defender_dwarf_gunner: {
+    name: 'Handgunner', short: 'Gunner', role: 'Shots through armour', cost: 80, like: XBOW, weight: 1.1,
+    hp: 150, dmg: 58, range: 172, atkDur: 2.4, ranged: true, proj: 'shot', arrowArc: 0.02, marchSpeed: 64,
+    rangeDecay: { fullFrac: 0.4, minMul: 0.8 }, antiEngine: 1.5,
+    blurb: 'One heavy shot that no armour stops, then a long reload. 1.5x to siege engines. Shorter reach than a bow.',
+  },
+  defender_dwarf_miner: {
+    name: 'Powder Miner', short: 'Powder', role: 'Kegs over the wall', cost: 90, like: HALBERD, weight: 1.5,
+    hp: 190, dmg: 14, range: 30, atkDur: 1.2, ranged: false, cleave: 1, antiSiege: 1.6, marchSpeed: 66, chaseSpeed: 64,
+    oil: { kind: 'powder', cd: 8, dmg: 32, radius: 54, triggerCount: 2, triggerRange: 92, beneathRange: 74 },
+    blurb: 'Every 8 seconds he drops a small powder keg on whoever crowds below: 32 to all of them, twice that to ladders, towers and rams.',
+  },
+  defender_dwarf_hammer: {
+    name: 'Hammer Guard', short: 'Hammer', role: 'Throws them back', cost: 95, like: HALBERD, weight: 1.8,
+    hp: 330, dmg: 36, range: 32, atkDur: 1.45, ranged: false, cleave: 1, antiSiege: 1.8, marchSpeed: 62, chaseSpeed: 60,
+    armor: { arrow: 0.3, melee: 0.1 }, shove: { every: 3, push: 30 },
+    blurb: 'In plate: 30% less from arrows, 10% less from blades. Every third blow throws its man back; the great ones stand. 1.8x to ladders, towers and rams.',
+  },
+  defender_dwarf_ancestor: {
+    name: 'Stone Ancestor', short: 'Ancestor', role: 'Living stone, yard only', cost: 300, like: HALBERD, weight: 4.5, yard: true,
+    hp: 950, dmg: 58, range: 40, atkDur: 2.2, ranged: false, cleave: 2, antiSiege: 2, marchSpeed: 44, chaseSpeed: 42,
+    armor: { arrow: 0.6, melee: 0 },
+    blurb: 'A statue of the first king. Very slow, hardly feels arrows (60% less), hits two at once and breaks engines with his fists. Always stands in the yard.',
+  },
+  defender_dwarf_mason: {
+    name: 'Hold Mason', short: 'Mason', role: 'The best stone', cost: 160, like: MASON, weight: 0.6,
+    hp: 260, dmg: 11, range: 26, atkDur: 1.2, ranged: false, cleave: 1,
+    marchSpeed: 68, repair: true, repairRange: 130, repairAmount: 16.5, rebuildStep: 36, keepRepairAmount: 9,
+    blurb: 'Works wherever no enemy is near. Mends walls faster than any other builder and is hard to kill, but he is slow to get there.',
+  },
+};
+
+const LILY = {
+  defender_lily_peasant: {
+    name: 'Peasant Mob', short: 'Peasant', role: 'Cheap, best in a crowd', cost: 20, like: SHIELD, weight: 0.5,
+    hp: 105, dmg: 8, range: 28, atkDur: 0.95, ranged: false, cleave: 1,
+    mob: { radius: 60, count: 4, dmgMul: 1.35, kinds: ['defender_lily_peasant'] },
+    blurb: 'The cheapest body you can put on a wall. Four or more of them together hit 1.35x harder. Weak alone.',
+  },
+  defender_lily_footman: {
+    name: 'Man-at-Arms', short: 'At-Arms', role: 'Hold the line', cost: 40, like: SHIELD, weight: 1.1,
+    hp: 220, dmg: 17, range: 30, atkDur: 1, ranged: false, cleave: 1, arrowResist: 0.35,
+    blurb: 'Your line: a big lily shield that stops 35% of arrow damage, and a mace.',
+  },
+  defender_lily_bowman: {
+    name: 'Village Bowman', short: 'Bowman', role: 'Cheap arrows', cost: 45, like: BOW, weight: 0.9,
+    hp: 100, dmg: 14, range: 200, atkDur: 1.15, ranged: true, proj: 'arrow', arrowArc: 0.28,
+    rangeDecay: { fullFrac: 0.25, minMul: 0.82 },
+    blurb: 'A cheaper, frailer Longbowman with nearly the same reach.',
+  },
+  defender_lily_knight: {
+    name: 'Knight of the Lily', short: 'Knight', role: 'Armoured heavy foot', cost: 85, like: HALBERD, weight: 1.7,
+    hp: 320, dmg: 35, range: 33, atkDur: 1.35, ranged: false, cleave: 1, antiSiege: 1.6,
+    armor: { arrow: 0.3, melee: 0.15 },
+    blurb: 'Great helm and longsword: 30% less from arrows, 15% less from blades. 1.6x to ladders, towers and rams.',
+  },
+  defender_lily_maiden: {
+    name: 'Maiden of the Lake', short: 'Maiden', role: 'Shields those round her', cost: 60, weight: 1,
+    hp: 110, dmg: 0, range: 105, atkDur: 2, ranged: true, cleave: 1,
+    bless: { every: 8, radius: 105, ward: 50 },
+    blurb: 'Unarmed. Every 8 seconds she raises her chalice: each soldier within 105px gets a gold ring that takes the next 50 damage for him.',
+  },
+  defender_lily_tourney: {
+    name: 'Tourney Knight', short: 'Tourney', role: 'Lance charge, yard only', cost: 135, like: HALBERD, weight: 2.1, yard: true,
+    hp: 310, dmg: 36, range: 38, atkDur: 1.3, ranged: false, cleave: 1, antiSiege: 1.4,
+    armor: { arrow: 0.2, melee: 0.15 }, pounce: { dist: 60, mul: 2.4 }, marchSpeed: 105, chaseSpeed: 118,
+    blurb: 'A knight on a dressed warhorse. His first blow after a gallop hits 2.4x. Always stands in the yard.',
+  },
+  defender_lily_mason: {
+    name: 'Cathedral Mason', short: 'Mason', role: 'Closes breaches, mends the Keep', cost: 150, like: MASON, weight: 0.5,
+    hp: 200, dmg: 7, range: 26, atkDur: 1.2, ranged: false, cleave: 1,
+    marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 13, rebuildStep: 34.4, keepRepairAmount: 13,
+    blurb: 'Works wherever no enemy is near, like a Castle Mason, and mends the Keep half as fast again.',
+  },
+};
+
+const HOSTS = { ork: ORK_DEFENDERS, undead: UNDEAD, dwarf: DWARF, lily: LILY };
+/** The recruits of each army, in the order of the number keys. */
+export const HOST_ORDER = {};
+/** Every one of them, by id. */
+export const HOST_DEFENDERS = {};
+const ART = {};
+for (const [race, list] of Object.entries(HOSTS)) {
+  HOST_ORDER[race] = Object.keys(list);
+  HOST_ORDER[race].forEach((id, i) => { HOST_DEFENDERS[id] = Object.assign(list[id], { id, hotkey: String(i + 1) }); ART[id] = id.slice(9); });
+}
+/** The attacker he is drawn, sized and heard as ('defender_ork_boyz' -> 'ork_boyz'); others as they are. */
+export const artOf = (type) => ART[type] || type;
+/** Is it a soldier of one of these armies, in the player's service? */
+export const isHost = (type) => ART[type] !== undefined;
+
+/** Who stands where a castle's own opening garrison has one of its own men (castle.garrison). */
+export const STAND_IN = {
+  ork: ORK_FOR,
+  undead: { [SHIELD]: 'defender_undead_swordsman', [BOW]: 'defender_undead_archer', [XBOW]: 'defender_undead_archer', [HALBERD]: 'defender_undead_wraith', [MASON]: 'defender_undead_gravedigger' },
+  dwarf: { [SHIELD]: 'defender_dwarf_warrior', [BOW]: 'defender_dwarf_gunner', [XBOW]: 'defender_dwarf_gunner', [HALBERD]: 'defender_dwarf_miner', [MASON]: 'defender_dwarf_mason' },
+  lily: { [SHIELD]: 'defender_lily_footman', [BOW]: 'defender_lily_bowman', [XBOW]: 'defender_lily_bowman', [HALBERD]: 'defender_lily_knight', [MASON]: 'defender_lily_mason' },
+};

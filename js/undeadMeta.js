@@ -3,6 +3,7 @@
 // js/undeadSiegeArt.js). Kept art-free so the simulation can import it.
 
 export const UNDEAD_UNIT_TYPES = {
+  undead_gravedigger: { id: 'undead_gravedigger', name: 'Gravedigger', faction: 'undead', hitPhase: 0.48, baseScale: 1.0, barY: -40, barW: 16 }, // (garrison only)
   undead_skeleton: { id: 'undead_skeleton', name: 'Skeleton Spearman', faction: 'undead', hitPhase: 0.41, baseScale: 1.0, barY: -38, barW: 16 },
   undead_swordsman: { id: 'undead_swordsman', name: 'Skeleton Swordsman', faction: 'undead', hitPhase: 0.45, baseScale: 1.0, barY: -38, barW: 16 },
   undead_zombie: { id: 'undead_zombie', name: 'Plague Zombie', faction: 'undead', hitPhase: 0.48, baseScale: 1.0, barY: -34, barW: 16 },

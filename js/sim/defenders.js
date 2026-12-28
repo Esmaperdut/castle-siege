@@ -16,8 +16,9 @@ import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
 import { bodyGap } from './bodies.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
-import { ORK_FOR, isGarrisonOrk } from '../orkGarrison.js';
+import { STAND_IN, isHost } from '../garrisons.js';
 import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
+import { tickGarrisonHost, gallopMul, afterBlow, tickBones, tickBlessing } from './garrisonHosts.js';
 import { courtSide, isReachableGroundInvader, isOnBattlefield, isInsideNavBounds } from './movement.js';
 import { joined, findDefenderPath, hasGridLOS, findGridPath, cellCentreNear } from './nav.js';
 import { flowToward, surfaceOf } from './flow.js';
@@ -888,7 +889,7 @@ export function tryStation(g, typeKey) {
 export function placeGarrison(g, list = g.castle.garrison || []) {
   let placed = 0;
   for (const e of list) {
-    const type = g.defenderRace === 'ork' ? ORK_FOR[e.type] : e.type;
+    const type = STAND_IN[g.defenderRace] ? STAND_IN[g.defenderRace][e.type] : e.type;
     const cfg = DEFENDERS[type];
     if (!cfg) continue;
     const zoneMode = !cfg.ranged;
@@ -932,6 +933,31 @@ export function placeGarrison(g, list = g.castle.garrison || []) {
     placed++;
   }
   return placed;
+}
+
+/**
+ * One more for the player, free and for `life` seconds only: `type` gets up at (x, y), and guards the zone of
+ * defender `by`. (Null where he couldn't stand, or if that zone has no room.)
+ */
+export function raiseDefender(g, by, type, x, y, layer, life) {
+  const cfg = DEFENDERS[type], zone = g.castle.zones.find((z) => z.id === by.zoneId);
+  if (!zone || zone.layer !== layer || g.phase !== 'playing') return null;
+  if (layer === 0 ? !isOnCourtyardFloor(g.castle, x, y, 8) : !isOnRampartSurface(g.castle, x, y, g.breached, 5)) return null;
+  const spot = findZoneGuardSpot(g, zone, x, y, null, type);
+  if (!spot) return null;
+  const d = {
+    id: nid(g), type, cfg, x, y, layer,
+    postX: spot.x, postY: spot.y, postLayer: layer, zoneId: zone.id, zoneTarget: null, zoneTargetKey: null,
+    facing: by.facing || 1, state: 'death', phase: 1, animT: g.rng.next(),
+    atkT: 0, atkDur: cfg.atkDur, hitFired: false, attacking: false,
+    hp: cfg.hp, maxHp: cfg.hp, flash: 0, buffed: false, buffRate: 1, deathT: 0, remove: false,
+    route: [], routeNavVer: g.nav ? g.nav.version : 0, oilCd: 0,
+    targetId: null, onTower: false, rangeMult: 1, postId: null, postOnTower: false,
+    lifeT: life, risingT: 0.7,
+  };
+  registerDefender(g, d);
+  sfxAt(g, d, 'graveMoan');
+  return d;
 }
 
 // a mason walks onto its repair spot (within REPAIR_ARRIVE) and works on while jostled up to
@@ -1276,15 +1302,15 @@ function defenderStrike(g, d, target, range) {
   const cfg = d.cfg;
   if (cfg.ranged) {
     const shotDist = dist(d.x, d.y, target.x, target.y);
-    const shotDmg = cfg.dmg * rangeDecayMul(cfg, shotDist, range)
-      * (g.rules && g.rules.rangedCut && /^(arrow|bolt)$/.test(cfg.proj) ? 1 - g.rules.rangedCut : 1);
+    const shotDmg = cfg.dmg * (cfg.antiEngine && target.kind === 'siege' ? cfg.antiEngine : 1) * rangeDecayMul(cfg, shotDist, range)
+      * (g.rules && g.rules.rangedCut && /^(arrow|gravearrow|bolt)$/.test(cfg.proj) ? 1 - g.rules.rangedCut : 1);
     fireProjectile(g, d, { x: target.x, y: target.y, entity: target.ref, kind: target.kind }, cfg.proj, shotDmg, {
       faction: 'defender',
-      pierce: cfg.pierce || null, poison: cfg.poison || null, splash: cfg.splash || 0, arc: cfg.arrowArc,
+      pierce: cfg.pierce || null, poison: cfg.poison || null, chill: cfg.chill || null, splash: cfg.splash || 0, arc: cfg.arrowArc,
       ownerType: d.type,
       auraBonus: !!d.buffed,
     });
-    sfxAt(g, d, cfg.proj === 'bolt' ? 'crossbowSnap' : cfg.proj === 'greenbolt' ? 'shamanZap' : 'bowTwang');
+    sfxAt(g, d, cfg.proj === 'bolt' ? 'crossbowSnap' : cfg.proj === 'greenbolt' ? 'shamanZap' : cfg.proj === 'shot' ? 'gunShot' : 'bowTwang');
     return;
   }
 
@@ -1297,13 +1323,17 @@ function defenderStrike(g, d, target, range) {
       victims.push({ ref: inv, kind: 'unit' });
     });
   }
-  const mob = mobMul(g, d);
+  const mob = mobMul(g, d) * gallopMul(d);
+  let dealt = 0;
   for (const v of victims) {
     let dmg = cfg.dmg * mob;
     if (cfg.antiSiege && v.kind === 'siege' && (v.ref.kind === 'ladder' || v.ref.kind === 'ram' || v.ref.kind === 'tower')) dmg *= cfg.antiSiege;
+    const hp = v.ref.hp;
     applyDamage(g, v, dmg, d.type, !!d.buffed);
+    dealt += Math.max(0, hp - Math.max(0, v.ref.hp));
     if (v.kind === 'unit') { v.ref._hitBy = d.id; v.ref._hitT = g.time; }
   }
+  afterBlow(g, d, victims, dealt, raiseDefender);
   if (cfg.stomp) stomp(g, d, primary.ref);
   const hx = primary.x !== undefined ? primary.x : d.x;
   const hy = primary.y !== undefined ? primary.y : d.y;
@@ -1666,12 +1696,17 @@ export function updateDefender(g, d, dt) {
   d.flash = Math.max(0, d.flash - dt * 4);
 
   if (d.state === 'death') {
+    if ((d.boneT > 0 || d.risingT > 0) && tickBones(g, d, dt)) return;
     d.deathT += dt;
     d.phase = clamp(d.deathT / 0.9, 0, 1);
     if (d.deathT > 1.6) d.remove = true;
     return;
   }
-  if (isGarrisonOrk(d.type)) tickGarrisonOrk(g, d, dt);
+  if (isHost(d.type)) {
+    tickGarrisonOrk(g, d, dt);
+    tickGarrisonHost(g, d, dt);
+    if (d.state === 'death') return;
+  }
   if (clearOfGate(g, d, dt)) return;
 
   if (d.route && d.route.length) {
@@ -1761,11 +1796,11 @@ export function updateDefender(g, d, dt) {
     if (d.oilCd <= 0) {
       const cluster = findOilCluster(g, d, cfg.oil);
       if (cluster) {
-        fireProjectile(g, d, { x: cluster.x, y: cluster.y, entity: null, kind: 'ground' }, 'oil', cfg.oil.dmg, {
+        fireProjectile(g, d, { x: cluster.x, y: cluster.y, entity: null, kind: 'ground' }, cfg.oil.kind || 'oil', cfg.oil.dmg, {
           faction: 'defender', splash: cfg.oil.radius, ownerType: d.type, auraBonus: !!d.buffed,
         });
         d.oilCd = cfg.oil.cd;
-        sfxAt(g, d, 'oilHiss');
+        sfxAt(g, d, cfg.oil.kind === 'powder' ? 'kegFuse' : 'oilHiss');
       } else {
         d.oilCd = 0.35;
       }
@@ -1856,7 +1891,8 @@ export function updateDefender(g, d, dt) {
     const ready = cfg.repair ? readySpot(g, d) : null;
     const { x: hx, y: hy } = homeOf(d);
     const away = ready && dist(d.x, d.y, hx, hy) > 14 && g.time - (d._hitT ?? -9) > 1;
-    const target = away ? null : acquireTarget(g, d, range);
+    if (cfg.bless && tickBlessing(g, d, dt)) return;
+    const target = away || cfg.bless ? null : acquireTarget(g, d, range);
     d.targetId = target ? target.ref.id : null;
 
     if (target) {
@@ -1963,7 +1999,7 @@ export function updateDefender(g, d, dt) {
         const ad = aim.ad;
         const hx = aim.x;
         const hy = aim.y;
-        const speed = 76;
+        const speed = cfg.chaseSpeed || 76;
         const remD = foe ? dd : dd - stopDist;
         const stepLen = Math.min(Math.max(ad, remD), speed * dt);
         const alreadyOutside = !isPointInZone(g.castle, zone, d.x, d.y, 12);

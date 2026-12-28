@@ -25,7 +25,7 @@ function breaksBones(sourceType) {
   if (!sourceType) return false;
   if (sourceType === 'oil') return true;
   const shot = DEFENDERS[sourceType] && DEFENDERS[sourceType].proj;
-  if (shot === 'arrow' || shot === 'bolt') return false;
+  if (shot) return false; // (arrows, bolts, lead)
   return sourceType.indexOf('defender_') === 0;
 }
 

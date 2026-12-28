@@ -13,6 +13,7 @@ const DROP_FPS = 45;  // below this ...
 const DROP_S = 2;     // ... for this long: one level down
 const RAISE_FPS = 57; // at or above this ...
 const RAISE_S = 10;   // ... for this long: one level up
+const BUSY = 0.6;     // the game's own code takes this share of the time: the processor is the slow part
 const SETTLE_S = 3;   // after any change (or a new match) nothing is judged for this long
 
 export function createResScale() {
@@ -45,14 +46,16 @@ export function createResScale() {
     hold() { settle(); },
 
     /**
-     * One fps reading covering `dt` seconds of play at `speed`. Returns true when the level
+     * One fps reading covering `dt` seconds of play at `speed`, `busy` of them (0..1) spent in the
+     * game's own code: when that is what makes it slow, fewer pixels would only blur the picture,
+     * and nothing is lowered. Returns true when the level
      * changed (the caller resizes the canvas).
      */
-    sample(fps, dt, speed) {
+    sample(fps, dt, speed, busy = 0) {
       const limit = limitAt(speed);
       if (level < limit) { level = limit; settle(); return true; } // sped up past a learned limit
       if (settleT > 0) { settleT -= dt; return false; }
-      slowT = fps < DROP_FPS ? slowT + dt : 0;
+      slowT = fps < DROP_FPS && busy < BUSY ? slowT + dt : 0;
       smoothT = fps >= RAISE_FPS ? smoothT + dt : 0;
       if (slowT >= DROP_S && level < RES_LEVELS.length - 1) {
         level++;

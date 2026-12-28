@@ -67,9 +67,9 @@ export function initWarRoom(d, pick) {
     const b = el('button', 'race-btn');
     b.type = 'button';
     b.dataset.id = r.id;
-    b.title = r.desc;
+    b.title = `${r.name}. ${r.desc}`;
+    b.setAttribute('aria-label', r.name);
     b.innerHTML = emblemSvg(r.id === 'human' ? 'castle' : r.id);
-    b.appendChild(el('span', '', r.name));
     b.addEventListener('click', () => { b.blur(); pick.garrison(r.id); });
     return b;
   }));
@@ -166,6 +166,7 @@ export function showCastle(id) {
 export function showGarrison(id) {
   const r = data.garrisons.find((x) => x.id === id);
   mark($('raceRow').children, id);
+  $('raceName').textContent = r.name;
   $('raceUnits').replaceChildren(...r.order.map((type) => {
     const c = DEFENDERS[type], u = el('div', 'race-unit');
     u.title = `${c.name}, ${c.cost} gold. ${c.blurb}`;

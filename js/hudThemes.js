@@ -106,10 +106,82 @@ function castlePlate(w, h, id) {
   return s;
 }
 
-const PLATES = { ork: orkPlate, human: castlePlate };
+/** The picture `s` of a w x h panel turned left to right and upside down, as asked. */
+const flipped = (s, w, h, x, y) => (x || y ? `<g transform="translate(${x ? w : 0} ${y ? h : 0}) scale(${x ? -1 : 1} ${y ? -1 : 1})">${s}</g>` : s);
+
+// ---------------------------------------------------------------- the Undead: a grave slab, split, with the cold light under it
+const line = (d, c, w, o = 1) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${o}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const BONE = '#d9d6bf', BONE_D = '#8f8f7c', SOUL = '#6ff0b4';
+function gravePlate(w, h, id) {
+  const uid = `grave-${id}`, r = dice(17), top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord';
+  // cut square above, broken off below
+  const low = [];
+  for (let x = w - 16; x > 14; x -= 15 + r() * 13) low.push([x, h - 2 - r() * 7]);
+  const edge = [[7, 2], [w - 7, 2], [w - 7, 5], [w - 2, 5], [w - 2, h - 12], [w - 7, h - 5], ...low, [6, h - 6], [2, h - 14], [2, 5], [7, 5]];
+  let s = `<defs><clipPath id="${uid}"><polygon points="${P(edge)}"/></clipPath></defs><polygon points="${P(edge)}" fill="#20262b"/><g clip-path="url(#${uid})">`;
+  for (let i = 0; i < 26; i++) { const x = r() * w, y = r() * h; s += line(`M${x.toFixed(0)} ${y.toFixed(0)}l${(3 + r() * 9).toFixed(0)} ${(r() * 3 - 1).toFixed(0)}`, r() < 0.5 ? '#2f383d' : '#151a1e', 1.4); }
+  // the line a mason cut round it, when somebody still cared
+  s += `<path d="M9 8H${w - 9}V${h}M9 8V${h}" fill="none" stroke="#0f1417" stroke-width="2"/><path d="M10.200 9.400H${w - 10}" stroke="#3f4a4e" stroke-width="1"/>`;
+  // the split, and what shines through it (beside his face: never behind the words)
+  const c = { foe: 65, keep: w - 97, muster: 57, lord: w - 62 }[id] ?? 65, crack = `M${c + 1} 0l-4 10 5 9-6 12 5 9-6 12 4 8-3 14`;
+  s += line(crack, SOUL, 9, 0.12) + line(crack, INK, 5) + line(crack, SOUL, 1.7);
+  for (const [x, y, d] of [[c - 3, 10, 'l-9-3-6 2'], [c - 4, 52, 'l-8 7-9 1'], [c - 3, 60, 'l10 4 14-2']]) s += line(`M${x} ${y}${d}`, INK, 3.4) + line(`M${x} ${y}${d}`, SOUL, 1.1, 0.8);
+  s += `<path d="M0 ${h}V${h - 7}H${w}V${h}Z" fill="${SOUL}" fill-opacity=".16"/></g>`;
+  s += `<polygon points="${P(edge)}" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/><path d="M8.500 3.600H${w - 8.5}" stroke="#77858a" stroke-width="1.1"/>`;
+  // somebody pulls himself up by its edge
+  const y0 = h * (top ? 0.43 : 0.3);
+  for (const [y, l] of [[y0, 13], [y0 + 8, 17], [y0 + 16, 16], [y0 + 24, 11]]) {
+    const k = w - l, d = `M${w + 7} ${y - 1}L${w - 3} ${y - 3}M${w - 4} ${y - 3}L${k} ${y + 1}`;
+    s += line(d, INK, 8.5) + line(d, BONE, 4.8) + line(`M${w + 5} ${y + 0.6}L${w - 2} ${y - 1.2}`, BONE_D, 1.3) + `<circle cx="${w - 3.5}" cy="${y - 3}" r="3.200" fill="${BONE}" stroke="${INK}" stroke-width="1.3"/>`;
+  }
+  return flipped(s, w, h, left, !top); // (the hand on the side of the field, the broken edge towards it)
+}
+
+// ---------------------------------------------------------------- the Grudge Hold: forged iron, copper edging, runes still hot
+const COPPER = '#c9803f', COPPER_L = '#f0b377', COPPER_D = '#7a4520', EMBER = '#ff9a3c';
+function forgePlate(w, h, id) {
+  const top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord';
+  // corners cut in steps, as they cut their halls
+  const steps = (i) => `M${10 + i} ${1 + i}H${w - 10 - i}V${5 + i}H${w - 5 - i}V${10 + i}H${w - 1 - i}V${h - 10 - i}H${w - 5 - i}V${h - 5 - i}H${w - 10 - i}V${h - 1 - i}H${10 + i}V${h - 5 - i}H${5 + i}V${h - 10 - i}H${1 + i}V${10 + i}H${5 + i}V${5 + i}H${10 + i}Z`;
+  let s = `<path d="${steps(0)}" fill="${COPPER}" stroke="${INK}" stroke-width="2.5"/><path d="M11 2.800H${w - 11}" stroke="${COPPER_L}" stroke-width="1.3"/>`;
+  s += `<path d="${steps(4)}" fill="#2b2624" stroke="${INK}" stroke-width="2"/>`;
+  for (let x = 62; x < w - 30; x += 46) s += `<path d="M${x} 7V${h - 14}" stroke="#231e1d" stroke-width="2"/><path d="M${x + 1.6} 7V${h - 14}" stroke="#3b3431" stroke-width="1"/>`; // plate beside plate
+  // the band below: their angular key
+  const y = h - 13.5, x1 = w - 27;
+  s += `<path d="M14 ${y}H${x1}V${h - 6}H14Z" fill="${COPPER_D}" stroke="${INK}" stroke-width="1.6"/>`;
+  let key = '';
+  for (let x = 18; x + 11 < x1; x += 13) key += `M${x} ${h - 8}L${x + 5} ${y + 2.2}L${x + 10} ${h - 8}`;
+  s += `<path d="${key}" fill="none" stroke="${COPPER_L}" stroke-width="1.7"/>`;
+  // the post at the end, three runes in it: wrong, debt, axe
+  s += `<path d="M${w - 25} 5V${h - 5}H${w - 10}V${h - 10}H${w - 5}V10H${w - 10}V5Z" fill="#3a322e" stroke="${INK}" stroke-width="2"/>`;
+  for (const [d, ry] of [['M0 0V12M0 1L7 5M0 6L7 10', h / 2 - 25], ['M0 12V0L7 5L0 9M4 8L7 12', h / 2 - 6], ['M3.500 0V12M0 4L3.500 0L7 4M0 8.500H7', h / 2 + 13]]) for (const [c, k, o] of [[EMBER, 5, 0.22], [EMBER, 2, 1]]) s += `<path transform="translate(${w - 18.5} ${ry})" d="${d}" fill="none" stroke="${c}" stroke-width="${k}" stroke-opacity="${o}"/>`;
+  for (const [x, ry] of [[5.8, h / 2], [w - 2.5, h / 2]]) s += `<circle cx="${x - 2}" cy="${ry}" r="3.400" fill="${COPPER_L}" stroke="${INK}" stroke-width="1.6"/>`;
+  return flipped(s, w, h, left, !top);
+}
+
+// ---------------------------------------------------------------- the Lily Kingdom: a knight's pennon on his lance
+const ROSE = '#74202c', ROSE_D = '#5f1823', CREAM = '#f3e8cf';
+function pennonPlate(w, h, id) {
+  const uid = `pennon-${id}`, m = (h + 7) / 2;
+  const edge = `M10 7H${w + 3}L${w - 15} ${m}L${w + 3} ${h - 1}Q${w * 0.72} ${h - 5} ${w * 0.5} ${h - 2}T10 ${h - 3}Z`;
+  let s = `<defs><clipPath id="${uid}"><path d="${edge}"/></clipPath></defs><path d="${edge}" fill="${ROSE}"/><g clip-path="url(#${uid})">`;
+  for (let i = 0; i < 6; i++) s += `<path d="M${i * 58 + 40} 0q8 ${h / 2} -2 ${h}" fill="none" stroke="${ROSE_D}" stroke-width="13" stroke-opacity=".7"/>`; // it stirs
+  // sown with lilies
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 13; i++) s += `<path transform="translate(${62 + i * 25 + (j % 2) * 12.5} ${10 + j * 19}) scale(.58)" fill="#e9b0a4" fill-opacity=".13" d="${EMBLEMS.lily}"/>`;
+  s += `<path d="${edge}" fill="none" stroke="${CREAM}" stroke-width="8"/><path d="${edge}" fill="none" stroke="${GILT}" stroke-width="4.500"/></g><path d="${edge}" fill="none" stroke="${INK}" stroke-width="2.500" stroke-linejoin="round"/>`;
+  // the lance, in his two colours, its point towards you
+  s += `<defs><clipPath id="${uid}-l"><path d="M0 1H${w - 2}V8H0Z"/></clipPath></defs><path d="M0 1H${w - 2}V8H0Z" fill="${CREAM}"/><g clip-path="url(#${uid}-l)">`;
+  for (let x = -6; x < w; x += 20) s += `<path d="M${x} 9L${x + 9} 0H${x + 18}L${x + 9} 9Z" fill="#c23a3f"/>`;
+  s += `</g><path d="M0 1H${w - 2}V8H0Z" fill="none" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"/>`;
+  s += `<path d="M${w - 3} -1.500L${w + 17} 4.500L${w - 3} 10.500Z" fill="#dfe4e8" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"/><path d="M${w - 1} 4.300H${w + 10}" stroke="#8d979f" stroke-width="1.300"/>`;
+  s += `<path d="M9 -2.500L19 1V8L9 11.500Z" fill="${GILT}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`;
+  return flipped(s, w, h, id === 'keep' || id === 'lord', false); // (the point always towards the field)
+}
+
+const PLATES = { ork: orkPlate, human: castlePlate, undead: gravePlate, dwarf: forgePlate, lily: pennonPlate };
 
 /** The enemy armies with a style of their own. (The human one is the castle garrison's, in the player's blue.) */
-const FOE_SKINS = new Set(['ork']);
+const FOE_SKINS = new Set(['ork', 'undead', 'dwarf', 'lily']);
 /** What the enemy warlord's panel wears: his army's style or, until it has one, the player's `race`. */
 export const foeSkin = (faction, race) => (FOE_SKINS.has(faction) ? faction : race);
 

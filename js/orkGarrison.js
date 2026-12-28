@@ -6,7 +6,7 @@
 //   like: whose part he plays among the defenders: what he aims at first, how he holds a mouth
 //   yard: too heavy for the stairs: always posted in the yard, below the Commander if he is on a wall
 //   weight: how strong a front with him in it looks to a warlord (js/siegeDirector.js)
-// What each can do beyond the numbers is in js/sim/garrisonOrks.js.
+// What each can do beyond the numbers is in js/sim/garrisonOrks.js; the other armies are in js/garrisons.js.
 
 const SHIELD = 'defender_shieldbearer', BOW = 'defender_longbowman', HALBERD = 'defender_halberdier';
 
@@ -67,13 +67,6 @@ export const ORK_DEFENDERS = {
     blurb: 'Works wherever no enemy is near, and behind the Warboss while he holds a breach, like a Castle Mason. Closes a breach a little faster, mends walls, gates and the Keep a little slower, and is harder to kill.',
   },
 };
-export const ORK_DEFENDER_ORDER = Object.keys(ORK_DEFENDERS);
-ORK_DEFENDER_ORDER.forEach((id, i) => Object.assign(ORK_DEFENDERS[id], { id, hotkey: String(i + 1) }));
-
-/** The ork a garrison ork is drawn, sized and heard as ('defender_ork_boyz' -> 'ork_boyz'); others as they are. */
-export const orkOf = (type) => (type && type.startsWith('defender_ork_') ? type.slice(9) : type);
-export const isGarrisonOrk = (type) => !!type && type.startsWith('defender_ork_');
-
 /** Who stands where a castle's own opening garrison has a human (castle.garrison). */
 export const ORK_FOR = {
   defender_shieldbearer: 'defender_ork_boyz', defender_longbowman: 'defender_ork_forest_goblin',

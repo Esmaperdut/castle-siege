@@ -2,7 +2,7 @@
 // Central tuning constants for KEEP & RAMPART. Everything balance-related lives here
 // so the simulation modules stay readable and the numbers are auditable in one place.
 
-import { ORK_DEFENDERS, ORK_DEFENDER_ORDER, orkOf } from './orkGarrison.js';
+import { HOST_DEFENDERS, HOST_ORDER, artOf } from './garrisons.js';
 import { LILY_UNITS } from './lilyMeta.js';
 import { DWARF_UNITS } from './dwarfMeta.js';
 import { RAT_UNITS } from './ratMeta.js';
@@ -149,13 +149,16 @@ export const DEFENDERS = {
     marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 13.6, rebuildStep: 34.4, keepRepairAmount: 8,
     blurb: 'Master builder. Works wherever no enemy is near, and behind the Commander while he holds a breach: closes it with timber, then mends walls, gates & the Keep.',
   },
-  ...ORK_DEFENDERS,
+  ...HOST_DEFENDERS,
 };
 /** The races the player can defend with: who each has, in the order of the number keys. */
 // (commander: how the Commander who leads them is drawn; he is the same in all else)
 export const GARRISONS = {
   human: { id: 'human', name: 'Castle Garrison', commander: 'defender_commander', order: DEFENDER_ORDER, desc: 'Steady men with one job each. Longbows and boiling oil do the killing.' },
-  ork: { id: 'ork', name: 'Ork Horde', commander: 'defender_warboss', order: ORK_DEFENDER_ORDER, desc: 'From a cheap goblin to a Giant. Weaker bows, stronger brawlers. Trolls and Giants stand only in the yard.' },
+  ork: { id: 'ork', name: 'Ork Horde', commander: 'defender_warboss', order: HOST_ORDER.ork, desc: 'From a cheap goblin to a Giant. Weaker bows, stronger brawlers. Trolls and Giants stand only in the yard.' },
+  undead: { id: 'undead', name: 'Undead Host', commander: 'defender_lateking', order: HOST_ORDER.undead, desc: 'Skeletons get up once, and whoever a zombie kills fights for you. Frail, but hard to be rid of.' },
+  dwarf: { id: 'dwarf', name: 'Grudge Hold', commander: 'defender_keywarden', order: HOST_ORDER.dwarf, desc: 'Slow, stubborn and well armoured. Guns that no armour stops, powder over the wall, the best builder.' },
+  lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily, desc: 'Cheap crowds behind good shields, a Maiden to protect them, and knights to ride down who gets in.' },
 };
 export const garrisonOf = (g) => GARRISONS[(g && g.defenderRace) || 'human'] || GARRISONS.human;
 /** Whose part a defender plays (what he aims at first): his own, or that of the human he is like. */
@@ -786,7 +789,7 @@ export const INVADER_SPEED_MUL = 0.9;
 // weapons held clear of it left out. Decided by eye: tests/body-sizes.mjs says when the art has changed.
 export const BODY_RADIUS = {
   ork_night_goblin: 7.5, ork_forest_goblin: 6.5, ork_shaman: 8.5, ork_savage: 10, ork_black: 11.5,
-  ork_mason: 9.5, ork_troll: 19.5, ork_giant: 26, ork_cave_goblin: 7.5, ork_wolf_rider: 15, ork_boyz: 11,
+  ork_mason: 9.5, undead_gravedigger: 8, dwarf_mason: 9.5, lily_mason: 8, ork_troll: 19.5, ork_giant: 26, ork_cave_goblin: 7.5, ork_wolf_rider: 15, ork_boyz: 11,
   undead_skeleton: 7.5, undead_swordsman: 8.5, undead_archer: 7.5, undead_zombie: 9,
   undead_rider: 15, undead_wraith: 9, undead_hulk: 20, undead_mourner: 7.5, undead_lord: 22,
   lily_peasant: 6.5, lily_footman: 9.5, lily_bowman: 7.5, lily_knight: 11, lily_maiden: 8,
@@ -797,7 +800,7 @@ export const BODY_RADIUS = {
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,
 };
-for (const id of ORK_DEFENDER_ORDER) BODY_RADIUS[id] = BODY_RADIUS[orkOf(id)];
+for (const id of Object.keys(HOST_DEFENDERS)) BODY_RADIUS[id] = BODY_RADIUS[artOf(id)];
 const WINGS = 1.8; // in the air (layer 2) its wings are out: it takes this much more room
 export function bodyRadius(u) { return (BODY_RADIUS[u.type] || (u.type === 'cannon' ? SIEGE.cannon.body : 8)) * (u.layer === 2 ? WINGS : 1); }
 
@@ -819,6 +822,8 @@ export const UNIT_MASS = {
   defender_ork_night_goblin: 1.8, defender_ork_forest_goblin: 1.3, defender_ork_boyz: 3, defender_ork_savage: 2.5,
   defender_ork_black: 3.5, defender_ork_shaman: 1.5, defender_ork_mason: 2, defender_ork_troll: 6, defender_ork_giant: 9,
 };
+// (the others who serve the player: a little firmer on their feet than the same ones attacking)
+for (const id of Object.keys(HOST_DEFENDERS)) UNIT_MASS[id] ??= Math.max(1.3, (UNIT_MASS[artOf(id)] || 1.5) * 1.2);
 export function unitMass(u) { return UNIT_MASS[u.type] || 2; }
 
 /**

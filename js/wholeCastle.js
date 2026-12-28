@@ -17,8 +17,6 @@
 // A match gets its own copy of the castle, as that changes under it.
 // (`side` of a stretch is whose front it belongs to, as in the plan; which way it faces is its `approachDir`.)
 
-import { inCausewayWall } from './castles.js';
-
 const BAY = 74;
 const HP_PER_PX = 8.5;     // (a plain curtain wall has 6.3: 760 on 120 px. There are a dozen pieces or more to hold here, not four)
 const TOWER_HP = 2200;
@@ -69,8 +67,8 @@ function meetings(c, T) {
   return all.sort((a, b) => at(a) - at(b));
 }
 
-/** Any castle of straight walls, all of it breakable. */
-export function makeWhole(c) {
+/** Any castle of straight walls, all of it breakable. `inParapet(castle, x, y, pad)`: is that in or by the parapet of its causeway? */
+export function makeWhole(c, inParapet) {
   const T = c.wallThickness, asked = c.dockSlots || [], yards = c.courtyardRects || [c.courtyard];
   c.dockSlots = []; // one at each bay, for ladders or a siege tower; the corners have a stair behind them, and are for the rams
   const met = meetings(c, T), corners = met.filter((m) => !m.notch), notches = met.filter((m) => m.notch);
@@ -208,7 +206,7 @@ export function makeWhole(c) {
   });
   // (a ram beside a walled causeway keeps clear of its parapet)
   if (c.causeway) for (const s of c.segments) if (horizontal({ side: faceOf(s) }) && s.kind !== 'gate') {
-    const at = (d) => !inCausewayWall(c, s.dockPoint.x + d, s.dockPoint.y, RAM);
+    const at = (d) => !inParapet(c, s.dockPoint.x + d, s.dockPoint.y, RAM);
     for (let d = 0; d < s.w / 2; d += 2) { const by = at(d) ? d : at(-d) ? -d : null; if (by !== null) { s.dockPoint.x += by; break; } }
   }
   c.outerRects = [...yards.map((k) => ({ ...k, yard: true })), ...c.ramparts.map(({ x, y, w, h }) => ({ x, y, w, h }))];

@@ -2323,7 +2323,7 @@ try {
       invRatio >= 0.46 && invRatio <= 0.54 &&
       timeRatio >= 0.48 && timeRatio <= 0.52;
 
-    // Post-210s final wave + >12 holds, <=12 routes & triggers victory + Keep destruction defeat
+    // Post-210s final wave + >16 holds, <=16 routes & triggers victory + Keep destruction defeat
     const gWave = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 99 });
     gWave.time = 212;
     gWave.director.elapsed = 212;
@@ -2331,7 +2331,7 @@ try {
     gWave.director.pending = [];
     for (const s of gWave.director.surges) { s.telegraphed = true; s.launched = true; }
     const survivors = [];
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 18; k++) {
       const roadId = ['road_n', 'road_s', 'road_w', 'road_e'][k % 4];
       const u = A.spawnInvader(gWave, 'invader_raider', roadId, 'assault');
       u.hp = 5000; u.maxHp = 5000;
@@ -2342,8 +2342,8 @@ try {
     A.damageInvader(gWave, survivors[0], 9999);
     A.damageInvader(gWave, survivors[1], 9999);
     for (let t = 0; t < 3; t += DT) A.stepGameSeconds(gWave, DT);
-    const routedAt12 = !!gWave.routing;
-    const victoryAfterClear = routedAt12 && gWave.phase === 'victory';
+    const routedAt16 = !!gWave.routing;
+    const victoryAfterClear = routedAt16 && gWave.phase === 'victory';
 
     const gKeep = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 101 });
     gKeep.keepHp = 0;
@@ -3127,7 +3127,7 @@ try {
       worldPaceOk,
       worldPace: { pFull, pSlow, cmdRatio, invRatio, timeRatio },
       waveClearOk,
-      waveState: { stillPlayingPast240, routedAt12, victoryAfterClear, defeatOnKeepFall, finalT: +gWave.time.toFixed(1) },
+      waveState: { stillPlayingPast240, routedAt16, victoryAfterClear, defeatOnKeepFall, finalT: +gWave.time.toFixed(1) },
       stairEdgeToWallOk,
       stairEdgeDiag,
       masonSpreadSlotsOk,

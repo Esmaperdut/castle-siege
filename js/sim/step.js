@@ -165,7 +165,7 @@ export function stepGame(g, dt) {
   updateProjectiles(g, simDt);
   for (const d of g.defenders) tickPoison(g, d, simDt, false);
   tickPoison(g, g.commander, simDt, true);
-  if (g.defenderRace === 'ork') for (const u of g.invaders) if (u.poisonT > 0) tickPoison(g, u, simDt, false, true);
+  if (g.defenderRace !== 'human') for (const u of g.invaders) if (u.poisonT > 0 || u.chillT > 0) tickPoison(g, u, simDt, false, true);
   tickUndead(g, simDt);
 
   // Hard-rule safety post-pass for ground invaders.

@@ -17,6 +17,7 @@ import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
 import { unitArtHalfWidth, canAim } from './woodcutArt.js';
 import { drawProjectile } from './siegeArt.js';
+import { UNIT_TYPES } from './unitArt.js';
 import { ORK_UNIT_TYPES, drawOrkProjectile } from './orkArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { LILY_UNIT_TYPES } from './lilyMeta.js';
@@ -33,7 +34,7 @@ import { clamp } from './utils.js';
 import { drawFalls } from './ruinArt.js';
 import { dustAt } from './sim/collapse.js';
 import { drawWake, wakeThings } from './tallowArt.js';
-import { isGarrisonOrk, orkOf } from './orkGarrison.js';
+import { isHost, artOf } from './garrisons.js';
 import { ARROW_ARC, siegeStrikePoint } from './sim/combat.js';
 
 function hpColor(pct) {
@@ -58,13 +59,13 @@ function drawBar(ctx, x, y, w, h, pct, color, alpha = 1) {
 // Readability add-on: a faction-tinted footprint under every unit, drawn
 // beneath all bodies so each unit's position reads even inside a dense melee.
 function drawFootMarkers(ctx, g, list) {
-  // (always under the orks of the garrison: the attackers may be orks too)
+  // (always under another army in the player's service: the attackers may be the same one)
   const all = g.footMarkers ?? FOOT_MARKERS;
-  if (!all && g.defenderRace !== 'ork') return;
+  if (!all && g.defenderRace === 'human') return;
   ctx.save();
   for (const u of list) {
     if (!u.type || u.state === 'death' || u.insideTower || u.climbing) continue;
-    if (!all && !isGarrisonOrk(u.type)) continue;
+    if (!all && !isHost(u.type)) continue;
     const defender = u.type.indexOf('defender_') === 0;
     const r = bodyRadius(u);
     ctx.fillStyle = defender ? 'rgba(70, 140, 230, 0.30)' : 'rgba(190, 50, 35, 0.26)';
@@ -256,7 +257,7 @@ function drawUnitBody(ctx, g, u, t) {
     ctx.restore();
   }
 
-  const orkMeta = ORK_UNIT_TYPES[orkOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type]; // horde units carry their own bar sizes
+  const orkMeta = ORK_UNIT_TYPES[artOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type] || (isHost(u.type) && UNIT_TYPES[u.type]) || undefined; // horde units carry their own bar sizes
   if (u.ward > 0 && u.state !== 'death') drawLilyBlessing(ctx, u.x, u.y, t + u.id, bodyRadius(u) / 9);
   if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
   else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
@@ -292,7 +293,7 @@ function drawUnitBody(ctx, g, u, t) {
     ctx.stroke();
     ctx.restore();
   }
-  if (u.frenzyT > 0 && isGarrisonOrk(u.type)) { // whipped up by a Shaman
+  if (u.frenzyT > 0 && isHost(u.type)) { // whipped up by a Shaman
     ctx.save();
     ctx.strokeStyle = `rgba(140, 240, 90, ${(0.55 + 0.25 * Math.sin(t * 10 + u.id)).toFixed(2)})`;
     ctx.lineWidth = 1.6;
@@ -1316,6 +1317,7 @@ export function renderWorld(ctx, g, uiState = null) {
     if (p.kind === 'greenbolt') drawOrkProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { time: t });
     else if (p.kind === 'bomb') bomb(ctx, p.x, p.y);
     else if (p.kind === 'keg') keg(ctx, p.x, p.y + 10, 1, 1, t);
+    else if (p.kind === 'powder') keg(ctx, p.x, p.y + 10 - p.z, 1, 1, t);
     else if (p.kind === 'ball' || p.kind === 'shot') drawBall(ctx, p);
     else drawProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { faction: p.faction, rise: VIEW.arrowFlight ? p.arc * Math.PI * Math.cos(Math.PI * clamp(p.t / p.dur, 0, 1)) : 0 });
   }
