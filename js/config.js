@@ -912,4 +912,4 @@ export const TRICKLE = {
   maxInvaders: 192,
 };
 
-export const ROUT_THRESHOLD = 12;
+export const ROUT_THRESHOLD = 16;
