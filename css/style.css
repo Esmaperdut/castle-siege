@@ -453,4 +453,46 @@ h3 { font-size: 2rem; }
 [data-race='human'] .tool-btn .ico { width: 1.4rem; height: 1.4rem; }
 [data-race='human'] .hud-tools { gap: .25rem; }
 
+/* ---------------------------------------------------------------- the enemy armies nobody plays yet: only their warlord's panel */
+/* the Undead: a split grave slab, soul-light */
+#hud [data-race='undead'] { --hud-accent: #8df2c2; --groove: #0c1012; --bark-bg: #20262b; --soft: #b4c4c0; --bad: #e8604a; }
+.hud-foe[data-race='undead'] { padding: .8rem 2.3rem 1rem 1.1rem; gap: 1.7rem; }
+[data-race='undead'] .foe-face { width: 4.4rem; height: 5.4rem; padding: .35rem; border-radius: 0; clip-path: polygon(28% 0, 72% 0, 100% 28%, 80% 100%, 20% 100%, 0 28%); }
+[data-race='undead'] .foe-face canvas { height: 100%; object-fit: cover; border-radius: 0; background: #2f4a45; clip-path: inherit; }
+[data-race='undead'] .timeline-fill, [data-race='undead'] .persona-fill { background: #58d69c; box-shadow: 0 0 .6rem #58d69c; }
+[data-race='undead'] .persona-fill.hot { background: #d8ffe9; }
+[data-race='undead'] .timeline-node { width: .9rem; height: 1.2rem; margin: -.6rem 0 0 -.45rem; transform: none; border: 0; background: #d9d6bf; clip-path: polygon(28% 0, 72% 0, 100% 28%, 78% 100%, 22% 100%, 0 28%); }
+[data-race='undead'] .timeline-node.launched { background: #5d6765; }
+
+/* the Grudge Hold: forged iron, hot runes */
+#hud [data-race='dwarf'] { --hud-accent: #ffb469; --groove: #120e0c; --bark-bg: #2b2624; --soft: #d3c2b0; --bad: #ff5630; }
+.hud-foe[data-race='dwarf'] { padding: .6rem 3.2rem 1.5rem 1.2rem; }
+[data-race='dwarf'] .foe-face { width: 4.8rem; height: 4.8rem; padding: .35rem; border-radius: 0; clip-path: polygon(20% 0, 80% 0, 80% 9%, 91% 9%, 91% 20%, 100% 20%, 100% 80%, 91% 80%, 91% 91%, 80% 91%, 80% 100%, 20% 100%, 20% 91%, 9% 91%, 9% 80%, 0 80%, 0 20%, 9% 20%, 9% 9%, 20% 9%); }
+[data-race='dwarf'] .foe-face canvas { border-radius: 0; background: #6a4a35; clip-path: inherit; }
+[data-race='dwarf'] .foe-head { height: 1.8rem; }
+[data-race='dwarf'] .clock { font-size: 2.1rem; }
+[data-race='dwarf'] .timeline-fill, [data-race='dwarf'] .persona-fill { background: linear-gradient(#ffc46b, #e8701f); }
+[data-race='dwarf'] .persona-bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 1rem, #120e0c 1rem 1.2rem); }
+[data-race='dwarf'] .timeline-track { margin-top: .3rem; }
+[data-race='dwarf'] .timeline-node { transform: none; width: 1rem; height: .9rem; margin: -.45rem 0 0 -.5rem; border: 0; background: #f0b377; clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%); }
+[data-race='dwarf'] .timeline-node.launched { background: #7c6a5c; }
+[data-race='dwarf'] .persona-row { height: 1rem; margin-top: .3rem; }
+
+/* the Lily Kingdom: a pennon on a striped lance */
+#hud [data-race='lily'] { --hud-accent: #ffe2a0; --groove: #3d0d16; --bark-bg: #74202c; --soft: #f0cfc4; --bad: #ff7a4a; }
+.hud-foe[data-race='lily'] { padding: 1.2rem 2.2rem .7rem 1.6rem; }
+[data-race='lily'] .foe-face { width: 4.8rem; height: 4.8rem; padding: .35rem; border-radius: 0; --lobe: #000 96%, transparent;
+  -webkit-mask: radial-gradient(circle 1.45rem at 50% 1.45rem, var(--lobe)), radial-gradient(circle 1.45rem at 50% 3.35rem, var(--lobe)), radial-gradient(circle 1.45rem at 1.45rem 50%, var(--lobe)), radial-gradient(circle 1.45rem at 3.35rem 50%, var(--lobe));
+  mask: radial-gradient(circle 1.45rem at 50% 1.45rem, var(--lobe)), radial-gradient(circle 1.45rem at 50% 3.35rem, var(--lobe)), radial-gradient(circle 1.45rem at 1.45rem 50%, var(--lobe)), radial-gradient(circle 1.45rem at 3.35rem 50%, var(--lobe)); }
+[data-race='lily'] .foe-face canvas { background: #d9c08a; }
+[data-race='lily'] .foe-head { height: 1.9rem; }
+[data-race='lily'] .clock { font-size: 2.1rem; }
+[data-race='lily'] .timeline-fill, [data-race='lily'] .persona-fill { background: #f3cf74; }
+[data-race='lily'] .persona-fill.hot { background: #fff3cf; }
+[data-race='lily'] .timeline-track { margin-top: .3rem; }
+[data-race='lily'] .timeline-node { border-color: #3d0d16; background: #f3e8cf; }
+[data-race='lily'] .timeline-node.launched { background: #a56a68; }
+[data-race='undead'] .timeline-node.telegraphed, [data-race='dwarf'] .timeline-node.telegraphed, [data-race='lily'] .timeline-node.telegraphed { background: var(--bad); }
+[data-race='lily'] .persona-row { margin-top: .3rem; }
+
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

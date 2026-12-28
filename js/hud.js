@@ -422,7 +422,13 @@ export function updateHud(g, uiState = {}) {
   setHidden('barkOff', refs.barkEl, !g.bark || !!warn);
   if (g.bark && !warn) {
     const b = g.bark;
-    setText('barkText', refs.barkEl, `“${b.text}”`);
+    if (prev.barkText !== `“${b.text}”`) { // (a long one in smaller letters: never over his name)
+      setText('barkText', refs.barkEl, `“${b.text}”`);
+      for (let size = 1.4; size > 1; size -= 0.1) {
+        refs.barkEl.style.fontSize = `${size}rem`;
+        if (refs.barkEl.scrollHeight <= refs.barkEl.clientHeight + 1) break;
+      }
+    }
     setStyle('barkAlpha', refs.barkEl, 'opacity', Math.min(clamp((b.max - b.t) / 0.12, 0, 1), clamp(b.t / 0.3, 0, 1)).toFixed(2));
   }
 
