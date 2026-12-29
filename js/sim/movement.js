@@ -1406,8 +1406,9 @@ export function wayToWall(g, seg, inv) {
     (x, y) => { const l = horiz ? x : y; return lanes.some((a) => Math.abs(l - a) < room) || !ownGround(g, seg, l, x, y); });
   const side = crowdSides(g, seg, b, horiz);
   const p = offWall(seg, side.min, -10), q = offWall(seg, side.max, CROWD_DEEP);
-  // and leaves such ground, if there is anywhere to go (at work there it may stand a little nearer)
-  if (d < 60 && inv.cfg.noClimb && lanes.some((a) => Math.abs(lat - a) < room - (inv.attacking ? 4 : 1))) {
+  // and leaves such ground, if there is anywhere to go (at work there it may stand a little nearer;
+  // one waiting behind, as near as the rails: between two ladders those waiting shoved each other round)
+  if (d < 60 && inv.cfg.noClimb && lanes.some((a) => Math.abs(lat - a) < (d > 14 ? LADDER_HALF : room - (inv.attacking ? 4 : 1)))) {
     const out = downField(field(), inv.x, inv.y, inv._wantX || 0, inv._wantY || 0, room + 8); // (it looks past the ladder)
     if (out) return { x: out.x, y: out.y, aside: true };
   }

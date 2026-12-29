@@ -14,7 +14,7 @@ import { raiseDefender } from './defenders.js';
 import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
 import {
-  nid, sfxAt, getSegment, getSlot, getInvader, engineOnBreach,
+  nid, sfxAt, getSegment, getSlot, boardPt, getInvader, engineOnBreach,
   addGold, creditGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals, noteShot,
 } from './state.js';
@@ -566,7 +566,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
         inv.ladderId = null;
         const slot = getSlot(g, s.slotId);
         const rp = slot ? slot.rampartPt : { x: s.rampartX ?? inv.x, y: s.rampartY ?? inv.y };
-        const gp = slot ? slot.groundPt : { x: inv.x, y: inv.y };
+        const gp = boardPt(g, s);
         if ((inv.climbT || 0) >= 0.85 && isOnRampartSurface(g.castle, rp.x, rp.y, g.breached, 5)) {
           inv.x = rp.x;
           inv.y = rp.y;

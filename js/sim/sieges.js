@@ -11,7 +11,7 @@ function factionSiege(g) {
 import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import {
-  nid, sfxAt, getSegment, getSlot, getRoad, resolveRoad,
+  nid, sfxAt, getSegment, getSlot, boardPt, getRoad, resolveRoad,
   getInvader, registerSiege,
 } from './state.js';
 import {
@@ -19,11 +19,11 @@ import {
   engineSolidAt, engineAdvance, invaderNavigateTo, isOnBattlefield, ENGINE_RADIUS,
 } from './movement.js';
 import { tickAttack, destroySiege, damageSegment } from './combat.js';
-import { lineAt, spawnInvader, startClimb } from './invaders.js';
+import { lineAt, roomOn, spawnInvader, startClimb } from './invaders.js';
 import { findInvaderPath } from './nav.js';
 import { worthClimbing } from './walkways.js';
 import { updateCannon, addCrew, nextWall } from './dwarfs.js';
-import { deckSpot } from '../towerDeck.js';
+import { deckSpot, LADDER_FOOT } from '../towerDeck.js';
 
 // a siege tower's stair, as shares of the whole climb: hidden on it, then (the last third of a
 // second) up through the trapdoor onto the deck, then over the bridge on foot
@@ -66,6 +66,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
   const long = dist(gp.x, gp.y, rp.x, rp.y) || 1;
   let ahead = null, aheadT = Infinity;
   const worth = worthClimbing(g, getSlot(g, s.slotId)); // (those on the rungs go on up, nobody else)
+  const face = enclosed ? 0 : s.face ?? 0.5; // (how far up the wall's edge is)
   for (const id of s.climberIds.slice()) {
     const c = getInvader(g, id);
     if (!c || c.state === 'death' || c.remove || (!worth && !(c.climbT > 0) && !c.crossDur)) {
@@ -116,7 +117,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
     const off = Math.max(0, 1 - t / 0.12);
     c.x = lerp(gp.x, rp.x, t) + (c._offX || 0) * off;
     c.y = lerp(gp.y, rp.y, t) + (c._offY || 0) * off;
-    c.layer = t < 0.5 ? 0 : 1;
+    c.layer = t < face ? 0 : 1;
     const moving = c.climbT > prevT;
     c.state = moving ? 'walk' : 'idle';
     if (moving) c.animT += dt * 2.2;
@@ -131,7 +132,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
     }
   }
   if (worth && !lineAt(g, s).length) g.invaderGrid.forEachInRadius(gp.x, gp.y, boardRadius, (inv) => {
-    if (s.climberIds.length >= capacity) return;
+    if (!roomOn(g, s) || s.climberIds.length >= capacity) return;
     if (inv.layer !== 0 || inv.climbing || inv.descending || inv.ladderId) return;
     if (inv.cfg && inv.cfg.noClimb) return;
     if (dist(inv.x, inv.y, gp.x, gp.y) < boardRadius) startClimb(g, inv, s);
@@ -277,7 +278,8 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
     return s;
   }
 
-  const slot = way ? way.place.slot : g.director.pickFreeSlot([kind], road.side, startPt);
+  let slot = way ? way.place.slot : g.director.pickFreeSlot([kind], road.side, startPt);
+  if (kind === 'ladder') slot = g.director.farOfPair(slot, startPt);
   if (!slot) return null;
 
   const okCfg = factionSiege(g) ? factionSiege(g)[kind] : null;
@@ -373,6 +375,26 @@ function carryPlace(g, s, c) {
   const y = s.y - dv.y * back + pv.y * side * 13;
   if (groundClear(g, s.x, s.y, x, y)) return { x, y };
   return trailPoint(s, 26 + k * 12);
+}
+
+const RUN_UP = 36; // px straight out from its place a ladder is turned to the wall
+/**
+ * Where a ladder is squared up to the wall before it goes in: so it comes at the wall top first with
+ * its men at its foot, and passes behind the ladders that stand there. Null with no room for it.
+ */
+function runUp(g, s, slot) {
+  const d = dirVec(slot.approachDir), gp = slot.groundPt, p = { x: gp.x - d.x * RUN_UP, y: gp.y - d.y * RUN_UP };
+  return isOnBattlefield(p.x, p.y, 8) && !engineSolidAt(g, p.x, p.y) && groundClear(g, p.x, p.y, gp.x, gp.y) ? p : null;
+}
+
+/** Where a ladder that has just hooked on stands on the ground: at the foot of it as drawn, or as near to it as there is ground to walk on. */
+function ladderFoot(g, s, slot) {
+  const d = dirVec(s.dir), gp = slot.groundPt, x = s.ax - d.x * LADDER_FOOT, y = s.ay - d.y * LADDER_FOOT;
+  for (let k = 0; k < 1; k += 0.1) {
+    const p = { x: lerp(x, gp.x, k), y: lerp(y, gp.y, k) };
+    if (isOnBattlefield(p.x, p.y, 8) && groundClear(g, gp.x, gp.y, p.x, p.y)) return p;
+  }
+  return gp;
 }
 
 /** True when nothing an invader can't walk through lies on the straight line a-b. */
@@ -495,7 +517,10 @@ export function updateSiege(g, s, dt) {
         const p = carryPlace(g, s, c);
         return dist(c.x, c.y, p.x, p.y) > CARRY_SLACK && (c._carryTrailT || 0) < CARRY_WAIT;
       });
-      const arrived = !lagging && engineAdvance(g, s, gp, dt);
+      const front = slot && s.lined !== slot.id ? runUp(g, s, slot) : null; // (squared up to the wall first)
+      const there = !lagging && engineAdvance(g, s, front || gp, dt);
+      if (slot && (!front || there || dist(s.x, s.y, front.x, front.y) < 10)) s.lined = slot.id;
+      const arrived = there && !front;
       const tr = s.trail || (s.trail = []);
       const last = tr[tr.length - 1];
       if (!last || Math.hypot(s.x - last.x, s.y - last.y) >= TRAIL_STEP) {
@@ -560,13 +585,15 @@ export function updateSiege(g, s, dt) {
           s.ax = (slot.groundPt.x + slot.rampartPt.x) * 0.5;
           s.ay = (slot.groundPt.y + slot.rampartPt.y) * 0.5;
         }
+        s.foot = ladderFoot(g, s, slot);
+        const { groundPt: a, rampartPt: b } = slot;
+        s.face = dist(s.foot.x, s.foot.y, (a.x + b.x) / 2, (a.y + b.y) / 2) / (dist(s.foot.x, s.foot.y, b.x, b.y) || 1);
+        // those who carried it are the first in line at its foot
         for (const id of s.carrierIds) {
           const c = getInvader(g, id);
           if (!c || !c.carrying) continue;
           c.carrying = false;
-          if (c.state !== 'death' && !c.remove && c.ladderId === s.id && s.climberIds.indexOf(id) === -1) {
-            s.climberIds.push(id);
-          }
+          if (c.state !== 'death' && !c.remove && c.ladderId === s.id) { c.waitClimb = true; (s.line ??= []).push(id); }
         }
         sfxAt(g, s, 'ladderHook');
       }
@@ -580,7 +607,7 @@ export function updateSiege(g, s, dt) {
         s.x += (s.ax - s.x) * k;
         s.y += (s.ay - s.y) * k;
       }
-      const gp = slot ? slot.groundPt : { x: s.x, y: s.y };
+      const gp = boardPt(g, s);
       const rp = slot ? slot.rampartPt : { x: s.rampartX, y: s.rampartY };
       stepBridgeClimbers(g, s, gp, rp, s.climbDur || SIEGE.ladder.climbDur, dt, 26, { capacity: s.capacity || 2 });
       return;
