@@ -39,9 +39,11 @@ const ORDER = ['own', 'heavy', 'voices', 'falls', 'hits', 'coins', 'shots', 'mag
 const FALL = { ork: 'fallOrk', undead: 'fallBones', dwarf: 'fallDwarf' };
 const FALL_AS = { lily_maiden: 'fallMaiden', lily_tourney: 'fallHorse', lily_pegasus: 'fallHorse', dwarf_copter: 'copterCrash' };
 // the great ones are heard whatever else is going on
-const GREAT = { lily_griffin: 'fallGriffin', dwarf_ancestor: 'fallStone', dwarf_king: 'fallKing' };
+const GREAT = { lily_griffin: 'fallGriffin', dwarf_ancestor: 'fallStone', dwarf_king: 'fallKing', undead_lord: 'fallLord' };
 const fall = (fac, type = '') => FALL_AS[type] || (/goblin/.test(type) ? 'fallGob' : /troll/.test(type) ? 'fallTroll' : /giant/.test(type) ? null : // (his own fall is an alarm)
    FALL[fac] || 'fallMan');
+// one of yours: always with the ring of his shield; big ones, small ones and beasts in their own way
+const loss = (type = '') => (/goblin/.test(type) ? 'fallOursGob' : /troll|giant|hulk/.test(type) ? 'fallOursBig' : /ancestor/.test(type) ? 'fallOursStone' : /tourney/.test(type) ? 'fallOursHorse' : /maiden/.test(type) ? 'fallOursMaiden' : 'fallOurs');
 // each warlord's throat: how far the voice (an ork's, or a man's) is lowered or raised
 const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86 };
 const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn']);
@@ -50,18 +52,12 @@ const MOOD = { rage: 'Rage', glee: 'Glee' };
 const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : SPEAKS[who] ? SPEAKS[who] : !THROAT[who] ? null : MANLY.has(who) ? `barkMan${MOOD[mood] || 'Say'}` : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
 // each trade shouts as it answers when recruited
 const PITCH = { defender_shieldbearer: 0.92, defender_longbowman: 1.08, defender_crossbowman: 1.02, defender_halberdier: 0.86, defender_mason: 0.96 };
-const pitchOf = (type) => PITCH[type] || 1;
+const PITCH_LIKE = [[/goblin|ork_mason/, 1.5], [/ork_black/, 0.84], [/troll|giant|hulk/, 0.68], [/_dwarf_/, 0.78], [/peasant|lily_bowman/, 1.12]];
+const pitchOf = (type = '') => PITCH[type] || (PITCH_LIKE.find(([like]) => like.test(type)) || [])[1] || 1;
+// (the other garrisons': js/sound/garrisonSounds.js, recruit_ork_boyz and so on)
 const RECRUIT = {
   defender_shieldbearer: 'recruitShield', defender_longbowman: 'recruitBow', defender_crossbowman: 'recruitCrossbow',
   defender_halberdier: 'recruitHalberd', defender_mason: 'recruitMason',
-  defender_ork_night_goblin: 'shriek', defender_ork_forest_goblin: 'shriek', defender_ork_boyz: 'roar', defender_ork_savage: 'roar',
-  defender_ork_black: 'roarBig', defender_ork_shaman: 'chant', defender_ork_troll: 'roarBig', defender_ork_giant: 'stomp', defender_ork_mason: 'recruitMason',
-  defender_undead_zombie: 'moan', defender_undead_skeleton: 'rattle', defender_undead_archer: 'rattle', defender_undead_swordsman: 'rattle',
-  defender_undead_wraith: 'moan', defender_undead_rider: 'moan', defender_undead_hulk: 'moan', defender_undead_gravedigger: 'recruitMason',
-  defender_dwarf_warrior: 'recruitShield', defender_dwarf_berserker: 'roar', defender_dwarf_gunner: 'recruitCrossbow', defender_dwarf_miner: 'recruitHalberd',
-  defender_dwarf_hammer: 'recruitHalberd', defender_dwarf_ancestor: 'stomp', defender_dwarf_mason: 'recruitMason',
-  defender_lily_peasant: 'recruitShield', defender_lily_footman: 'recruitShield', defender_lily_bowman: 'recruitBow', defender_lily_knight: 'recruitHalberd',
-  defender_lily_maiden: 'blessing', defender_lily_tourney: 'recruitHalberd', defender_lily_mason: 'recruitMason',
 };
 const HOST = { ork: 'Ork', undead: 'Undead', lily: 'Lily', dwarf: 'Dwarf' };
 const call = (when) => (sides, faction) => when + (HOST[faction] || 'Human');
@@ -83,7 +79,7 @@ export const CUES = {
   gobShriek: { s: () => 'shriek', k: 'voices', gap: 0.5 },
   graveMoan: { s: () => 'moan', k: 'voices', gap: 1 },
   boneRattle: { s: () => 'rattle', k: 'voices', gap: 0.4 },
-  tollStroke: { s: () => 'tollStroke', k: 'voices', gap: 4, far: 0, underCall: true },
+  riseOurs: { s: () => 'riseOurs', k: 'own', gap: 0.8, far: 4 }, // one of your dead gets up again
   hollowToll: { s: () => 'warnUndead', k: 'voices', gap: 4, far: 0, underCall: true },
   orkSmash: { s: () => 'smash', k: 'heavy', bed: ['melee', 3] },
   ramImpact: { s: (kind) => (kind === 'gate' ? 'ramGate' : 'ramWall'), k: 'heavy', far: 5 },
@@ -110,14 +106,17 @@ export const CUES = {
   // the player's own hand
   commanderHit: { s: () => 'clangHero', k: 'own', far: 0 },
   commanderHurt: { s: () => 'commanderHurt', k: 'own', gap: 0.45, far: 0 },
-  recruit: { s: (type) => RECRUIT[type] || 'recruitShield', k: 'own', far: 2 },
+  recruit: { s: (type = '') => RECRUIT[type] || type.replace('defender', 'recruit'), k: 'own', far: 2 },
   error: { s: () => 'no', k: 'own', gap: 0.35, far: 0 },
   uiClick: { s: () => 'ui', k: 'own', gap: 0.04, far: 0, ui: true },
   // alarms
-  defenderDeath: { s: (type) => (/^(ork|undead|lily|dwarf)_/.test(type) ? fall(type.split('_')[0], type) || 'fallOurs' : 'fallOurs'), gap: 0.25, far: 5 },
+  defenderDeath: { s: loss, gap: 0.25, far: 5 },
   greatFall: { s: (fac, type) => GREAT[type], duck: [-5, 0.9], far: 3 },
   // the great moment of a warlord of the later armies: his whole meter, spent at once
   warlordPower: { s: (who) => `power${who[0].toUpperCase()}${who.slice(1)}`, gap: 2, duck: [-7, 1.6], far: 0 },
+  // Mother Tallow's bell: eleven strokes to count, a little louder each; the twelfth is midnight
+  tollStroke: { s: () => 'tollStroke', gap: 4, far: 0, db: (n = 6) => (n - 8) * 0.6 },
+  midnight: { s: () => 'midnight', gap: 5, duck: [-9, 2.4], far: 0, onBeat: true },
   giantFall: { s: () => 'giantFall', duck: [-6, 1.2], far: 2 },
   caveIn: { s: () => 'caveIn', duck: [-6, 1], far: 2, stops: 'rumble' },
   breach: { s: () => 'breach', duck: [-12, 1.6], far: 2 },
@@ -145,7 +144,9 @@ export const CUES = {
 };
 
 // if the recordings did not load
-const STANDIN = { fallGob: 'fallOrk', fallTroll: 'fallOrk' };
+const STANDIN = { fallGob: 'fallOrk', fallTroll: 'fallOrk', riseOurs: 'moan' };
+const standIn = (name) => STANDIN[name] || (name.startsWith('fallOurs') ? 'fallOurs' : name.startsWith('recruit_') ? 'recruitShield' : name);
+const BED_OF = { ork: 'roarork', undead: 'roardead' }; // whose roar is not that of men
 const CHEST = { dwarf: 0.84 }; // the roar of men, lowered to a dwarf's chest
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17]; // coins climb the music's own scale on quick kills: D F G A C
 const COMBO_S = 1.5;
@@ -192,7 +193,7 @@ export function readGame(g) {
     const d = to ? Math.hypot(to.x + to.w / 2 - e.x, to.y + to.h / 2 - e.y) : 400;
     engines.push([e.id, e.kind, e.x, e.y, clamp(1 - (d - 60) / 460, 0, 1)]);
   }
-  // knights at the gallop, and copters in the air
+  // knights at the gallop, theirs and yours, and copters in the air
   const riders = [];
   const copters = [];
   for (const u of g.invaders) {
@@ -200,6 +201,7 @@ export function readGame(g) {
     if (u.type === 'lily_tourney' && u.state === 'walk') riders.push([u.x, u.y]);
     else if (u.type === 'dwarf_copter' && u.air) copters.push([u.x, u.y]);
   }
+  for (const d of g.defenders) if (d.state === 'walk' && /_(tourney|rider)$/.test(d.type)) riders.push([d.x, d.y]);
   const surge = g.director && g.director.surges ? g.director.surges.find((x) => x.telegraphed && !x.launched) : null;
   return { cx: c.x, cy: c.y, engines, riders, copters, surgeIn: surge ? surge.at - g.director.elapsed : null, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
 }
@@ -288,7 +290,9 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
 
   // ------------------------------------------------------------ the bank
   const beds = {};
-  function load({ name, i, data, sr, note: m = 0 }) {
+  const extra = new Set(); // names only the garrison played now has
+  function load({ name, i, data, sr, note: m = 0, own = null }) {
+    if (own) extra.add(name);
     if (name === 'courtyard' && sr !== ctx.sampleRate) { // a convolver takes only the context's own rate
       const k = sr / ctx.sampleRate;
       data = data.map((d) => Float32Array.from({ length: Math.floor(d.length / k) - 1 }, (_, n) => {
@@ -305,6 +309,11 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     if (name.startsWith('bed')) { startBed(name.slice(3).toLowerCase(), b); return; }
     (bank[name] ||= [])[i] = b;
   }
+  /** Forgets what only the last garrison had. */
+  function unload() {
+    for (const k of extra) { delete bank[k]; delete instruments[k.slice(6)]; }
+    extra.clear();
+  }
   function startBed(key, b) {
     const src = ctx.createBufferSource();
     src.buffer = b; src.loop = true;
@@ -316,7 +325,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     beds[key] = { lp, g, pan, src };
     chest();
   }
-  const chest = () => { if (beds.roar) beds.roar.src.playbackRate.value = CHEST[army] || 1; };
+  const chest = () => { if (!beds.roar) return; const men = [army, side].filter((x) => !BED_OF[x]); beds.roar.src.playbackRate.value = men.length && men.every((x) => x === men[0]) ? CHEST[men[0]] || 1 : 1; };
 
   // ------------------------------------------------------------ the castle's own air
   const airs = {};
@@ -467,7 +476,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
         return;
       }
     }
-    if (want === 'off' || t >= singFrom) composer.tick(t, want, { army, warlord, place, well, tired, coming: surgeLeft !== null });
+    if (want === 'off' || t >= singFrom) composer.tick(t, want, { army, side, warlord, place, well, tired, coming: surgeLeft !== null });
   }
   let singFrom = 0;
 
@@ -491,7 +500,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const panOf = (x) => clamp((x - CX) / (W / 2), -1, 1) * 0.75;
 
   function voicePlay(name, e, cue, opt = {}) {
-    const b = pickVariant(name) || pickVariant(STANDIN[name]);
+    const b = pickVariant(name + (HOST[side] || '')) || pickVariant(name) || pickVariant(standIn(name));
     if (!b) return false;
     const t = now();
     ends = ends.filter((x) => x > t);
@@ -502,7 +511,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     src.buffer = b;
     src.playbackRate.value = (opt.rate || 1) * (cue.combo || alarm ? 1 : Math.pow(2, (random() - 0.5) * 0.18));
     const far = cue.far === undefined ? 11 : cue.far;
-    const g = gain(db((cue.db || 0) + (opt.db || 0) + wear(name, cue.k, t) - far * (1 - near) + (alarm || cue.combo ? 0 : (random() - 0.5) * 4)));
+    const g = gain(db((typeof cue.db === 'function' ? cue.db(...(e.args || [])) : cue.db || 0) + (opt.db || 0) + wear(name, cue.k, t) - far * (1 - near) + (alarm || cue.combo ? 0 : (random() - 0.5) * 4)));
     let node = src;
     if (!alarm) { // distance takes the edge off, not only the level
       const lp = ctx.createBiquadFilter();
@@ -572,7 +581,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   function fire(e, cue) {
     const t = now();
     if (cue.gap && t - (lastAt[e.name] ?? -9) < cue.gap * (cue.k === 'voices' ? 1 + tired : 1)) return false;
-    if (cue.underCall && t - (lastAt.surgeLaunch ?? -9) < 1.5) return false; // the surge call already roars or tolls
+    if (cue.underCall && t - Math.max(lastAt.surgeLaunch ?? -9, lastAt.midnight ?? -9) < 1.5) return false; // the surge call already roars or tolls
+    if (e.name === 'surgeLaunch' && t - (lastAt.midnight ?? -9) < 1) return false; // her twelfth stroke is the call
     if ((e.name === 'ramImpact' || e.name === 'blast') && t - (lastAt.breach ?? -9) < 0.25) return false; // the blow that broke the wall is in the breach's own sound
     const args = e.args || [];
     const opt = {};
@@ -639,15 +649,15 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   let lastFrame = null;
   let bedAt = 0;
   const level = { melee: 0, hack: 0, roar: 0 };
-  let army = 'human'; // whose voices the roar is made of
+  let army = 'human'; // whose voices the roar is made of,
+  let side = 'human'; // and who the player leads
 
   const climbs = new Map(); // segment id -> when the enemy was last up on it
   let calledAt = -99;
   function callOut(name, man, x, y, t, delay = 0) {
     if (!man || t - calledAt < CALL_S * (1 + tired)) return; // nobody there, or someone has just called
-    // (orks have no words for it: a goblin shrieks, a big one bellows)
-    const cue = !/_ork_/.test(man) ? name : /goblin/.test(man) ? 'gobShriek' : 'orkRoar';
-    if (fire({ name: cue, args: cue === name ? [man] : [], x, y, delay }, CUES[cue])) calledAt = t;
+    if (/maiden|ancestor/.test(man)) return; // (she doesn't shout, and he is made of stone)
+    if (fire({ name, args: [man], x, y, delay }, CUES[name])) calledAt = t;
   }
 
   function watch(s, t) {
@@ -755,11 +765,14 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
         b.pan.pan.setTargetAtTime(p.pan, t, 0.2);
       }
       const roar = level.roar + 0.25 * level.melee + 0.1 * level.hack;
-      const mob = army === 'ork' && beds.roarork;
-      const dead = army === 'undead' && beds.roardead;
-      bed('roar', mob ? 0 : roar, 20, dead ? -9 : -5, t); // against the dead only your own men shout
-      bed('roardead', dead ? roar : 0, 20, -7, t, 'roar');
-      bed('roarork', mob ? roar : 0, 20, -5, t, 'roar');
+      // theirs, and yours below it (men are not heard over an ork host)
+      const kind = (who) => (beds[BED_OF[who]] ? BED_OF[who] : 'roar');
+      const theirs = kind(army);
+      const ours = kind(side);
+      for (const k of ['roar', 'roardead', 'roarork']) {
+        const top = k === theirs ? (k === 'roardead' ? -7 : -5) : k === ours && !(k === 'roar' && theirs === 'roarork') ? (k === 'roardead' ? -11 : -9) : null;
+        bed(k, top === null ? 0 : roar, 20, top ?? -5, t, 'roar');
+      }
     }
   }
   function bed(key, v, full, top, t, side = key) {
@@ -772,7 +785,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   }
 
   return {
-    load, event, frame, heard,
+    load, unload, event, frame, heard,
     play(name) { event({ name }); if (CUES[name].k) flush(now()); },
     /** One sound of the bank on its own, for the listening page. */
     solo(sound, opt = {}) { return voicePlay(sound, {}, { far: 0, ui: !!opt.dry }, opt); },
@@ -799,8 +812,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       for (const k in held) { held[k].gain.setTargetAtTime(0, now(), 0.2); delete held[k]; } // the last fanfare makes way
       composer.begin();
     },
-    /** Whose music it is: decides the drums, the scale and the call that announces a surge. */
-    lead(faction, lord) { army = faction; warlord = lord; chest(); },
+    /** Whose music it is: decides the drums, the scale and the call that announces a surge; own: who the player leads. */
+    lead(faction, lord, own = 'human') { army = faction; warlord = lord; side = own; chest(); },
     /** The castle whose air is heard (its biome), or null. */
     setPlace(biome) { place = AFAR[biome] ? biome : null; afarAt = 0; blow(); },
     /** The match opens: a horn, then the wind alone, then the music. */
@@ -809,7 +822,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       const again = t - openedAt < HORN_S;
       openedAt = t;
       sing('off', t);
-      const b = again ? null : pickVariant('opening');
+      const b = again ? null : pickVariant(`opening${HOST[side] || ''}`) || pickVariant('opening');
       if (!b) return;
       const src = ctx.createBufferSource();
       src.buffer = b;

@@ -56,6 +56,15 @@ const DRESS = {
 };
 const SUNG = { flute: 0.6, lute: 1.25, horn: 0.5 };
 
+// how the other garrisons sing the same song, at any castle: who sings, how far up, how loud, and
+// (step) only on every so many beats. melody: who plays the quiet tunes in between, how far up
+const OWN = {
+  ork: { voices: [['warhorn', -12, 0.62], ['short', 0, 0.42], ['frame', 0, 0.55, 1]], under: 'camp' },
+  undead: { voices: [['voices', 0, 1.05], ['chime', 12, 0.25, 2], ['pad', -12, 0.45]], melody: ['voices', 0], under: 'crypt' },
+  dwarf: { voices: [['horn', -12, 0.55], ['horn', 0, 0.23], ['anvil', 0, 0.3, 2]], melody: ['horn', -12] },
+  lily: { voices: [['lute', 12, 1.05], ['flute', 12, 0.42], ['horn', 0, 0.16]], melody: ['flute', 0] },
+};
+
 const ARPS = [[0, 1, 2, 1, 3, 2, 1, 2], [0, 2, 1, 2, 3, 2, 1, 0], [0, 1, 2, 3, 2, 1, 2, 1], [0, 2, 3, 2, 1, 2, 3, 1]];
 const RHYTHMS = [[[0, 2], [2, 1], [3, 1], [4, 3]], [[0, 1.5], [1.5, 0.5], [2, 2], [4, 1], [5, 2.5]], [[0.5, 0.5], [1, 1], [2, 2], [4, 1.5], [5.5, 2]], [[0, 3], [3, 1], [4, 2.5]], [[0, 1], [1, 1], [2, 1.5], [3.5, 0.5], [4, 3]], [[1, 1], [2, 1], [3, 1], [4, 2], [6, 1.5]]];
 
@@ -131,18 +140,23 @@ export function createMusic({ play, random = Math.random }) {
     return out;
   }
 
-  function compose({ army, warlord, place, coming }) {
+  function compose({ army, side, warlord, place, coming }) {
+    const own = OWN[side];
     const book = army === 'ork' ? { ...PROGRESSIONS, ...ORK } : PROGRESSIONS;
     const prog = pickNew(`${mood}${army === 'ork'}`, book[mood] || book.calm);
     const dress = DRESS[place] || DRESS.plains;
-    const p = { prog, bars: 8, arp: pickNew('arp', ARPS), drums: pickNew(`drums ${army}`, DRUMS[army] || DRUMS.human), under: dress.under, vol: dress.vol || 1, sing: null, lead: null, answer: null, home: false, held: false, thin: false };
+    const p = { prog, bars: 8, arp: pickNew('arp', ARPS), drums: pickNew(`drums ${army}`, DRUMS[army] || DRUMS.human), own, under: (own && own.under) || dress.under, vol: dress.vol || 1, sing: null, lead: null, answer: null, home: false, held: false, thin: false };
     if (relief) { // home again: the song on the horn, ending in the light
       relief = false; sung = true;
-      return { ...p, bars: 4, held: true, prog: ['Dm', 'C', 'Bb', 'F'], sing: SONG, lead: 'horn' };
+      return { ...p, bars: 4, held: true, prog: ['Dm', 'C', 'Bb', 'F'], [own ? 'mine' : 'sing']: SONG, lead: 'horn' };
     }
-    const song = () => { p.home = sung = true; p.prog = SONG_CHORDS; p.lead = dress.lead; p.sing = [...shift(SONG, 0, dress.up), ...shift(SONG, 16, dress.up)]; };
-    if (mood === 'title') { if (parts % 2) { p.prog = SONG_CHORDS; p.sing = melody(p.prog, 62, 76); p.lead = 'flute'; } else { song(); if (parts % 4 === 0) { p.sing = [...shift(SONG, 0), ...shift(SONG, 16)]; p.lead = 'horn'; } } }
+    const song = () => { p.home = sung = true; p.prog = SONG_CHORDS; if (own) { p.mine = [...shift(SONG, 0), ...shift(SONG, 16)]; return; } p.lead = dress.lead; p.sing = [...shift(SONG, 0, dress.up), ...shift(SONG, 16, dress.up)]; };
+    const tune = (lo, hi, m = own && own.melody) => { const up = m ? m[1] : 0; p.sing = melody(p.prog, lo - (up < 0 ? 5 : 0), hi - (up < 0 ? 7 : 0)).map(([b, l, x]) => [b, l, x + up]); p.lead = m ? m[0] : 'flute'; };
+    if (own && mood === 'title') { if (parts % 2 && own.melody) { p.prog = SONG_CHORDS; tune(62, 74); } else song(); }
+    else if (own && mood === 'last') { if (parts % 2 === 0) { p.mine = shift(SONG, 0, 0, 2); p.prog = ['Dm', 'Dm', 'C', 'C', 'Bb', 'Bb', 'Dm', 'A']; } }
+    else if (mood === 'title') { if (parts % 2) { p.prog = SONG_CHORDS; p.sing = melody(p.prog, 62, 76); p.lead = 'flute'; } else { song(); if (parts % 4 === 0) { p.sing = [...shift(SONG, 0), ...shift(SONG, 16)]; p.lead = 'horn'; } } }
     else if (mood === 'calm' && (!sung || random() < 0.35)) song();
+    else if (own && mood === 'calm') { if (own.melody && random() < 0.55) tune(62, 72); }
     else if (mood === 'calm' && army !== 'ork' && random() < 0.55) { p.sing = melody(prog, 62, army === 'undead' ? 72 : 76); p.lead = 'flute'; }
     else if (mood === 'tension' && (coming || random() < 0.35)) { p.sing = theme(warlord, [0]); p.call = warlord; p.lead = army === 'ork' ? 'warhorn' : 'horn'; }
     else if (mood === 'surge') { p.thin = parts % 3 === 2; if (!p.thin) {
@@ -174,6 +188,14 @@ export function createMusic({ play, random = Math.random }) {
       for (let i = 0; i < 4; i++) note('short', i, root > 45 ? root - 12 : root, 0.5, i ? 0.24 : 0.4);
       note('frame', 0, 0, 1, 0.4); note('frame', 0.5, 0, 1, 0.24);
       note('lute', 2, tones[1], 3, 0.5); note('lute', 3, tones[2], 3, 0.42);
+    } else if (style === 'camp') { // round the fire, on whatever can be hit
+      note('pad', 0, 38, 4.4, 0.6);
+      for (const [b, v] of [[0, 0.6], [1.5, 0.35], [2, 0.5], [3, 0.3], [3.5, 0.4]]) note(b ? 'frame' : 'taiko', b, 0, 1, v * rnd(0.8, 1));
+      if (bar % 2) note('lute', 2.5, 38, 2, 0.7);
+    } else if (style === 'crypt') { // stone, and somebody who still pulls the bell
+      pads(0.5, 0.4);
+      if (bar % 4 === 0) note('chime', 0, 50, 6, 0.3);
+      for (const b of [0, 2]) note('lute', b, tones[b ? 2 : 0], 3, 0.36);
     } else if (style === 'bells') { // frost
       note('pad', 0, ch[2], 4.4, 0.36); note('pad', 0, tones[3], 4.4, 0.26);
       if (bar % 2 === 0) note('chime', 0, 62, 6, 0.24);
@@ -202,8 +224,12 @@ export function createMusic({ play, random = Math.random }) {
       if (w) note(w[0], b - bar * 4, m + w[1], l * 0.96, w[2] * (mood === 'surge' ? 1 : 0.6));
       if (p.held) note('flute', b - bar * 4, m + 12, l * 0.96, 0.4);
     }
+    // the other garrisons sing in their own voices
+    const ours = (list, vol) => { for (const [b, l, m] of list) if (b >= bar * 4 && b < bar * 4 + 4) for (const [ins, up, v, step] of p.own.voices) if (!step || b % step === 0) note(ins, b - bar * 4, m + up, l * 0.96, v * vol); };
+    if (p.mine) ours(p.mine, p.held ? 1.1 : 0.9);
+    if (p.answer && well && p.own) ours(p.answer, 1.25);
     // while the walls hold, your side answers the warlord
-    if (p.answer && well) for (const [b, l, m] of p.answer) if (b >= bar * 4 && b < bar * 4 + 4) { note('horn', b - bar * 4, m, l * 0.96, 0.66); note('flute', b - bar * 4, m + 12, l * 0.96, 0.6); }
+    else if (p.answer && well) for (const [b, l, m] of p.answer) if (b >= bar * 4 && b < bar * 4 + 4) { note('horn', b - bar * 4, m, l * 0.96, 0.66); note('flute', b - bar * 4, m + 12, l * 0.96, 0.6); }
 
     if (p.held) {
       note('pad', 0, root, 4.4, 0.55); note('pad', 0, ch[1], 4.4, 0.35); note('pad', 0, ch[2], 4.4, 0.45);

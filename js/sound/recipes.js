@@ -9,14 +9,14 @@ import { blow, toll, beat, anvil, useRecordings } from './orchestra.js';
 import { INSTRUMENTS, RECORDED_INSTRUMENTS, BACKGROUNDS, DISTANT } from './scenery.js';
 import { CLIP_RATE } from './clips.js';
 
-const D2 = 73.42; const A2 = 110; const D3 = 146.83; const F3 = 174.61; const G3 = 196; const A3 = 220;
-const Cs4 = 277.18; const D4 = 293.66; const F4 = 349.23; const Fs4 = 369.99; const G4 = 392; const A4 = 440; const C5 = 523.25; const D5 = 587.33; const Fs5 = 739.99; const A5 = 880;
+export const D2 = 73.42; export const A2 = 110; export const D3 = 146.83; export const F3 = 174.61; const G3 = 196; export const A3 = 220;
+export const Cs4 = 277.18; export const D4 = 293.66; export const F4 = 349.23; export const Fs4 = 369.99; export const G4 = 392; export const A4 = 440; const C5 = 523.25; export const D5 = 587.33; const Fs5 = 739.99; export const A5 = 880;
 
-const metal = (b, d, r) => [1, 1.52, 2.21, 2.83, 3.64].map((k, i) => [b * k * r.in(0.985, 1.015), [0.55, 1, 0.55, 0.3, 0.16][i], d / (1 + i * 0.35)]);
-const wood = (b, d, r) => [1, 2.1, 3.4, 4.9].map((k, i) => [b * k * r.in(0.96, 1.04), [1, 0.55, 0.3, 0.14][i], d / (1 + i * 0.5)]);
-const stone = (b, d, r) => [1, 1.7, 2.6].map((k, i) => [b * k * r.in(0.93, 1.07), [1, 0.6, 0.35][i], d / (1 + i * 0.4)]);
+export const metal = (b, d, r) => [1, 1.52, 2.21, 2.83, 3.64].map((k, i) => [b * k * r.in(0.985, 1.015), [0.55, 1, 0.55, 0.3, 0.16][i], d / (1 + i * 0.35)]);
+export const wood = (b, d, r) => [1, 2.1, 3.4, 4.9].map((k, i) => [b * k * r.in(0.96, 1.04), [1, 0.55, 0.3, 0.14][i], d / (1 + i * 0.5)]);
+export const stone = (b, d, r) => [1, 1.7, 2.6].map((k, i) => [b * k * r.in(0.93, 1.07), [1, 0.6, 0.35][i], d / (1 + i * 0.4)]);
 
-function strum(o, t, r, f, gain) { pluck(o, t, r, { f, dur: 0.9, gain, bright: 0.35, damp: 0.994 }); }
+export function strum(o, t, r, f, gain) { pluck(o, t, r, { f, dur: 0.9, gain, bright: 0.35, damp: 0.994 }); }
 function fanfare(o, r, notes, opt = {}) {
   for (const [t, f, dur, g = 1] of notes) blow(o, t, r, { f, dur, gain: 0.5 * g, bright: 0.45, players: 3, ...opt });
 }
@@ -29,12 +29,12 @@ function powder(o, t, r, size = 1) {
 }
 /** One beat of a big wing. */
 const flap = (o, t, r, g = 1, big = 1) => { noise(o, t, r, { dur: 0.2 * big, gain: g, type: 'lp', f0: 1100 / big, f1: 190 / big, att: 0.05 * big, pow: 1.6 }); thump(o, t + 0.03, { f0: 88 / big, f1: 52 / big, dur: 0.13 * big, gain: g * 0.35, att: 0.02 }); };
-const hoof = (o, t, r, g = 1) => { thump(o, t, { f0: r.in(120, 150), f1: r.in(62, 74), dur: 0.09, gain: g * 0.8 }); modal(o, t, [[r.in(330, 460), 0.4, 0.012], [r.in(800, 1050), 0.2, 0.007]], g); };
+export const hoof = (o, t, r, g = 1) => { thump(o, t, { f0: r.in(120, 150), f1: r.in(62, 74), dur: 0.09, gain: g * 0.8 }); modal(o, t, [[r.in(330, 460), 0.4, 0.012], [r.in(800, 1050), 0.2, 0.007]], g); };
 /** Horses at a gallop coming nearer: four hooves, then none. */
 function gallop(o, t, r, { dur, n = 5, from = 0.15, gain = 0.5 }) {
   for (let h = 0; h < n; h++) for (let at = r.in(0, 0.4); at < dur; at += 0.43 + h * 0.009) for (const k of [0, 0.085, 0.17]) hoof(o, t + at + k, r, gain * r.in(0.5, 1) * (from + (1 - from) * at / dur));
 }
-function neigh(o, t, r, g = 1) {
+export function neigh(o, t, r, g = 1) {
   const top = r.in(820, 980);
   const pitch = [[0, top * 0.55], [0.12, top]];
   for (let k = 1; k <= 12; k++) pitch.push([0.12 + k * 0.073, top * (1 - 0.045 * k) * (k % 2 ? 0.88 : 1)]);
@@ -239,6 +239,28 @@ export const RECIPES = {
   // Mother Tallow hums: a music box running down, and her bell counts to twelve
   barkLullaby: { n: 4, lvl: -25, make(r, i, c) { const o = buf(3); [[A4, G4, F4, D4], [D4, F4, G4, F4], [F4, F4, D4], [C5, A4, G4, A4]][i].forEach((f, k) => { modal(o, k * (0.24 + k * 0.03), [[f * 2, 0.6, 0.5], [f * 5.4, 0.12, 0.12]]); strum(o, k * (0.24 + k * 0.03), r, f, 0.16); }); if (c) choir(o, 0.1, c, { from: 2 + i, dur: 2.6, gain: 0.2, rate: 1.26, att: 0.6, rel: 1.4 }); return o; } },
   tollStroke: { n: 1, lvl: -22, lp: 4200, make() { const o = buf(4); toll(o, 0, D3, 0.7, 1.5); return o; } },
+  // midnight: her twelfth stroke, the music box, and a coffin that opens
+  midnight: { n: 1, lvl: -12, lp: 6500, make(r, i, c) {
+    const o = buf(6.4);
+    toll(o, 0, D3, 1, 1.7); toll(o, 0.02, D3 / 2, 0.7, 1.7);
+    beat(o, 0, r, { f: 46, gain: 0.9, d: 0.4 });
+    [A4, G4, F4, D4].forEach((f, k) => modal(o, 0.5 + k * (0.2 + k * 0.02), [[f * 2, 0.6, 0.5], [f * 5.4, 0.12, 0.12]], 0.5));
+    creak(o, 0.75, r, { dur: 0.75, rate: [12, 40], modes: [150, 320, 560], gain: 0.9, d: 0.03 });
+    for (const [t, g] of [[1.5, 1.4], [2.3, 0.9]]) { thump(o, t, { f0: 96, f1: 34, drop: 0.05, dur: 0.8, gain: g, drive: 3 }); modal(o, t, wood(120, 0.12, r), g * 0.7); debris(o, t + 0.03, r, { dur: 0.7, n: 14, lo: 250, hi: 1300, gain: 0.25 }); }
+    if (c) choir(o, 0.3, c, { from: 3, dur: 5.6, gain: 0.8, att: 1.1, rel: 2 });
+    else for (const f of [D3, F3, A3]) voice(o, 0.4, r, { dur: 4.6, pitch: [[0, f], [0.6, f], [1, f * 0.94]], formants: [[360, 1, 7], [720, 0.5, 8], [2500, 0.07, 9]], throats: 4, rough: 0.05, breath: 0.3, att: 1, rel: 1.6, gain: 0.5 });
+    return o;
+  } },
+  // the late Lord Tallow goes down for good: his bier breaks, and the lights go out one after another
+  fallLord: { n: 1, lvl: -14, lp: 5500, make(r, i, c) {
+    const o = buf(5);
+    if (c) man(o, 0, c, 'death3', 0.46, 0.7, 2.4);
+    creak(o, 0, r, { dur: 0.8, rate: [16, 50], modes: [140, 300, 520], gain: 0.7, d: 0.03 });
+    thump(o, 0.85, { f0: 92, f1: 33, dur: 0.95, gain: 1.4, drive: 3 }); modal(o, 0.85, wood(105, 0.14, r), 1); debris(o, 0.9, r, { dur: 1.1, n: 26, lo: 260, hi: 1500, gain: 0.3 });
+    for (let k = 0; k < 9; k++) noise(o, 1.3 + k * 0.17, r, { dur: 0.16, gain: 0.5 - k * 0.035, f0: 2400 - k * 170, f1: 700, q: 0.9, att: 0.015 });
+    toll(o, 1.3, D3, 0.6, 1.5); toll(o, 2.6, A2, 0.5, 1.6);
+    return o;
+  } },
   // the enemy breaks: rising and open, impossible to take for a surge
   rout: { n: 1, lvl: -14, make(r) { const o = buf(3.2); fanfare(o, r, [[0, D4, 0.26], [0.2, Fs4, 0.26], [0.4, A4, 0.3], [0.64, D5, 1.6]], { bright: 0.42, rel: 0.7, formant: 900 }); fanfare(o, r, [[0.64, A3, 1.7, 0.8], [0.64, Fs4, 1.6, 0.6]], { bright: 0.35, rel: 0.8 }); beat(o, 0.64, r, { f: 62, gain: 0.7, d: 0.3 }); return o; } },
   // the song of your side (js/sound/music.js), in major at last; defeat is its second half, going down
@@ -259,25 +281,25 @@ function dead(c, name) {
   choir(o, 0, c, { from: 5, dur: 3, gain: 0.12, att: 0.5, rel: 1.4 });
   return o;
 }
-const body = (o, r, t, size) => { thump(o, t, { f0: 100 / size, f1: 50 / size, dur: 0.2 * size, gain: 0.7 }); noise(o, t, r, { dur: 0.15, gain: 0.45, type: 'lp', f0: 650, f1: 200 }); };
+export const body = (o, r, t, size) => { thump(o, t, { f0: 100 / size, f1: 50 / size, dur: 0.2 * size, gain: 0.7 }); noise(o, t, r, { dur: 0.15, gain: 0.45, type: 'lp', f0: 650, f1: 200 }); };
 const HURT = ['hit1', 'hit2', 'hit3', 'hit4', 'hit5', 'defend1', 'defend2', 'death5'];
 const YELL = ['angry2', 'angry3', 'excited1', 'excited2', 'excited3', 'joyous1', 'joyous2', 'yeah', 'heavyattack2', 'heavyattack3'];
-function mob(o, t, r, c, { n, dur, lo = 0.72, hi = 1, gain = 0.4 }) {
+export function mob(o, t, r, c, { n, dur, lo = 0.72, hi = 1, gain = 0.4 }) {
   for (let i = 0; i < n; i++) say(o, t + dur * (i + r()) / n, c, r.pick(YELL), r.in(lo, hi), gain * r.in(0.5, 1));
 }
 const CHEER = ['joyous1', 'joyous2', 'joyous3', 'excited1', 'excited2', 'heavyattack2', 'angry1'];
-function cheer(o, t, r, c, { n, dur, gain = 0.4, lo = 0.84, hi = 1.14 }) {
+export function cheer(o, t, r, c, { n, dur, gain = 0.4, lo = 0.84, hi = 1.14 }) {
   for (let i = 0; i < n; i++) man(o, t + dur * (i + r()) / n, c, r.pick(CHEER), r.in(lo, hi), gain * r.in(0.5, 1));
 }
 /** The recorded choir, raised to D; swells in and dies away. */
-function choir(o, t, c, { from = 0, dur, gain = 1, rate = 1.26, att = 0.8, rel = 1.4 }) {
+export function choir(o, t, c, { from = 0, dur, gain = 1, rate = 1.26, att = 0.8, rel = 1.4 }) {
   const x = buf(dur);
   clip(x, 0, c.choir.subarray(Math.round(from * CLIP_RATE)), CLIP_RATE, { rate, gain });
   const s = Math.round(t * SR);
   for (let i = 0; i < x.length && s + i < o.length; i++) o[s + i] += x[i] * Math.min(1, i / SR / att, (x.length - i) / SR / rel);
 }
 /** Adds a generated sound of the same bank to a recorded one. */
-function under(o, t, name, r, i, gain = 1) {
+export function under(o, t, name, r, i, gain = 1) {
   const b = finish(RECIPES[name].make(r, i), { lvl: -20, lp: RECIPES[name].lp });
   const s = Math.round(t * SR);
   for (let k = 0; k < b.length && s + k < o.length; k++) o[s + k] += b[k] * gain;
@@ -285,7 +307,7 @@ function under(o, t, name, r, i, gain = 1) {
 // a recruit answers: each trade its own man
 const answer = (base, rate) => ({ n: 5, lvl: -23, lp: 8000, make(r, i, c) { const o = buf(1.5); under(o, 0, base, r, i, 1); man(o, 0.13, c, ['yesconfirm1', 'hup1', 'yes2', 'hup3', 'yesconfirm2'][i], rate, 0.32, 1.1); return o; } });
 const MEN_HURT = ['hit1', 'hit2', 'hit3', 'hit4', 'hit5', 'defend1', 'surprised2', 'grunt'];
-const real = (o, t, c, name, rate, gain, dur) => clip(o, t, c[`fx/${name}`], CLIP_RATE, { rate, gain, dur, rel: 0.08 });
+export const real = (o, t, c, name, rate, gain, dur) => clip(o, t, c[`fx/${name}`], CLIP_RATE, { rate, gain, dur, rel: 0.08 });
 /** One man shouting across the yard: his voice and its return from the walls. */
 function shout(c, name) {
   const o = buf(1.7);
@@ -456,17 +478,21 @@ export function courtyard() {
 
 const seedOf = (name) => { let h = 2166136261; for (const c of name) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
+/** One job for each variation of each sound, note of each instrument, and loop. */
+export function jobsOf(sounds, instruments, loops, clips) {
+  // what has no highs to lose is kept at half the rate
+  const pack = (list, c) => (c.lp && c.lp <= 6500 ? { data: list.map(half), sr: SR / 2 } : { data: list, sr: SR });
+  const jobs = [];
+  for (const [name, c] of Object.entries(sounds)) for (let i = 0; i < c.n; i++) jobs.push({ name, i, run: () => pack([finish(c.make(rand(seedOf(name) + i * 7919), i, clips), { lvl: c.lvl, lp: c.lp })], c) });
+  for (const [name, c] of Object.entries(instruments)) c.notes.forEach((m, i) => jobs.push({ name: `music.${name}`, i, note: m, run: () => pack([finish(c.make(rand(seedOf(name) + i * 7919), m, i, clips), { lvl: c.lvl, lp: c.lp })], c) }));
+  for (const [name, c] of Object.entries(loops)) jobs.push({ name, i: 0, run: () => pack(loop(c.sec, rand(seedOf(name)), c.fill, clips).map((o) => finish(o, { lvl: c.lvl, lp: c.lp, fade: 0 })), c) });
+  return jobs;
+}
 /** Jobs that render the whole bank, the most urgent sounds first. clips: the recordings, if they loaded. */
 export function bankJobs(clips = null) {
   useRecordings(clips);
   const instruments = clips ? RECORDED_INSTRUMENTS : INSTRUMENTS;
   const sounds = { ...RECIPES, ...(clips ? RECORDED : {}), ...DISTANT };
   const loops = clips ? { ...LOOPS, bedRoar: MEN, bedRoarOrk: MOB, bedRoarDead: CHOIR, ...BACKGROUNDS } : { ...LOOPS, ...BACKGROUNDS };
-  // what has no highs to lose is kept at half the rate
-  const pack = (list, c) => (c.lp && c.lp <= 6500 ? { data: list.map(half), sr: SR / 2 } : { data: list, sr: SR });
-  const jobs = [{ name: 'courtyard', i: 0, run: () => ({ data: courtyard(), sr: SR }) }];
-  for (const [name, c] of Object.entries(sounds)) for (let i = 0; i < c.n; i++) jobs.push({ name, i, run: () => pack([finish(c.make(rand(seedOf(name) + i * 7919), i, clips), { lvl: c.lvl, lp: c.lp })], c) });
-  for (const [name, c] of Object.entries(instruments)) c.notes.forEach((m, i) => jobs.push({ name: `music.${name}`, i, note: m, run: () => pack([finish(c.make(rand(seedOf(name) + i * 7919), m, i, clips), { lvl: c.lvl, lp: c.lp })], c) }));
-  for (const [name, c] of Object.entries(loops)) jobs.push({ name, i: 0, run: () => pack(loop(c.sec, rand(seedOf(name)), c.fill, clips).map((o) => finish(o, { lvl: c.lvl, lp: c.lp, fade: 0 })), c) });
-  return jobs;
+  return [{ name: 'courtyard', i: 0, run: () => ({ data: courtyard(), sr: SR }) }, ...jobsOf(sounds, instruments, loops, clips)];
 }

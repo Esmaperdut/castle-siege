@@ -7,16 +7,17 @@ import { createClassic } from './classic-audio.js';
 
 export const RATE = 44100;
 
-/** The sound bank, rendered once in the game's own worker; with the recordings or all generated. */
+/** The sound bank, or what one garrison has of its own, rendered once in the game's own worker; with the recordings or all generated. */
 const banks = {};
-export function bank(recorded = true) {
-  banks[recorded] ||= new Promise((ok, no) => {
+export function bank(recorded = true, side = null) {
+  const key = `${recorded} ${side}`;
+  banks[key] ||= new Promise((ok, no) => {
     const out = [];
     const w = new Worker(new URL('../js/sound/bankWorker.js', import.meta.url), { type: 'module' });
-    w.onmessage = (e) => { if (e.data.ready) (recorded ? loadRecordings() : Promise.resolve(null)).then((all) => w.postMessage(all, all ? [all.buffer] : [])); else if (e.data.done) { w.terminate(); ok(out); } else out.push(e.data); };
+    w.onmessage = (e) => { if (e.data.ready) (recorded ? loadRecordings() : Promise.resolve(null)).then((all) => w.postMessage({ all, side }, all ? [all.buffer] : [])); else if (e.data.done) { w.terminate(); ok(out); } else out.push(e.data); };
     w.onerror = no;
   });
-  return banks[recorded];
+  return banks[key];
 }
 
 /** What the old game played for each of today's events. */
@@ -57,9 +58,10 @@ export async function renderBattle(b, which, { only = null, settings = {}, speed
   if (which === 'new') {
     engine = createEngine(ctx, { clock, random: luck(), settings: { master: 0.8, ...settings, ...(only === 'alarms' ? { battle: 0, music: 0, scenery: 0 } : only === 'rest' ? { alerts: 0 } : {}) } });
     for (const m of await bank()) engine.load(m);
+    if (b.side) for (const m of await bank(true, b.side)) engine.load(m);
     engine.age(age);
     engine.reset(b.faction);
-    engine.lead(b.faction, b.warlord);
+    engine.lead(b.faction, b.warlord, b.side);
     engine.setPlace(b.biome);
   } else old = createClassic({ ctx, clock });
   let st = null;

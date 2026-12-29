@@ -45,6 +45,10 @@ export function sfxAt(g, at, name, ...args) {
   if (g.events) g.events.emit('sfx', { name, args, x: at.x, y: at.y });
 }
 
+/** Those whose blow lands like a tree: `type` is the unit's art, on either side. */
+const HEAVY = new Set(['ork_giant', 'ork_troll', 'undead_hulk', 'undead_lord', 'lily_griffin', 'dwarf_ancestor']);
+export const blowOf = (type) => (HEAVY.has(type) ? 'orkSmash' : 'clang');
+
 export function getSegment(g, id) {
   if (!id) return null;
   return g.segmentById.get(id) || null;
