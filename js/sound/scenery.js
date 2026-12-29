@@ -1,6 +1,6 @@
 // js/sound/scenery.js
 // The instruments of the music and the background of each castle, as recipes like those in recipes.js.
-import { SR, buf, modal, noise, thump, pluck, debris, brass, bell, drum, creak, clip } from './dsp.js';
+import { voice, SR, buf, modal, noise, thump, pluck, debris, brass, bell, drum, creak, clip } from './dsp.js';
 import { blow, beat, anvil } from './orchestra.js';
 import { CLIP_RATE } from './clips.js';
 
@@ -51,7 +51,15 @@ function flute(o, r, { f, dur, gain = 1 }) {
 }
 
 // notes: the pitches (midi) that are rendered; the music plays the nearest one, retuned
+// a choir that can carry a tune, for the dead
+const VOICES = { notes: [53, 58, 62, 67], lvl: -24, lp: 3600, make(r, m) {
+  const o = buf(3.6);
+  const f = 440 * Math.pow(2, (m - 69) / 12);
+  for (const k of [0.5, 1]) voice(o, 0, r, { dur: 3.5, pitch: [[0, f * k * 0.985], [0.08, f * k], [1, f * k]], formants: [[420, 1, 6], [820, 0.55, 7], [2500, 0.08, 9]], throats: 5, rough: 0.04, breath: 0.22, att: 0.14, rel: 0.7, gain: 0.6 });
+  return o;
+} };
 export const INSTRUMENTS = {
+  voices: VOICES,
   lute: { notes: [45, 50, 57, 62, 69], lvl: -24, lp: 5200, make(r, m) { const o = buf(2.2); pluck(o, 0, r, { f: hz(m), dur: 2.1, bright: 0.42, damp: 0.9965 }); modal(o, 0, [[170, 0.18, 0.03], [310, 0.1, 0.02]]); return o; } },
   pad: { notes: [45, 50, 57, 62], lvl: -26, lp: 2600, make(r, m) { const o = buf(4.4); strings(o, 0, r, { f: hz(m), dur: 4.3, att: 0.9, rel: 1.5, players: 4, bright: 0.85 }); return o; } },
   short: { notes: [38, 45, 50, 57], lvl: -24, lp: 3600, make(r, m) { const o = buf(0.5); strings(o, 0, r, { f: hz(m), dur: 0.42, att: 0.018, rel: 0.26, players: 3, bright: 1.1 }); return o; } },
@@ -74,6 +82,7 @@ const take = (name, sec, gain = 1, att = 0) => (o, c, rel = 0.25, rate = 1) => {
 const set = (name, notes, sec, opt = {}) => ({ notes: notes.map((n) => parseInt(n, 10)), ...opt, make(r, m, i, c) { const o = buf(sec); take(name + notes[i], sec, 1, opt.att)(o, c, opt.rel); if (opt.also) opt.also(o, m, r, c); return o; } });
 const near = (list, m) => list.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
 export const RECORDED_INSTRUMENTS = {
+  voices: VOICES,
   // a harp, with a plucked psaltery's bite on top
   lute: set('harp', ['50', '54', '58', '62', '66', '70', '74'], 2.6, { lvl: -24, lp: 6400, rel: 0.8, also(o, m, r, c) { const p = near([70, 74], m); clip(o, 0, c[`ins/pluck${p}`], CLIP_RATE, { rate: Math.pow(2, (m - p) / 12), gain: 0.16, dur: 1.4, rel: 0.6 }); } }),
   pad: set('pad', ['43', '50', '57', '62', '69'], 5.5, { lvl: -26, lp: 4200, att: 0.35, rel: 1.4 }),

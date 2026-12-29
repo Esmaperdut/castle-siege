@@ -6,7 +6,7 @@
 import { WORLD_W, WORLD_H } from '../castles.js';
 import { dist } from '../utils.js';
 import { emitBurst } from '../particles.js';
-import { setFacing } from './state.js';
+import { setFacing, sfxAt } from './state.js';
 import { endAttack, tickLocomotion } from './combat.js';
 import { findInvaderPath } from './nav.js';
 import { invaderSolidAt, invaderNavigateTo } from './movement.js';
@@ -123,6 +123,7 @@ export function mourn(g, u, dt) {
   setFacing(g, u, g.castle.outerRect.x + g.castle.outerRect.w / 2 > u.x ? 1 : -1);
   if ((u.rite.t += dt) < PLANT) return true;
   c.lit = g.time;
+  sfxAt(g, c, 'candleLit', g.funeral.candles.filter((x) => x.lit != null).length, g.funeral.candles.length);
   u.rite.i++; u.rite.t = 0;
   emitBurst(g.fx, c.x, c.y - 8, { count: 6, kind: 'ember', color: '#ffc34a', speed: 34, life: 0.7, size: 1.8, gravity: -40 });
   return true;

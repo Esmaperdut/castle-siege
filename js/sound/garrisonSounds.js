@@ -166,18 +166,10 @@ const LILY = {
   commanderDownLily: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.2); under(o, 0.1, 'commanderDown', r, i, 1.1); let t = 0.25; for (let k = 0; k < 7; k++) { modal(o, t, metal(r.in(900, 960), 0.16, r), 0.6 / (1 + k * 0.6)); t += 0.24 / (1 + k * 0.4); } blow(o, 0, r, { f: A4, to: A4 * 0.9, dur: 0.7, gain: 0.5, bright: 0.5, players: 2, formant: 950, rel: 0.4 }); [A4, F4, D4, A3].forEach((f, k) => strum(o, 0.5 + k * 0.22, r, f, 0.5)); return o; } }, // (a call that breaks off, and her sword on the stones)
 };
 
-// a choir that can carry a tune, for the dead's own song
-const VOICES = { notes: [53, 58, 62, 67], lvl: -24, lp: 3600, make(r, m) {
-  const o = buf(3.6);
-  const f = 440 * Math.pow(2, (m - 69) / 12);
-  for (const k of [0.5, 1]) voice(o, 0, r, { dur: 3.5, pitch: [[0, f * k * 0.985], [0.08, f * k], [1, f * k]], formants: [[420, 1, 6], [820, 0.55, 7], [2500, 0.08, 9]], throats: 5, rough: 0.04, breath: 0.22, att: 0.14, rel: 0.7, gain: 0.6 });
-  return o;
-} };
-
 const SIDES = { ork: ORK, undead: UNDEAD, dwarf: DWARF, lily: LILY };
 /** Jobs that render what one side has of its own; as bankJobs(). */
 export function sideJobs(side, clips = null) {
   useRecordings(clips);
   const own = Object.fromEntries(Object.entries(SIDES[side] || {}).filter(([, c]) => clips || !c.real));
-  return jobsOf(own, side === 'undead' ? { voices: VOICES } : {}, {}, clips);
+  return jobsOf(own, {}, {}, clips);
 }

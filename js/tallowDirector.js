@@ -98,6 +98,7 @@ export function tallowPersona(director, g, rand) {
     if (inv.rite) {
       const dark = inv.rite.own.length - inv.rite.i;
       inv.rite = null; st.gaps++;
+      sfxAt(g, inv, 'candleDark');
       emitPopup(g.fx, inv.x, inv.y - 30, dark > 1 ? `${dark} LIGHTS LESS` : 'A LIGHT LESS', '#ffd98a', 11, { priority: true });
       if (g.time - st.said > 14) { st.said = g.time; say('gap', { mood: 'grumble' }); }
     }

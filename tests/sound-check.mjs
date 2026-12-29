@@ -1,5 +1,5 @@
 // Measures the game's sound on real recorded battles, old engine against new:
-//   node tests/sound-check.mjs [port] [old|new|night] [battle 1-12]     (needs the dev server on that port, default 8771)
+//   node tests/sound-check.mjs [port] [old|new|night] [battle 1-13]     (needs the dev server on that port, default 8771)
 // loud: average loudness (LUFS) · peak · quiet..loud: 10th to 95th percentile of 400 ms blocks
 // alarms: how far each alarm stands above the battle at its loudest moment, in dB (worst and middle one)
 import { chromium } from 'playwright';
@@ -8,8 +8,8 @@ const port = process.argv[2] || 8771;
 const part = process.argv[3] || ''; // measure only one side, about a minute
 const only = process.argv[4] ? process.argv[4] - 1 : null; // one battle only
 const browser = await chromium.launch({ channel: 'chrome' });
-// one page per battle, side by side (all twelve at once are heavy: better a few at a time)
-const rows = (await Promise.all(Array.from({ length: 12 }, (_, i) => i).filter((i) => only === null || i === only).map(async (only1) => {
+// one page per battle, side by side (all of them at once are heavy: better a few at a time)
+const rows = (await Promise.all(Array.from({ length: 13 }, (_, i) => i).filter((i) => only === null || i === only).map(async (only1) => {
   const page = await browser.newPage();
   page.on('pageerror', (e) => { console.error('PAGE ERROR', e.message); process.exitCode = 1; });
   await page.goto(`http://localhost:${port}/tests/sound-lab.html?bare`);

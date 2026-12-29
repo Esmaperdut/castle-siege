@@ -69,7 +69,8 @@ const ARPS = [[0, 1, 2, 1, 3, 2, 1, 2], [0, 2, 1, 2, 3, 2, 1, 0], [0, 1, 2, 3, 2
 const RHYTHMS = [[[0, 2], [2, 1], [3, 1], [4, 3]], [[0, 1.5], [1.5, 0.5], [2, 2], [4, 1], [5, 2.5]], [[0.5, 0.5], [1, 1], [2, 2], [4, 1.5], [5.5, 2]], [[0, 3], [3, 1], [4, 2.5]], [[0, 1], [1, 1], [2, 1.5], [3.5, 0.5], [4, 3]], [[1, 1], [2, 1], [3, 1], [4, 2], [6, 1.5]]];
 
 // who else plays a warlord's call, under or over the horn: [instrument, how far up, how loud]
-const WITH = { ysolde: ['flute', 12, 0.5], perrin: ['flute', 0, 0.55], valmont: ['horn', -12, 0.4], hargrim: ['horn', 12, 0.4], brunna: ['short', 0, 0.7], skarn: ['horn', -12, 0.5] };
+const WITH = { ysolde: ['flute', 12, 0.5], perrin: ['flute', 0, 0.55], valmont: ['horn', -12, 0.4], hargrim: ['horn', 12, 0.4], brunna: ['short', 0, 0.7], skarn: ['horn', -12, 0.5], tallow: ['chime', 12, 0.35] };
+const HUMMED = new Set(['tallow']); // whose call a choir hums instead of a horn
 
 // drums by army, a few ways each: beat -> [taiko, frame, tick], one bar
 const DRUMS = {
@@ -140,7 +141,7 @@ export function createMusic({ play, random = Math.random }) {
     return out;
   }
 
-  function compose({ army, side, warlord, place, coming }) {
+  function compose({ army, side, warlord, place, coming, vigil }) {
     const own = OWN[side];
     const book = army === 'ork' ? { ...PROGRESSIONS, ...ORK } : PROGRESSIONS;
     const prog = pickNew(`${mood}${army === 'ork'}`, book[mood] || book.calm);
@@ -155,7 +156,8 @@ export function createMusic({ play, random = Math.random }) {
     if (own && mood === 'title') { if (parts % 2 && own.melody) { p.prog = SONG_CHORDS; tune(62, 74); } else song(); }
     else if (own && mood === 'last') { if (parts % 2 === 0) { p.mine = shift(SONG, 0, 0, 2); p.prog = ['Dm', 'Dm', 'C', 'C', 'Bb', 'Bb', 'Dm', 'A']; } }
     else if (mood === 'title') { if (parts % 2) { p.prog = SONG_CHORDS; p.sing = melody(p.prog, 62, 76); p.lead = 'flute'; } else { song(); if (parts % 4 === 0) { p.sing = [...shift(SONG, 0), ...shift(SONG, 16)]; p.lead = 'horn'; } } }
-    else if (mood === 'calm' && (!sung || random() < 0.35)) song();
+    else if (mood === 'calm' && (vigil && vigil.toll > 0.15 ? random() < 0.2 : !sung || random() < 0.35)) song(); // (the nearer her midnight, the more the quiet is hers)
+    else if (vigil && mood === 'calm' && random() < 0.7) { p.sing = theme(warlord, [0, 2]); p.prog = ['Dm', 'C', 'Gm', 'Dm']; p.lead = 'chime'; p.box = true; } // her music box
     else if (own && mood === 'calm') { if (own.melody && random() < 0.55) tune(62, 72); }
     else if (mood === 'calm' && army !== 'ork' && random() < 0.55) { p.sing = melody(prog, 62, army === 'undead' ? 72 : 76); p.lead = 'flute'; }
     else if (mood === 'tension' && (coming || random() < 0.35)) { p.sing = theme(warlord, [0]); p.call = warlord; p.lead = army === 'ork' ? 'warhorn' : 'horn'; }
@@ -165,6 +167,7 @@ export function createMusic({ play, random = Math.random }) {
       p.prog = [prog[0], prog[1], 'Dm', 'C', prog[0], prog[1], 'Bb', 'Dm'];
     } }
     else if (mood === 'last') { p.lead = 'horn'; if (parts % 2) p.sing = melody(prog, 57, 69); else { p.sing = shift(SONG, 0, 0, 2); p.prog = ['Dm', 'Dm', 'C', 'C', 'Bb', 'Bb', 'Dm', 'A']; } }
+    if (p.call && HUMMED.has(p.call)) p.lead = 'voices';
     return p;
   }
   /** The warlord's call, at the start of the given two-bar groups (of four). */
@@ -209,7 +212,18 @@ export function createMusic({ play, random = Math.random }) {
     }
   }
 
-  function writeBar(t0, { army, well }) {
+  /** Mother Tallow's funeral march, under whatever else is played: heavier with every stroke of her bell. */
+  function march({ toll, risen }, root, note) {
+    const w = 0.3 + 0.55 * toll;
+    note('taiko', 0, 0, 1, w); note('taiko', 2, 0, 1, w * 0.7);
+    note('frame', 3.5, 0, 1, w * 0.5); note('frame', 3.75, 0, 1, w * 0.65); // the drag before the step
+    if (toll > 0.25) note('pad', 0, 38, 4.4, 0.25 + 0.3 * toll);
+    if (toll > 0.5) note('voices', 0, root + 12, 3.8, 0.2 + 0.25 * toll);
+    if (toll > 0.75 && bar % 2 === 0) note('chime', 0, 50, 6, 0.35);
+    if (risen) { note('warhorn', 0, root > 45 ? root - 12 : root, 3.6, 0.35); note('taiko', 1, 0, 1, w * 0.5); }
+  }
+
+  function writeBar(t0, { army, well, vigil }) {
     const p = part;
     const ch = C[p.prog[bar % p.prog.length]];
     const at = (b) => t0 + b * BEAT + rnd(0, 0.012);
@@ -217,7 +231,9 @@ export function createMusic({ play, random = Math.random }) {
     const root = ch[0] > 50 ? ch[0] - 12 : ch[0];
     const tones = [ch[0], ch[1], ch[2], ch[0] + 12];
 
+    if (vigil && !p.held && (mood === 'calm' ? !p.home : mood === 'tension' || mood === 'surge')) march(vigil, root, note);
     if (p.sing) for (const [b, l, m] of p.sing) if (b >= bar * 4 && b < bar * 4 + 4) {
+      if (p.box) { note('chime', b - bar * 4, m + 12, l, 0.42); note('lute', b - bar * 4, m + 12, l, 0.7); continue; }
       note(p.lead, b - bar * 4, m, l * 0.96, mood === 'surge' ? 0.9 : mood === 'tension' && !p.held ? 0.55 : SUNG[p.lead] || 0.55);
       if (p.home && p.under === 'bells' && b % 2 === 0) note('chime', b - bar * 4, m, 3, 0.1);
       const w = WITH[p.call];
@@ -324,7 +340,8 @@ export function createMusic({ play, random = Math.random }) {
       if (++bar === part.bars) {
         part = null;
         parts++;
-        if (mood === 'calm') restBars = 4 + Math.floor(random() * 5 + tired * 7);
+        // (the nearer her midnight, the shorter the silences)
+        if (mood === 'calm') restBars = Math.round((4 + Math.floor(random() * 5 + tired * 7)) * (who.vigil ? 1 - 0.6 * who.vigil.toll : 1));
         else if (mood === 'tension') restBars = 3 + Math.floor(random() * 3 + tired * 4); // an open breach can last minutes
         else if (mood === 'surge' && parts % 4 === 0) restBars = 2; // even a long assault takes a breath
         else if (mood === 'title' && parts % 4 === 0) restBars = Math.min(24, parts); // left alone, the title grows quiet
