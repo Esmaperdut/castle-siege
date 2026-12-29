@@ -31,6 +31,16 @@ export function tickGarrisonHost(g, d, dt) {
   d._px = d.x; d._py = d.y;
   if (moved > 0.2) { d._runDist = Math.min(400, (d._runDist || 0) + moved); d._stillT = 0; }
   else if (!d.attacking && (d._stillT = (d._stillT || 0) + dt) > GALLOP) d._runDist = 0;
+  // Shock cavalry in sustained yard combat coil for a fresh lance strike every `recharge` s
+  if (d.cfg.pounce.recharge && (d._runDist || 0) < d.cfg.pounce.dist) {
+    d._lanceCd = (d._lanceCd || 0) + dt;
+    if (d._lanceCd >= d.cfg.pounce.recharge) {
+      d._lanceCd = 0;
+      d._runDist = d.cfg.pounce.dist;
+    }
+  } else {
+    d._lanceCd = 0;
+  }
 }
 
 /** How much harder this blow lands: a rider's, after his gallop. */
@@ -125,14 +135,21 @@ export function tickBlessing(g, d, dt) {
     d.blessT = 0.5;
     if (!g.invaders.some((u) => u.entered && u.state !== 'death' && dist(u.x, u.y, d.x, d.y) < b.radius * 2.2)) return false;
     let n = 0;
-    g.defenderGrid.forEachInRadius(d.x, d.y, b.radius, (o) => { if (o !== d && o.state !== 'death' && !o.remove && !(o.ward > 0)) n++; });
+    g.defenderGrid.forEachInRadius(d.x, d.y, b.radius, (o) => {
+      if (o !== d && o.state !== 'death' && !o.remove && (!(o.ward > 0) || (b.heal && o.hp < o.maxHp))) n++;
+    });
     if (!n) return false;
     beginAttack(d);
   }
   const was = d.atkT;
   if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) {
     d.blessT = b.every;
-    g.defenderGrid.forEachInRadius(d.x, d.y, b.radius, (o) => { if (!o.cfg.bless && o.state !== 'death' && !o.remove && dist(o.x, o.y, d.x, d.y) <= b.radius) blessUnit(g, o, b.ward); });
+    g.defenderGrid.forEachInRadius(d.x, d.y, b.radius, (o) => {
+      if (!o.cfg.bless && o.state !== 'death' && !o.remove && dist(o.x, o.y, d.x, d.y) <= b.radius) {
+        blessUnit(g, o, b.ward);
+        if (b.heal && o.hp < o.maxHp) o.hp = Math.min(o.maxHp, o.hp + b.heal);
+      }
+    });
     emitRing(g.fx, d.x, d.y - 6, { r0: 8, r1: b.radius, life: 0.7, color: 'rgba(255, 226, 132, 0.8)', width: 2.5 });
     sfxAt(g, d, 'blessing');
   } else if (d.atkT < was) { endAttack(d); return false; } // (one raising of the cup, not two)

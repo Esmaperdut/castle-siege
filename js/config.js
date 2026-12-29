@@ -151,16 +151,22 @@ export const DEFENDERS = {
   },
   ...HOST_DEFENDERS,
 };
-/** The races the player can defend with: who each has, in the order of the number keys. */
-// (commander: how the Commander who leads them is drawn; he is the same in all else)
+/** The races the player can defend with: who each has, in the order of the number keys, and how their Commander fights. */
 export const GARRISONS = {
-  human: { id: 'human', name: 'Castle Garrison', commander: 'defender_commander', order: DEFENDER_ORDER, desc: 'Steady men with one job each. Longbows and boiling oil do the killing.' },
-  ork: { id: 'ork', name: 'Ork Horde', commander: 'defender_warboss', order: HOST_ORDER.ork, desc: 'From a cheap goblin to a Giant. Weaker bows, stronger brawlers. Trolls and Giants stand only in the yard.' },
+  human: { id: 'human', name: 'Castle Garrison', commander: 'defender_commander', order: DEFENDER_ORDER,
+    desc: 'Steady men with one job each. Longbows and boiling oil do the killing. Balanced Commander aura (+20% attack speed & gold).' },
+  ork: { id: 'ork', name: 'Ork Horde', commander: 'defender_warboss', order: HOST_ORDER.ork,
+    cleave: 2, auraRate: 1.30, auraMeleeOnly: true,
+    desc: 'From a cheap goblin to a Giant. Warboss cleaves 2 and whips nearby melee into a +30% WAAAGH! (+20% gold on melee kills only). Trolls and Giants stand in the yard.' },
   undead: { id: 'undead', name: 'Undead Host', commander: 'defender_lateking', order: HOST_ORDER.undead,
     raises: { type: 'defender_undead_skeleton', health: 0.5 }, blade: 20, // (whoever the Late King himself kills serves him for good; he pays with a weaker blow than the others' 30)
     desc: 'Skeletons get up once, and whoever a zombie kills fights for you a while. Those the Late King himself kills serve him for good. The king strikes softer than other Commanders.' },
-  dwarf: { id: 'dwarf', name: 'Grudge Hold', commander: 'defender_keywarden', order: HOST_ORDER.dwarf, desc: 'Slow, stubborn and well armoured. Guns that no armour stops, powder over the wall, the best builder.' },
-  lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily, desc: 'Cheap crowds behind good shields, a Maiden to protect them, and knights to ride down who gets in.' },
+  dwarf: { id: 'dwarf', name: 'Grudge Hold', commander: 'defender_keywarden', order: HOST_ORDER.dwarf,
+    cmdHp: 720, cmdSpeed: 135, cmdRegen: 9, wallDmgMul: 0.80, repairMul: 1.35,
+    desc: 'Slow, stubborn and well armoured. Keywarden is slower and tougher: walls in his aura take 20% less damage and Hold Masons repair 35% faster.' },
+  lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily,
+    cmdSpeed: 205, cmdRespawn: 3.5, auraSpeedMul: 1.20, auraWard: { every: 6, ward: 20 },
+    desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 20-HP ward.' },
 };
 export const garrisonOf = (g) => GARRISONS[(g && g.defenderRace) || 'human'] || GARRISONS.human;
 /** Whose part a defender plays (what he aims at first): his own, or that of the human he is like. */
@@ -293,27 +299,27 @@ export const INVADERS = {
 
   // ------------------------------------------------------------ THE UNDEAD HOST
   // Faction rule: skeletons that are SHOT down (arrows, bolts) fall into a bone pile and
-  // REASSEMBLE a few seconds later at half health (once). Blades, halberds, boiling oil,
-  // or the Commander walking over the pile end them for good.
+  // REASSEMBLE a few seconds later (up to twice when killed purely by ranged fire: 65% then 45% HP).
+  // Blades, halberds, boiling oil, or the Commander walking over the pile end them for good.
   // Gold is paid when they stay down. The dead never panic.
   undead_skeleton: {
     id: 'undead_skeleton', name: 'Skeleton Spearman', faction: 'undead', hp: 54, dmg: 9, range: 34, atkDur: 1.05,
     speed: 44, bounty: 7, chip: 5,
-    armor: { arrow: 0.25, melee: 0 }, reassemble: { delay: 4, hpFrac: 0.5 },
-    blurb: 'Bare bones and a long spear. Arrows rattle through the ribs (-25%). SHOT down, it REASSEMBLES after 4s at half health; blades, oil or the Commander scatter it for good.',
+    armor: { arrow: 0.25, melee: 0 }, reassemble: { delay: 4, hpFrac: 0.65, maxRises: 2, secondHpFrac: 0.45 },
+    blurb: 'Bare bones and a long spear. Arrows rattle through the ribs (-25%). SHOT down, it REASSEMBLES after 4s (up to twice: 65% then 45% HP); blades, oil or the Commander scatter it for good.',
   },
   undead_swordsman: {
     id: 'undead_swordsman', name: 'Skeleton Swordsman', faction: 'undead', hp: 70, dmg: 11, range: 28, atkDur: 0.95,
     speed: 46, bounty: 11, chip: 6,
-    armor: { arrow: 0.4, melee: 0.1 }, reassemble: { delay: 4, hpFrac: 0.5 },
-    blurb: 'Heater shield and a notched sword: -40% arrow, -10% melee damage. Reassembles like the Spearman when shot down. Meet it with steel.',
+    armor: { arrow: 0.4, melee: 0.1 }, reassemble: { delay: 4, hpFrac: 0.65, maxRises: 2, secondHpFrac: 0.45 },
+    blurb: 'Heater shield and a notched sword: -40% arrow, -10% melee damage. Reassembles up to twice when shot down. Meet it with steel.',
   },
   undead_archer: {
     id: 'undead_archer', name: 'Barrow Bowman', faction: 'undead', hp: 40, dmg: 7, range: 165, atkDur: 1.6,
     speed: 44, bounty: 11, chip: 0, arrowArc: 0.28, proj: 'gravearrow',
-    armor: { arrow: 0.25, melee: 0 }, reassemble: { delay: 4, hpFrac: 0.5 },
+    armor: { arrow: 0.25, melee: 0 }, reassemble: { delay: 4, hpFrac: 0.65, maxRises: 2, secondHpFrac: 0.45 },
     chill: { dur: 3, mul: 1.3 },
-    blurb: 'Grave-lit arrows CHILL: a defender hit attacks 30% slower for 3s. Reassembles when shot down. Send a Shieldbearer to break its bones.',
+    blurb: 'Grave-lit arrows CHILL: a defender hit attacks 30% slower for 3s. Reassembles up to twice when shot down. Send a Shieldbearer to break its bones.',
   },
   undead_zombie: {
     id: 'undead_zombie', name: 'Plague Zombie', faction: 'undead', hp: 84, dmg: 10, range: 24, atkDur: 1.4,

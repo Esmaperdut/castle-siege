@@ -35,7 +35,8 @@ function breaksBones(sourceType) {
  */
 export function tryReassemble(g, inv, sourceType) {
   const ra = inv.cfg && inv.cfg.reassemble;
-  if (!ra || inv.reassembled || breaksBones(sourceType)) return false;
+  const maxRises = (ra && ra.maxRises) || 1;
+  if (!ra || (inv.rises || 0) >= maxRises || inv.reassembled || breaksBones(sourceType)) return false;
   if (inv.climbing || inv.descending || inv.insideTower) return false; // falls off: gone for good
   inv.state = 'death';
   inv.deathT = 0;
@@ -80,8 +81,12 @@ export function updateBonePile(g, inv, dt, finish) {
       inv.risingT = 0;
       inv.state = 'idle';
       inv.phase = 0;
-      inv.reassembled = true;
-      inv.hp = Math.max(1, inv.maxHp * inv.cfg.reassemble.hpFrac);
+      const ra = inv.cfg.reassemble;
+      const maxRises = ra.maxRises || 1;
+      inv.rises = (inv.rises || 0) + 1;
+      inv.reassembled = inv.rises >= maxRises;
+      const frac = inv.rises >= 2 && ra.secondHpFrac ? ra.secondHpFrac : ra.hpFrac;
+      inv.hp = Math.max(1, inv.maxHp * frac);
       inv.flash = 0.6;
       emitRing(g.fx, inv.x, inv.y - 2, { r0: 3, r1: 18, life: 0.45, color: 'rgba(140, 240, 170, 0.85)', width: 2 });
     }

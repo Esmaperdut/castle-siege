@@ -47,8 +47,8 @@ const UNDEAD = {
   defender_undead_rider: {
     name: 'Dread Rider', short: 'Rider', role: 'Lance charge, yard only', cost: 140, like: HALBERD, weight: 2.2, yard: true,
     hp: 330, dmg: 30, range: 38, atkDur: 1.3, ranged: false, cleave: 1, antiSiege: 1.4,
-    armor: { arrow: 0.4, melee: 0.15 }, pounce: { dist: 60, mul: 2.4 }, marchSpeed: 105, chaseSpeed: 118,
-    blurb: 'Rides down whoever gets into the yard: his first blow after a gallop hits 2.4x. Black plate stops 40% of arrow damage. Always stands in the yard.',
+    armor: { arrow: 0.4, melee: 0.15 }, pounce: { dist: 40, mul: 2.4, recharge: 4.5 }, marchSpeed: 105, chaseSpeed: 118,
+    blurb: 'Rides down whoever gets into the yard: his first blow after a short gallop (or every 4.5s) hits 2.4x. Black plate stops 40% of arrow damage. Always stands in the yard.',
   },
   defender_undead_hulk: {
     name: 'Charnel Hulk', short: 'Hulk', role: 'Bursts into zombies, yard only', cost: 270, like: HALBERD, weight: 4, yard: true,
@@ -57,10 +57,11 @@ const UNDEAD = {
     blurb: 'His cleaver takes two at once and breaks engines. When he falls he bursts, and three zombies crawl out to fight for you for 20 seconds. Always stands in the yard.',
   },
   defender_undead_gravedigger: {
-    name: 'Gravedigger', short: 'Digger', role: 'Walls of coffin wood', cost: 145, like: MASON, weight: 0.5,
+    name: 'Gravedigger', short: 'Digger', role: 'Raises bone guards on close', cost: 145, like: MASON, weight: 0.5,
     hp: 150, dmg: 9, range: 28, atkDur: 1.2, ranged: false, cleave: 1, rise: RISE,
-    marchSpeed: 84, repair: true, repairRange: 130, repairAmount: 12, rebuildStep: 37, keepRepairAmount: 7,
-    blurb: 'Works wherever no enemy is near, like a Castle Mason. Closes a breach faster, mends a little slower, and gets up once if he is killed.',
+    marchSpeed: 84, repair: true, repairRange: 130, repairAmount: 8.5, rebuildStep: 40, keepRepairAmount: 5.5,
+    closeRaise: { type: 'defender_undead_skeleton', count: 2, life: 25 },
+    blurb: 'Weak stone mender, but seals breaches fast with coffin wood — raising 2 Skeleton Spearmen (25s) whenever he closes a gap — and gets up once if killed.',
   },
 };
 
@@ -100,10 +101,10 @@ const DWARF = {
     blurb: 'A statue of the first king. Very slow, hardly feels arrows (60% less), hits two at once and breaks engines with his fists. Always stands in the yard.',
   },
   defender_dwarf_mason: {
-    name: 'Hold Mason', short: 'Mason', role: 'The best stone', cost: 160, like: MASON, weight: 0.6,
-    hp: 260, dmg: 11, range: 26, atkDur: 1.2, ranged: false, cleave: 1,
-    marchSpeed: 68, repair: true, repairRange: 130, repairAmount: 16.5, rebuildStep: 36, keepRepairAmount: 9,
-    blurb: 'Works wherever no enemy is near. Mends walls faster than any other builder and is hard to kill, but he is slow to get there.',
+    name: 'Hold Mason', short: 'Mason', role: 'The best stone', cost: 170, like: MASON, weight: 0.6,
+    hp: 300, dmg: 11, range: 26, atkDur: 1.2, ranged: false, cleave: 1,
+    marchSpeed: 64, repair: true, repairRange: 130, repairAmount: 18.5, rebuildStep: 36, keepRepairAmount: 10,
+    blurb: 'Slow, tough master mason. Mends stone faster than any other builder (even faster in the Keywarden\'s aura).',
   },
 };
 
@@ -132,22 +133,22 @@ const LILY = {
     blurb: 'Great helm and longsword: 30% less from arrows, 15% less from blades. 1.6x to ladders, towers and rams.',
   },
   defender_lily_maiden: {
-    name: 'Maiden of the Lake', short: 'Maiden', role: 'Shields those round her', cost: 60, weight: 1,
+    name: 'Maiden of the Lake', short: 'Maiden', role: 'Wards & mends those round her', cost: 60, weight: 1,
     hp: 110, dmg: 0, range: 105, atkDur: 2, ranged: true, cleave: 1,
-    bless: { every: 8, radius: 105, ward: 50 },
-    blurb: 'Unarmed. Every 8 seconds she raises her chalice: each soldier within 105px gets a gold ring that takes the next 50 damage for him.',
+    bless: { every: 8, radius: 105, ward: 50, heal: 12 },
+    blurb: 'Unarmed. Every 8 seconds she raises her chalice: each soldier within 105px gains a 50-HP gold ward and heals 12 HP.',
   },
   defender_lily_tourney: {
     name: 'Tourney Knight', short: 'Tourney', role: 'Lance charge, yard only', cost: 135, like: HALBERD, weight: 2.1, yard: true,
     hp: 310, dmg: 36, range: 38, atkDur: 1.3, ranged: false, cleave: 1, antiSiege: 1.4,
-    armor: { arrow: 0.2, melee: 0.15 }, pounce: { dist: 60, mul: 2.4 }, marchSpeed: 105, chaseSpeed: 118,
-    blurb: 'A knight on a dressed warhorse. His first blow after a gallop hits 2.4x. Always stands in the yard.',
+    armor: { arrow: 0.2, melee: 0.15 }, pounce: { dist: 40, mul: 2.4, recharge: 4.5 }, marchSpeed: 105, chaseSpeed: 118,
+    blurb: 'A knight on a dressed warhorse. His first blow after a short gallop (or every 4.5s) hits 2.4x. Always stands in the yard.',
   },
   defender_lily_mason: {
-    name: 'Cathedral Mason', short: 'Mason', role: 'Closes breaches, mends the Keep', cost: 150, like: MASON, weight: 0.5,
+    name: 'Cathedral Mason', short: 'Mason', role: 'Fast Keep & timber mender', cost: 150, like: MASON, weight: 0.5,
     hp: 200, dmg: 7, range: 26, atkDur: 1.2, ranged: false, cleave: 1,
-    marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 13, rebuildStep: 34.4, keepRepairAmount: 13,
-    blurb: 'Works wherever no enemy is near, like a Castle Mason, and mends the Keep half as fast again.',
+    marchSpeed: 88, repair: true, repairRange: 130, repairAmount: 11, rebuildStep: 36, keepRepairAmount: 14,
+    blurb: 'Works wherever no enemy is near. Modest outer-stone repair, but closes timber fast and mends the Keep nearly twice as fast as a Castle Mason.',
   },
 };
 

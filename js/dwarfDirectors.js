@@ -284,7 +284,7 @@ function skarnPersona(director, g, rand) {
     if (inv.type === 'dwarf_miner' && !inv.kegSet) { c.say('keg', { mood: 'glee', gap: 10 }); return; }
     if (inv.type !== 'dwarf_berserker') return;
     const shot = !sourceType || sourceType === 'oil' || sourceType === 'poison' || !!(DEFENDERS[sourceType] && DEFENDERS[sourceType].proj) || sourceType === 'dwarf_miner';
-    c.add(shot ? -2 : 7);
+    c.add(shot ? -4 : 5);
     c.say(shot ? 'shame' : 'good', { mood: shot ? 'grumble' : 'glee', gap: 11 });
   });
 
