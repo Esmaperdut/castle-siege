@@ -709,7 +709,7 @@ export function damageSegment(g, segId, amount, from = null) {
     emitBurst(g.fx, cx, cy, { count: 12, kind: 'smoke', color: '#6d6355', speed: 55, life: 1.4, size: 8, gravity: -14 });
     emitPopup(g.fx, cx, cy - 26, `${seg.name.toUpperCase()} BREACHED`, '#ff9a7a', 14, { priority: true });
     toast(g, `${seg.name} BREACHED!`, 'Invaders are pouring into the courtyard', '#ff8a72');
-    sfxAt(g, { x: cx, y: cy }, 'breach');
+    sfxAt(g, { x: cx, y: cy }, 'breach', seg.kind === 'tower' || seg.corner ? 'tower' : 'wall');
     g.hitstop = Math.max(g.hitstop, 0.05);
     g.events.emit('breach', { seg });
     // a ladder or tower falls only if it leans on the stretch of wall that came down

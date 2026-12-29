@@ -263,6 +263,14 @@ const GROUPS = [
     ['Lily Kingdom: Victory', '', 'victory', [], 'lily'],
     ['Lily Kingdom: Defeat', '', 'defeat', [], 'lily'],
   ]],
+  ['Castles that fall whole (new)', [
+    ['A tower comes down', 'It groans, leans, and goes in three falls; it sounded like any breach', 'breach', ['tower']],
+    ['Another wall comes down', 'Within 16 seconds of the last one: the stones, without the full alarm', 'breachMore', []],
+    ['Another wall is failing', 'Soon after the last alarm: only the stones, no bell', 'wallGroans', []],
+    ['The Commander holds a gap', 'While masons close it', 'gapHeld', []],
+    ['The gap shuts behind him', 'On whoever was still in it', 'gapShut', []],
+    ['Brunna picks a tower', 'All her cannons turn to it', 'towerMarked', []],
+  ]],
   ['Mother Tallow (new)', [
     ['A Mourner lights the first candle', 'The note climbs as the ring fills', 'candleLit', [1, 24]],
     ['A Mourner lights the last', '', 'candleLit', [24, 24]],

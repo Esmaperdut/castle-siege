@@ -17,7 +17,7 @@
 //     blade to blade and falls when one is shot. Full: THE LAST OATH, a fury and a fresh pack.
 
 import { DEFENDERS } from './config.js';
-import { bark, toast, sfx } from './sim/state.js';
+import { bark, toast, sfx, sfxAt } from './sim/state.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
 import { frenzy } from './sim/orks.js';
 import { dist } from './utils.js';
@@ -174,6 +174,7 @@ function brunnaPersona(director, g, rand) {
     director.prey = t.id;
     st.preyT = director.elapsed;
     for (const s of at) { const w = g.segmentById.get(s.segId); if (w && g.segmentHp[w.id] > w.maxHp * 0.5) s.segId = null; } // (sim/dwarfs.js finds it the tower)
+    sfxAt(g, { x: t.x + t.w / 2, y: t.y + t.h / 2 }, 'towerMarked');
     toast(g, 'SHE WANTS A TOWER', `Guns on the ${t.name}`, '#ffcf8a');
     return true;
   }

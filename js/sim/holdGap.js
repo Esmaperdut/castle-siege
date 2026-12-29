@@ -6,6 +6,7 @@ import { inBreachCut } from '../castles.js';
 import { bodyRadius } from '../config.js';
 import { pointInRectPad } from '../utils.js';
 import { emitPopup, emitRing } from '../particles.js';
+import { sfxAt } from './state.js';
 import { breachedSegs, invaderSolidAt, inCourtyard } from './movement.js';
 
 const STEPS_OUT = 1.6;
@@ -21,6 +22,7 @@ export function tickHold(g) {
   if (c.holds?.id !== seg.id && g.time > (c._holdSaid ?? -99) + SAID_AGAIN) {
     c._holdSaid = g.time;
     const any = g.defenders.some((d) => d.cfg.repair && d.state !== 'death' && !d.remove);
+    if (any) sfxAt(g, c, 'gapHeld');
     emitPopup(g.fx, c.x, c.y - 40, any ? 'HOLD IT! THE MASONS CLOSE IT' : 'NO MASON TO CLOSE IT', any ? '#7dd3fc' : '#ffb27a', 12, { priority: true });
   }
   c.holds = { id: seg.id, t: g.time };

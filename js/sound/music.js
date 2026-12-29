@@ -92,6 +92,20 @@ const DRUMS = {
   { taiko: [[0, 1], [2, 0.9], [3, 0.7]], frame: [[1, 0.6]], tick: [], anvil: [[1, 0.8], [1.5, 0.5], [3, 0.8], [3.5, 0.55]] }],
 };
 
+/** The first notes of a warlord's call, or of the song as a garrison sings it: [instrument, note, when, how long, how loud] in seconds. */
+export function motifOf({ lord, army, side }) {
+  const pace = 0.4;
+  if (side) {
+    const voices = (OWN[side] || { voices: [['horn', 0, 0.6], ['flute', 12, 0.5]] }).voices;
+    return SONG.slice(0, 6).flatMap(([b, l, m]) => voices.filter((v) => !v[3] || b % v[3] === 0).map(([ins, up, v]) => [ins, m + up, b * pace, l * pace, v]));
+  }
+  const call = THEMES[lord];
+  if (!call) return [];
+  const lead = HUMMED.has(lord) ? 'voices' : army === 'ork' ? 'warhorn' : 'horn';
+  const w = WITH[lord];
+  return call.flatMap(([b, l, m]) => [[lead, m, b * pace, l * pace, 0.7], ...(w ? [[w[0], m + w[1], b * pace, l * pace, w[2] * 0.8]] : [])]);
+}
+
 export function createMusic({ play, random = Math.random }) {
   const pick = (a) => a[Math.floor(random() * a.length)];
   // what was played lately is not played again soon, not even in the next match
@@ -161,7 +175,8 @@ export function createMusic({ play, random = Math.random }) {
     else if (own && mood === 'calm') { if (own.melody && random() < 0.55) tune(62, 72); }
     else if (mood === 'calm' && army !== 'ork' && random() < 0.55) { p.sing = melody(prog, 62, army === 'undead' ? 72 : 76); p.lead = 'flute'; }
     else if (mood === 'tension' && (coming || random() < 0.35)) { p.sing = theme(warlord, [0]); p.call = warlord; p.lead = army === 'ork' ? 'warhorn' : 'horn'; }
-    else if (mood === 'surge') { p.thin = parts % 3 === 2; if (!p.thin) {
+    else if (mood === 'surge') { p.thin = parts % 3 === 2 || (parts > 4 && parts % 2 === 1); // (a long one thins out more often)
+       if (!p.thin) {
       p.sing = theme(warlord, [0, 2]); p.call = warlord; p.lead = army === 'ork' ? 'warhorn' : 'horn';
       p.answer = [...shift(SONG.slice(0, 6), 8), ...shift(SONG.slice(6), 16)]; // (its second half already begins two bars in)
       p.prog = [prog[0], prog[1], 'Dm', 'C', prog[0], prog[1], 'Bb', 'Dm'];
@@ -343,7 +358,7 @@ export function createMusic({ play, random = Math.random }) {
         // (the nearer her midnight, the shorter the silences)
         if (mood === 'calm') restBars = Math.round((4 + Math.floor(random() * 5 + tired * 7)) * (who.vigil ? 1 - 0.6 * who.vigil.toll : 1));
         else if (mood === 'tension') restBars = 3 + Math.floor(random() * 3 + tired * 4); // an open breach can last minutes
-        else if (mood === 'surge' && parts % 4 === 0) restBars = 2; // even a long assault takes a breath
+        else if (mood === 'surge' && parts % 4 === 0) restBars = parts > 4 ? 4 : 2; // even a long assault takes a breath
         else if (mood === 'title' && parts % 4 === 0) restBars = Math.min(24, parts); // left alone, the title grows quiet
       }
     },
