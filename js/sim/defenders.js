@@ -312,6 +312,8 @@ const AT_WALL = 130;  // px: attackers this near an opening's outer side are at 
 const GUARD_R = 44;   // px from an opening's inner mouth its first guards stand
 const GUARD_MAX = 230; // ... and the furthest
 const CLOSE_UP = 24;  // px nearer a free place must be for the last man to move up
+const MOUTH = 4;      // men who stand shoulder to shoulder in an opening: no more are needed for those still outside it
+const SOON = 12;      // s a wall under attack has left for men to spare to get ready behind it
 const LULL = 4;       // s in which the need of a front that has gone quiet falls to a third
 
 /**
@@ -322,13 +324,21 @@ const LULL = 4;       // s in which the need of a front that has gone quiet fall
 const needPerMan = (need, men) => need / Math.max(0.5, men);
 const needsHimMore = (there, here, way) => there > Math.max(0.01, here) * (1.5 + way / 300);
 
+/** s till standing wall `s` is down at the rate it has been losing life (Infinity: nobody is at it). */
+function fallsIn(g, s) {
+  const all = g._wallLoss || (g._wallLoss = {}), hp = g.segmentHp[s.id], was = all[s.id] || (all[s.id] = { hp, t: g.time, rate: 0 }), dt = g.time - was.t;
+  if (dt >= 0.5) { was.rate += (Math.max(0, was.hp - hp) / dt - was.rate) * Math.min(1, dt / 4); was.hp = hp; was.t = g.time; }
+  return was.rate > 0.5 ? hp / was.rate : Infinity;
+}
+
 /**
  * The yard is defended by its openings. Each breach, stair enemies come down, and wall or gate
  * under attack is a front; every enemy inside belongs to the one he came in by, and counts for what
- * he is worth in a fight (worthOf). A front's need rises at once and falls slowly. The next man
- * always goes where they are most outnumbered: most need for each soldier there. Distance only
- * decides who goes. An enemy inside counts whole, one still outside a breach half, one at a wall
- * that stands less, the more so the sounder it is. At his front a soldier fights whoever he can
+ * he is worth in a fight (worthOf). A front's need rises at once and falls slowly. An enemy inside
+ * counts whole, one still outside a breach half, and all those outside no more than the men its
+ * mouth holds. The next man always goes where they are most outnumbered: most need for each soldier
+ * there. Distance only decides who goes. A wall that still stands gets men only if it is about to
+ * fall, and only men to spare: whoever is inside and every breach has his man first. At his front a soldier fights whoever he can
  * get at; one held up behind his friends takes another enemy close by, or goes where men are
  * short; and with nobody to fight he guards its mouth, at the nearest free place to it (guardSpot).
  */
@@ -342,11 +352,13 @@ function assignFronts(g, Z, defs, all) {
     side = side || courtSide(g, e.x, e.y);
     const open = g.breached.has(s.id);
     let at = 0;
+    const falls = open ? 0 : fallsIn(g, s);
+    if (falls > SOON) { front(s.id, e.x, e.y, false); continue; }
     for (const u of g.invaders) {
       if (u.layer !== 0 || !u.entered || u.state === 'death' || u.remove || dist(u.x, u.y, s.dockPoint.x, s.dockPoint.y) >= AT_WALL) continue;
       if (s.inner ? courtSide(g, u.x, u.y) === 1 : !u.inCourt) at += worthOf(u) * (open && !pointInRectPad(u.x, u.y, s, 12) ? 0.5 : 1);
     }
-    front(s.id, e.x, e.y, open).need = at * (open ? 1 : 0.6 - 0.5 * g.segmentHp[s.id] / s.maxHp);
+    front(s.id, e.x, e.y, open).need = Math.min(MOUTH, at);
   }
   // (one at the other side of a standing inner gate is not in this yard, however near)
   const threats = all.filter((t) => { const c = courtSide(g, t.x, t.y); return !c || !side || c === side; });
@@ -381,7 +393,15 @@ function assignFronts(g, Z, defs, all) {
   let free = [];
   for (const d of defs) { const q = d._front && fronts.get(d._front); if (q && q.live) q.men.push(d); else { d._front = null; free.push(d); } }
   const odds = (q, more) => needPerMan(q.need, q.men.length + more); // (counting `more` who might join)
-  const neediest = (from) => live.reduce((b, q) => (q !== from && (!b || odds(q, 1) > odds(b, 1)) ? q : b), null);
+  // a wall that still stands gets only men to spare: first whoever is inside and every gap has his man
+  const open = live.filter((q) => q.open), short = () => open.filter((q) => q.men.length < q.need);
+  const most = (list, from) => list.reduce((b, q) => (q !== from && (!b || odds(q, 1) > odds(b, 1)) ? q : b), null);
+  const neediest = (from) => most(short(), from) || most(live.filter((q) => !q.open && q.men.length < q.need), from) || most(open, from);
+  for (let q = most(short(), null); q; q = most(short(), null)) { // called back from a wall
+    const men = live.filter((w) => !w.open).flatMap((w) => w.men).filter((d) => !d.attacking);
+    if (!men.length) break;
+    send(men.reduce((b, f) => (cost(f, q) < cost(b, q) ? f : b)), q);
+  }
   while (free.length) {
     const q = neediest(null);
     if (!q) break;
@@ -398,6 +418,7 @@ function assignFronts(g, Z, defs, all) {
     if (d.attacking) continue;
     const b = neediest(q);
     if (!b) continue;
+    if (!b.open && q.open && q.men.length - 1 < q.need) continue;
     const there = odds(b, 1) * (stuck(d) ? 2 : 1);
     if (!needsHimMore(there, odds(q, 0), cost(d, b))) continue;
     const k = there / Math.max(0.01, odds(q, 0));
