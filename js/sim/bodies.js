@@ -55,6 +55,7 @@ export function rememberStarts(g) {
 
 /** Off the ground on a ladder, or in a tower (one whose turn it is, and still walks to the foot, isn't). */
 const onRungs = (u) => u.climbing && (u.climbT > 0 || u.insideTower);
+const overhead = (u) => !u.insideTower && u.layer === 0 && u.climbT > 1 / 3;
 const settles = (u) => !(u.state === 'death' || u.remove || !u.entered || onRungs(u) || u.descending || u.insideTower || u._fall);
 
 // ---------------------------------------------------------------- the two sides
@@ -127,7 +128,8 @@ export function solveBodies(g, dt) {
   for (const u of g.invaders) { if (settles(u)) us.push(u); else u._held = false; }
   // One on a ladder or a tower's bridge goes where that leads, and a cannon stands where it stands:
   // bodies nobody moves, that the others make way for (on a ladder they close up: no gap is kept)
-  for (const u of g.invaders) if (onRungs(u) && u.state !== 'death' && !u.remove && (!u.insideTower || u.bridgeOf)) us.push(firmBody(u, u.type));
+  // (between the lowest rungs and the top of the wall he is over their heads: they pass under the ladder)
+  for (const u of g.invaders) if (onRungs(u) && !overhead(u) && u.state !== 'death' && !u.remove && (!u.insideTower || u.bridgeOf)) us.push(firmBody(u, u.type));
   for (const s of g.sieges) if (s.kind === 'cannon' && s.state !== 'destroyed') us.push(firmBody(s, 'cannon'));
   // (and nobody steps where a flyer is coming down)
   for (const u of g.invaders) if (u.air && u.air.down && u.state !== 'death') us.push(firmBody(Object.assign(u.air.down, u.air.to, { id: u.id, layer: u.air.floor }), u.type));

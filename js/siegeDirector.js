@@ -249,6 +249,13 @@ export function createSiegeDirector(g) {
       return best;
     },
 
+    /** The first of a pair of ladders goes to the farther of its two places, so the second need not pass it. */
+    farOfPair(slot, from) {
+      if (!slot || !slot.parentId) return slot;
+      const d = (s) => Math.hypot(s.groundPt.x - from.x, s.groundPt.y - from.y);
+      return director.freeSlots(['ladder']).filter((s) => s.parentId === slot.parentId).reduce((a, s) => (d(s) > d(a) ? s : a), slot);
+    },
+
     /** Where an engine comes in and what it goes for, for a free warlord; null for one with roads. */
     entry(kind, road) {
       if (!director.free || !road.free) return null;

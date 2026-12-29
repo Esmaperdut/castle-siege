@@ -28,6 +28,7 @@ import { bomb, keg } from './dwarfArt.js';
 import { drawFlight, drawLandingMark, heightOf, onTheWing } from './flightArt.js';
 import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
 import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
+import { onLadder } from './sim/invaders.js';
 import { drawParticles, drawPopups } from './particles.js';
 import { BREACH_SHUT, SCRATCHED, POST_RADIUS, DEFENDERS, FOOT_MARKERS, bodyRadius, partOf, garrisonOf } from './config.js';
 import { clamp } from './utils.js';
@@ -1248,7 +1249,7 @@ export function renderWorld(ctx, g, uiState = null) {
       // on a siege tower's deck or bridge: in front of the tower, sorted among themselves
       const tw = g.sieges.find((s) => s.id === inv.bridgeOf);
       if (tw) inv._ry = Math.max(inv.y, tw._ry + 0.002 + (inv.y - tw.y + 200) * 1e-5);
-    } else if (inv.climbing) {
+    } else if (inv.climbing && inv.climbT > 0) {
       // a climber is on the ladder's face: always in front of it, whichever way the ladder points
       const lad = climbLadderOf(g, inv);
       // (several climbers past the ladder's centre keep their own order: lower on screen = in front)
@@ -1270,6 +1271,11 @@ export function renderWorld(ctx, g, uiState = null) {
       if (u.climbing || u._ry > lad._ry) continue;
       if (Math.abs(u.x - lad.x) <= LADDER_ART_HALF.x && Math.abs(u.y - lad.y) <= LADDER_ART_HALF.y) u._ry = lad._ry + 0.002;
     }
+  }
+  // ... and it leans over the ground before the wall: whoever passes there, and is not on it, passes under it
+  for (const lad of g.sieges) {
+    if (lad.kind !== 'ladder' || lad.state !== 'docked') continue;
+    for (const u of ground) if (u._ry > lad._ry && !(u.climbing && u.climbT > 0) && u.hp !== undefined && !u.kind && onLadder(lad, u)) u._ry = lad._ry - 0.001;
   }
   // the same for a docked siege tower: its bridge lies on the wall-walk, so whoever stands on
   // the wall-walk where it reaches is on the bridge or the wall beside it, in front of the

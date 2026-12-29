@@ -50,6 +50,11 @@ export function getSegment(g, id) {
   return g.segmentById.get(id) || null;
 }
 
+/** Where one gets onto an engine: the foot of a hooked ladder, else the ground before its place. */
+export function boardPt(g, s) {
+  return s.foot || getSlot(g, s.slotId)?.groundPt || { x: s.x, y: s.y };
+}
+
 export function getSlot(g, id) {
   if (!id) return null;
   return g.slotById.get(id) || null;
