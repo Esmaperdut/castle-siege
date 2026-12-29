@@ -13,7 +13,7 @@ import {
 import { clamp, dist, rectDist, nearestPointOnRect, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitPopup } from '../particles.js';
 import {
-  nid, sfxAt, bark, getSegment, getSlot, boardPt, getSiege, getRoad, resolveRoad,
+  nid, sfxAt, blowOf, bark, getSegment, getSlot, boardPt, getSiege, getRoad, resolveRoad,
   registerInvader, setFacing, getInvader,
   nearestLiveKeep, reachBonus, noteMeleeHit,
 } from './state.js';
@@ -77,7 +77,7 @@ function invaderStrikeUnit(g, inv, target) {
     inv._runDist = 0;
   }
   emitBurst(g.fx, target.x, target.y - 12, { count: 5, kind: 'spark', color: '#ffd9a0', speed: 90, life: 0.25, size: 1.8 });
-  sfxAt(g, inv, inv.type === 'ork_giant' || inv.type === 'ork_troll' || inv.type === 'undead_hulk' || inv.type === 'lily_griffin' || inv.type === 'dwarf_ancestor' ? 'orkSmash' : 'clang', heavy);
+  sfxAt(g, inv, blowOf(inv.type), heavy);
   applyDamage(g, target, dmg, inv.type);
   if (target.ref && target.ref.cfg && !target.ref.cfg.ranged) noteMeleeHit(g, target.ref, inv);
   if (isHorde(inv)) orkMeleeExtras(g, inv, target, dmg);

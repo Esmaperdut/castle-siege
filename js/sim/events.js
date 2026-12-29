@@ -38,7 +38,7 @@ export function createEventBus() {
  * Keeping this binding outside the sim keeps headless audits silent and pure.
  */
 export function attachAudio(game, audio) {
-  audio.newMatch(game.faction, { biome: game.castle.biome, warlord: game.directorId });
+  audio.newMatch(game.faction, { biome: game.castle.biome, warlord: game.directorId, side: game.defenderRace });
   game.events.on('bark', (b) => audio.event({ name: 'bark', args: [b.mood, game.directorId] }));
   return game.events.on('sfx', (e) => audio.event(e));
 }

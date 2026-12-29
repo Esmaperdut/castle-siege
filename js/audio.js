@@ -25,35 +25,48 @@ export function createAudio() {
   let paused = false;
   let sampleTimer = 0;
   let match = null; // { faction, warlord } of the latest one
+  let side = 'human'; // whom the player leads, or has chosen on the title screen
   let place = null; // biome of its castle, or of the one chosen on the title screen
   const waiting = []; // sounds rendered before the first click
   const settings = loadSettings();
 
-  const take = (m) => { if (engine) engine.load(m); else waiting.push(m); };
-  function renderHere() { // no module workers: render in small slices between frames
-    Promise.all([import('./sound/recipes.js'), loadRecordings()]).then(([{ bankJobs }, all]) => {
-      const jobs = bankJobs(cutClips(all));
+  const take = (m, own) => { const x = { ...m, own }; if (engine) engine.load(x); else waiting.push(x); };
+  function renderHere(own) { // no module workers: render in small slices between frames
+    Promise.all([import('./sound/recipes.js'), import('./sound/garrisonSounds.js'), loadRecordings()]).then(([{ bankJobs }, { sideJobs }, all]) => {
+      const jobs = own ? sideJobs(own, cutClips(all)) : bankJobs(cutClips(all));
       const step = () => {
         const j = jobs.shift();
-        if (!j) return;
-        take({ name: j.name, i: j.i, note: j.note, ...j.run() });
+        if (!j || (own && own !== side)) return;
+        take({ name: j.name, i: j.i, note: j.note, ...j.run() }, own);
         setTimeout(step, 4);
       };
       step();
     });
   }
-  if (typeof Worker !== 'undefined') {
+  /** The whole bank, or what garrison `own` has of its own. */
+  function render(own = null) {
+    if (typeof Worker === 'undefined') return;
     try {
       const w = new Worker(new URL('./sound/bankWorker.js', import.meta.url), { type: 'module' });
       let any = false;
       w.onmessage = (e) => {
         any = true;
-        if (e.data.ready) loadRecordings().then((all) => w.postMessage(all, all ? [all.buffer] : []));
+        if (own && own !== side) w.terminate(); // another was chosen meanwhile
+        else if (e.data.ready) loadRecordings().then((all) => w.postMessage({ all, side: own }, all ? [all.buffer] : []));
         else if (e.data.done) w.terminate();
-        else take(e.data);
+        else take(e.data, own);
       };
-      w.onerror = () => { w.terminate(); if (!any) renderHere(); };
-    } catch (e) { renderHere(); }
+      w.onerror = () => { w.terminate(); if (!any) renderHere(own); };
+    } catch (e) { renderHere(own); }
+  }
+  render();
+  /** Another garrison: its own sounds come in, the last one's go. */
+  function lead(id = 'human') {
+    if (id === side) return;
+    if (engine) engine.unload();
+    for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i].own) waiting.splice(i, 1);
+    side = id;
+    if (id !== 'human') render(id);
   }
 
   function ensure() {
@@ -64,7 +77,8 @@ export function createAudio() {
         engine = createEngine(ac, { settings });
         for (const m of waiting.splice(0)) engine.load(m);
         engine.setPlace(place);
-        if (match) { engine.reset(match.faction); engine.lead(match.faction, match.warlord); }
+        if (match) engine.reset(match.faction);
+        engine.lead(match ? match.faction : 'human', match ? match.warlord : null, side);
       } catch (e) { failed = true; engine = null; return null; }
     }
     if (ac.state === 'suspended') ac.resume();
@@ -105,17 +119,20 @@ export function createAudio() {
     uiClick() { if (ensure()) engine.play('uiClick'); },
     /** Something happened in the battle: { name, args, x, y }. */
     event(e) { if (engine) engine.event(e); },
-    newMatch(faction, { biome = null, warlord = null } = {}) {
+    newMatch(faction, { biome = null, warlord = null, side: own = 'human' } = {}) {
       match = { faction, warlord };
+      lead(own);
       place = biome;
       if (!engine) return;
       engine.reset(faction);
-      engine.lead(faction, warlord);
+      engine.lead(faction, warlord, side);
       engine.setPlace(biome);
       engine.open();
     },
     /** The castle chosen on the title screen: its air is heard behind the theme. */
     setPlace(biome) { place = biome; if (engine) engine.setPlace(biome); },
+    /** The garrison chosen on the title screen: it plays the theme its own way. */
+    setSide(id) { lead(id); if (engine) engine.lead(match ? match.faction : 'human', match ? match.warlord : null, side); },
     /** What was heard in the last seconds, or null if there is no sound yet. */
     recent() { return engine ? engine.recent() : null; },
     /** Once a drawn frame. */

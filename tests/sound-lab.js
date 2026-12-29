@@ -17,6 +17,7 @@ async function open() {
   if (!ears[which]) {
     const e = ears[which] = createEngine(live.ac);
     for (const m of sounds) e.load(m);
+    for (const side of ['ork', 'undead', 'dwarf', 'lily']) for (const m of await bank(which, side)) e.load(m);
   }
   live.engine = ears[recorded] || ears[which];
   await live.ac.resume();
@@ -69,10 +70,12 @@ function battleCard(b) {
   bar.append(play, bOld, bNew, bAge, status);
   card.append(bar, cv);
 
-  // rendered one battle after another as the page opens (each takes some seconds)
-  play.disabled = bAge.disabled = true;
-  status.textContent = 'Preparing…';
+  // the first ones are rendered as the page opens, the rest when first played (each takes some seconds)
+  bAge.disabled = true;
   card.prepare = async () => {
+    if (r) return;
+    play.disabled = true;
+    status.textContent = 'Preparing…';
     const [old, neu] = await Promise.all([renderBattle(b, 'old'), renderBattle(b, 'new')]);
     const lo = measure(old).lufs;
     const ln = measure(neu).lufs;
@@ -86,7 +89,7 @@ function battleCard(b) {
   async function start(from) {
     stop();
     const { ac } = await open();
-    if (!r) return;
+    if (!r) { if (play.disabled) return; await card.prepare(); }
     if (from >= r.new.duration - 0.2) from = 0;
     const t0 = ac.currentTime + 0.05;
     const g = {};
@@ -158,6 +161,115 @@ function battleCard(b) {
 // ---------------------------------------------------------------- sound by sound
 // [label, what it is for, event name, args]
 const GROUPS = [
+  ['Your garrison: the Ork Horde (new)', [
+    ['Ork Horde: Night Goblin', 'Recruited', 'recruit', ['defender_ork_night_goblin'], 'ork'],
+    ['Ork Horde: Forest Goblin', 'Recruited', 'recruit', ['defender_ork_forest_goblin'], 'ork'],
+    ['Ork Horde: Orc Boyz', 'Recruited', 'recruit', ['defender_ork_boyz'], 'ork'],
+    ['Ork Horde: Savage Ork', 'Recruited', 'recruit', ['defender_ork_savage'], 'ork'],
+    ['Ork Horde: Black Ork', 'Recruited', 'recruit', ['defender_ork_black'], 'ork'],
+    ['Ork Horde: Ork Shaman', 'Recruited', 'recruit', ['defender_ork_shaman'], 'ork'],
+    ['Ork Horde: Troll', 'Recruited', 'recruit', ['defender_ork_troll'], 'ork'],
+    ['Ork Horde: Giant', 'Recruited', 'recruit', ['defender_ork_giant'], 'ork'],
+    ['Ork Horde: Scrap Mason', 'Recruited', 'recruit', ['defender_ork_mason'], 'ork'],
+    ['Ork Horde: The Warboss strikes', '', 'commanderHit', [], 'ork'],
+    ['Ork Horde: The Warboss is hit', '', 'commanderHurt', [], 'ork'],
+    ['Ork Horde: The Warboss is down', '', 'commanderDown', [], 'ork'],
+    ['Ork Horde: The Warboss is back', '', 'commanderBack', [], 'ork'],
+    ['Ork Horde: A goblin of yours falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['ork_night_goblin'], 'ork'],
+    ['Ork Horde: An ork of yours falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['ork_boyz'], 'ork'],
+    ['Ork Horde: Your Troll falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['ork_troll'], 'ork'],
+    ['Ork Horde: "Here!"', '', 'callHere', ['defender_ork_boyz'], 'ork'],
+    ['Ork Horde: "No!"', '', 'callNo', ['defender_ork_boyz'], 'ork'],
+    ['Ork Horde: "Whoa!"', '', 'callWhoa', ['defender_ork_boyz'], 'ork'],
+    ['Ork Horde: Glad', '', 'callGlad', ['defender_ork_boyz'], 'ork'],
+    ['Ork Horde: Final assault', '', 'finalAssault', [], 'ork'],
+    ['Ork Horde: Breach closed', '', 'breachClosed', [], 'ork'],
+    ['Ork Horde: The enemy routs', '', 'rout', [], 'ork'],
+    ['Ork Horde: Victory', '', 'victory', [], 'ork'],
+    ['Ork Horde: Defeat', '', 'defeat', [], 'ork'],
+  ]],
+  ['Your garrison: the Undead Host (new)', [
+    ['Undead Host: Plague Zombie', 'Recruited', 'recruit', ['defender_undead_zombie'], 'undead'],
+    ['Undead Host: Skeleton Spearman', 'Recruited', 'recruit', ['defender_undead_skeleton'], 'undead'],
+    ['Undead Host: Barrow Bowman', 'Recruited', 'recruit', ['defender_undead_archer'], 'undead'],
+    ['Undead Host: Skeleton Swordsman', 'Recruited', 'recruit', ['defender_undead_swordsman'], 'undead'],
+    ['Undead Host: Shroud Reaper', 'Recruited', 'recruit', ['defender_undead_wraith'], 'undead'],
+    ['Undead Host: Dread Rider', 'Recruited', 'recruit', ['defender_undead_rider'], 'undead'],
+    ['Undead Host: Charnel Hulk', 'Recruited', 'recruit', ['defender_undead_hulk'], 'undead'],
+    ['Undead Host: Gravedigger', 'Recruited', 'recruit', ['defender_undead_gravedigger'], 'undead'],
+    ['Undead Host: The Late King strikes', '', 'commanderHit', [], 'undead'],
+    ['Undead Host: The Late King is hit', '', 'commanderHurt', [], 'undead'],
+    ['Undead Host: The Late King is down', '', 'commanderDown', [], 'undead'],
+    ['Undead Host: The Late King is back', '', 'commanderBack', [], 'undead'],
+    ['Undead Host: A dead man gets up for you', 'The Late King\'s kills, and your zombies\'', 'riseOurs', [], 'undead'],
+    ['Undead Host: A skeleton of yours falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['undead_skeleton'], 'undead'],
+    ['Undead Host: Your Hulk falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['undead_hulk'], 'undead'],
+    ['Undead Host: "Here!"', '', 'callHere', ['defender_undead_swordsman'], 'undead'],
+    ['Undead Host: "No!"', '', 'callNo', ['defender_undead_swordsman'], 'undead'],
+    ['Undead Host: "Whoa!"', '', 'callWhoa', ['defender_undead_swordsman'], 'undead'],
+    ['Undead Host: Glad', '', 'callGlad', ['defender_undead_swordsman'], 'undead'],
+    ['Undead Host: Final assault', '', 'finalAssault', [], 'undead'],
+    ['Undead Host: Breach closed', '', 'breachClosed', [], 'undead'],
+    ['Undead Host: The enemy routs', '', 'rout', [], 'undead'],
+    ['Undead Host: Victory', '', 'victory', [], 'undead'],
+    ['Undead Host: Defeat', '', 'defeat', [], 'undead'],
+  ]],
+  ['Your garrison: the Grudge Hold (new)', [
+    ['Grudge Hold: Hold Warrior', 'Recruited', 'recruit', ['defender_dwarf_warrior'], 'dwarf'],
+    ['Grudge Hold: Oathless Berserker', 'Recruited', 'recruit', ['defender_dwarf_berserker'], 'dwarf'],
+    ['Grudge Hold: Handgunner', 'Recruited', 'recruit', ['defender_dwarf_gunner'], 'dwarf'],
+    ['Grudge Hold: Powder Miner', 'Recruited', 'recruit', ['defender_dwarf_miner'], 'dwarf'],
+    ['Grudge Hold: Hammer Guard', 'Recruited', 'recruit', ['defender_dwarf_hammer'], 'dwarf'],
+    ['Grudge Hold: Stone Ancestor', 'Recruited', 'recruit', ['defender_dwarf_ancestor'], 'dwarf'],
+    ['Grudge Hold: Hold Mason', 'Recruited', 'recruit', ['defender_dwarf_mason'], 'dwarf'],
+    ['Grudge Hold: The Keywarden strikes', 'With the key', 'commanderHit', [], 'dwarf'],
+    ['Grudge Hold: The Keywarden is hit', '', 'commanderHurt', [], 'dwarf'],
+    ['Grudge Hold: The Keywarden is down', '', 'commanderDown', [], 'dwarf'],
+    ['Grudge Hold: The Keywarden is back', '', 'commanderBack', [], 'dwarf'],
+    ['Grudge Hold: A dwarf of yours falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['dwarf_warrior'], 'dwarf'],
+    ['Grudge Hold: Your Stone Ancestor falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['dwarf_ancestor'], 'dwarf'],
+    ['Grudge Hold: "Here!"', '', 'callHere', ['defender_dwarf_warrior'], 'dwarf'],
+    ['Grudge Hold: "No!"', '', 'callNo', ['defender_dwarf_warrior'], 'dwarf'],
+    ['Grudge Hold: "Whoa!"', '', 'callWhoa', ['defender_dwarf_warrior'], 'dwarf'],
+    ['Grudge Hold: Glad', '', 'callGlad', ['defender_dwarf_warrior'], 'dwarf'],
+    ['Grudge Hold: Final assault', '', 'finalAssault', [], 'dwarf'],
+    ['Grudge Hold: Breach closed', '', 'breachClosed', [], 'dwarf'],
+    ['Grudge Hold: The enemy routs', '', 'rout', [], 'dwarf'],
+    ['Grudge Hold: Victory', '', 'victory', [], 'dwarf'],
+    ['Grudge Hold: Defeat', '', 'defeat', [], 'dwarf'],
+  ]],
+  ['Your garrison: the Lily Kingdom (new)', [
+    ['Lily Kingdom: Peasant Mob', 'Recruited', 'recruit', ['defender_lily_peasant'], 'lily'],
+    ['Lily Kingdom: Man-at-Arms', 'Recruited', 'recruit', ['defender_lily_footman'], 'lily'],
+    ['Lily Kingdom: Village Bowman', 'Recruited', 'recruit', ['defender_lily_bowman'], 'lily'],
+    ['Lily Kingdom: Knight of the Lily', 'Recruited', 'recruit', ['defender_lily_knight'], 'lily'],
+    ['Lily Kingdom: Maiden of the Lake', 'Recruited', 'recruit', ['defender_lily_maiden'], 'lily'],
+    ['Lily Kingdom: Tourney Knight', 'Recruited', 'recruit', ['defender_lily_tourney'], 'lily'],
+    ['Lily Kingdom: Cathedral Mason', 'Recruited', 'recruit', ['defender_lily_mason'], 'lily'],
+    ['Lily Kingdom: The Lady Marshal strikes', '', 'commanderHit', [], 'lily'],
+    ['Lily Kingdom: The Lady Marshal is hit', '', 'commanderHurt', [], 'lily'],
+    ['Lily Kingdom: The Lady Marshal is down', 'I have no woman\'s voice yet, so a broken-off horn, a harp and her sword on the stones', 'commanderDown', [], 'lily'],
+    ['Lily Kingdom: The Lady Marshal is back', '', 'commanderBack', [], 'lily'],
+    ['Lily Kingdom: A soldier of yours falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['lily_footman'], 'lily'],
+    ['Lily Kingdom: Your Tourney Knight falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['lily_tourney'], 'lily'],
+    ['Lily Kingdom: Your Maiden falls', 'Always with the ring of a falling shield: one of yours', 'defenderDeath', ['lily_maiden'], 'lily'],
+    ['Lily Kingdom: "Here!"', '', 'callHere', ['defender_lily_footman'], 'lily'],
+    ['Lily Kingdom: "No!"', '', 'callNo', ['defender_lily_footman'], 'lily'],
+    ['Lily Kingdom: "Whoa!"', '', 'callWhoa', ['defender_lily_footman'], 'lily'],
+    ['Lily Kingdom: Glad', '', 'callGlad', ['defender_lily_footman'], 'lily'],
+    ['Lily Kingdom: Final assault', '', 'finalAssault', [], 'lily'],
+    ['Lily Kingdom: Breach closed', '', 'breachClosed', [], 'lily'],
+    ['Lily Kingdom: The enemy routs', '', 'rout', [], 'lily'],
+    ['Lily Kingdom: Victory', '', 'victory', [], 'lily'],
+    ['Lily Kingdom: Defeat', '', 'defeat', [], 'lily'],
+  ]],
+  ['Mother Tallow (new)', [
+    ['Her bell, the first stroke', 'Eleven to count, each a little louder; they were often dropped', 'tollStroke', [1]],
+    ['Her bell, the eleventh', '', 'tollStroke', [11]],
+    ['Midnight', 'The twelfth stroke, her music box, and the coffin opens; it was lost under the surge call', 'midnight', []],
+    ['Lord Tallow falls', 'His bier breaks, and the lights go out one after another', 'unitDeath', ['undead', 'undead_lord']],
+    ['Mother Tallow speaks', '', 'bark', ['normal', 'tallow']],
+  ]],
   ['Alarms', [
     ['Surge warning, human', 'Four seconds ahead, from the side it announces', 'surgeWarn', [['W'], 'human']],
     ['Surge, human', 'Recorded horns, drums and crowd', 'surgeLaunch', [['W'], 'human']],
@@ -301,6 +413,25 @@ const GROUPS = [
 
 // [label, note, what plays until it is pressed again: a mood of the music, or the air of a castle]
 const LOOPS = [
+  ['Your song, for each garrison (new)', [
+    ['Ork Horde: before the storm', 'War horns and camp drums', { mood: 'calm', place: 'plains', quiet: true, side: 'ork' }],
+    ['Ork Horde: title theme', '', { mood: 'title', side: 'ork' }],
+    ['Ork Horde: the walls hold', 'The warlord calls, your side answers', { mood: 'surge', army: 'lily', lord: 'valmont', side: 'ork' }],
+    ['Ork Horde: a surge is beaten off', 'Ten seconds of assault, then the song comes home', { held: true, army: 'human', lord: 'ironmaw', side: 'ork' }],
+    ['Undead Host: before the storm', 'A choir, bells and strings', { mood: 'calm', place: 'plains', quiet: true, side: 'undead' }],
+    ['Undead Host: title theme', '', { mood: 'title', side: 'undead' }],
+    ['Undead Host: the walls hold', 'The warlord calls, your side answers', { mood: 'surge', army: 'ork', lord: 'gorgrak', side: 'undead' }],
+    ['Undead Host: a surge is beaten off', 'Ten seconds of assault, then the song comes home', { held: true, army: 'human', lord: 'ironmaw', side: 'undead' }],
+    ['Grudge Hold: before the storm', 'Low horns and an anvil', { mood: 'calm', place: 'plains', quiet: true, side: 'dwarf' }],
+    ['Grudge Hold: title theme', '', { mood: 'title', side: 'dwarf' }],
+    ['Grudge Hold: the walls hold', 'The warlord calls, your side answers', { mood: 'surge', army: 'undead', lord: 'vaelith', side: 'dwarf' }],
+    ['Grudge Hold: a surge is beaten off', 'Ten seconds of assault, then the song comes home', { held: true, army: 'human', lord: 'ironmaw', side: 'dwarf' }],
+    ['Lily Kingdom: before the storm', 'Harp and recorder', { mood: 'calm', place: 'plains', quiet: true, side: 'lily' }],
+    ['Lily Kingdom: title theme', '', { mood: 'title', side: 'lily' }],
+    ['Lily Kingdom: the walls hold', 'The warlord calls, your side answers', { mood: 'surge', army: 'undead', lord: 'vaelith', side: 'lily' }],
+    ['Lily Kingdom: a surge is beaten off', 'Ten seconds of assault, then the song comes home', { held: true, army: 'human', lord: 'ironmaw', side: 'lily' }],
+    ['Orks against orks', 'The hardest case to tell apart: the warlord calls first, yours answers', { mood: 'surge', army: 'ork', lord: 'gorgrak', side: 'ork' }],
+  ]],
   ["New: your side's song (the title melody, played by each castle in its own way)", [
     ['Stonekeep sings', 'Recorder over a harp', { mood: 'calm', place: 'plains', quiet: true }],
     ['Ironcrag sings', 'Recorder over a held fifth, as from a bagpipe', { mood: 'calm', place: 'highlands', quiet: true }],
@@ -365,7 +496,7 @@ function writeOut() {
   $('out').value = [Object.keys(marks).length ? `KEEP: ${of('keep').join(', ') || '-'}\nCHANGE: ${of('change').join(', ') || '-'}` : '', ...said].filter(Boolean).join('\n');
 }
 
-function soundRow([label, note, name, args]) {
+function soundRow([label, note, name, args, side]) {
   const row = el('div', 'row');
   const listen = el('div', 'bar2');
   let lastCombo = 0;
@@ -374,6 +505,7 @@ function soundRow([label, note, name, args]) {
     const { engine } = await open();
     if (!CUES[name].combo || performance.now() - lastCombo > 1500) engine.reset();
     lastCombo = performance.now();
+    engine.lead('human', null, side);
     engine.event({ name, args });
     engine.frame(null);
   }));
@@ -398,7 +530,7 @@ function loopRow([label, note, what]) {
     endLoop();
     b.textContent = 'STOP';
     let on = true;
-    engine.lead(what.army || 'human', what.lord);
+    engine.lead(what.army || 'human', what.lord, what.side);
     engine.reset();
     engine.setPlace(what.place || null);
     engine.set({ scenery: what.quiet ? 0 : 1 });
@@ -456,7 +588,7 @@ $('copy').addEventListener('click', async () => { try { await navigator.clipboar
 writeOut();
 bank(); // start rendering the sounds at once
 const clips = await (await fetch('sound-battles.json')).json();
-const cards = [...clips.slice(4), ...clips.slice(0, 4)].map(battleCard); // the newest first
+const cards = [...clips.slice(8), ...clips.slice(4, 8), ...clips.slice(0, 4)].map(battleCard); // the newest first
 $('battles').append(...cards);
-if (!new URLSearchParams(location.search).has('bare')) for (const c of cards) await c.prepare();
+if (!new URLSearchParams(location.search).has('bare')) for (const c of cards.slice(0, 4)) await c.prepare(); // (the others when they are played)
 document.body.dataset.ready = '1';

@@ -11,9 +11,10 @@ import {
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf, partOf } from '../config.js';
+import { artOf } from '../garrisons.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { nid, sfx, sfxAt, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
+import { nid, sfx, sfxAt, blowOf, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
 import { bodyGap } from './bodies.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
 import { STAND_IN, isHost } from '../garrisons.js';
@@ -977,7 +978,7 @@ export function raiseDefender(g, by, type, x, y, layer, life) {
     lifeT: life, risingT: 0.7, whole: true, risen: true, // (he has got up once already)
   };
   registerDefender(g, d);
-  sfxAt(g, d, 'graveMoan');
+  sfxAt(g, d, 'riseOurs');
   return d;
 }
 
@@ -1359,7 +1360,7 @@ function defenderStrike(g, d, target, range) {
   const hx = primary.x !== undefined ? primary.x : d.x;
   const hy = primary.y !== undefined ? primary.y : d.y;
   emitBurst(g.fx, hx, hy - 12, { count: 6, kind: 'spark', color: '#ffe6a8', speed: 100, life: 0.28, size: 2 });
-  sfxAt(g, d, 'clang', cfg.cleave > 1);
+  sfxAt(g, d, blowOf(artOf(d.type)), cfg.cleave > 1 || !!cfg.shove);
 }
 
 function countOtherMasonsOn(g, segId, excludeId) {

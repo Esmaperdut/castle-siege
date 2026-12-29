@@ -60,7 +60,7 @@ export function tallowPersona(director, g, rand) {
     const f = F();
     if (!f || f.midnight != null) return;
     f.midnight = g.time; f.toll = 1;
-    sfx(g, 'hollowToll');
+    sfx(g, 'midnight');
     say('lordUp', { force: true, mood: 'rage', dur: 5 });
     const L = lit(), kinds = ['undead_skeleton', 'undead_zombie', 'undead_skeleton', 'undead_swordsman', 'undead_skeleton', 'undead_zombie', 'undead_archer'];
     toast(g, 'MIDNIGHT', L.length ? 'The dead rise at every light, and Lord Tallow gets up' : 'Not one light is burning. Only Lord Tallow gets up', '#ffc861');
@@ -134,7 +134,7 @@ export function tallowPersona(director, g, rand) {
     update(dt) {
       walkFuneral(g, dt, stepOut);
       const f = F(), n = f ? Math.floor(f.toll * 12 + 1e-6) : Math.min(12, Math.floor(director.elapsed / MIDNIGHT * 12));
-      if (n > st.strokes) { st.strokes = n; if (n < 12) sfx(g, 'tollStroke'); }
+      if (n > st.strokes) { st.strokes = n; if (n < 12) sfx(g, 'tollStroke', n); }
       const side = sideNow();
       if (f && f.midnight == null && side !== st.side) { if (st.side && f.toll < 0.95) say('round', { mood: 'normal' }, SIDE_NAMES[side]); st.side = side; }
       const cmdDead = !!g.commander.dead;

@@ -565,6 +565,7 @@ function selectDirector(id) {
 
 function selectRace(id) {
   selectedRace = id;
+  audio.setSide(id);
   showGarrison(id);
   buildLegend(pauseLegend);
   renderCodexTab(activeCodexTab);
