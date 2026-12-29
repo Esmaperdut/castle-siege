@@ -7,7 +7,7 @@
 import { buf, modal, noise, thump, pluck, debris, voice, creak, clip } from './dsp.js';
 import { blow, toll, beat, anvil, useRecordings } from './orchestra.js';
 import { CLIP_RATE } from './clips.js';
-import { RECIPES, D2, A2, D3, F3, A3, Cs4, D4, F4, Fs4, G4, A4, D5, A5, metal, wood, stone, strum, neigh, hoof, under, real, choir, mob, cheer, body, jobsOf } from './recipes.js';
+import { RECIPES, D2, A2, D3, F3, A3, Cs4, D4, F4, Fs4, G4, A4, D5, A5, metal, wood, stone, strum, neigh, hoof, under, real, choir, mob, cheer, body, woman, jobsOf } from './recipes.js';
 
 /** A voice: the recording at that pitch, or a short generated cry where there are none. */
 function cry(o, t, r, c, name, rate, gain = 0.5, dur) {
@@ -116,7 +116,7 @@ const UNDEAD = {
   recruit_undead_archer: recruit(1.4, (o, r) => { bones(o, 0, r, { n: 6, dur: 0.28, gain: 0.45, skew: 0.7 }); creak(o, 0.26, r, { dur: 0.14, rate: [50, 110], modes: [560, 1200], gain: 0.25, d: 0.006 }); pluck(o, 0.42, r, { f: 98, dur: 0.18, gain: 0.8, damp: 0.95 }); toll(o, 0.42, F4, 0.1, 0.4); }),
   recruit_undead_swordsman: recruit(1.4, (o, r, i, c) => { bones(o, 0, r, { n: 7, dur: 0.32, gain: 0.45, skew: 0.7 }); noise(o, 0.3, r, { dur: 0.22, gain: 0.35, f0: 2600, f1: 5200, q: 2, att: 0.08 }); modal(o, 0.5, metal(r.in(640, 720), 0.16, r), 0.4); if (c) real(o, 0.5, c, `sword${1 + i * 3}`, 0.66, 0.25); toll(o, 0.5, A3, 0.1, 0.4); }),
   recruit_undead_wraith: recruit(2, (o, r, i, c) => { noise(o, 0, r, { dur: 1.3, gain: 0.5, f0: 500, f1: 2300, q: 3, att: 0.5 }); noise(o, 0.3, r, { dur: 1.2, gain: 0.3, f0: 1400, f1: 600, q: 4, att: 0.4 }); if (c) choir(o, 0.1, c, { from: 2 + i, dur: 1.7, gain: 0.35, att: 0.5, rel: 0.8 }); toll(o, 0.5, A4, 0.12, 0.6); }),
-  recruit_undead_rider: recruit(1.8, (o, r, i) => { for (const t of [0, 0.09, 0.18, 0.45, 0.54, 0.63]) hoof(o, t, r, 0.6); neigh(o, 0.55, r, 0.18); bones(o, 0.1, r, { n: 5, dur: 0.6, gain: 0.25 }); if (i % 2) toll(o, 0.63, D4, 0.1, 0.4); }),
+  recruit_undead_rider: recruit(1.8, (o, r, i, c) => { for (const t of [0, 0.09, 0.18, 0.45, 0.54, 0.63]) hoof(o, t, r, 0.6); neigh(o, 0.55, r, 0.2, c, 0.72); bones(o, 0.1, r, { n: 5, dur: 0.6, gain: 0.25 }); if (i % 2) toll(o, 0.63, D4, 0.1, 0.4); }),
   recruit_undead_hulk: recruit(2.6, (o, r, i, c) => { thump(o, 0, { f0: 95, f1: 40, dur: 0.5, gain: 1.1 }); cry(o, 0.15, r, c, `man/${['poisoned3', 'bleeding3', 'poisoned2', 'poisoned1'][i]}`, 0.42, 0.7, 2.2); noise(o, 0.1, r, { dur: 0.5, gain: 0.4, type: 'lp', f0: 500, f1: 180, att: 0.1 }); }, { lvl: -20, lp: 4500 }),
   recruit_undead_gravedigger: recruit(1.6, (o, r, i, c) => { noise(o, 0, r, { dur: 0.24, gain: 0.7, f0: 900, f1: 2200, q: 0.9, att: 0.05 }); debris(o, 0.24, r, { dur: 0.3, n: 9, lo: 300, hi: 1100, gain: 0.25 }); for (const t of [0.5, 0.64]) modal(o, t, wood(r.in(150, 165), 0.08, r), 0.9); cry(o, 0.75, r, c, `man/${['sceptical3', 'hup2', 'satisfied2', 'yes1'][i]}`, 0.62, 0.4, 0.8); }),
   callHereUndead: call(['man/here1', 'man/here2', 'man/here4'], 0.58),
@@ -149,21 +149,25 @@ const DWARF = {
   commanderDownDwarf: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.2); cry(o, 0, r, c, 'man/death4', 0.7, 0.85); under(o, 0.1, 'commanderDown', r, i, 1.2); for (const [t, g] of [[0.95, 0.5], [1.12, 0.3], [1.24, 0.2]]) anvil(o, t, r, g, D4); return o; } }, // (the great key on the stones)
 };
 
+const lilyTunes = tunes('Lily');
+/** A call of hers with the Lady Marshal's own voice over it. */
+const rallied = (name, t, clipName, gain) => ({ [name]: { ...lilyTunes[name], make(r, i, c) { const o = lilyTunes[name].make(r, i, c); if (c) for (const [d, g] of [[0, 1], [0.12, 0.2], [0.25, 0.1]]) woman(o, t + d, c, clipName, 0.95, gain * g); return o; } } });
 const LILY = {
-  ...tunes('Lily'),
+  ...lilyTunes,
   recruit_lily_peasant: recruit(1.4, (o, r, i, c) => { modal(o, 0, wood(r.in(300, 340), 0.03, r), 0.8); modal(o, 0.09, wood(r.in(240, 270), 0.03, r), 0.6); const v = ['yes1', 'hup1', 'yes2', 'yesconfirm2', 'hup3', 'excited2']; for (let k = 0; k < 3; k++) cry(o, 0.06 + k * r.in(0.06, 0.12), r, c, `man/${v[(i * 2 + k) % 6]}`, r.in(1, 1.18), 0.32 - k * 0.05); }),
   recruit_lily_footman: recruit(1.5, (o, r, i, c) => { modal(o, 0, wood(180, 0.05, r)); modal(o, 0.005, metal(620, 0.08, r), 0.3); hits(o, r, 0); blow(o, 0.08, r, { f: A4, dur: 0.3, gain: 0.22, bright: 0.5, players: 1, formant: 950, rel: 0.2 }); cry(o, 0.2, r, c, `man/${['yesconfirm2', 'hup3', 'yes2', 'yesconfirm1'][i]}`, 1.04, 0.36); }),
   recruit_lily_bowman: recruit(1.4, (o, r, i, c) => { under(o, 0, 'recruitBow', r, i, 0.9); cry(o, 0.16, r, c, `man/${['yes1', 'yesconfirm1', 'yes2', 'hup1'][i]}`, 1.14, 0.34); }),
   recruit_lily_knight: recruit(1.6, (o, r, i, c) => { noise(o, 0, r, { dur: 0.26, gain: 0.3, f0: 2800, f1: 5600, q: 2, att: 0.1 }); modal(o, 0.24, metal(r.in(820, 900), 0.2, r), 0.35); for (const [t, f, d] of [[0.2, D4, 0.16], [0.34, A4, 0.5]]) blow(o, t, r, { f, dur: d, gain: 0.26, bright: 0.52, players: 2, formant: 950, rel: 0.25 }); cry(o, 0.3, r, c, `man/${['hup2', 'yesconfirm1', 'yes2', 'hup1'][i]}`, 0.94, 0.36); }),
   recruit_lily_maiden: recruit(2, (o, r, i) => { [[D4, A4, D5, A5], [F4, A4, D5, A5], [A4, D5, A5, D5], [D4, F4, A4, D5]][i].forEach((f, k) => strum(o, k * 0.08, r, f, 0.5)); modal(o, 0.32, [[A5 * 2, 0.4, 0.4], [A5 * 4.02, 0.2, 0.2], [D5 * 2, 0.2, 0.3]], 0.4); }),
-  recruit_lily_tourney: recruit(1.9, (o, r) => { for (const t of [0, 0.09, 0.18, 0.44, 0.53, 0.62]) hoof(o, t, r, 0.6); neigh(o, 0.3, r, 0.28); for (const [t, f, d] of [[0.5, A4, 0.14], [0.62, D5, 0.5]]) blow(o, t, r, { f, dur: d, gain: 0.22, bright: 0.52, players: 2, formant: 950, rel: 0.25 }); }, { lvl: -22 }),
+  recruit_lily_tourney: recruit(2.1, (o, r, i, c) => { for (const t of [0, 0.09, 0.18, 0.44, 0.53, 0.62]) hoof(o, t, r, 0.6); neigh(o, 0.3, r, 0.28, c); for (const [t, f, d] of [[0.5, A4, 0.14], [0.62, D5, 0.5]]) blow(o, t, r, { f, dur: d, gain: 0.22, bright: 0.52, players: 2, formant: 950, rel: 0.25 }); }, { lvl: -22 }),
   recruit_lily_mason: recruit(1.7, (o, r, i, c) => { for (const t of [0, 0.15]) { modal(o, t, stone(r.in(620, 700), 0.022, r), 0.6); modal(o, t, metal(r.in(1500, 1650), 0.03, r), 0.25); } toll(o, 0.3, D5, 0.14, 0.6); cry(o, 0.36, r, c, `man/${['yesconfirm1', 'yes2', 'satisfied2', 'yesconfirm2'][i]}`, 0.98, 0.36, 1); }),
-  fallOursHorseLily: loss(3, 1.7, (o, r, i) => { neigh(o, 0, r, 0.32); body(o, r, 0.3, 1.4); for (const t of [0.34, 0.45, 0.6]) hoof(o, t, r, 0.5); }, { lvl: -21 }),
-  fallOursMaidenLily: loss(3, 1.7, (o, r, i) => { under(o, 0, 'fallMaiden', r, i, 1.4); strum(o, 0.05, r, D5, 0.35); strum(o, 0.2, r, A4, 0.35); }),
-  // the Lady Marshal: quick bright steel. She has no voice until a woman's is found: horn and harp speak for her
-  clangHeroLily: { n: 8, lvl: -25, lp: 7500, make(r, i, c) { const o = buf(0.9); under(o, 0, 'clangHero', r, i, 0.8); modal(o, 0, [[D5 * 2.5, 0.4, 0.2], [A5 * 2.1, 0.25, 0.15]], 0.4); if (c) real(o, 0, c, `sword${[2, 4, 7, 10, 12, 5, 14, 18][i]}`, r.in(0.92, 1.05), 0.28); noise(o, 0, r, { dur: 0.09, gain: 0.25, f0: 1500, f1: 3600, q: 1 }); return o; } },
-  commanderHurtLily: { n: 5, lvl: -20, lp: 7500, make(r, i, c) { const o = buf(0.9); under(o, 0, 'commanderHurt', r, i, 1); modal(o, 0.01, metal(r.in(760, 860), 0.12, r), 0.35); if (c) real(o, 0, c, `shield${1 + i}`, r.in(0.9, 1.05), 0.3); return o; } },
-  commanderDownLily: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.2); under(o, 0.1, 'commanderDown', r, i, 1.1); let t = 0.25; for (let k = 0; k < 7; k++) { modal(o, t, metal(r.in(900, 960), 0.16, r), 0.6 / (1 + k * 0.6)); t += 0.24 / (1 + k * 0.4); } blow(o, 0, r, { f: A4, to: A4 * 0.9, dur: 0.7, gain: 0.5, bright: 0.5, players: 2, formant: 950, rel: 0.4 }); [A4, F4, D4, A3].forEach((f, k) => strum(o, 0.5 + k * 0.22, r, f, 0.5)); return o; } }, // (a call that breaks off, and her sword on the stones)
+  fallOursHorseLily: loss(3, 1.7, (o, r, i, c) => { neigh(o, 0, r, 0.32, c); body(o, r, 0.3, 1.4); for (const t of [0.34, 0.45, 0.6]) hoof(o, t, r, 0.5); }, { lvl: -21 }),
+  fallOursMaidenLily: loss(3, 1.7, (o, r, i, c) => { if (c) woman(o, 0, c, ['hurt3', 'hurt4', 'hurt1'][i], 1.04, 0.35); under(o, 0, 'fallMaiden', r, i, 1.4); strum(o, 0.05, r, D5, 0.35); strum(o, 0.2, r, A4, 0.35); }),
+  // the Lady Marshal: quick bright steel, and a voice low for her: now and then on a blow, and when she calls them on
+  ...rallied('finalCallLily', 1.7, 'rally1', 0.5), ...rallied('commanderBackLily', 0.5, 'rally2', 0.45),
+  clangHeroLily: { n: 8, lvl: -25, lp: 7500, make(r, i, c) { const o = buf(0.9); under(o, 0, 'clangHero', r, i, 0.8); if (c && i < 3) woman(o, 0, c, `strike${[1, 3, 4][i]}`, 0.95, 0.3); modal(o, 0, [[D5 * 2.5, 0.4, 0.2], [A5 * 2.1, 0.25, 0.15]], 0.4); if (c) real(o, 0, c, `sword${[2, 4, 7, 10, 12, 5, 14, 18][i]}`, r.in(0.92, 1.05), 0.28); noise(o, 0, r, { dur: 0.09, gain: 0.25, f0: 1500, f1: 3600, q: 1 }); return o; } },
+  commanderHurtLily: { n: 5, lvl: -20, lp: 7500, make(r, i, c) { const o = buf(0.9); under(o, 0, 'commanderHurt', r, i, 1); if (c && i < 4) woman(o, 0.02, c, `hurt${i + 1}`, 0.94, 0.42); modal(o, 0.01, metal(r.in(760, 860), 0.12, r), 0.35); if (c) real(o, 0, c, `shield${1 + i}`, r.in(0.9, 1.05), 0.3); return o; } },
+  commanderDownLily: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.2); under(o, 0.1, 'commanderDown', r, i, 1.1); if (c) woman(o, 0, c, 'fall', 0.92, 0.8); let t = 0.25; for (let k = 0; k < 7; k++) { modal(o, t, metal(r.in(900, 960), 0.16, r), 0.6 / (1 + k * 0.6)); t += 0.24 / (1 + k * 0.4); } blow(o, 0, r, { f: A4, to: A4 * 0.9, dur: 0.7, gain: 0.5, bright: 0.5, players: 2, formant: 950, rel: 0.4 }); [A4, F4, D4, A3].forEach((f, k) => strum(o, 0.5 + k * 0.22, r, f, 0.5)); return o; } }, // (a call that breaks off, and her sword on the stones)
 };
 
 const SIDES = { ork: ORK, undead: UNDEAD, dwarf: DWARF, lily: LILY };

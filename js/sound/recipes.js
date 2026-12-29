@@ -34,20 +34,26 @@ export const hoof = (o, t, r, g = 1) => { thump(o, t, { f0: r.in(120, 150), f1: 
 function gallop(o, t, r, { dur, n = 5, from = 0.15, gain = 0.5 }) {
   for (let h = 0; h < n; h++) for (let at = r.in(0, 0.4); at < dur; at += 0.43 + h * 0.009) for (const k of [0, 0.085, 0.17]) hoof(o, t + at + k, r, gain * r.in(0.5, 1) * (from + (1 - from) * at / dur));
 }
-export function neigh(o, t, r, g = 1) {
+export function neigh(o, t, r, g = 1, c = null, rate = r.in(0.92, 1.06)) {
+  if (c) { real(o, t, c, r() < 0.8 ? 'neigh1' : 'neigh2', rate, g * 1.5, 1.7); return; }
   const top = r.in(820, 980);
   const pitch = [[0, top * 0.55], [0.12, top]];
   for (let k = 1; k <= 12; k++) pitch.push([0.12 + k * 0.073, top * (1 - 0.045 * k) * (k % 2 ? 0.88 : 1)]);
   voice(o, t, r, { dur: r.in(0.75, 0.95), pitch, formants: [[900, 1, 4], [1750, 0.8, 5], [3100, 0.35, 7]], rough: 0.4, breath: 0.35, att: 0.05, rel: 0.25, gain: g });
 }
 /** The griffin: an eagle's scream over a lion's chest. */
-function scream(o, t, r, g = 1, dur = 0.9) {
+function scream(o, t, r, g = 1, dur = 0.9, c = null) {
   const p = r.in(0.92, 1.08);
-  voice(o, t, r, { dur, pitch: [[0, 640 * p], [0.14, 1180 * p], [0.5, 1020 * p], [1, 560 * p]], formants: [[1500, 1, 4], [2500, 0.8, 5], [3800, 0.3, 7]], rough: 0.5, breath: 0.4, att: 0.03, rel: 0.3, gain: g });
+  if (c) real(o, t, c, 'eagle1', 0.6 * p, g * 1.3, dur * 1.6);
+  voice(o, t, r, { dur, pitch: [[0, 640 * p], [0.14, 1180 * p], [0.5, 1020 * p], [1, 560 * p]], formants: [[1500, 1, 4], [2500, 0.8, 5], [3800, 0.3, 7]], rough: 0.5, breath: 0.4, att: 0.03, rel: 0.3, gain: c ? g * 0.3 : g });
   voice(o, t, r, { dur: dur * 1.2, pitch: [[0, 70], [0.3, 92], [1, 52]], formants: [[300, 1, 4], [720, 0.7, 5], [1500, 0.2, 6]], rough: 0.9, breath: 0.4, att: 0.08, rel: 0.4, gain: g * 0.9 });
 }
 /** A steam whistle: three pipes and the breath behind them. */
-function whistle(o, t, r, f, dur, g = 1) {
+function whistle(o, t, r, f, dur, g = 1, c = null) {
+  if (c) { // a real one at that note (the short one sounds 748 Hz, the long one 408), over a little of the pipes
+    if (dur < 0.2) real(o, t, c, 'toot1', f / 748, g * 0.7, dur + 0.08); else real(o, t, c, 'steam1', f / 408, g * 0.8, dur + 0.12);
+    g *= 0.4;
+  }
   const s0 = Math.round(t * SR);
   const n = Math.min(o.length - s0, Math.round(dur * SR));
   for (const [k, a] of [[1, 1], [1.5, 0.6], [2, 0.3]]) {
@@ -131,7 +137,7 @@ export const RECIPES = {
     for (const [t, g] of [[0.8, 1], [1.25, 1.5], [1.85, 1.1]]) { thump(o, t, { f0: 120, f1: 30, drop: 0.07, dur: 1.4, gain: g, drive: 3.4 }); modal(o, t, stone(r.in(120, 160), 0.1, r), g * 0.6); noise(o, t, r, { dur: 0.1, gain: g * 0.7, f0: 1600, f1: 600, q: 0.5 }); }
     noise(o, 0.85, r, { dur: 3.6, gain: 0.9, type: 'lp', f0: 1300, f1: 100, att: 0.05 });
     debris(o, 0.95, r, { dur: 4.4, n: 190, lo: 180, hi: 1800, gain: 0.45 });
-    if (c) { real(o, 0.8, c, 'brick1', 0.42, 0.5); real(o, 1.2, c, 'gravel1', 0.45, 0.5, 4.6); real(o, 1.85, c, 'brick1', 0.5, 0.4); }
+    if (c) { real(o, 0.05, c, 'beam1', 0.45, 0.4); real(o, 0.8, c, 'brick1', 0.42, 0.5); real(o, 1.2, c, 'gravel1', 0.45, 0.5, 4.6); real(o, 1.85, c, 'brick1', 0.5, 0.4); }
     return o;
   } },
   // another stretch goes soon after the last: the stones, without the alarm; and one that cracks beside a wall already failing
@@ -141,7 +147,7 @@ export const RECIPES = {
   gapHeld: { n: 2, lvl: -20, lp: 6000, make(r, i, c) { const o = buf(1.5); thump(o, 0, { f0: 140, f1: 58, dur: 0.3, gain: 1.2, drive: 2.6 }); modal(o, 0, metal(r.in(260, 300), 0.16, r), 0.6); if (c) real(o, 0, c, `shield${1 + i}`, 0.7, 0.4); for (const [t, g] of [[0.32, 0.6], [0.5, 0.8]]) beat(o, t, r, { f: 72, gain: g, d: 0.16 }); return o; } },
   gapShut: { n: 2, lvl: -15, lp: 5600, make(r, i, c) { const o = buf(2.2); ramBody(o, r, 0, 1.3); modal(o, 0.02, wood(120, 0.14, r), 1); for (const t of [0.13, 0.22]) modal(o, t, wood(r.in(210, 260), 0.05, r), 0.6); if (c) real(o, 0, c, 'barrel1', 0.6, 0.35); for (const t of [0.42, 0.6, 0.74]) body(o, r, t, r.in(0.9, 1.2)); debris(o, 0.1, r, { dur: 0.7, n: 14, lo: 300, hi: 1300, gain: 0.25 }); return o; } },
   // Brunna has picked a tower: two short pipes and a long one, and the guns come round
-  towerMarked: { n: 1, lvl: -16, lp: 6500, make(r) { const o = buf(3); whistle(o, 0, r, A4, 0.16, 0.7); whistle(o, 0.24, r, A4, 0.16, 0.7); whistle(o, 0.48, r, D5, 0.6, 0.9); for (let t = 0.9; t < 2; t += r.in(0.08, 0.13)) modal(o, t, metal(r.in(210, 280), 0.03, r), r.in(0.3, 0.6)); thump(o, 2.05, { f0: 110, f1: 46, dur: 0.4, gain: 1.1, drive: 2.4 }); anvil(o, 2.05, r, 0.4, D4); return o; } },
+  towerMarked: { n: 1, lvl: -16, lp: 6500, make(r, i, c) { const o = buf(3); whistle(o, 0, r, A4, 0.16, 0.7, c); whistle(o, 0.24, r, A4, 0.16, 0.7, c); whistle(o, 0.48, r, D5, 0.6, 0.9, c); for (let t = 0.9; t < 2; t += r.in(0.08, 0.13)) modal(o, t, metal(r.in(210, 280), 0.03, r), r.in(0.3, 0.6)); thump(o, 2.05, { f0: 110, f1: 46, dur: 0.4, gain: 1.1, drive: 2.4 }); anvil(o, 2.05, r, 0.4, D4); return o; } },
   gateShut: { n: 2, lvl: -19, lp: 5000, make(r) { const o = buf(1.3); creak(o, 0, r, { dur: 0.2, rate: [50, 90], modes: [380, 820], gain: 0.2 }); ramBody(o, r, 0.2, 0.9); modal(o, 0.38, metal(360, 0.12, r), 0.45); modal(o, 0.42, wood(190, 0.05, r), 0.5); return o; } },
   gateOpen: { n: 2, lvl: -27, lp: 4500, make(r) { const o = buf(1); modal(o, 0, metal(420, 0.05, r), 0.4); creak(o, 0.05, r, { dur: 0.75, rate: [34, 70], modes: [360, 780, 1250], gain: 0.5 }); return o; } },
   ladderHook: { n: 4, lvl: -25, lp: 5000, make(r) { const o = buf(0.6); modal(o, 0, wood(r.in(205, 240), 0.045, r)); modal(o, 0.085, wood(r.in(240, 280), 0.035, r), 0.7); modal(o, 0.09, metal(620, 0.05, r), 0.25); thump(o, 0, { f0: 150, f1: 80, dur: 0.12, gain: 0.7 }); return o; } },
@@ -183,7 +189,7 @@ export const RECIPES = {
     return o;
   } },
   // the first you hear of an engine: a siege tower groans, a ram's log swings in its chains
-  towerComes: { n: 3, lvl: -21, lp: 3200, make(r) { const o = buf(2.6); creak(o, 0, r, { dur: 1.1, rate: [14, 34], modes: [118, 240, 410], gain: 0.7, d: 0.03 }); creak(o, 1.05, r, { dur: 0.9, rate: [30, 12], modes: [150, 300, 560], gain: 0.5, d: 0.025 }); thump(o, 0.95, { f0: 90, f1: 42, dur: 0.6, gain: 1.1 }); noise(o, 0, r, { dur: 2.4, gain: 0.8, type: 'lp', f0: 130, f1: 80, att: 0.5 }); return o; } },
+  towerComes: { n: 3, lvl: -21, lp: 3200, make(r, i, c) { const o = buf(2.6); if (c) { real(o, 0.1, c, 'beam1', r.in(0.42, 0.52), 0.4); real(o, 1.5, c, 'beam2', r.in(0.42, 0.52), 0.35); } creak(o, 0, r, { dur: 1.1, rate: [14, 34], modes: [118, 240, 410], gain: 0.7, d: 0.03 }); creak(o, 1.05, r, { dur: 0.9, rate: [30, 12], modes: [150, 300, 560], gain: 0.5, d: 0.025 }); thump(o, 0.95, { f0: 90, f1: 42, dur: 0.6, gain: 1.1 }); noise(o, 0, r, { dur: 2.4, gain: 0.8, type: 'lp', f0: 130, f1: 80, att: 0.5 }); return o; } },
   ramComes: { n: 3, lvl: -21, lp: 3600, make(r) { const o = buf(2.2); for (const t of [0.05, 0.75, 1.4]) { modal(o, t, wood(r.in(92, 104), 0.1, r), 0.7); thump(o, t, { f0: 105, f1: 52, dur: 0.3, gain: 0.8 }); for (let i = 0; i < 4; i++) modal(o, t + r.in(0, 0.12), metal(r.in(900, 1500), 0.02, r), 0.12); } creak(o, 0.2, r, { dur: 1.3, rate: [22, 38], modes: [230, 460], gain: 0.35, d: 0.015 }); return o; } },
   wallSaved: { n: 1, lvl: -21, make() { const o = buf(1.7); [[0, D4], [0.09, G4], [0.18, A4], [0.27, D5]].forEach(([t, f]) => modal(o, t, [[f, 0.8, 0.3], [f * 2.002, 0.35, 0.18], [f * 3.01, 0.12, 0.08]])); return o; } },
   breachClosed: { n: 1, lvl: -18, make(r) { const o = buf(2.3); ramBody(o, r, 0, 0.7); for (const t of [0.14, 0.26]) modal(o, t, wood(250, 0.03, r), 0.6); [[0.34, D4], [0.44, G4], [0.54, A4], [0.66, D5]].forEach(([t, f]) => modal(o, t, [[f, 0.6, 0.38], [f * 2.002, 0.28, 0.2], [f * 3.01, 0.1, 0.1]])); return o; } },
@@ -210,17 +216,17 @@ export const RECIPES = {
     return o;
   } },
   // the warlords' great moments, each unlike the others: you know what is coming without reading it
-  powerValmont: { n: 1, lvl: -13, make(r, i, c) { const o = buf(4.2); fanfare(o, r, [[0, D4, 0.36], [0.33, F4, 0.36], [0.66, A4, 1.9]], { bright: 0.6, players: 4, rel: 0.7, formant: 900 }); gallop(o, 0, r, { dur: 3.5, n: 9, from: 0.1, gain: 0.5 }); neigh(o, 0.9, r, 0.22); if (c) cheer(o, 1.1, r, c, { n: 12, dur: 1.6, gain: 0.14 }); return o; } },
+  powerValmont: { n: 1, lvl: -13, make(r, i, c) { const o = buf(4.2); fanfare(o, r, [[0, D4, 0.36], [0.33, F4, 0.36], [0.66, A4, 1.9]], { bright: 0.6, players: 4, rel: 0.7, formant: 900 }); gallop(o, 0, r, { dur: 3.5, n: 9, from: 0.1, gain: 0.5 }); neigh(o, 0.9, r, 0.22, c); if (c) cheer(o, 1.1, r, c, { n: 12, dur: 1.6, gain: 0.14 }); return o; } },
   powerYsolde: { n: 1, lvl: -15, make(r, i, c) { const o = buf(5.2); [D4, F4, A4, D5, F4 * 2, A5].forEach((f, k) => strum(o, k * 0.11, r, f, 0.5)); for (const [t, f, g] of [[0.66, D5, 0.5], [1.1, A4, 0.35], [1.54, D5, 0.35]]) toll(o, t, f, g, 1.2); if (c) choir(o, 0.2, c, { from: 2, dur: 4.6, gain: 0.7, rate: 1.26 * 1.335, att: 0.9, rel: 2.2 }); else for (const f of [D4, F4, A4]) voice(o, 0.3, r, { dur: 4, pitch: [[0, f], [1, f]], formants: [[600, 1, 6], [1100, 0.6, 7], [2700, 0.1, 9]], throats: 4, rough: 0.05, breath: 0.12, att: 1, rel: 1.6, gain: 0.4 }); return o; } },
-  powerPerrin: { n: 1, lvl: -14, make(r) { const o = buf(3.8); fanfare(o, r, [[0, A4, 0.17], [0.15, C5, 0.17], [0.3, D5, 0.6], [0.88, C5, 0.17], [1.03, A4, 1.3]], { bright: 0.6, players: 2, rel: 0.4, formant: 1000 }); for (let k = 0; k < 9; k++) flap(o, 0.5 + k * 0.26 + r.in(0, 0.05), r, 0.35 + k * 0.08, r.in(1, 1.5)); neigh(o, 1.5, r, 0.25); return o; } },
-  takeWing: { n: 4, lvl: -23, lp: 5000, make(r, i) { const o = buf(1.6); if (i % 2) neigh(o, 0, r, 0.3); [0.1, 0.42, 0.7, 0.94].forEach((t, k) => flap(o, t, r, 1 - k * 0.15, 1.1)); return o; } },
+  powerPerrin: { n: 1, lvl: -14, make(r, i, c) { const o = buf(3.8); fanfare(o, r, [[0, A4, 0.17], [0.15, C5, 0.17], [0.3, D5, 0.6], [0.88, C5, 0.17], [1.03, A4, 1.3]], { bright: 0.6, players: 2, rel: 0.4, formant: 1000 }); for (let k = 0; k < 9; k++) flap(o, 0.5 + k * 0.26 + r.in(0, 0.05), r, 0.35 + k * 0.08, r.in(1, 1.5)); neigh(o, 1.5, r, 0.25, c); return o; } },
+  takeWing: { n: 4, lvl: -23, lp: 5000, make(r, i, c) { const o = buf(1.6); if (i % 2) neigh(o, 0, r, 0.3, c); [0.1, 0.42, 0.7, 0.94].forEach((t, k) => flap(o, t, r, 1 - k * 0.15, 1.1)); return o; } },
   landWing: { n: 4, lvl: -23, lp: 5000, make(r) { const o = buf(1); flap(o, 0, r, 0.8, 1.2); flap(o, 0.2, r, 0.6); [0.3, 0.37, 0.5, 0.56].forEach((t) => hoof(o, t, r, 1.1)); debris(o, 0.34, r, { dur: 0.35, n: 7, lo: 400, hi: 1600, gain: 0.15 }); return o; } },
-  griffinCry: { n: 3, lvl: -18, lp: 6500, make(r) { const o = buf(1.7); scream(o, 0, r, 1, 1); for (const t of [0.45, 0.85]) flap(o, t, r, 0.9, 1.9); return o; } },
-  griffinLand: { n: 3, lvl: -16, lp: 5500, make(r) { const o = buf(1.6); flap(o, 0, r, 0.8, 1.9); thump(o, 0.14, { f0: 100, f1: 36, drop: 0.05, dur: 0.75, gain: 1.3, drive: 3 }); noise(o, 0.14, r, { dur: 0.25, gain: 0.8, type: 'lp', f0: 900, f1: 140 }); debris(o, 0.18, r, { dur: 0.7, n: 18, lo: 300, hi: 1500, gain: 0.3 }); scream(o, 0.35, r, 0.4, 0.7); return o; } },
-  fallHorse: { n: 4, lvl: -27, lp: 5000, make(r, i) { const o = buf(1.2); if (i % 2 === 0) neigh(o, 0, r, 0.4); body(o, r, 0.3, 1.4); for (const t of [0.34, 0.45, 0.6]) hoof(o, t, r, 0.5); modal(o, 0.36, metal(r.in(560, 700), 0.05, r), 0.18); return o; } },
-  fallGriffin: { n: 2, lvl: -17, lp: 5500, make(r) { const o = buf(2.6); scream(o, 0, r, 0.9, 1.3); for (const t of [0.5, 0.8]) flap(o, t, r, 0.5, 1.8); thump(o, 1.15, { f0: 92, f1: 36, dur: 0.8, gain: 1.3, drive: 3 }); debris(o, 1.2, r, { dur: 0.8, n: 16, lo: 300, hi: 1400, gain: 0.3 }); return o; } },
+  griffinCry: { n: 3, lvl: -18, lp: 6500, make(r, i, c) { const o = buf(1.7); scream(o, 0, r, 1, 1, c); for (const t of [0.45, 0.85]) flap(o, t, r, 0.9, 1.9); return o; } },
+  griffinLand: { n: 3, lvl: -16, lp: 5500, make(r, i, c) { const o = buf(1.6); flap(o, 0, r, 0.8, 1.9); thump(o, 0.14, { f0: 100, f1: 36, drop: 0.05, dur: 0.75, gain: 1.3, drive: 3 }); noise(o, 0.14, r, { dur: 0.25, gain: 0.8, type: 'lp', f0: 900, f1: 140 }); debris(o, 0.18, r, { dur: 0.7, n: 18, lo: 300, hi: 1500, gain: 0.3 }); scream(o, 0.35, r, 0.4, 0.7, c); return o; } },
+  fallHorse: { n: 4, lvl: -27, lp: 5000, make(r, i, c) { const o = buf(c ? 1.9 : 1.2); if (i % 2 === 0) neigh(o, 0, r, 0.4, c); body(o, r, 0.3, 1.4); for (const t of [0.34, 0.45, 0.6]) hoof(o, t, r, 0.5); modal(o, 0.36, metal(r.in(560, 700), 0.05, r), 0.18); return o; } },
+  fallGriffin: { n: 2, lvl: -17, lp: 5500, make(r, i, c) { const o = buf(2.6); scream(o, 0, r, 0.9, 1.3, c); for (const t of [0.5, 0.8]) flap(o, t, r, 0.5, 1.8); thump(o, 1.15, { f0: 92, f1: 36, dur: 0.8, gain: 1.3, drive: 3 }); debris(o, 1.2, r, { dur: 0.8, n: 16, lo: 300, hi: 1400, gain: 0.3 }); return o; } },
   // her chalice on the stones, and the cloth settling
-  fallMaiden: { n: 3, lvl: -28, lp: 7000, make(r) { const o = buf(1.3); noise(o, 0, r, { dur: 0.3, gain: 0.5, type: 'lp', f0: 1100, f1: 300, att: 0.04 }); body(o, r, 0.12, 0.7); let t = 0.2; for (let k = 0; k < 6; k++) { modal(o, t, [[A5, 0.6, 0.12], [A5 * 2.01, 0.35, 0.07], [A5 * 3.4, 0.15, 0.03]], 0.5 / (1 + k * 0.5)); t += 0.2 / (1 + k * 0.45); } return o; } },
+  fallMaiden: { n: 3, lvl: -28, lp: 7000, make(r, i, c) { const o = buf(1.3); if (c) woman(o, 0, c, ['hurt3', 'hurt4', 'hurt1'][i], 1.04, 0.3); noise(o, 0, r, { dur: 0.3, gain: 0.5, type: 'lp', f0: 1100, f1: 300, att: 0.04 }); body(o, r, 0.12, 0.7); let t = 0.2; for (let k = 0; k < 6; k++) { modal(o, t, [[A5, 0.6, 0.12], [A5 * 2.01, 0.35, 0.07], [A5 * 3.4, 0.15, 0.03]], 0.5 / (1 + k * 0.5)); t += 0.2 / (1 + k * 0.45); } return o; } },
   blessing: { n: 4, lvl: -28, make(r, i) { const o = buf(2); [[D4, A4, D5], [F4, A4, D5], [A4, D5, A5], [D4, F4, A4]][i].forEach((f, k) => strum(o, k * 0.09, r, f, 0.5)); modal(o, 0.27, [[D5 * 2, 0.35, 0.3], [A5 * 2, 0.15, 0.2]], 0.5); noise(o, 0.1, r, { dur: 1.2, gain: 0.1, f0: 2600, f1: 4200, q: 1.5, att: 0.3 }); return o; } },
   // a crowd that has lost heart: frightened voices and running feet
   crowdRuns: { n: 3, lvl: -21, lp: 6000, make(r, i, c) { const o = buf(1.9); if (c) for (let k = 0; k < 8; k++) man(o, r.in(0, 0.6), c, r.pick(['surprised1', 'surprised2', 'surprised3', 'whoa1', 'whoa2', 'no3', 'no5']), r.in(0.94, 1.22), r.in(0.2, 0.5)); else for (let k = 0; k < 7; k++) { const p = r.in(170, 260); voice(o, r.in(0, 0.6), r, { dur: 0.35, pitch: [[0, p], [0.4, p * 1.5], [1, p]], formants: [[700, 1, 4], [1300, 0.6, 5]], rough: 0.3, breath: 0.4, att: 0.02, rel: 0.15, gain: 0.4 }); } for (let k = 0; k < 26; k++) thump(o, 0.2 + k * 0.055 + r.in(0, 0.04), { f0: 130, f1: 80, dur: 0.06, gain: 0.35 * (1 - k / 32) }); return o; } },
@@ -238,7 +244,7 @@ export const RECIPES = {
     return o;
   } },
   powerHargrim: { n: 1, lvl: -13, lp: 5000, make(r) { const o = buf(5); toll(o, 0, D3 / 2, 0.8, 1.6); creak(o, 0.2, r, { dur: 1.5, rate: [12, 30], modes: [92, 190, 330], gain: 0.8, d: 0.035 }); noise(o, 0.2, r, { dur: 2, gain: 0.8, type: 'lp', f0: 110, f1: 260, att: 0.9 }); debris(o, 0.6, r, { dur: 1.8, n: 34, lo: 220, hi: 1200, gain: 0.4, skew: 0.8 }); for (const t of [1.9, 2.8]) { thump(o, t, { f0: 92, f1: 33, drop: 0.05, dur: 0.8, gain: 1.4, drive: 3 }); debris(o, t + 0.05, r, { dur: 0.5, n: 10, lo: 260, hi: 1300, gain: 0.25 }); } fanfare(o, r, [[1.9, D2, 0.95], [2.8, A2, 1.7]], { bright: 0.4, players: 5, rel: 0.8, formant: 420 }); return o; } },
-  powerBrunna: { n: 1, lvl: -13, make(r) { const o = buf(3.6); whistle(o, 0, r, D5, 0.28, 0.8); whistle(o, 0.4, r, D5, 0.28, 0.8); whistle(o, 0.8, r, D5, 1.4, 1); for (const t of [0.8, 1.15, 1.5]) { anvil(o, t, r, 0.5); beat(o, t, r, { f: 52, gain: 0.9, d: 0.28 }); } fanfare(o, r, [[0.8, D3, 1.8, 0.7], [0.82, A3, 1.7, 0.5]], { bright: 0.45, rel: 0.6, players: 4 }); return o; } },
+  powerBrunna: { n: 1, lvl: -13, make(r, i, c) { const o = buf(3.6); whistle(o, 0, r, D5, 0.28, 0.8, c); whistle(o, 0.4, r, D5, 0.28, 0.8, c); whistle(o, 0.8, r, D5, 1.4, 1, c); for (const t of [0.8, 1.15, 1.5]) { anvil(o, t, r, 0.5); beat(o, t, r, { f: 52, gain: 0.9, d: 0.28 }); } fanfare(o, r, [[0.8, D3, 1.8, 0.7], [0.82, A3, 1.7, 0.5]], { bright: 0.45, rel: 0.6, players: 4 }); return o; } },
   powerSkarn: { n: 1, lvl: -13, make(r, i, c) { const o = buf(4); for (const [t, g] of [[0, 1], [0.3, 0.7], [0.45, 0.7], [0.6, 1.1], [0.9, 0.8], [1.05, 0.8], [1.2, 1.2]]) { beat(o, t, r, { f: 54, gain: g, d: 0.24, slap: 0.7 }); modal(o, t, metal(r.in(420, 480), 0.07, r), g * 0.35); } fanfare(o, r, [[0.6, D3, 0.5], [1.2, F3, 1.8]], { bright: 0.6, players: 4, rel: 0.7, formant: 500 }); if (c) { man(o, 1.2, c, 'angry3', 0.8, 0.7); cheer(o, 1.25, r, c, { n: 20, dur: 1.5, gain: 0.24, lo: 0.68, hi: 0.86 }); } else voice(o, 1.2, r, { dur: 2, pitch: [[0, 78], [0.25, 124], [1, 66]], formants: [[480, 1, 4], [900, 0.7, 5], [2200, 0.2, 6]], throats: 7, rough: 0.8, breath: 0.4, att: 0.06, rel: 0.8, gain: 0.8 }); return o; } },
   cannonComes: { n: 2, lvl: -20, lp: 3600, make(r) { const o = buf(2.8); noise(o, 0, r, { dur: 2.6, gain: 0.7, type: 'lp', f0: 130, f1: 190, att: 0.5 }); for (let t = 0.05; t < 2.3; t += r.in(0.09, 0.17)) { modal(o, t, metal(r.in(210, 290), 0.03, r), r.in(0.15, 0.4)); thump(o, t, { f0: 100, f1: 60, dur: 0.1, gain: r.in(0.2, 0.5) }); } toll(o, 0.25, D3 / 2, 0.3, 0.8); creak(o, 1.1, r, { dur: 0.8, rate: [22, 14], modes: [170, 340, 590], gain: 0.35, d: 0.025 }); return o; } },
   cannonShot: { n: 4, lvl: -18, lp: 6000, make(r) { const o = buf(2.2); powder(o, 0, r, 1); modal(o, 0.004, [[D3 * 0.75, 0.5, 0.2], [D3 * 1.6, 0.3, 0.12]], 0.5); creak(o, 0.35, r, { dur: 0.35, rate: [30, 55], modes: [210, 430], gain: 0.15 }); return o; } },
@@ -253,7 +259,7 @@ export const RECIPES = {
   fallKing: { n: 1, lvl: -14, make(r, i, c) { const o = buf(4); if (c) man(o, 0, c, 'death4', 0.68, 0.8); body(o, r, 0.7, 1.6); modal(o, 0.75, metal(300, 0.3, r), 0.5); toll(o, 0.8, D3, 0.6, 1.5); fanfare(o, r, [[0.8, A2, 0.9, 0.8], [1.6, D2, 1.9]], { bright: 0.3, players: 4, rel: 1, formant: 420 }); return o; } },
   copterCrash: { n: 3, lvl: -19, lp: 6000, make(r) { const o = buf(1.9); noise(o, 0, r, { dur: 0.9, gain: 0.6, f0: 4200, f1: 1500, q: 0.5 }); for (const [t, g] of [[0, 1], [0.16, 0.6], [0.29, 0.45], [0.47, 0.3]]) { modal(o, t, metal(r.in(260, 420), 0.13, r), g * 0.7); thump(o, t, { f0: 140, f1: 58, dur: 0.25, gain: g, drive: 2.4 }); } debris(o, 0.1, r, { dur: 1, n: 20, lo: 500, hi: 2600, gain: 0.25, d: 0.02 }); return o; } },
   // Brunna can't hear herself: she speaks by steam whistle. Ysolde hardly speaks aloud at all
-  barkSteam: { n: 4, lvl: -24, lp: 6000, make(r, i) { const o = buf(1.4); [[[0, A4, 0.14], [0.2, D5, 0.3]], [[0, D5, 0.12], [0.17, D5, 0.12], [0.34, A4, 0.28]], [[0, D5, 0.45]], [[0, A4, 0.12], [0.16, C5, 0.12], [0.32, D5, 0.32]]][i].forEach(([t, f, d]) => whistle(o, t, r, f, d)); return o; } },
+  barkSteam: { n: 4, lvl: -24, lp: 6000, make(r, i, c) { const o = buf(1.4); [[[0, A4, 0.14], [0.2, D5, 0.3]], [[0, D5, 0.12], [0.17, D5, 0.12], [0.34, A4, 0.28]], [[0, D5, 0.45]], [[0, A4, 0.12], [0.16, C5, 0.12], [0.32, D5, 0.32]]][i].forEach(([t, f, d]) => whistle(o, t, r, f, d, 1, c)); return o; } },
   barkMere: { n: 4, lvl: -25, make(r, i, c) { const o = buf(3); [[A4, F4, D4], [D4, A4, G4], [F4, A4, D5], [A4, C5, A4]][i].forEach((f, k) => { strum(o, k * 0.2, r, f, 0.5); modal(o, k * 0.2, [[f * 2, 0.12, 0.25]]); }); if (c) choir(o, 0, c, { from: 4 + i, dur: 2.8, gain: 0.35, rate: 1.26 * 1.335, att: 0.5, rel: 1.6 }); return o; } },
   // Mother Tallow hums: a music box running down, and her bell counts to twelve
   barkLullaby: { n: 4, lvl: -25, make(r, i, c) { const o = buf(3); [[A4, G4, F4, D4], [D4, F4, G4, F4], [F4, F4, D4], [C5, A4, G4, A4]][i].forEach((f, k) => { modal(o, k * (0.24 + k * 0.03), [[f * 2, 0.6, 0.5], [f * 5.4, 0.12, 0.12]]); strum(o, k * (0.24 + k * 0.03), r, f, 0.16); }); if (c) choir(o, 0.1, c, { from: 2 + i, dur: 2.6, gain: 0.2, rate: 1.26, att: 0.6, rel: 1.4 }); return o; } },
@@ -267,6 +273,7 @@ export const RECIPES = {
     toll(o, 0, D3, 1, 1.7); toll(o, 0.02, D3 / 2, 0.7, 1.7);
     beat(o, 0, r, { f: 46, gain: 0.9, d: 0.4 });
     [A4, G4, F4, D4].forEach((f, k) => modal(o, 0.5 + k * (0.2 + k * 0.02), [[f * 2, 0.6, 0.5], [f * 5.4, 0.12, 0.12]], 0.5));
+    if (c) real(o, 0.72, c, 'beam1', 0.8, 0.6);
     creak(o, 0.75, r, { dur: 0.75, rate: [12, 40], modes: [150, 320, 560], gain: 0.9, d: 0.03 });
     for (const [t, g] of [[1.5, 1.4], [2.3, 0.9]]) { thump(o, t, { f0: 96, f1: 34, drop: 0.05, dur: 0.8, gain: g, drive: 3 }); modal(o, t, wood(120, 0.12, r), g * 0.7); debris(o, t + 0.03, r, { dur: 0.7, n: 14, lo: 250, hi: 1300, gain: 0.25 }); }
     if (c) choir(o, 0.3, c, { from: 3, dur: 5.6, gain: 0.8, att: 1.1, rel: 2 });
@@ -294,6 +301,7 @@ export const RECIPES = {
 // The same names as above, made from recordings (c: the clips by name). Pitch makes the race:
 // goblins are the ork's voice raised, trolls and giants the same throat lowered.
 const say = (o, t, c, name, rate, gain = 1, dur) => clip(o, t, c[`ork/${name}`], CLIP_RATE, { rate, gain, dur });
+export const woman = (o, t, c, name, rate, gain = 1, dur) => clip(o, t, c[`fem/${name}`], CLIP_RATE, { rate, gain, dur });
 const man = (o, t, c, name, rate, gain = 1, dur) => clip(o, t, c[`man/${name}`], CLIP_RATE, { rate, gain, dur });
 // the Hollow King: one throat with its own shadow an octave down
 function dead(c, name) {
