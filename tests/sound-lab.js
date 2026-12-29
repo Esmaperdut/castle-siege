@@ -264,6 +264,9 @@ const GROUPS = [
     ['Lily Kingdom: Defeat', '', 'defeat', [], 'lily'],
   ]],
   ['Mother Tallow (new)', [
+    ['A Mourner lights the first candle', 'The note climbs as the ring fills', 'candleLit', [1, 24]],
+    ['A Mourner lights the last', '', 'candleLit', [24, 24]],
+    ['You leave a gap in the ring', 'A Mourner killed before he was done', 'candleDark', []],
     ['Her bell, the first stroke', 'Eleven to count, each a little louder; they were often dropped', 'tollStroke', [1]],
     ['Her bell, the eleventh', '', 'tollStroke', [11]],
     ['Midnight', 'The twelfth stroke, her music box, and the coffin opens; it was lost under the surge call', 'midnight', []],
@@ -470,7 +473,14 @@ const LOOPS = [
     ['Assault: Skarn', 'New army', { mood: 'surge', army: 'dwarf', lord: 'skarn' }],
     ['The Keep is falling', 'While the Keep is hit under 35%; new: your song, slow, on the horn', { mood: 'last', army: 'human' }],
   ]],
+  ['Mother Tallow\'s march (new: it gains weight with every stroke of her bell)', [
+    ['The wake', 'Her music box, over a slow drum', { mood: 'calm', army: 'undead', lord: 'tallow', funeral: { toll: 0.2 } }],
+    ['Close to midnight', '', { mood: 'calm', army: 'undead', lord: 'tallow', funeral: { toll: 0.9 } }],
+    ['Her assault, before midnight', 'A choir hums her call instead of a horn', { mood: 'surge', army: 'undead', lord: 'tallow', funeral: { toll: 0.6 } }],
+    ['Her assault, after midnight', 'Lord Tallow walks; when he falls the march thins out', { mood: 'surge', army: 'undead', lord: 'tallow', funeral: { toll: 1, risen: true } }],
+  ]],
   ['Engines on the move', [
+    ['The funeral goes by', 'New: drum, feet, the coffin\'s wood and a hand bell, from where it walks', { rolls: 'funeral' }],
     ['Knights at the gallop', 'New army: louder the more there are, and the nearer', { rolls: 'riders' }],
     ['Copters overhead', 'New army', { rolls: 'copters' }],
     ['A tower rolls up from the west', 'New: clearer and fuller the closer it gets to your wall', { rolls: true }],
@@ -547,11 +557,11 @@ function loopRow([label, note, what]) {
         const u = Math.min(1, s / 14);
         const x = 40 + 340 * u;
         const s0 = { cx: 640, cy: 360, keep: 1, segs: [], over: true };
-        engine.frame(what.rolls === true ? { ...s0, engines: [[1, 'tower', x, 360, u]] } : { ...s0, [what.rolls]: [0, 1, 2, 3, 4].slice(0, what.rolls === 'copters' ? 2 : 5).map((k) => [x - k * 12, 360 + k * 9]) });
+        engine.frame(what.rolls === 'funeral' ? { ...s0, over: false, funeral: { at: [[40 + 1200 * Math.min(1, s / 20), 620]], toll: 0.3 } } : what.rolls === true ? { ...s0, engines: [[1, 'tower', x, 360, u]] } : { ...s0, [what.rolls]: [0, 1, 2, 3, 4].slice(0, what.rolls === 'copters' ? 2 : 5).map((k) => [x - k * 12, 360 + k * 9]) });
       } else if (what.held) {
         if (!told && s > 10) { told = 1; engine.held(); }
         engine.frame(null, { scene: told ? 'calm' : 'surge' });
-      } else engine.frame(null, { scene: what.mood || 'off', well: !what.open });
+      } else engine.frame(null, { scene: what.mood || 'off', well: !what.open, funeral: what.funeral });
       requestAnimationFrame(tick);
     };
     looping = () => { on = false; looping = null; b.textContent = 'PLAY'; engine.setPlace(null); engine.frame(null, { scene: 'off' }); };

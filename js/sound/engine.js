@@ -116,6 +116,9 @@ export const CUES = {
   warlordPower: { s: (who) => `power${who[0].toUpperCase()}${who.slice(1)}`, gap: 2, duck: [-7, 1.6], far: 0 },
   // Mother Tallow's bell: eleven strokes to count, a little louder each; the twelfth is midnight
   tollStroke: { s: () => 'tollStroke', gap: 4, far: 0, db: (n = 6) => (n - 8) * 0.6 },
+  // her ring of lights: a note for each, higher the fuller the ring; and one you kept dark
+  candleLit: { s: () => 'candleLit', gap: 0.5, far: 9, rate: (n, of) => Math.pow(2, SCALE[Math.min(SCALE.length - 1, Math.floor(n / of * SCALE.length))] / 12) },
+  candleDark: { s: () => 'candleDark', gap: 0.5, far: 4 },
   midnight: { s: () => 'midnight', gap: 5, duck: [-9, 2.4], far: 0, onBeat: true },
   giantFall: { s: () => 'giantFall', duck: [-6, 1.2], far: 2 },
   caveIn: { s: () => 'caveIn', duck: [-6, 1], far: 2, stops: 'rumble' },
@@ -202,8 +205,12 @@ export function readGame(g) {
     else if (u.type === 'dwarf_copter' && u.air) copters.push([u.x, u.y]);
   }
   for (const d of g.defenders) if (d.state === 'walk' && /_(tourney|rider)$/.test(d.type)) riders.push([d.x, d.y]);
+  // Mother Tallow's funeral: where it is while it walks, how near midnight (after it: whether her lights still burn), how full the ring
+  const f = g.funeral;
+  const lit = f ? f.candles.reduce((n, c) => n + (c.lit != null), 0) : 0;
+  const funeral = f ? { at: f.midnight == null ? [[f.x, f.y]] : null, toll: f.midnight == null ? f.toll : lit ? 1 : 0.3, risen: f.midnight != null && lit > 0 } : null;
   const surge = g.director && g.director.surges ? g.director.surges.find((x) => x.telegraphed && !x.launched) : null;
-  return { cx: c.x, cy: c.y, engines, riders, copters, surgeIn: surge ? surge.at - g.director.elapsed : null, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
+  return { cx: c.x, cy: c.y, engines, riders, copters, funeral, surgeIn: surge ? surge.at - g.director.elapsed : null, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
 }
 
 /**
@@ -441,6 +448,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   let striking = false; // it broke since the last frame
   let won = false;      // the enemy routs: the fanfares have the field
   let warlord = null;
+  let vigil = null; // Mother Tallow's funeral, as in readGame()
   function feel(s, t, heat) {
     if (s.over || won) return 'off';
     let want = 'calm';
@@ -476,7 +484,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
         return;
       }
     }
-    if (want === 'off' || t >= singFrom) composer.tick(t, want, { army, side, warlord, place, well, tired, coming: surgeLeft !== null });
+    if (want === 'off' || t >= singFrom) composer.tick(t, want, { army, side, warlord, place, well, tired, coming: surgeLeft !== null, vigil });
   }
   let singFrom = 0;
 
@@ -698,7 +706,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   }
 
   // the same for a gallop and for copters: how many, how near, where
-  const passing = { gallop: { v: 0, pan: 0, full: 5, top: -6 }, rotor: { v: 0, pan: 0, full: 2, top: -10 } };
+  const passing = { gallop: { v: 0, pan: 0, full: 5, top: -6 }, rotor: { v: 0, pan: 0, full: 2, top: -10 }, funeral: { v: 0, pan: 0, full: 1, top: -2 } };
   function pass(key, list, t, dt) {
     const p = passing[key];
     let sum = 0;
@@ -711,8 +719,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   let activeAt = 0;
   let pausedAt = null; // since when, until it has faded
   let openedAt = -999;
-  /** s: what readGame() returns, or null. scene: 'title', or a mood to hold (listening page; well: the walls hold). */
-  function frame(s, { paused = false, speed: sp = 1, scene = 'off', well = true } = {}) {
+  /** s: what readGame() returns, or null. scene: 'title', or a mood to hold (listening page; well: the walls hold; funeral: as in readGame()). */
+  function frame(s, { paused = false, speed: sp = 1, scene = 'off', well = true, funeral = null } = {}) {
     const t = now();
     speed = sp || 1;
     if (s) { ref = { x: s.cx, y: s.cy }; }
@@ -725,6 +733,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       engines((s && s.engines) || [], t, dt);
       pass('gallop', s && s.riders, t, dt);
       pass('rotor', s && s.copters, t, dt);
+      pass('funeral', s && !s.over && s.funeral && s.funeral.at, t, dt);
+      vigil = s ? s.funeral : funeral;
       if (surgeLeft !== null) {
         surgeLeft = s && s.surgeIn != null ? s.surgeIn : surgeLeft - dt * speed;
         if (surgeLeft < -1.5) surgeLeft = null; // it never came
@@ -808,7 +818,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       surgeAt = warnAt = calledAt = -99;
       climbs.clear();
       surgeLeft = null; striking = false; won = false;
-      seen.clear(); wheels = 0; passing.gallop.v = passing.rotor.v = 0;
+      seen.clear(); wheels = 0; passing.gallop.v = passing.rotor.v = passing.funeral.v = 0; vigil = null;
       for (const k in held) { held[k].gain.setTargetAtTime(0, now(), 0.2); delete held[k]; } // the last fanfare makes way
       composer.begin();
     },
@@ -846,7 +856,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     recent(sec = 8) {
       return {
         mood, night: cfg.night, speed, tired: +tired.toFixed(2),
-        beds: Object.fromEntries([...Object.entries(level), ['wheels', wheels], ['gallop', passing.gallop.v], ['rotor', passing.rotor.v]].map(([k, v]) => [k, +v.toFixed(2)])),
+        beds: Object.fromEntries([...Object.entries(level), ['wheels', wheels], ['gallop', passing.gallop.v], ['rotor', passing.rotor.v], ['funeral', passing.funeral.v]].map(([k, v]) => [k, +v.toFixed(2)])),
         sounds: recent.filter((x) => x.t > activeAt - sec && x.t <= activeAt + 0.1).map(({ t, ...x }) => ({ ago: +(activeAt - t).toFixed(2), ...x })),
       };
     },

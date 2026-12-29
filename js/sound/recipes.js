@@ -239,6 +239,9 @@ export const RECIPES = {
   // Mother Tallow hums: a music box running down, and her bell counts to twelve
   barkLullaby: { n: 4, lvl: -25, make(r, i, c) { const o = buf(3); [[A4, G4, F4, D4], [D4, F4, G4, F4], [F4, F4, D4], [C5, A4, G4, A4]][i].forEach((f, k) => { modal(o, k * (0.24 + k * 0.03), [[f * 2, 0.6, 0.5], [f * 5.4, 0.12, 0.12]]); strum(o, k * (0.24 + k * 0.03), r, f, 0.16); }); if (c) choir(o, 0.1, c, { from: 2 + i, dur: 2.6, gain: 0.2, rate: 1.26, att: 0.6, rel: 1.4 }); return o; } },
   tollStroke: { n: 1, lvl: -22, lp: 4200, make() { const o = buf(4); toll(o, 0, D3, 0.7, 1.5); return o; } },
+  // a Mourner lights a candle (the engine raises the note as the ring fills); one that will stay dark
+  candleLit: { n: 3, lvl: -27, lp: 7500, make(r) { const o = buf(1.5); noise(o, 0, r, { dur: 0.22, gain: 0.5, f0: 2600, f1: 4200, q: 0.8, att: 0.03 }); modal(o, 0.09, [[D5, 0.6, 0.35], [D5 * 2.76, 0.25, 0.16], [D5 * 5.4, 0.08, 0.06]], 0.6); return o; } },
+  candleDark: { n: 3, lvl: -20, lp: 6000, make(r) { const o = buf(1.9); noise(o, 0, r, { dur: 0.3, gain: 0.8, f0: 2300, f1: 500, q: 0.7, att: 0.04 }); [[0.14, A4], [0.3, F4], [0.46, D4]].forEach(([t, f]) => { modal(o, t, [[f, 0.6, 0.3], [f * 2.76, 0.2, 0.12]], 0.7); strum(o, t, r, f, 0.4); }); thump(o, 0.46, { f0: 110, f1: 62, dur: 0.2, gain: 0.4 }); return o; } },
   // midnight: her twelfth stroke, the music box, and a coffin that opens
   midnight: { n: 1, lvl: -12, lp: 6500, make(r, i, c) {
     const o = buf(6.4);
@@ -425,6 +428,18 @@ export const LOOPS = {
   bedGallop: { lvl: -24, lp: 2800, sec: 6.4, fill(o, r) {
     for (const n of [14, 15, 15, 16, 17]) { const d = 6.4 / n; const from = r.in(0, d); for (let k = 0; k < n; k++) for (const [b, g] of [[0, 0.7], [0.2, 0.8], [0.4, 1]]) hoof(o, (from + (k + b + r.in(0, 0.02)) * d) % 6.4, r, g * r.in(0.35, 0.6)); }
     for (let k = 0; k < 26; k++) modal(o, r.in(0, 6.3), metal(r.in(1300, 2100), 0.012, r), 0.05);
+  } },
+  // Mother Tallow's funeral on its way round: muffled drum, bearers' feet, the coffin's wood, a hand bell, somebody humming
+  bedFuneral: { lvl: -24, lp: 3000, sec: 8.2, fill(o, r, c) {
+    const step = 8.2 / 6;
+    for (let k = 0; k < 6; k++) {
+      thump(o, k * step, { f0: 86, f1: 46, dur: 0.4, gain: 1 }); noise(o, k * step, r, { dur: 0.12, gain: 0.25, type: 'lp', f0: 900, f1: 300 });
+      for (let n = 0; n < 5; n++) noise(o, k * step + 0.06 + r.in(0, 0.16), r, { dur: 0.16, gain: 0.3, type: 'lp', f0: 750, f1: 260, att: 0.03 });
+      if (k % 2) creak(o, k * step + 0.3, r, { dur: 0.45, rate: [12, 20], modes: [190, 410, 640], gain: 0.3, d: 0.02 });
+    }
+    for (const [t, f] of [[0, D5], [step * 3, A4]]) modal(o, t, [[f * 2, 0.5, 0.5], [f * 5.4, 0.16, 0.2]], 0.45);
+    if (c) choir(o, 0, c, { from: 2, dur: 8.7, gain: 0.35, att: 0.6, rel: 0.6 });
+    else for (const f of [D3, A3]) voice(o, 0, r, { dur: 8.7, pitch: [[0, f], [1, f]], formants: [[340, 1, 7], [700, 0.4, 8]], throats: 4, rough: 0.05, breath: 0.25, att: 0.6, rel: 0.6, gain: 0.25 });
   } },
   // many throats far off: noise through moving vowels
   bedRoar: { lvl: -24, lp: 2600, sec: 8.3, fill(o, r) {
