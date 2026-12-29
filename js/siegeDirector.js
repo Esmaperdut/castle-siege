@@ -204,6 +204,8 @@ export function createSiegeDirector(g) {
       return director.ramAt(segId) || !!(castle.whole && g.sieges.some((s) => s.segId === segId && s.slotId && s.state !== 'destroyed' && !s.remove));
     },
 
+    prey: null, // the tower a warlord wants all his cannons on (its id): sim/dwarfs.js nextWall
+
     pickRoad(preferSide) {
       const roads = castle.approachRoads;
       let pool = roads;
@@ -261,6 +263,7 @@ export function createSiegeDirector(g) {
       return castle.segments.filter((s) => !s.inner && (shared || !director.segmentBusy(s.id)) && !g.breached.has(s.id));
     },
 
+    /** `shared`: for a cannon. A tower takes one gun longer than the match, so it takes one only when its side has no wall or gate left. */
     pickRamTarget(side, nearPt, shared = false) {
       const free = director.freeWalls(shared), away = nearPt && director.away(nearPt);
       if (!free.length) return null;
@@ -268,7 +271,8 @@ export function createSiegeDirector(g) {
       let bestScore = Infinity;
       for (const s of free) {
         let score = 0;
-        if (side && s.side !== side) score += 1000;
+        if (side && s.side !== side) score += shared ? 10000 : 1000;
+        if (shared && s.kind === 'tower') score += 5000;
         if (s.kind === 'gate') score -= 60;
         score += ((g.segmentHp[s.id] || 0) / s.maxHp) * 40;
         if (nearPt) score += away(s.dockPoint);

@@ -599,6 +599,7 @@ export const DIRECTORS = [
     desc: 'A master engineer, cheerful and nearly deaf. She sees no reason to come near a wall that she can shoot down from over there. When it falls, everybody goes in.',
     lore: [
       'GREAT CANNONS stop far from the wall and shoot it down, with the men on it. They all aim at the SAME wall until it falls.',
+      'With two cannons or more she may want a TOWER instead, and she shouts it first. It takes long: break all but one, and she gives it up.',
       'A cannon without its crew is silent. Longbowmen on the wall, better on a tower, can just reach them. Crossbows can not.',
       'POWDER fills faster the more cannons are manned, and spills when you break one. At 100%: BROADSIDE, three quick shots from every cannon, and copters.',
       'The breach is her signal: her foot waits for it, and then comes all at once. Keep masons, and men behind that wall.',

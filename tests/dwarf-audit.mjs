@@ -1,6 +1,7 @@
 // tests/dwarf-audit.mjs
 // The dwarfs' own rules (js/sim/dwarfs.js), on every castle, in plain Node, a process each:
 //   D1  a Great Cannon rolls to a clear spot back from its wall, shoots it down, and turns to the next
+//   D7  it goes for walls and gates while its side has any, and for the tower its warlord wants when he wants one
 //   D2  it is silent without its crew, and the nearest free crewman takes it over
 //   D3  no cannon keeps a match from ending
 //   D4  a Tunneller sets his keg at the wall, runs, and it goes off; shot on the way, it hurts his friends
@@ -52,11 +53,25 @@ for (const road of field().castle.approachRoads) {
   const who = `${castle} ${road.id}`;
   check('D1', !!s && s.carrierIds.length === 2, `${who}: came without its two men`);
   if (!s) continue;
+  const t0 = g.segmentById.get(s.segId), wall = g.castle.segments.some((q) => !q.inner && q.side === t0.side && q.kind !== 'tower');
+  check('D7', !(wall && t0.kind === 'tower'), `${who}: goes for ${t0.id} with walls left there`);
   check('D1', run(g, 80, () => s.state === 'attack'), `${who}: never got to its place (${s.state} at ${s.x | 0},${s.y | 0})`);
   check('D1', isOnBattlefield(s.x, s.y, 8) && !invaderSolidAt(g, s.x, s.y), `${who}: stands where it can't`);
   const seg = g.segmentById.get(s.segId);
   check('D1', run(g, 260, () => g.breached.has(seg.id)), `${who}: ${seg.id} still stands`);
   check('D1', run(g, 90, () => s.state === 'parked' || (s.state === 'attack' && s.segId && s.segId !== seg.id)), `${who}: didn't turn to the next wall (${s.state} ${s.segId})`);
+}
+{
+  const g = field(), t = g.castle.segments.find((q) => q.kind === 'tower' && !q.inner);
+  if (t) {
+    g.director.prey = t.id;
+    const s = [0, 1, 2].map(() => G.spawnSiege(g, 'cannon', g.castle.approachRoads.find((r) => r.side === t.side)?.id || g.castle.approachRoads[0].id));
+    check('D7', s.every((q) => q && q.segId === t.id), `${castle}: not at the tower she wants`);
+    check('D7', run(g, 220, () => g.breached.has(t.id)), `${castle}: three cannons never felled ${t.id} (${g.segmentHp[t.id] | 0} left)`);
+    g.director.prey = null;
+    run(g, 1);
+    check('D7', s.every((q) => q.segId !== t.id), `${castle}: still at a fallen tower`);
+  }
 }
 {
   const g = field();

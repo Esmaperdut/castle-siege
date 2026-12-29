@@ -8,7 +8,8 @@
 //
 //   BRUNNA BLACKPOWDER - "The Long Bombard"
 //     Great Cannons, all at one wall, from out of reach of nearly everything; her foot waits for the
-//     breach and then goes in at once. POWDER fills with every manned cannon. Full: a BROADSIDE, and
+//     breach and then goes in at once. With two guns or more she may want a TOWER instead, and shouts it
+//     first; down to one gun she lets it be. POWDER fills with every manned cannon. Full: a BROADSIDE, and
 //     copters.
 //
 //   SKARN THE OATHLESS - "A Good Death"
@@ -138,6 +139,7 @@ function brunnaPersona(director, g, rand) {
       'WHO IS SHOUTING? OH. IT IS ME.',
     ],
     late: ['USE IT ALL UP, LADS! I AM NOT CARRYING IT HOME!'],
+    tower: ['SEE THAT TOWER? I DO NOT LIKE IT! ALL OF YOU, THAT ONE!', 'FORGET THE WALL! I WANT THE TALL ONE!', 'WHO PUT A TOWER THERE? TAKE IT AWAY!'],
     broadside: ['ALL TOGETHER NOW! FINGERS IN YOUR EARS!', 'BROADSIDE! OH, I LOVE THIS PART!'],
   });
   const { st } = c;
@@ -160,6 +162,20 @@ function brunnaPersona(director, g, rand) {
       st.side = order.sort((a, b) => Math.sign(room(b) - room(a)) || 0)[0] || director.allSides[0];
     }
     return st.side;
+  }
+  /** Now and then she wants a tower: all her cannons turn to it, but for those with their wall half down. */
+  const WANTS = { 2: 0.1, 3: 0.25, 4: 0.25 }; // (by surge; once a night at most: about every other siege)
+  function wantTower(tier) {
+    if (st.preyT !== undefined || !(rand() < (WANTS[tier] || 0)) || Math.max(guns(), most(director.elapsed)) < 2) return false;
+    const side = front(), at = g.sieges.filter((s) => s.kind === 'cannon' && s.state !== 'destroyed' && s.state !== 'parked');
+    const far = (t) => (at.length ? Math.min(...at.map((s) => dist(s.x, s.y, t.dockPoint.x, t.dockPoint.y))) : 0) + g.segmentHp[t.id] / t.maxHp * 100;
+    const t = g.castle.segments.filter((s) => s.kind === 'tower' && !s.inner && s.side === side && !g.breached.has(s.id)).sort((a, b) => far(a) - far(b))[0];
+    if (!t) return false;
+    director.prey = t.id;
+    st.preyT = director.elapsed;
+    for (const s of at) { const w = g.segmentById.get(s.segId); if (w && g.segmentHp[w.id] > w.maxHp * 0.5) s.segId = null; } // (sim/dwarfs.js finds it the tower)
+    toast(g, 'SHE WANTS A TOWER', `Guns on the ${t.name}`, '#ffcf8a');
+    return true;
   }
   const cannon = (n = 1) => { for (let i = 0; i < n; i++) director.scheduleWave({ side: front(), type: 'cannon', count: 1 }, i * 2.5); };
 
@@ -186,6 +202,10 @@ function brunnaPersona(director, g, rand) {
     meter: () => ({ label: 'POWDER', pct: st.pct / 100, hot: st.pct >= 80 }),
     open() { c.say('open', { force: true, dur: 5 }); },
     update(dt) {
+      if (director.prey && (g.breached.has(director.prey) || (guns() < 2 && director.elapsed - st.preyT > 20))) {
+        for (const s of g.sieges) if (s.kind === 'cannon' && s.segId === director.prey) s.segId = null;
+        director.prey = null;
+      }
       c.add(dt * (0.35 + 0.8 * Math.min(3, manned())));
       c.tick(dt, 14, (n) => {
         for (const s of g.sieges) if (s.kind === 'cannon' && s.state === 'attack' && s.carrierIds.length) s.salvo = 3;
@@ -222,6 +242,7 @@ function brunnaPersona(director, g, rand) {
     },
     beforeLaunch(surge) {
       if (surge.tier === 4) { st.pct = 100; st.cd = 10; }
+      if (wantTower(surge.tier)) { c.say('tower', { force: true, mood: 'rage' }); return; }
       bark(g, [
         'ROLL HER OUT! MIND THE FLOWERBED!',
         'THE FIRST ONES MISSED! WELL, THEY HIT! BUT NOT ENOUGH!',

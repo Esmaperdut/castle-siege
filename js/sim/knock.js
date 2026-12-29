@@ -73,7 +73,8 @@ export function stepKnocks(g, dt) {
       continue;
     }
     const to = resolveDefenderMovement(floorOf(g, d), d.x, d.y, d.layer, x, y, g.breached);
-    if (to.layer === d.layer) { d.x = to.x; d.y = to.y; }
+    // (nobody is thrown up a stair: he would end between the floor and the wall)
+    if (to.layer === d.layer && (d.layer === 1 || isOnCourtyardFloor(floorOf(g, d), to.x, to.y, 8))) { d.x = to.x; d.y = to.y; }
   }
   g.knocks = g.knocks.filter((k) => k.t < KNOCK_S);
 }

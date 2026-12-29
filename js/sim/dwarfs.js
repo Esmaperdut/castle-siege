@@ -139,8 +139,10 @@ export function serveCannon(g, u, s, dt) {
   if (loads) { beginAttack(u); tickAttack(u, dt, 2); } else { if (u.attacking) endAttack(u); tickLocomotion(u, dt, false, 0); }
 }
 
-/** The wall for a cannon with none: the one the other cannons are at, or the nearest on its own side first. */
+/** The wall for a cannon with none: the tower its warlord wants, or the one the other cannons are at, or the nearest on its own side first. */
 export function nextWall(g, s) {
+  const prey = getSegment(g, g.director.prey);
+  if (prey && !g.breached.has(prey.id)) return prey;
   for (const o of g.sieges) {
     const w = o !== s && o.kind === 'cannon' && o.state !== 'destroyed' && getSegment(g, o.segId);
     if (w && !g.breached.has(w.id)) return w;
