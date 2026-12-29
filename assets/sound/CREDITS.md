@@ -1,7 +1,7 @@
 # Recorded sounds
 
-`recorded.mp3` holds short clips cut from these recordings (`tests/build-voices.mjs`), all downloaded on
-2026-12-23 and all marked CC0 (Creative Commons Zero) on their pages:
+`recorded.mp3` holds short clips cut from these recordings (`tests/build-voices.mjs`), downloaded on
+2026-12-23 and 2026-12-29 and all marked CC0 (Creative Commons Zero) on their pages:
 
 | Clips | Recording | Author |
 |---|---|---|
@@ -23,6 +23,12 @@
 | `fx/ship*` | [Wooden Ship Break](https://freesound.org/people/Kodack/sounds/257752/) | Kodack |
 | `fx/chip*`, `fx/gravel*` | [Gravel Impacts and Falls](https://freesound.org/people/lolamadeus/sounds/179341/) | lolamadeus |
 | `fx/brick*` | [Brick dropped on other bricks](https://freesound.org/people/jackthemurray/sounds/429402/) | jackthemurray |
+| `fem/*` | [Female Battle Cries v1](https://freesound.org/people/Volonda/sounds/439516/) | Volonda |
+| `fx/neigh*` | [Horse_Whinny](https://freesound.org/people/foxen10/sounds/149024/) | foxen10 |
+| `fx/eagle1` | [Eagle Cry](https://freesound.org/people/kaydinhamby/sounds/381200/) | kaydinhamby |
+| `fx/toot1` | [Steam Whistle](https://freesound.org/people/mike_stranks/sounds/407394/) | mike_stranks |
+| `fx/steam1` | [Steam Whistle](https://freesound.org/people/Bidone/sounds/71778/) | Bidone |
+| `fx/beam*` | [Creaking in Room 8](https://freesound.org/people/Greg_Surr/sounds/590171/) | Greg_Surr |
 
 The two voice packs' pages add that they may be used in personal or commercial projects without credit, but
 not resold or "incorporated" (into another pack): use these clips only inside this game.

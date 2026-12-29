@@ -1,5 +1,5 @@
 // Builds assets/sound/recorded.mp3 and js/sound/clips.js from the original recordings (needs ffmpeg):
-//   node tests/build-voices.mjs "<Orc Pack>" "<Warrior Pack>" "<Freesound voices>" "<Freesound impacts>" "<VSCO 2 CE files>" "<VCSL files>"
+//   node tests/build-voices.mjs "<Orc Pack>" "<Warrior Pack>" "<Freesound voices>" "<Freesound impacts>" "<VSCO 2 CE files>" "<VCSL files>" "<Freesound creatures>"
 // Each clip is trimmed of silence, faded, set to 24 kHz mono (a throat has little above 11 kHz)
 // and to the same peak. What they are and where they come from: assets/sound/CREDITS.md.
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const RATE = 24000;
-const [orkDir, manDir, fsDir, fxDir, vscoDir, vcslDir] = process.argv.slice(2);
+const [orkDir, manDir, fsDir, fxDir, vscoDir, vcslDir, moreDir] = process.argv.slice(2);
 const words = (s) => s.trim().split(/\s+/);
 const src = [];
 for (const n of words(`amused2 angry1 angry2 angry3 attack1 attack2 attack3 attack4 crit1 crit3 death1 death3 death4 death5
@@ -35,6 +35,15 @@ cuts('chip', 179341, [[0.43, 0.25], [2.35, 0.25], [11.35, 0.22]]);
 cuts('gravel', 179341, [[3.4, 2.8], [7.3, 1.4], [11.5, 1]]);
 cuts('brick', 429402, [[0.72, 2.4]]);
 cuts('conch', 64830, [[1.3, 5], [21, 4]]);
+// ---- a woman at war, a horse, an eagle, steam and an old beam: [seconds in the file, length, filter]
+const more = (names, id, list, filter) => words(names).forEach((name, i) => src.push([name, path.join(moreDir, fs.readdirSync(moreDir).find((f) => f.startsWith(`${id}__`))), ...list[i], filter]));
+more('fem/strike1 fem/strike2 fem/strike3 fem/strike4 fem/hurt1 fem/hurt2 fem/hurt3 fem/hurt4 fem/fall fem/rally1 fem/rally2', 439516,
+  [[63.96, 0.42], [71.03, 0.48], [99.98, 0.46], [65.54, 0.5], [45.95, 0.58], [47.52, 0.68], [52.05, 0.46], [53.21, 0.52], [54.28, 1.2], [88.44, 1.65], [72.45, 0.95]], 'highpass=f=130');
+more('fx/neigh1 fx/neigh2', 149024, [[3.36, 1.98], [5.46, 0.72]], 'highpass=f=150');
+more('fx/eagle1', 381200, [[0.46, 1.15]], 'highpass=f=700,highpass=f=700');
+more('fx/toot1', 407394, [[4.79, 0.17]], 'highpass=f=300');
+more('fx/steam1', 71778, [[0.6, 2.35]], 'highpass=f=340,highpass=f=340');
+more('fx/beam1 fx/beam2', 590171, [[0, 0.68], [1.4, 0.45]], 'highpass=f=150');
 // ---- instruments: name and the note it sounds (midi) -> file, start, length
 const ins = (dir, list) => { for (const [name, file, from, len] of list) src.push([`ins/${name}`, path.join(dir, file), from, len]); };
 ins(vscoDir, [
@@ -64,9 +73,9 @@ const lead = Buffer.alloc(RATE / 5 * 2);
 for (let i = 0; i < 3; i++) lead.writeInt16LE(29000, (RATE / 10 + i) * 2);
 const parts = [lead];
 let at = RATE / 5 - (RATE / 10 + 1); // positions are counted from the click
-for (const [name, file, from = 0, len = 0] of src) {
+for (const [name, file, from = 0, len = 0, filter] of src) {
   const cut = ['-v', 'error', '-ss', String(from), ...(len ? ['-t', String(len)] : []), '-i', file];
-  const raw = execFileSync('ffmpeg', [...cut, '-ac', '1', '-ar', String(RATE), '-f', 'f32le', '-'], { maxBuffer: 1 << 28 });
+  const raw = execFileSync('ffmpeg', [...cut, ...(filter ? ['-af', filter] : []), '-ac', '1', '-ar', String(RATE), '-f', 'f32le', '-'], { maxBuffer: 1 << 28 });
   let y = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
   const e = [];
   for (let i = 0; i + 240 <= y.length; i += 240) { let s = 0; for (let k = i; k < i + 240; k++) s += y[k] * y[k]; e.push(Math.sqrt(s / 240)); }
@@ -94,10 +103,11 @@ fs.writeFileSync('js/sound/clips.js', `// js/sound/clips.js - written by tests/b
 export const CLIP_RATE = ${RATE};
 export const CLIPS = ${JSON.stringify(index)};
 
+// (the number after the name: never an older file from the browser's cache with this list)
 /** All recordings as one array, or null when they can't be had (generated sounds stand in). Not for workers. */
 export async function loadRecordings() {
   try {
-    const r = await fetch(new URL('../../assets/sound/recorded.mp3', import.meta.url));
+    const r = await fetch(new URL('../../assets/sound/recorded.mp3?${at}', import.meta.url));
     if (!r.ok) return null;
     const b = await new OfflineAudioContext(1, 1, CLIP_RATE).decodeAudioData(await r.arrayBuffer());
     return b.getChannelData(0).slice();
