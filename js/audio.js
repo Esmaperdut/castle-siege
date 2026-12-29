@@ -133,6 +133,8 @@ export function createAudio() {
     setPlace(biome) { place = biome; if (engine) engine.setPlace(biome); },
     /** The garrison chosen on the title screen: it plays the theme its own way. */
     setSide(id) { lead(id); if (engine) engine.lead(match ? match.faction : 'human', match ? match.warlord : null, side); },
+    /** An army or a warlord picked on the title screen: a few notes of him. */
+    motif(who) { if (engine) engine.motif(who); },
     /** What was heard in the last seconds, or null if there is no sound yet. */
     recent() { return engine ? engine.recent() : null; },
     /** Once a drawn frame. */

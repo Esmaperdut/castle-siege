@@ -529,14 +529,19 @@ const ENGINES_OF = {
   dwarf: ARMIES.dwarf.engines.map((e) => e.name),
 };
 
+// a few notes of whoever is picked
+const sideTune = (id) => ({ side: id });
+const lordTune = (id) => ({ lord: id, army: getDirector(id).faction });
+
 function buildWarRoom() {
   const armies = {};
   for (const [id, names] of Object.entries(ENGINES_OF)) armies[id] = { ladder: names[0], ram: names[1], tower: names[2], cannon: names[0] };
   armies.dwarf = { cannon: ENGINES_OF.dwarf[0], ladder: ENGINES_OF.dwarf[1], tower: ENGINES_OF.dwarf[2], ram: ENGINES_OF.dwarf[3] };
   armies.lily = { ladder: ENGINES_OF.lily[0], tower: ENGINES_OF.lily[1], ram: ENGINES_OF.lily[2] };
   const picked = (select) => (id) => { select(id); audio.unlock(); audio.uiClick(); };
+  const heard = (select, who) => (id) => { picked(select)(id); audio.motif(who(id)); };
   initWarRoom({ castles: CASTLE_LIST, difficulties: DIFFICULTIES, directors: DIRECTORS, garrisons: Object.values(GARRISONS), thumbs, armies },
-    { garrison: picked(selectRace), castle: picked(selectCastle), diff: picked(selectDiff), director: picked(selectDirector) });
+    { garrison: heard(selectRace, sideTune), castle: picked(selectCastle), diff: picked(selectDiff), director: heard(selectDirector, lordTune) });
 }
 
 function keepChoice(key, id) {
@@ -759,6 +764,7 @@ function cycleDirector(dir) {
   const ids = DIRECTORS.map((d) => d.id);
   const i = ids.indexOf(selectedDirector);
   selectDirector(ids[(i + dir + ids.length) % ids.length]);
+  audio.motif(lordTune(selectedDirector));
   audio.uiClick();
 }
 
@@ -1070,7 +1076,7 @@ function handlePress(code) {
     else if (code === 'KeyO') openSettings(true);
     else if (code === 'KeyQ') cycleDirector(-1);
     else if (code === 'KeyE') cycleDirector(1);
-    else if (code === 'KeyG') { const ids = Object.keys(GARRISONS); selectRace(ids[(ids.indexOf(selectedRace) + 1) % ids.length]); audio.uiClick(); }
+    else if (code === 'KeyG') { const ids = Object.keys(GARRISONS); selectRace(ids[(ids.indexOf(selectedRace) + 1) % ids.length]); audio.uiClick(); audio.motif(sideTune(selectedRace)); }
     else if (code === 'KeyC') openCodex();
     else if (code === 'Enter' || code === 'Space') startMatch();
     return;

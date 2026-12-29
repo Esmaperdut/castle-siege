@@ -7,7 +7,7 @@
 //  - never touches the simulation: it only reads, so matches and replays stay identical.
 // Budgets run on real time, so 5x speed sounds busy, not like a machine gun.
 
-import { createMusic } from './music.js';
+import { createMusic, motifOf } from './music.js';
 import { lightningAt } from '../stormAmbient.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -71,9 +71,9 @@ export const CUES = {
   hammerTap: { s: () => 'hammer', k: 'work' },
   oilHiss: { s: () => 'oilPour', k: 'magic' },
   oilSplash: { s: () => 'oilSplash', k: 'magic' },
-  shamanZap: { s: () => 'zap', k: 'magic' },
-  greenBurst: { s: () => 'burst', k: 'magic' },
-  shamanChant: { s: () => 'chant', k: 'voices', gap: 2 },
+  shamanZap: { s: () => 'zap', k: 'magic', gap: 0.5 },
+  greenBurst: { s: () => 'burst', k: 'magic', gap: 0.5 },
+  shamanChant: { s: () => 'chant', k: 'voices', gap: 6 },
   orkRoar: { s: (big) => (big ? 'roarBig' : 'roar'), k: 'voices', bed: ['roar', 12], far: 2, underCall: true },
   bark: { s: speak, k: 'voices', gap: 4, far: 0, underCall: true, rate: (mood, who) => THROAT[who] || 1 },
   gobShriek: { s: () => 'shriek', k: 'voices', gap: 0.5 },
@@ -122,7 +122,13 @@ export const CUES = {
   midnight: { s: () => 'midnight', gap: 5, duck: [-9, 2.4], far: 0, onBeat: true },
   giantFall: { s: () => 'giantFall', duck: [-6, 1.2], far: 2 },
   caveIn: { s: () => 'caveIn', duck: [-6, 1], far: 2, stops: 'rumble' },
+  // a wall down; another one soon after it (event() below); a whole tower, always
   breach: { s: () => 'breach', duck: [-12, 1.6], far: 2 },
+  breachMore: { s: () => 'breachMore', gap: 0.2, duck: [-5, 0.7], far: 4 },
+  towerFall: { s: () => 'towerFall', duck: [-12, 2.6], far: 1 },
+  towerMarked: { s: () => 'towerMarked', gap: 3, duck: [-6, 1.4], far: 2 },
+  gapHeld: { s: () => 'gapHeld', k: 'own', gap: 6, far: 0 },
+  gapShut: { s: () => 'gapShut', duck: [-6, 0.8], far: 2 },
   tunnelDig: { s: () => 'tunnel', gap: 0.5, duck: [-5, 1], far: 3 },
   caveInStart: { s: () => 'rumble', duck: [-6, 1.2], far: 2, hold: true },
   caveInStopped: { s: () => 'wallSaved', far: 2, stops: 'rumble' },
@@ -134,6 +140,7 @@ export const CUES = {
   callWhoa: { s: () => 'callWhoa', far: 5, rate: pitchOf },
   callGlad: { s: () => 'callGlad', far: 5, rate: pitchOf },
   wallCritical: { s: () => 'wallCritical', gap: 3, duck: [-6, 0.9], far: 2 },
+  wallGroans: { s: () => 'wallGroans', gap: 0.6, far: 5 },
   wallSaved: { s: () => 'wallSaved', gap: 3, far: 2 },
   heartbeat: { s: () => 'heartbeat', far: 0 },
   commanderDown: { s: () => 'commanderDown', duck: [-12, 1.8], far: 0 },
@@ -171,9 +178,12 @@ const TIRE_S = 3000;  // about this long in battle until fully tired (longer whe
 const REST_S = 900;   // and this long on the title screen or in the pause until fresh again
 const EASE_DB = -4;   // then the battle loses this much of its highs,
 const EASE_LEVEL = -1.5; // and this much altogether
-const WORN = { hits: 1, hack: 1, shots: 1, coins: 1, work: 1, falls: 0.7 }; // kinds that step back by themselves
+const WORN = { hits: 1, hack: 1, shots: 1, coins: 1, work: 1, falls: 0.7, magic: 0.8 }; // kinds that step back by themselves
 const WORN_MAX = 4;   // dB at most, for a sound heard many hundred times
 const FORGET_S = 1200; // how slowly the count of what was heard fades
+const AGAIN_S = 16;   // a wall that falls, or is about to, within this long of the last one is not a new alarm
+const GRIND_S = 36;   // however fierce, a fight keeps the music at its height this long,
+const BREATH_S = 40;  // then it steps down for this long (a new surge lifts it at once)
 const HORN_S = 150;   // tried again sooner than this, a match opens without its horn
 const PAUSE_S = 20;   // a pause longer than this fades to a whisper
 const BUILD_S = 1.2;  // at high game speeds what is left is too short for a build-up
@@ -386,7 +396,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const instruments = {};
   const lastTake = {};
   /** swell: grows from nothing to its full level over the note. */
-  function note(name, midi, at, dur, vol, swell = false) {
+  function note(name, midi, at, dur, vol, swell = false, out = stage) {
     const set = instruments[name];
     if (!set) return;
     const drum = set[0].m === 0;
@@ -402,7 +412,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     const len = v.b.duration / src.playbackRate.value;
     vol *= db(MOOD_DB[mood] || 0);
     const g = gain(vol);
-    src.connect(g); g.connect(stage);
+    src.connect(g); g.connect(out);
     src.start(at);
     if (swell) { g.gain.setValueAtTime(vol * 0.03, at); g.gain.exponentialRampToValueAtTime(vol, at + dur); }
     if (!drum && dur < len) { // let go of the note: plucked and struck ones ring on a little
@@ -439,6 +449,19 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     easeLevel.gain.setTargetAtTime(db(EASE_LEVEL * tired), t, 1);
   }
 
+  let tune = null; // the few notes of an army just chosen
+  /** who: { lord, army } or { side }: what he will be heard by, over the title theme, which steps back. */
+  function motif(who) {
+    const t = now();
+    if (tune) { const old = tune; old.gain.setTargetAtTime(0, t, 0.08); if (!clock) setTimeout(() => old.disconnect(), 900); }
+    tune = gain(1);
+    tune.connect(music);
+    let end = 0;
+    for (const [ins, m, at, dur, vol] of motifOf(who)) { note(ins, m, t + 0.12 + at, dur, vol, false, tune); end = Math.max(end, at + dur); }
+    if (!end) return;
+    stage.gain.cancelScheduledValues(t); stage.gain.setTargetAtTime(0.18, t, 0.12); stage.gain.setTargetAtTime(1, t + end, 0.6);
+  }
+
   const composer = createMusic({ play: note, random });
   let mood = 'off';
   let lowerSince = 0;
@@ -449,16 +472,20 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   let won = false;      // the enemy routs: the fanfares have the field
   let warlord = null;
   let vigil = null; // Mother Tallow's funeral, as in readGame()
+  let roseAt = -99;     // since when the music has been at its height
+  /** Do the walls hold? A castle of many stretches may have a gap or two and still stand. */
+  const stands = (s) => s.segs.filter((x) => x[1] <= 0).length <= s.segs.length * 0.15;
   function feel(s, t, heat) {
     if (s.over || won) return 'off';
     let want = 'calm';
     if (s.keep < 0.35 && t - keepHitAt < 12) want = 'last';
-    else if (t - surgeAt < SURGE_S || heat > 0.8) want = 'surge';
-    else if (t - warnAt < 6 || surgeLeft !== null || heat > 0.25 || t - keepHitAt < 8 || s.segs.some((x) => x[1] <= 0)) want = 'tension';
+    else if (t - surgeAt < SURGE_S || (heat > 0.8 && !(t - roseAt > GRIND_S && t - roseAt < GRIND_S + BREATH_S))) want = 'surge';
+    else if (t - warnAt < 6 || surgeLeft !== null || heat > 0.25 || t - keepHitAt < 8 || !stands(s) || t - fellAt < 25) want = 'tension';
     const up = MOODS.indexOf(want) - MOODS.indexOf(mood);
+    if (want === 'surge' && (up > 0 || t - surgeAt < 1)) roseAt = t; // (each new surge is fresh)
     if (up >= 0) lowerSince = t;
     if (up < 0 && t - lowerSince <= SETTLE_S) return mood; // rises at once, settles slowly
-    if (mood === 'surge' && up < 0 && s.keep > 0.5 && s.segs.every((x) => x[1] > 0)) { // it held: someone is glad of it
+    if (mood === 'surge' && up < 0 && s.keep > 0.5 && stands(s)) { // it held: someone is glad of it
       composer.held();
       const at = s.segs.find((x) => x[4] && !x[5]);
       if (at) callOut('callGlad', at[4], at[2], at[3], t);
@@ -508,6 +535,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const panOf = (x) => clamp((x - CX) / (W / 2), -1, 1) * 0.75;
 
   function voicePlay(name, e, cue, opt = {}) {
+    if (!name) return false; // (a Giant: his own fall is an alarm)
     const b = pickVariant(name + (HOST[side] || '')) || pickVariant(name) || pickVariant(standIn(name));
     if (!b) return false;
     const t = now();
@@ -572,9 +600,17 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   const energy = { melee: 0, hack: 0, roar: 0 };
   const lean = { melee: 0, hack: 0, roar: 0 };
   const combo = { n: 0, t: -9 };
+  let fellAt = -99;  // when a wall last fell
+  let failAt = -99;  // and when one was last about to
 
   function event(e) {
     if (e.name === 'unitDeath' && GREAT[(e.args || [])[1]]) e = { ...e, name: 'greatFall' };
+    if (e.name === 'breach') {
+      const more = now() - fellAt < AGAIN_S;
+      fellAt = now();
+      if ((e.args || [])[0] === 'tower') e = { ...e, name: 'towerFall' };
+      else if (more) e = { ...e, name: 'breachMore' };
+    }
     const cue = CUES[e.name];
     if (!cue) return;
     heard.asked++;
@@ -591,7 +627,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     if (cue.gap && t - (lastAt[e.name] ?? -9) < cue.gap * (cue.k === 'voices' ? 1 + tired : 1)) return false;
     if (cue.underCall && t - Math.max(lastAt.surgeLaunch ?? -9, lastAt.midnight ?? -9) < 1.5) return false; // the surge call already roars or tolls
     if (e.name === 'surgeLaunch' && t - (lastAt.midnight ?? -9) < 1) return false; // her twelfth stroke is the call
-    if ((e.name === 'ramImpact' || e.name === 'blast') && t - (lastAt.breach ?? -9) < 0.25) return false; // the blow that broke the wall is in the breach's own sound
+    if ((e.name === 'ramImpact' || e.name === 'blast') && t - fellAt < 0.25) return false; // the blow that broke the wall is in the breach's own sound
     const args = e.args || [];
     const opt = {};
     if (cue.sides) { // the call comes from the side it announces
@@ -676,7 +712,13 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
         climbs.set(id, t);
       }
       if (hp <= 0) { if (low !== 'down') callOut('callNo', man, x, y, t, 0.9); walls.set(id, 'down'); continue; } // breached: its own alarm has rung
-      if (!low && hp < 0.25) { walls.set(id, 'low'); fire({ name: 'wallCritical', x, y }, CUES.wallCritical); callOut('callHere', man, x, y, t, 0.75); }
+      if (!low && hp < 0.25) {
+        walls.set(id, 'low');
+        if (t - fellAt < 1.5) continue; // cracked by the one that has just come down: that was heard
+        const more = t - failAt < AGAIN_S;
+        fire({ name: more ? 'wallGroans' : 'wallCritical', x, y }, more ? CUES.wallGroans : CUES.wallCritical);
+        if (!more) { failAt = t; callOut('callHere', man, x, y, t, 0.75); }
+      }
       else if (low && hp > 0.6) { walls.delete(id); fire({ name: 'wallSaved', x, y }, CUES.wallSaved); }
     }
     // the Keep in danger: a heartbeat, only while it is really being hit
@@ -755,7 +797,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       calm.gain.setTargetAtTime(0.04, t, 4);
       pausedAt = null;
     }
-    sing(!s ? scene : paused ? mood : feel(s, t, heat), t, s ? s.keep > 0.6 && s.segs.every((x) => x[1] > 0) : well);
+    sing(!s ? scene : paused ? mood : feel(s, t, heat), t, s ? s.keep > 0.6 && stands(s) : well);
     if (t - bedAt > 0.08) {
       bedAt = t;
       bed('melee', level.melee, 26, -4.5, t);
@@ -795,7 +837,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   }
 
   return {
-    load, unload, event, frame, heard,
+    load, unload, motif, event, frame, heard,
     play(name) { event({ name }); if (CUES[name].k) flush(now()); },
     /** One sound of the bank on its own, for the listening page. */
     solo(sound, opt = {}) { return voicePlay(sound, {}, { far: 0, ui: !!opt.dry }, opt); },
@@ -815,7 +857,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       walls.clear(); queue = []; beat = 0; keepWas = 1; keepHitAt = -99; combo.n = 0;
       for (const k in level) { level[k] = 0; energy[k] = 0; lean[k] = 0; }
       for (const k in lastAt) delete lastAt[k];
-      surgeAt = warnAt = calledAt = -99;
+      surgeAt = warnAt = calledAt = fellAt = failAt = roseAt = -99;
       climbs.clear();
       surgeLeft = null; striking = false; won = false;
       seen.clear(); wheels = 0; passing.gallop.v = passing.rotor.v = passing.funeral.v = 0; vigil = null;

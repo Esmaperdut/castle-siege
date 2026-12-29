@@ -1643,11 +1643,13 @@ function doRepair(g, d, seg) {
     if (seg.takes) asItStands(g);
     if (g.castle.whole) joinGaps(g);
     if (g.nav) g.nav.markDirty();
+    const held = holdsGap(g, seg);
     driveOut(g, seg);
     const label = seg.kind === 'gate' ? 'GATE CLOSED!' : 'BREACH CLOSED!';
     emitPopup(g.fx, np.x, np.y - 16, label, '#7dd3fc', 12.5, { priority: true });
     emitBurst(g.fx, np.x, np.y, { count: 16, kind: 'dust', color: '#d8cdb2', speed: 75, life: 0.75, size: 3.4, gravity: 40 });
     sfxAt(g, np, 'breachClosed');
+    if (held) sfxAt(g, np, 'gapShut');
   } else {
     const before = cur;
     const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
