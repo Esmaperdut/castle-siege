@@ -1276,6 +1276,7 @@ function acquireTarget(g, d, range) {
     if (cfg.ranged && inv.cfg && inv.cfg.ethereal && (cfg.proj === 'arrow' || cfg.proj === 'gravearrow' || cfg.proj === 'bolt')) {
       bonus -= 140; // (they pass through a Shroud Reaper: anybody else first)
     }
+    if (cfg.ranged && inv.layer === 1 && !inv.climbing) bonus += 84; // (over the top: as pressing as when he was on the ladder)
     if (cfg.ranged && inv._rite) bonus += 130; // (an Embalmer at his rite: there is no undoing it once it is done)
     if (cfg.pierce && cfg.pierce[inv.type]) bonus += 30;
     if (inv.climbing) bonus += 14;
