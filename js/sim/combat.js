@@ -2,7 +2,7 @@
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
 import { collapse } from './collapse.js';
-import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut } from '../castles.js';
+import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut, getStairCorridorAt, onKeepPlatform, isOnCourtyardFloor } from '../castles.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, TOWER_CREW, INVADERS, DEFENDERS, MORALE, UNIT_WALL_DMG_MUL, wallDmgMul, garrisonOf } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -15,12 +15,15 @@ import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
 import { burnFallen, goesToTomb, toTomb } from './tomb.js';
 import { takesCaptive, freeCage } from './captives.js';
+import { hedgeBefore, hitHedge, scareTwigs, withers } from './grove.js';
+import { felled } from './woods.js';
+import { woundStag } from './hunt.js';
 import {
   nid, sfxAt, getSegment, getSlot, boardPt, getInvader, engineOnBreach, onWallTop,
   addGold, creditGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals, noteShot,
 } from './state.js';
-import { dropIntoBreach } from './movement.js';
+import { dropIntoBreach, layer1Walkable } from './movement.js';
 
 const PROJ_SPEED = { bomb: 95, shot: 820, ball: 460, arrow: 430, bolt: 540, oil: 250, powder: 230, greenbolt: 300, gravearrow: 400, tombarrow: 340 };
 export const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, powder: 0.55, greenbolt: 0.42, gravearrow: 0.28, tombarrow: 0.3 };
@@ -169,11 +172,12 @@ export function projectileImpact(g, p) {
       applyDamage(g, { ref: inv, kind: 'unit' }, p.dmg, 'oil', p.auraBonus);
     });
     burnFallen(g, p.ex, p.ey, r);
+    if (g.faction === 'grove') scareTwigs(g, p.ex, p.ey, r);
     for (const s of g.sieges) {
       if (s.state === 'destroyed' || s.remove || s.earth) continue;
       const sp = siegeStrikePoint(s);
       if (dist(p.ex, p.ey, sp.x, sp.y) <= r || dist(p.ex, p.ey, s.x, s.y) <= r) {
-        const mult = (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower') ? 2.0 : 1.0;
+        const mult = (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower' || s.kind === 'wood') ? 2.0 : 1.0;
         applyDamage(g, { ref: s, kind: 'siege' }, p.dmg * mult, 'oil', p.auraBonus);
       }
     }
@@ -195,6 +199,10 @@ export function projectileImpact(g, p) {
 
   const t = p.targetRef;
   if (p.faction === 'invader' && isAliveTarget(t) && t.cfg && t.cfg.ranged) noteShot(g, t, p.owner);
+  if (g.hedges.length && p.faction === 'defender' && p.targetKind === 'unit' && isAliveTarget(t)) {
+    const h = hedgeBefore(g, p.sx, p.sy, t);
+    if (h) { hitHedge(g, h, p); return; }
+  }
   if (p.kind === 'greenbolt' && p.faction === 'defender') { burstOnFoes(g, p, t); return; }
   if (p.kind === 'greenbolt' || p.kind === 'bomb') {
     // Shaman bolt or flyer's bomb: it bursts, and hurts every defender caught in it.
@@ -322,8 +330,11 @@ export function damageInvader(g, inv, amount, sourceType = null, auraBonus = fal
     emitBurst(g.fx, inv.x, inv.y - 14, { count: 3, kind: 'spark', color: '#ffe484', speed: 60, life: 0.3, size: 1.8 });
     if (!(amount > 0)) return;
   }
-  g.stats.damageDealt += Math.min(Math.max(0, inv.hp), Math.max(0, amount));
-  inv.hp -= amount;
+  if (inv.cfg.leads) { if (woundStag(g, inv, amount)) return; }
+  else {
+    g.stats.damageDealt += Math.min(Math.max(0, inv.hp), Math.max(0, amount));
+    inv.hp -= amount;
+  }
   inv.flash = 1;
   if (inv.hp <= 0) {
     if (tryReassemble(g, inv, sourceType)) return; // shot-down skeleton: a bone pile for now
@@ -382,8 +393,9 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
     }
     const fac = inv.cfg && inv.cfg.faction;
     const bones = !!(inv.cfg && (inv.cfg.reassemble || inv.cfg.stone));
-    emitBurst(g.fx, inv.x, inv.y - 12, bones
-      ? { count: 8, kind: 'debris', color: inv.cfg.stone ? '#8d929b' : '#e6dcc0', speed: 90, life: 0.5, size: 1.9, gravity: 220 }
+    emitBurst(g.fx, inv.x, inv.y - 12, inv.cfg && inv.cfg.wood
+      ? { count: 10, kind: 'debris', color: '#a98a4e', speed: 100, life: 0.55, size: 2.4, gravity: 220 }
+      : bones ? { count: 8, kind: 'debris', color: inv.cfg.stone ? '#8d929b' : '#e6dcc0', speed: 90, life: 0.5, size: 1.9, gravity: 220 }
       : { count: 9, kind: 'blood', color: fac === 'ork' ? '#4f6a1e' : fac === 'undead' ? '#4a5a2a' : fac === 'tomb' ? '#cdbf9c' : '#a8322a', speed: 80, life: 0.45, size: 2.2, gravity: 150 });
     sfxAt(g, inv, 'unitDeath', fac, inv.type);
     if (bounty) sfxAt(g, inv, 'coin', auraKill);
@@ -392,16 +404,16 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
   }
 }
 
-/** A slain Giant falls FORWARD like a felled oak, crushing friend and foe alike. */
+/** A slain Giant falls FORWARD like a felled oak, crushing friend and foe alike (an Old Birch backwards). */
 function giantTopple(g, inv) {
   const tp = inv.cfg.topple;
-  const dir = inv.facing || 1;
+  const dir = (inv.facing || 1) * (tp.back ? -1 : 1);
   const x0 = inv.x;
   const x1 = inv.x + dir * tp.len;
   const y = inv.y;
   const inLine = (ux, uy) => (dir > 0 ? ux >= x0 - 4 && ux <= x1 : ux <= x0 + 4 && ux >= x1) && Math.abs(uy - y) <= tp.width;
   emitPopup(g.fx, inv.x + dir * tp.len * 0.5, y - 60, 'TIMBERRR!', '#ffcf8a', 14, { priority: true });
-  sfxAt(g, inv, 'giantFall');
+  sfxAt(g, inv, inv.cfg.wood ? 'treeFalls' : 'giantFall');
   g.hitstop = Math.max(g.hitstop, 0.06);
   const midX = (x0 + x1) * 0.5;
   for (let i = 0; i <= 4; i++) {
@@ -411,15 +423,15 @@ function giantTopple(g, inv) {
   emitRing(g.fx, midX, y, { r0: 10, r1: tp.len * 0.6, life: 0.7, color: 'rgba(205, 180, 130, 0.85)', width: 5 });
   for (const d of g.defenders) {
     if (d.state === 'death' || d.remove || d.layer !== 0) continue;
-    if (inLine(d.x, d.y)) damageDefender(g, d, tp.unitDmg, 'ork_giant');
+    if (inLine(d.x, d.y)) damageDefender(g, d, tp.unitDmg, inv.type);
   }
   const c = g.commander;
   if (!c.dead && c.layer === 0 && inLine(c.x, c.y)) damageCommander(g, tp.unitDmg);
   for (const o of g.invaders) {
     if (o === inv || o.state === 'death' || o.remove || o.layer !== 0) continue;
-    if (inLine(o.x, o.y)) damageInvader(g, o, tp.unitDmg * 0.6, 'ork_giant');
+    if (inLine(o.x, o.y)) damageInvader(g, o, tp.unitDmg * 0.6, inv.type);
   }
-  for (const seg of g.castle.segments) {
+  if (tp.wallDmg) for (const seg of g.castle.segments) {
     if (g.breached.has(seg.id)) continue;
     const sx = clamp(midX, seg.x, seg.x + seg.w);
     const sy = clamp(y, seg.y, seg.y + seg.h);
@@ -533,9 +545,11 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
   }
   emitBurst(g.fx, s.x, s.y - 6, { count: 16, kind: 'debris', color: '#7a5330', speed: 110, life: 0.7, size: 3, gravity: 200 });
   emitBurst(g.fx, s.x, s.y - 6, { count: 8, kind: 'smoke', color: '#5d5145', speed: 40, life: 1.1, size: 6, gravity: -12 });
-  sfxAt(g, s, 'engineDown', s.kind);
+  if (s.kind !== 'wood') sfxAt(g, s, 'engineDown', s.kind);
 
   if (s.cage && s.cage.length) freeCage(g, s);
+  if (s.kind === 'root') withers(g, s);
+  if (s.kind === 'wood') felled(g, s);
   if (s.kind === 'tower') {
     let trappedDeaths = 0;
     for (const id of s.climberIds) {
@@ -635,6 +649,28 @@ function safeBreachEvacPt(g, seg, x, y) {
   return { x: ep.x, y: ep.y, layer: 0 };
 }
 
+/** Does anything still stand under this spot up there: wall-walk, a tower, steps, a hold's platform? */
+const heldUp = (g, x, y) => layer1Walkable(g, x, y) || !!getStairCorridorAt(g.castle, x, y) || onKeepPlatform(g.castle, x, y, 12);
+
+/** Where one lands whose steps (or a tower's rim over the yard) went down under him: the nearest floor, as a rule right below. */
+function floorBelow(g, seg, x, y) {
+  for (let r = 0; r <= 72; r += 4) {
+    for (let k = 0; k < (r ? 24 : 1); k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (isOnCourtyardFloor(g.castle, px, py, 8)) return { x: px, y: py, layer: 0 };
+    }
+  }
+  return safeBreachEvacPt(g, seg, x, y);
+}
+
+/** Where one on that spot goes now that `seg` is down, or null if he still stands on something. */
+function landing(g, seg, x, y, keep) {
+  if (inBreachCut(seg, x, y, keep)) return safeBreachEvacPt(g, seg, x, y);
+  return heldUp(g, x, y) ? null : floorBelow(g, seg, x, y);
+}
+
 function evacuateBreachedRampart(g, seg) {
   const c = g.commander;
   // (where they stood: the picture shows them thrown clear from there, render.js)
@@ -646,23 +682,14 @@ function evacuateBreachedRampart(g, seg) {
 
 function moveOffRampart(g, seg) {
   const c = g.commander;
-  if (!c.dead && c.layer === 1 && inBreachCut(seg, c.x, c.y, 4)) {
-    const pt = safeBreachEvacPt(g, seg, c.x, c.y);
-    c.x = pt.x;
-    c.y = pt.y;
-    c.layer = pt.layer;
-  }
+  const to = !c.dead && c.layer === 1 && landing(g, seg, c.x, c.y, 4);
+  if (to) Object.assign(c, to);
 
   for (const d of g.defenders) {
     if (d.state === 'death' || d.remove) continue;
-    if (d.layer === 1 && inBreachCut(seg, d.x, d.y, 4)) {
-      const pt = safeBreachEvacPt(g, seg, d.x, d.y);
-      d.x = pt.x;
-      d.y = pt.y;
-      d.layer = pt.layer;
-      d.attacking = false;
-    }
-    if (d.postLayer === 1 && inBreachCut(seg, d.postX, d.postY, 4)) {
+    const pt = d.layer === 1 && landing(g, seg, d.x, d.y, 4);
+    if (pt) Object.assign(d, pt, { attacking: false });
+    if (d.postLayer === 1 && (inBreachCut(seg, d.postX, d.postY, 4) || !heldUp(g, d.postX, d.postY))) {
       let pt = safeBreachEvacPt(g, seg, d.postX, d.postY);
       // every post of the breached run lands on the same point beside the gap: give each
       // its own free spot there, or neighbours share a post and shove each other forever
@@ -689,7 +716,14 @@ function moveOffRampart(g, seg) {
   }
 
   for (const inv of g.invaders) {
-    if (inv.state === 'death' || inv.remove || inv.climbing || inv.descending) continue;
+    if (inv.state === 'death' || inv.remove || inv.climbing) continue;
+    // (halfway up steps that lead nowhere now: he goes down with them)
+    const up = inv.descending && inv.descending.dir === 'up' && !heldUp(g, inv.descending.top.x, inv.descending.top.y);
+    if (inv.descending && !up) continue;
+    if (up || (inv.layer === 1 && !inBreachCut(seg, inv.x, inv.y, 2) && !heldUp(g, inv.x, inv.y))) {
+      Object.assign(inv, floorBelow(g, seg, inv.x, inv.y), { descending: null, stairAssaultId: null, onRampart: false, viaStair: true, mouthDone: false });
+      continue;
+    }
     // (the stretch the breach took: the same the wall-walk loses, so no one is left standing on air)
     if (inv.layer === 1 && inBreachCut(seg, inv.x, inv.y, 2)) {
       if (dropIntoBreach(g, inv)) continue;

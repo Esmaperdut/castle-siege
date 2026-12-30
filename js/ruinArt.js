@@ -1,6 +1,7 @@
 // js/ruinArt.js
 // How masonry comes down: the picture of what stood there breaks into big jagged pieces that drop
 // one after another, each into its own dust, and leave the rubble that was under them all along.
+import { drawBush } from './groveGarrisonArt.js';
 import { WORLD_W, WORLD_H } from './castles.js';
 import { bakeAnyCastleBase } from './artStyle.js';
 import { mulberry32 } from './terrain.js';
@@ -209,6 +210,7 @@ export function drawTimberTower(ctx, castle, s, k, stone = 0, thorns = false) {
     const a = i / M * Math.PI * 2 - Math.PI / 2, c = Math.cos(a), z = Math.sin(a);
     if (beside ? c * (w ? 1 : -1) > 0.62 || z * (n ? 1 : -1) > 0.62 || inn(c, z) > 0.7 : inn(c, z) > -0.2) continue;
     const x = cx + c * (r - 2.5), y = cy + z * (r - 2.5), L = 10 + (i * 7 % 3);
+    if (thorns === 'hedge') { if (i % 2) drawBush(ctx, x, y + 6, i, 0.95); continue; }
     inkPoly(ctx, [x - 3.2, y + 4, x - 3.2, y - L + 5, x, y - L, x + 3.2, y - L + 5, x + 3.2, y + 4], i % 2 ? pal.wood : pal.woodL, 1.3);
     if (thorns && i % 2) { // (the Thorn Wright's iron, leaning out)
       const X = x + c * 12, Y = y + z * 10 - 8;

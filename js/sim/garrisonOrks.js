@@ -7,6 +7,7 @@ import { clamp, dist } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { sfxAt } from './state.js';
 import { damageInvader } from './combat.js';
+import { turnToFall } from './rings.js';
 
 /** Every tick, for each living ork of the garrison. `d.rage` is how much faster he strikes (combat.js atkDurOf). */
 export function tickGarrisonOrk(g, d, dt) {
@@ -73,10 +74,12 @@ export function upOnTheWall(g, d) {
 
 /** Slain, he falls the way he faces: on the enemy (his own side knows to step back). */
 export function toppleOnFoes(g, d) {
-  const tp = d.cfg.topple, dir = d.facing || 1;
+  const tp = d.cfg.topple;
+  if (tp.back) turnToFall(g, d);
+  const dir = (d.facing || 1) * (tp.back ? -1 : 1);
   emitPopup(g.fx, d.x + dir * tp.len * 0.5, d.y - 60, 'TIMBERRR!', '#ffcf8a', 14, { priority: true });
   emitRing(g.fx, d.x + dir * tp.len * 0.5, d.y, { r0: 10, r1: tp.len * 0.6, life: 0.7, color: 'rgba(205, 180, 130, 0.85)', width: 5 });
-  sfxAt(g, d, 'giantFall');
+  sfxAt(g, d, tp.back ? 'treeFalls' : 'giantFall');
   for (const o of g.invaders) {
     if (o.state === 'death' || o.remove || o.layer !== 0) continue;
     const along = (o.x - d.x) * dir;

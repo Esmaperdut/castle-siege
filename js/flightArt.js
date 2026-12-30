@@ -8,6 +8,7 @@ import { drawSoulBird, soul } from './tombArt.js';
 import { drawDrownedDragon, nerionUp } from './drownedArt.js';
 import { drawAnyUnit } from './artStyle.js';
 import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
+import { drawGroveOwl, drawAcorn } from './groveArt.js';
 
 const ALOFT = 'defender_drowned_aloft';
 const LAND_S = 0.4;                                    // s it takes to fold its wings (LANDED in sim/flight.js)
@@ -26,7 +27,7 @@ const WARN_S = 2.2; // s before it comes down that its mark shows
 /** Where it is about to come down: a shadow that closes in; as wide as its landing hits, if it does. */
 export function drawLandingMark(ctx, u, time) {
   const a = u.air, fly = u.cfg.fly;
-  if (!a || a.home || a.t < 0 || fly.bombs || fly.carries || fly.pass || fly.sweep || u.state === 'death') return;
+  if (!a || a.home || a.t < 0 || fly.bombs || fly.carries || fly.pass || fly.sows || fly.sweep || fly.follows || u.state === 'death') return;
   const left = Math.hypot(a.to.x - u.x, a.to.y - u.y) / (fly.speed * 0.8);
   if (left > WARN_S) return;
   const k = sm(1 - left / WARN_S), r = fly.slam ? fly.slam.r : 24;
@@ -52,6 +53,11 @@ export function drawFlight(ctx, u, now, time) {
     drawSoulBird(ctx, u.x, u.y, { h: o.h + (dead ? 0 : Math.sin(time * 2 + u.id) * 3), facing: u.facing, scale: 1.06, time: time + u.id, pitch: dead ? 0.8 * cl(u.deathT * 3) : (u.flash || 0) * -0.12, claws: u.soul ? 1 : 0, glide: sm(Math.sin((a ? a.t : 0) * 0.8 + u.id) * 2 - 0.4) });
     return;
   }
+  if (fly.follows) { // (an Owl Rider of yours: painted 42 px up)
+    const dead = u.state === 'death', shoots = u.state === 'attack';
+    drawAnyUnit(ctx, u.type, u.x, u.y + (dead ? 0 : 42 - o.h), { state: dead ? 'death' : shoots ? 'attack' : 'walk', phase: dead || shoots ? u.phase : (time * 0.75 + u.id * 0.37) % 1, facing: u.facing, time, seed: u.id, flash: u.flash, scale: 1 });
+    return;
+  }
   if (fly.sweep) { // (the Court Dragon along the player's own wall: its picture is painted 44 px up, times its size)
     const dead = u.state === 'death', s = DROWNED_UNIT_TYPES.drowned_aloft.baseScale, breath = a ? a.breath : 0;
     if (!dead) { ctx.fillStyle = `rgba(23, 17, 10, ${(0.34 * (1 - o.h / 160)).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(u.x, u.y, 26, 9, 0, 0, 7); ctx.fill(); }
@@ -62,6 +68,13 @@ export function drawFlight(ctx, u, now, time) {
     if (u.state === 'death') return void drawAnyUnit(ctx, 'drowned_dragon', u.x, u.y, { state: 'death', phase: u.phase, facing: u.facing, time, seed: u.id, scale: 1 });
     const b = a ? a.breath || 0 : 0, along = u._run && Math.abs(u._run.y - u.y) > Math.abs(u._run.x - u.x) ? -22 * b * u.facing : 0; // (flying up or down the screen: its mouth over the lane)
     drawDrownedDragon(ctx, u.x + along, u.y, { h: o.h + Math.sin(time * 2 + u.id) * 2, facing: u.facing, time: time + u.id, breath: b, aim: b, glide: b * 0.6, len: 34, pitch: (u.flash || 0) * -0.1, crew: fly && u.cfg.rides ? nerionUp : true });
+    return;
+  }
+  if (fly.sows) { // (an Owl Rider, with an acorn in its claws or without)
+    if (u.state === 'death') return void drawAnyUnit(ctx, u.type, u.x, u.y, { state: 'death', phase: u.phase, facing: u.facing, time, seed: u.id, scale: 1 });
+    const h = o.h + Math.sin(time * 1.8 + u.id) * 2, p = u.attacking ? u.phase : 0;
+    drawGroveOwl(ctx, u.x, u.y, { h, facing: u.facing, time: time + u.id, glide: sm(Math.sin(time * 0.7 + u.id) * 1.6 + 0.5), pitch: (u.flash || 0) * -0.12, aim: p < 0.55 ? sm((p - 0.1) / 0.34) : 0, shot: p >= 0.55 && p < 0.75 ? (p - 0.55) / 0.2 : 0 });
+    if (u.seed) drawAcorn(ctx, u.x + u.facing * 2, u.y - h + 30, 1.05);
     return;
   }
   if (fly.bombs) { // (a machine: its rotor turns, and it leans the way it goes)

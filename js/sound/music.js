@@ -42,6 +42,9 @@ const THEMES = {
   nebamun: [[0, 2, 62], [2, 1, 64], [3, 1, 65], [4, 2, 64], [6, 2, 57]],
   senu: [[0, 1, 57], [1, 1, 62], [2, 1, 64], [3, 1, 65], [4, 1, 67], [5, 1, 69], [6, 2, 70]],
   velka: [[0, 1, 74], [1, 0.5, 73], [1.5, 1.5, 70], [3, 1, 69], [4, 1, 70], [5, 0.5, 69], [5.5, 2.5, 62]],
+  hern: [[0, 0.75, 62], [0.75, 0.25, 62], [1, 1, 69], [2, 0.75, 65], [2.75, 0.25, 67], [3, 1, 69], [4, 1.5, 72], [5.5, 0.5, 70], [6, 2, 69]],
+  yew: [[0, 2.5, 50], [2.5, 0.5, 52], [3, 1, 53], [4, 2, 52], [6, 2, 45]],
+  rowan: [[0, 1.5, 69], [1.5, 0.5, 67], [2, 1, 65], [3, 1, 69], [4, 1, 72], [5, 1, 70], [6, 2, 69]],
   corvane: [[0, 1.5, 50], [1.5, 0.5, 57], [2, 1, 58], [3, 1, 57], [4, 1.5, 53], [5.5, 0.5, 52], [6, 2, 50]],
   nerion: [[0, 0.5, 74], [0.5, 0.5, 73], [1, 1.5, 74], [2.5, 0.5, 69], [3, 1, 70], [4, 1.5, 69], [5.5, 0.5, 65], [6, 2, 61]],
   tallow: [[0, 1.5, 69], [1.5, 0.5, 67], [2, 2, 65], [4, 1.5, 67], [5.5, 0.5, 65], [6, 2, 62]],
@@ -70,6 +73,7 @@ const OWN = {
   dwarf: { voices: [['horn', -12, 0.55], ['horn', 0, 0.23], ['anvil', 0, 0.3, 2]], melody: ['horn', -12] },
   tomb: { voices: [['flute', 0, 0.7], ['horn', -12, 0.32], ['tick', 0, 0.4, 1]], melody: ['flute', 0], under: 'drone' },
   drowned: { voices: [['chime', 12, 0.4], ['voices', 0, 0.55], ['horn', -12, 0.32]], melody: ['chime', 12], under: 'drone' },
+  grove: { voices: [['lute', 0, 1.1], ['flute', 0, 0.4], ['frame', 0, 0.3, 2]], melody: ['lute', 12], under: 'drone' },
   lily: { voices: [['lute', 12, 1.05], ['flute', 12, 0.42], ['horn', 0, 0.16]], melody: ['flute', 0] },
 };
 
@@ -77,7 +81,7 @@ const ARPS = [[0, 1, 2, 1, 3, 2, 1, 2], [0, 2, 1, 2, 3, 2, 1, 0], [0, 1, 2, 3, 2
 const RHYTHMS = [[[0, 2], [2, 1], [3, 1], [4, 3]], [[0, 1.5], [1.5, 0.5], [2, 2], [4, 1], [5, 2.5]], [[0.5, 0.5], [1, 1], [2, 2], [4, 1.5], [5.5, 2]], [[0, 3], [3, 1], [4, 2.5]], [[0, 1], [1, 1], [2, 1.5], [3.5, 0.5], [4, 3]], [[1, 1], [2, 1], [3, 1], [4, 2], [6, 1.5]]];
 
 // who else plays a warlord's call, under or over the horn: [instrument, how far up, how loud]
-const WITH = { velka: ['chime', 0, 0.4], corvane: ['horn', 12, 0.4], nerion: ['flute', 0, 0.5], ysolde: ['flute', 12, 0.5], perrin: ['flute', 0, 0.55], valmont: ['horn', -12, 0.4], hargrim: ['horn', 12, 0.4], brunna: ['short', 0, 0.7], skarn: ['horn', -12, 0.5], tallow: ['chime', 12, 0.35], tiaret: ['flute', 12, 0.5], nebamun: ['chime', 12, 0.4], senu: ['horn', -12, 0.5] };
+const WITH = { hern: ['horn', 0, 0.4], yew: ['flute', 12, 0.35], rowan: ['lute', 0, 0.8], velka: ['chime', 0, 0.4], corvane: ['horn', 12, 0.4], nerion: ['flute', 0, 0.5], ysolde: ['flute', 12, 0.5], perrin: ['flute', 0, 0.55], valmont: ['horn', -12, 0.4], hargrim: ['horn', 12, 0.4], brunna: ['short', 0, 0.7], skarn: ['horn', -12, 0.5], tallow: ['chime', 12, 0.35], tiaret: ['flute', 12, 0.5], nebamun: ['chime', 12, 0.4], senu: ['horn', -12, 0.5] };
 const HUMMED = new Set(['tallow']); // whose call a choir hums instead of a horn
 
 // drums by army, a few ways each: beat -> [taiko, frame, tick], one bar

@@ -19,6 +19,8 @@ import { updateSiege } from './sieges.js';
 import { tickUndead } from './undead.js';
 import { tickTomb } from './tomb.js';
 import { tickNight } from './nightflight.js';
+import { tickGrove } from './grove.js';
+import { tickRings } from './rings.js';
 import { tickCollector } from './rent.js';
 
 /**
@@ -144,6 +146,7 @@ export function stepGame(g, dt) {
   // Commander always acts at full speed (100%) regardless of the world/unit pace multiplier.
   updateCommander(g, cmdDt);
   updateBuffs(g, cmdDt);
+  tickRings(g, simDt);
 
   assignZoneThreats(g);
   rememberStarts(g);
@@ -154,7 +157,7 @@ export function stepGame(g, dt) {
 
   let insideN = 0;
   for (const inv of g.invaders) {
-    if (inv.state !== 'death' && !inv.remove && inv.layer === 0 && inCourtyard(g, inv.x, inv.y)) insideN++;
+    if (inv.state !== 'death' && !inv.remove && inv.layer === 0 && !inv.cfg.grows && inCourtyard(g, inv.x, inv.y)) insideN++;
   }
   g.insideCount = insideN;
 
@@ -172,6 +175,7 @@ export function stepGame(g, dt) {
   tickUndead(g, simDt);
   tickTomb(g, simDt);
   if (g.faction === 'drowned') tickNight(g, simDt);
+  if (g.hedges.length) tickGrove(g, simDt);
   if (g.collector) tickCollector(g, simDt);
 
   // Hard-rule safety post-pass for ground invaders.
@@ -234,19 +238,20 @@ export function stepGame(g, dt) {
   updateFx(g.fx, simDt);
   reapEntities(g);
 
-  let rem = 0;
+  let rem = 0, storm = 0; // (storm: without those who only shoot from out of reach)
   for (let i = 0; i < g.invaders.length; i++) {
     const inv = g.invaders[i];
     // (a cannon's crew keep out of everyone's reach by it: like the cannon, they don't hold the match open)
-    if (inv.state !== 'death' && !inv.remove && !(inv.towerId && inv.type === 'dwarf_crew')) rem++;
+    if (inv.state !== 'death' && !inv.remove && !(inv.towerId && inv.type === 'dwarf_crew')) { rem++; if (!inv.cfg.far) storm++; }
   }
   // a ram parked for want of an intact wall is harmless: it doesn't hold the match open
   for (let i = 0; i < g.sieges.length; i++) {
     const s = g.sieges[i];
     if (!s.remove && s.state !== 'destroyed' && ((s.kind === 'ram' && s.state !== 'parked') || (s.kind === 'tower' && (s.state === 'approach' || (s.squadLeft || 0) > 0)))) {
-      rem++;
+      rem++; storm++;
     }
   }
+  for (const s of g.sieges) if (s.inside && !s.remove && s.state !== 'destroyed') { rem += s.inside.length; storm += s.inside.length; } // (those nobody has seen yet)
   g.remainingAttackers = rem;
 
   const spawnDone = !!(g.director && g.director.spawningComplete && g.director.spawningComplete());
@@ -261,7 +266,7 @@ export function stepGame(g, dt) {
   if (g.keepHp <= 0) {
     endMatch(g, 'defeat');
   } else if (spawnDone) {
-    if (!g.routing && rem <= ROUT_THRESHOLD) {
+    if (!g.routing && (rem <= ROUT_THRESHOLD || !storm)) { // (bowmen alone take no castle)
       if (rem === 0) {
         endMatch(g, 'victory');
       } else {

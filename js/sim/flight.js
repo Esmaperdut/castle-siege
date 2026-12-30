@@ -17,6 +17,7 @@
 //           right under it: sim/knock.js)
 //   bombs   { n, r, dmg, load } it never lands: a bomb over each of n of them, then home to load
 //   pass    it neither lands nor bites: one of the Black Court's dragons (js/sim/nightflight.js)
+//   sows    it neither lands nor bites: an Owl Rider with an acorn (js/sim/grove.js)
 //   carries it neither lands nor fights: a Soul Bird (js/sim/tomb.js)
 // and its warlord may say where it first comes down (`u.land`: sim/landing.js).
 // So: a Pegasus is { floor: 0 }, a Griffin's leap { floor: 1, reach }, a Steam-Copter { bombs }.
@@ -32,6 +33,7 @@ import { orderedGoal } from './landing.js';
 import { FCELL, FCOLS, fineGrid, sizeClass } from './flow.js';
 import { carrySouls } from './tomb.js';
 import { passFlight } from './nightflight.js';
+import { owlFlight } from './grove.js';
 
 export const AIR = 2;
 const CROUCH = 0.45;  // s it gathers itself on the ground before it takes wing
@@ -167,6 +169,7 @@ export function updateFlight(g, u, dt) {
   if (!fly) return false;
   if (fly.carries) { carrySouls(g, u, dt); return true; }
   if (fly.pass) { passFlight(g, u, dt); return true; }
+  if (fly.sows) { owlFlight(g, u, dt); return true; }
   if (!u.air) {
     if (folding(g, u)) { u.state = 'idle'; return true; }
     if (u.climbing || u.descending || u.ladderId || u.towerId) return false;

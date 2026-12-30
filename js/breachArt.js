@@ -6,6 +6,7 @@
 
 import { WALL_FACE_H, breachInsets } from './castles.js';
 import { faceOf } from './wholeCastle.js';
+import { drawBush } from './groveGarrisonArt.js';
 
 const INK = '#17110a';
 const TAU = Math.PI * 2;
@@ -301,12 +302,13 @@ export function drawTimberPatch(ctx, castle, seg, k, stone = 0, thorns = false) 
     const deck = rectPts(u + 0.3, a, w - 0.6, b - a);
     inkPoly(ctx, deck, j[2] < 0.5 ? pal.woodL : pal.wood, 1.2);
     hatch(ctx, deck, 3.4, 0.22, 0.12, 0.6);
+    if (thorns === 'hedge') continue;
     // pointed stake on the outer face
     const y0 = -5 - j[3] * 3, y1 = v0 + 3;
     inkPoly(ctx, [u + 0.8, y1, u + 0.8, y0 + 5, u + w / 2, y0, u + w - 0.8, y0 + 5, u + w - 0.8, y1], j[2] < 0.5 ? pal.wood : pal.woodL, 1.3);
   }
   // iron thorns between the stakes, every other one long, hooked towards the middle (the Thorn Wright's: js/sim/courtGuard.js)
-  if (thorns) for (let i = 0; i <= n; i++) {
+  if (thorns === true) for (let i = 0; i <= n; i++) {
     if (Math.min(i, n - i) < gone || Math.min(i, n - i) > laid) continue;
     const u = u0 + i * w, l = i % 2 ? 21 : 14, b = i * 2 < n ? 5 : -5;
     inkPoly(ctx, [u - 3.2, v0 + 5, u - 2 - b * 0.35, -l * 0.45, u + b, -l, u + 2 + b * 0.15, -l * 0.4, u + 3.2, v0 + 5], '#37323f', 1.3);
@@ -325,6 +327,16 @@ export function drawTimberPatch(ctx, castle, seg, k, stone = 0, thorns = false) 
   if (k >= 1) beams(u0 + q, end - q);
   else { beams(u0 + q, u0 + p); beams(end - p, end - q); }
   ctx.restore();
+  if (thorns !== 'hedge') return;
+  // (a Gardener's: js/sim/rings.js) a hedge on both faces instead of the stakes, the deck between them
+  const N = Math.max(3, Math.round((end - u0) / 11)), step = (end - u0) / N, at = [];
+  for (const v of [v0 - 1, v1 + 1]) for (let i = 0; i < N; i++) {
+    const e = Math.min(i, N - 1 - i) / N * 2, u = u0 + (i + 0.5) * step, g = Math.min(1, (k - e * 0.7) / 0.3);
+    if (g <= 0 || e < stone) continue;
+    at.push([m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5], i, g]);
+  }
+  at.sort((a, b) => a[1] - b[1]);
+  for (const [x, y, i, g] of at) drawBush(ctx, x, y + 5, i, 0.3 + g * 0.7);
 }
 
 /**

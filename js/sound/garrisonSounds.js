@@ -54,6 +54,12 @@ const SOUND_OF = {
     also(o, t, r, g) { sistrum(o, t, r, { n: 3, dur: 0.18, gain: g * 0.4 }); },
     glad(o, t, r, c, n, dur, g) { sistrum(o, t, r, { n: Math.round(dur * 14), dur: dur * 1.2, gain: g * 2.4 }); if (c) choir(o, t, c, { from: 1, dur: Math.min(5.5, dur + 1.5), gain: g * 3, rate: 0.9, att: 0.6, rel: 1.4 }); },
   },
+  Grove: { // a wooden horn and plucked strings, hollow logs for drums; leaves and light voices for hands
+    slow: 1.02, drum: 0.88,
+    play(o, t, r, f, dur, g, low) { blow(o, t, r, { f: low ? f : f / 2, dur, gain: g * (low ? 0.3 : 0.4), bright: 0.32, players: 2, formant: 560, att: 0.06, rel: 0.5 }); if (!low) { strum(o, t + 0.02, r, f, 0.4 * g); modal(o, t, wood(f, 0.05, r), g * 0.4); } },
+    also(o, t, r, g) { modal(o, t, wood(r.in(280, 330), 0.06, r), g * 0.5); },
+    glad(o, t, r, c, n, dur, g) { for (let k = 0; k < n * 2; k++) noise(o, t + dur * (k + r()) / (n * 2), r, { dur: 0.2, gain: g * 0.7, f0: r.in(2000, 2800), f1: r.in(3000, 4200), q: 0.7, att: 0.06 }); if (c) cheer(o, t, r, c, { n: Math.round(n * 0.7), dur, gain: g * 0.8, lo: 1.06, hi: 1.3 }); },
+  },
   Drowned: { // one low horn, thin bells over it, and nobody cheers: blades on shields, and a cold choir
     slow: 1.05, drum: 0.9,
     play(o, t, r, f, dur, g, low) { blow(o, t, r, { f: low ? f : f / 2, dur, gain: g * (low ? 0.34 : 0.42), bright: 0.5, players: 2, formant: 620, rel: 0.6 }); if (!low) modal(o, t, [[f * 2, 0.5, 0.5], [f * 4.02, 0.3, 0.26], [f * 5.4, 0.14, 0.14]], g * 0.55); },
@@ -228,7 +234,28 @@ const DROWNED = {
   commanderDownDrowned: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.4); under(o, 0.1, 'commanderDown', r, i, 1.1); if (c) woman(o, 0, c, 'fall', 0.86, 0.75); for (const [k, f] of [D5, A4, F4, D4].entries()) toll(o, 0.6 + k * 0.3, f, 0.16, 0.9); return o; } },
 };
 
-const SIDES = { ork: ORK, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB, drowned: DROWNED };
+const rustle = (o, t, r, g = 0.4) => { for (let k = 0; k < 3; k++) noise(o, t + k * 0.09, r, { dur: 0.2, gain: g, f0: r.in(1900, 2600), f1: r.in(2900, 3900), q: 0.6, att: 0.06 }); };
+const log = (o, t, r, f, g = 0.8) => modal(o, t, wood(f * r.in(0.96, 1.04), 0.05, r), g);
+const GROVE = {
+  ...tunes('Grove'),
+  recruit_grove_guard: recruit(1.4, (o, r, i, c) => { log(o, 0, r, 210); rustle(o, 0.04, r, 0.35); hits(o, r, 0); cry(o, 0.22, r, c, `man/${['yes1', 'hup3', 'yesconfirm2', 'hup1'][i]}`, 1.1, 0.34); }),
+  recruit_grove_archer: recruit(1.4, (o, r, i, c) => { under(o, 0, 'recruitBow', r, i, 0.9); rustle(o, 0, r, 0.2); if (c) woman(o, 0.24, c, `strike${1 + i % 4}`, 1.12, 0.22); }),
+  recruit_grove_twigling: recruit(1.1, (o, r) => { for (let k = 0; k < 7; k++) log(o, k * r.in(0.05, 0.08), r, r.in(420, 900), 0.7 - k * 0.05); creak(o, 0.3, r, { dur: 0.35, rate: [60, 130], modes: [620, 1250], gain: 0.45, d: 0.008 }); }),
+  recruit_grove_fox: recruit(1.6, (o, r, i, c) => { const p = r.in(0.95, 1.08); for (const t of [0, 0.2]) voice(o, t, r, { dur: 0.16, pitch: [[0, 480 * p], [0.3, 700 * p], [1, 420 * p]], formants: [[900, 1, 4], [1900, 0.7, 5], [3200, 0.3, 7]], rough: 0.65, breath: 0.4, att: 0.01, rel: 0.06, gain: 0.55 }); for (let k = 0; k < 4; k++) thump(o, 0.42 + k * 0.1, { f0: 170, f1: 90, dur: 0.07, gain: 0.5 }); cry(o, 0.5, r, c, `man/${['hup2', 'yes2', 'hup1', 'yesconfirm1'][i]}`, 1.14, 0.28); }),
+  recruit_grove_owl: recruit(1.6, (o, r, i) => { under(o, 0, 'owlWing', r, i % 3, 1.2); }),
+  recruit_grove_birch: recruit(2.4, (o, r) => { creak(o, 0, r, { dur: 1.3, rate: [10, 34], modes: [120, 260, 480], gain: 0.9, d: 0.026 }); for (const t of [0.5, 1.2]) thump(o, t, { f0: 96, f1: 38, dur: 0.45, gain: 1.1, drive: 2.2 }); rustle(o, 0.3, r, 0.35); rustle(o, 1.25, r, 0.3); }, { lvl: -20, lp: 6000 }),
+  recruit_grove_gardener: recruit(1.5, (o, r, i, c) => { for (const t of [0, 0.22]) { modal(o, t, metal(r.in(1050, 1180), 0.05, r), 0.3); noise(o, t, r, { dur: 0.16, gain: 0.5, f0: 900, f1: 500, q: 0.7 }); } if (c) woman(o, 0.42, c, `strike${1 + i % 4}`, 1.0, 0.22); }),
+  fallOursGrove: loss(6, 1.6, (o, r, i, c) => { cry(o, 0, r, c, `man/${['hit4', 'hit1', 'crit1', 'hit5', 'surprised1', 'death3'][i]}`, r.in(1.08, 1.18), 0.44, 0.9); body(o, r, 0.12, 0.9); rustle(o, 0.2, r, 0.2); }),
+  fallOursGobGrove: loss(4, 1, (o, r, i) => { under(o, 0, 'fallTwig', r, i, 1.5); }, { lvl: -25 }),
+  fallOursHorseGrove: loss(4, 1.9, (o, r, i) => { under(o, 0, i % 2 ? 'fallOwl' : 'fallFox', r, i >> 1, 1.4); }, { lvl: -21 }),
+  fallOursBigGrove: loss(2, 3.2, (o, r) => { creak(o, 0, r, { dur: 0.9, rate: [16, 90], modes: [150, 330, 700], gain: 1.1, d: 0.02 }); log(o, 0.55, r, 190, 1.2); thump(o, 0.95, { f0: 96, f1: 34, dur: 0.8, gain: 1.3, drive: 2.6 }); rustle(o, 0.95, r, 0.7); debris(o, 1, r, { dur: 1.2, n: 18, lo: 300, hi: 1200, gain: 0.35 }); }, { lvl: -17, lp: 5200 }),
+  // the Keeper of Rings: a birch staff with a blade, and an old voice
+  clangHeroGrove: { n: 8, lvl: -25, lp: 7500, make(r, i, c) { const o = buf(0.9); under(o, 0, 'clangHero', r, i, 0.6); log(o, 0, r, 300 + (i % 4) * 36, 0.8); if (c) real(o, 0, c, `sword${[2, 5, 8, 10, 12, 14, 16, 18][i]}`, r.in(0.95, 1.08), 0.24); return o; } },
+  commanderHurtGrove: { n: 4, lvl: -20, lp: 7500, make(r, i, c) { const o = buf(0.9); under(o, 0, 'commanderHurt', r, i, 1); log(o, 0, r, 260, 0.5); if (c) woman(o, 0.02, c, `hurt${i + 1}`, 0.82, 0.42); return o; } },
+  commanderDownGrove: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.4); under(o, 0.1, 'commanderDown', r, i, 1.1); if (c) woman(o, 0, c, 'fall', 0.8, 0.75); creak(o, 0.2, r, { dur: 1.2, rate: [16, 60], modes: [150, 320, 610], gain: 0.7, d: 0.02 }); for (const [k, f] of [A4, F4, D4, A3].entries()) strum(o, 0.6 + k * 0.26, r, f, 0.5); rustle(o, 1.6, r, 0.3); return o; } },
+};
+
+const SIDES = { ork: ORK, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB, drowned: DROWNED, grove: GROVE };
 /** Jobs that render what one side has of its own; as bankJobs(). */
 export function sideJobs(side, clips = null) {
   useRecordings(clips);

@@ -15,6 +15,7 @@ import { DWARF_PERSONAS } from './dwarfDirectors.js';
 import { TOMB_PERSONAS } from './tombDirectors.js';
 import { standsOff } from './sim/state.js';
 import { DROWNED_PERSONAS } from './drownedDirectors.js';
+import { GROVE_PERSONAS } from './groveDirectors.js';
 
 const IRONMAW_SURGES = [
   { id: 'ironmaw_1', name: 'Iron Vanguard',     at: 36,  tier: 1 },
@@ -50,7 +51,7 @@ export function createSiegeDirector(g) {
     ? gateSides[Math.floor(rand() * gateSides.length)]
     : allSides[0];
 
-  const makePersona = ORK_PERSONAS[g.directorId] || UNDEAD_PERSONAS[g.directorId] || LILY_PERSONAS[g.directorId] || DWARF_PERSONAS[g.directorId] || TOMB_PERSONAS[g.directorId] || DROWNED_PERSONAS[g.directorId] || null;
+  const makePersona = ORK_PERSONAS[g.directorId] || UNDEAD_PERSONAS[g.directorId] || LILY_PERSONAS[g.directorId] || DWARF_PERSONAS[g.directorId] || TOMB_PERSONAS[g.directorId] || DROWNED_PERSONAS[g.directorId] || GROVE_PERSONAS[g.directorId] || null;
   let persona = null;
   const surgeTemplates = () => (persona ? persona.surges : isVesper ? VESPER_SURGES : IRONMAW_SURGES);
 

@@ -15,7 +15,7 @@ import { getSegment, setFacing } from './state.js';
 import {
   hasGridLOS, findGridPath, findEnginePath, findEnginePathAvoiding, findInvaderPath, CELL, COLS, ROWS,
 } from './nav.js';
-import { bodyRadius } from '../config.js';
+import { bodyRadius, bodyHeight, MAN_HEIGHT } from '../config.js';
 import { crowdField, downField, openWay, CLASS_R } from './crowd.js';
 import { flowToward, sizeClass } from './flow.js';
 
@@ -566,7 +566,7 @@ function updateEngineDirFromDelta(g, s, dx, dy, dt) {
   }
 }
 
-export const ENGINE_RADIUS = { ladder: 18, ram: 28, tower: 34, cannon: 24, hourglass: 28, anchor: 26 };
+export const ENGINE_RADIUS = { ladder: 18, ram: 28, tower: 34, cannon: 24, hourglass: 28, anchor: 26, root: 26 };
 
 export function engineAdvance(g, s, targetPt, dt) {
   const px = s.x;
@@ -1126,6 +1126,7 @@ export function stepDescent(g, inv, dt) {
 const CONTACT_GAP = 1;   // px of air between a body and the stone at the contact line
 const STRIKE_GAP = 4;    // the least any melee unit reaches past its own body (a goblin's knife)
 const NOMINAL_R = 8;     // a front-row body, as the second row sees it
+const REACH_SPARE = 2;   // ... and one keeping back at the length of its weapon stays this much inside it
 const FIST_R = 8;        // a melee range runs centre to centre: the target's half of it
 
 /**
@@ -1159,9 +1160,18 @@ function wallCollisionContact(g, seg) {
   return c;
 }
 
-/** The depth at which `u` stands with its body against the stone: the front row's line. */
+/**
+ * How far `u` keeps back from this wall: at a south one, a tall attacker uses the length of its weapon and stands off
+ * by what it is above a man, so as not to hide those on the wall-walk.
+ */
+function keepsBack(seg, u) {
+  const more = seg.approachDir === 'up' ? bodyHeight(u) - MAN_HEIGHT : 0;
+  return more > 0 ? clamp(wallStrikeReach(seg, u) - REACH_SPARE - wallFaceOffset(seg) - bodyRadius(u) - CONTACT_GAP, 0, more) : 0;
+}
+
+/** The depth at which `u` stands with its body against the stone (or as near as it goes: keepsBack): the front row's line. */
 export function wallContactDepth(g, seg, u) {
-  return Math.max(wallCollisionContact(g, seg), wallFaceOffset(seg) + bodyRadius(u) + CONTACT_GAP);
+  return Math.max(wallCollisionContact(g, seg), wallFaceOffset(seg) + bodyRadius(u) + CONTACT_GAP + keepsBack(seg, u));
 }
 
 /** The second row's line for `u`: one front-row body further out than the contact line. */
@@ -1517,6 +1527,7 @@ export function crowdMayPlace(g, a, nx, ny) {
     if (anc.kind === 'seg') {
       const seg = getSegment(g, anc.segId);
       if (seg && (wallFaceDist(g, seg, nx, ny) > wallStrikeReach(seg, a) + 2.5 || dist(nx, ny, anc.standX, anc.standY) > 30)) return false;
+      if (seg && keepsBack(seg, a) && wallFaceDist(g, seg, nx, ny) < Math.min(wallContactDepth(g, seg, a) - 1, wallFaceDist(g, seg, a.x, a.y))) return false; // (nor shoved in from where it keeps back)
     }
   }
   return true;

@@ -22,7 +22,7 @@ import { WARLORD_FACE } from './hudThemes.js';
 import { matchLog } from './matchLog.js';
 import { createResScale, RES_LEVELS } from './resScale.js';
 import {
-  FIXED_DT, MAX_FRAME_DT, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, DROWNED_SIEGE,
+  FIXED_DT, MAX_FRAME_DT, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, DROWNED_SIEGE, GROVE_SIEGE,
   DIFFICULTIES, DIRECTORS, FINAL_WAVE_SECONDS, getDifficulty, getDirector, BATTLE_RULES, RANGED_CUTS, BODY_GAP_RANGE, realSeconds,
   GAME_SPEEDS, GARRISONS, garrisonOf,
 } from './config.js';
@@ -182,12 +182,13 @@ const ARMIES = {
   },
   grove: {
     types: GROVE_TYPES,
-    note: 'Your castle was built where a forest stood, and the forest wants its place back. Half of this army is the wood itself. Lady Rowan has not come for you yet, so you will not meet them in battle.',
+    note: 'Your castle was built where a forest stood, and the forest wants its place back. Half of this army is the wood itself: it grows up your walls, and in your courtyard.',
     engines: [
-      engineCard('Mother Root', 'An old tree in a cart. Its root goes under the field and climbs your wall, and the army walks up it.', 'Only the Walking Wood has one'),
-      engineCard('Sapling Ladder', 'Two young trees, still in leaf. Their shoots curl round the stone.', 'Same size as every other ladder'),
-      engineCard('Hollow Oak', 'A hollow stump that walks on its roots. Its rings are the deck.', 'Same size as every other tower'),
-      engineCard('Acorn Ram', 'Giant leaves for a roof. Its log ends in an acorn as big as a barrel.', 'Same size as every other ram'),
+      engineCard('Moving Wood', 'Old Yew\'s. An army stands in it, and it walks to your wall while your Commander is not on that wall. There it takes root, and they go up.', `Two roots, ${SIEGE.wood.capacity} climbers on each · as strong as many are in it · oil does it double harm`, { hp: `${SIEGE.wood.each} a man`, bounty: SIEGE.wood.bounty }),
+      engineCard('Mother Root', 'An old tree in a cart. It stands far off; its root goes under the field and climbs your wall, and they walk up it. Cut the root by hand from the wall, or break the tree with bows.', `${SIEGE.root.capacity} climbers at once · cut, starts again in ${SIEGE.root.again}s · -${Math.round(SIEGE.root.arrowResist * 100)}% arrow resist`, SIEGE.root),
+      engineCard('Sapling Ladder', 'Two young trees, still in leaf. Their shoots curl round the stone.', `2 Leaf Guard carriers · ${GROVE_SIEGE.ladder.capacity} climbers at once`, GROVE_SIEGE.ladder),
+      engineCard('Hollow Oak', 'A hollow stump that walks on its roots. Its rings are the deck.', `-${Math.round(GROVE_SIEGE.tower.arrowResist * 100)}% arrow resist · Leaf Guards`, GROVE_SIEGE.tower),
+      engineCard('Acorn Ram', 'Giant leaves for a roof. Its log ends in an acorn as big as a barrel.', `${GROVE_SIEGE.ram.segDmg} wall dmg`, GROVE_SIEGE.ram),
     ],
   },
   noon: {
@@ -233,10 +234,10 @@ const CODEX_TABS = [
   { id: 'dwarf', label: 'Grudge Hold' },
   { id: 'tomb', label: 'Patient Dynasty' },
   { id: 'drowned', label: 'Black Court' },
+  { id: 'grove', label: 'Walking Wood' },
   { group: 'Not marching yet' },
   { id: 'rat', label: 'Undercity' },
   { id: 'sunless', label: 'Sunless' },
-  { id: 'grove', label: 'Walking Wood' },
   { id: 'noon', label: 'Long Noon' },
   { id: 'pit', label: 'Brimstone Host' },
   { id: 'lantern', label: 'Thousand Lanterns' },
@@ -275,7 +276,7 @@ function renderCodexTab(tabId) {
       title.innerHTML = `<span>[${c.hotkey}] ${c.name}</span><span class="codex-badge">${c.cost}g</span>`;
       const stats = document.createElement('div');
       stats.className = 'codex-stats';
-      stats.innerHTML = figures(`HP ${c.hp} · DMG ${c.dmg} · RNG ${c.ranged ? `${c.range}px` : 'Melee'} · ${c.atkDur.toFixed(2)}s`);
+      stats.innerHTML = figures(`HP ${c.hp} · DMG ${c.dmg} · RNG ${c.ranged || c.fly?.follows ? `${c.range}px` : 'Melee'} · ${c.atkDur.toFixed(2)}s`);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = c.blurb;
@@ -540,6 +541,7 @@ const ENGINES_OF = {
   dwarf: ARMIES.dwarf.engines.map((e) => e.name),
   tomb: ARMIES.tomb.engines.map((e) => e.name),
   drowned: ARMIES.drowned.engines.map((e) => e.name),
+  grove: ARMIES.grove.engines.map((e) => e.name),
 };
 
 // a few notes of whoever is picked
@@ -552,6 +554,7 @@ function buildWarRoom() {
   armies.dwarf = { cannon: ENGINES_OF.dwarf[0], ladder: ENGINES_OF.dwarf[1], tower: ENGINES_OF.dwarf[2], ram: ENGINES_OF.dwarf[3] };
   armies.tomb = { hourglass: ENGINES_OF.tomb[0], ramp: ENGINES_OF.tomb[1], ladder: ENGINES_OF.tomb[2], tower: ENGINES_OF.tomb[3], ram: ENGINES_OF.tomb[4] };
   armies.drowned = { anchor: ENGINES_OF.drowned[0], ladder: ENGINES_OF.drowned[1], tower: ENGINES_OF.drowned[2], ram: ENGINES_OF.drowned[3] };
+  armies.grove = { wood: ENGINES_OF.grove[0], root: ENGINES_OF.grove[1], ladder: ENGINES_OF.grove[2], tower: ENGINES_OF.grove[3], ram: ENGINES_OF.grove[4] };
   armies.lily = { ladder: ENGINES_OF.lily[0], tower: ENGINES_OF.lily[1], ram: ENGINES_OF.lily[2] };
   const picked = (select) => (id) => { select(id); audio.unlock(); audio.uiClick(); };
   const heard = (select, who) => (id) => { picked(select)(id); audio.motif(who(id)); };

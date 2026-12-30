@@ -107,7 +107,7 @@ h3 { font-size: 2rem; }
 .card-name { display: block; font-size: 1.7rem; font-weight: 600; line-height: 1.15; white-space: nowrap; }
 .card-sub { display: block; font-size: 1.3rem; line-height: 1.2; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.race-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.race-row { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
 .race-name { float: right; color: var(--gold); }
 .race-btn { display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .6rem 0; font-size: 1.45rem; font-weight: 600; white-space: nowrap; color: var(--soft); background: var(--raised); transition: background-color .08s; }
 .race-btn:hover { background: var(--raised-2); color: var(--text); }
@@ -645,6 +645,12 @@ h3 { font-size: 2rem; }
 #hud [data-race='grove'] .lord-face { width: 3.9rem; height: 4.2rem; background: #54708a; }
 [data-race='grove'] .lord-face canvas { height: 100%; object-fit: cover; }
 [data-race='grove'] .tool-btn { border-radius: .7rem 0 .7rem 0; }
+/* ... and in the castle's blue when it is the player's */
+#hud :not(.hud-foe)[data-race='grove'] { --hud-accent: #ffd76e; --groove: #0f1829; --bark-bg: #1c2a45; --soft: #bccae4; --card: #263a5e; --card-ready: #2f5490; --card-hover: #3f6cb2; }
+#hud :not(.hud-foe)[data-race='grove'] .lord-face { background: #7f9fd0; }
+[data-race='grove'] .plan-wall { fill: #35496d; }
+[data-race='grove'] .plan-tower { fill: #4a6290; }
+[data-race='grove'] .plan-keep { fill: #f2ecde; }
 
 /* the Long Noon: pale warm stone, so dark letters on it; what covers it for a moment, and the cards, are dark */
 #hud [data-race='noon'] { --hud-accent: #a02f18; --groove: #6b5338; --bark-bg: #5b2116; --soft: #5a4630; --bad: #c8321a; --card: #6f5136; --card-ready: #9c3f28; --card-hover: #bb5236; --good: #2f8f5f; --worn: #d18a12; color: #24170d; }

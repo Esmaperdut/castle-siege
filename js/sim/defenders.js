@@ -2,6 +2,7 @@
 // Garrison stationing, dual-layer A* marching, target acquisition, combat,
 // boiling oil, and Castle Mason repairs.
 
+import { hedgeBefore } from './grove.js';
 import { joinGaps, asItStands } from './collapse.js';
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
@@ -19,6 +20,7 @@ import { bodyGap } from './bodies.js';
 import { driveThrough } from './tomb.js';
 import { haul } from './captives.js';
 import { tickDrake, tickDragon, onTheWay } from './courtGuard.js';
+import { askOut, birchHas, flankMul, gated, goesRound, tickBirch, tickOwl } from './rings.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
 import { STAND_IN, isHost } from '../garrisons.js';
 import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
@@ -565,7 +567,8 @@ export function assignZoneThreats(g) {
   const zoneDefs = new Map();
   for (const d of g.defenders) {
     if (d.state === 'death' || d.remove) continue;
-    if (!isZoneCombatUnit(d.cfg) || d.layer === 2 || d.scale || onTheWay(d)) continue; // (in the air, on the face of a wall, or running to it)
+    if (!isZoneCombatUnit(d.cfg) || d.layer === 2 || d.scale || onTheWay(d) || d.gate) continue; // (in the air, on the face of a wall, or running to it; or a gap is its own)
+    if (d.cfg.flanks && goesRound(g, d)) continue;
     const cutOff = cutOffYard(g, d);
     if (cutOff) d.zoneId = cutOff.id;
     const zone = cutOff || syncDefenderZone(g, d);
@@ -592,6 +595,7 @@ export function assignZoneThreats(g) {
       if (inv.layer !== Z.layer) continue;
       if (Z.layer === 0) {
         if (!isReachableGroundInvader(g, inv.x, inv.y)) continue;
+        if (birchHas(g, inv)) continue;
         if (Z.split && !isPointInZone(g.castle, Z, inv.x, inv.y, 24, g.breached)) continue;
       } else if (!isPointInZone(g.castle, Z, inv.x, inv.y, 12)) {
         continue;
@@ -837,14 +841,14 @@ export function tryStation(g, typeKey) {
     return false;
   }
 
-  const isMason = !!cfg.repair;
+  const isMason = !!cfg.repair, flies = !!cfg.fly?.follows; // (over the Commander: it needs no post)
   const zoneMode = !cfg.ranged;
   const homeDoor = nearestLiveKeep(g, c.x, c.y).def.door;
   // a mason works the whole castle, or, where the ground is split into courtyards, the
   // commander's courtyard (from a wall, the one that wall guards, whichever side he stands on)
   const splitGround = hasSplitGround(g.castle);
   const masonNear = splitGround || c.layer === 0;
-  const zone = !zoneMode
+  const zone = !zoneMode || flies
     ? null
     : cfg.yard && c.layer === 1
       ? groundZoneBelow(g.castle, getZoneAt(g.castle, c.x, c.y, 1, c.zoneId)) || getZoneAt(g.castle, homeDoor.x, homeDoor.y, 0)
@@ -865,7 +869,7 @@ export function tryStation(g, typeKey) {
       if (n >= Math.max(2, Math.floor(area / g.__exp.areaPer))) { toast(g, 'NO ROOM', 'This stretch is fully manned', '#e8735c'); return false; }
     }
   }
-  const spot = zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY, null, typeKey)
+  const spot = flies ? { x: c.x, y: c.y } : zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY, null, typeKey)
     : findPostSpot(g, c.x, c.y, c.layer, getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId), typeKey);
   if (!spot) {
     toast(g, 'NO ROOM TO STAND', 'Every post where the commander stands is taken', '#e8735c');
@@ -874,7 +878,7 @@ export function tryStation(g, typeKey) {
   }
   const x = spot.x;
   const y = spot.y;
-  const layer = zone ? zone.layer : c.layer;
+  const layer = flies ? 2 : zone ? zone.layer : c.layer;
 
   g.gold -= cfg.cost;
   let postId = null;
@@ -885,11 +889,11 @@ export function tryStation(g, typeKey) {
   }
 
   // muster at the living hold whose door is closest (by marching path) to the new post
-  const muster = musterDoor(g, x, y, layer);
+  const muster = musterDoor(g, x, y, flies ? c.layer : layer);
   const door = muster.door;
   const d = {
     id: nid(g), type: typeKey, cfg,
-    x: door.x, y: door.y, layer: door.layer,
+    x: door.x, y: door.y, layer: flies ? 2 : door.layer,
     postX: x, postY: y, postLayer: layer,
     zoneId: zone ? zone.id : null,
     zoneTarget: null, zoneTargetKey: null,
@@ -898,7 +902,7 @@ export function tryStation(g, typeKey) {
     hp: cfg.hp, maxHp: cfg.hp,
     flash: 0, buffed: false, buffRate: 1,
     deathT: 0, remove: false,
-    route: muster.route || findDefenderPath(g, door.x, door.y, door.layer, x, y, layer),
+    route: flies ? [] : muster.route || findDefenderPath(g, door.x, door.y, door.layer, x, y, layer),
     routeNavVer: g.nav ? g.nav.version : 0,
     oilCd: cfg.oil ? cfg.oil.cd * 0.6 : 0,
     targetId: null, onTower: false, rangeMult: 1, postId,
@@ -910,7 +914,7 @@ export function tryStation(g, typeKey) {
   }
   registerDefender(g, d);
   g.stats.stationed++;
-  g.lastStationPreview = zoneMode
+  g.lastStationPreview = flies ? null : zoneMode
     ? { isZone: true, zoneId: zone.id, fullCastle: isMason && !splitGround, x, y, layer, type: typeKey, t: 1.8, max: 1.8 }
     : { isZone: false, x, y, layer, type: typeKey, t: 1.4, max: 1.4 };
 
@@ -1293,6 +1297,10 @@ function acquireTarget(g, d, range) {
     if (cfg.ranged && inv.cfg && inv.cfg.ethereal && (cfg.proj === 'arrow' || cfg.proj === 'gravearrow' || cfg.proj === 'bolt')) {
       bonus -= 140; // (they pass through a Shroud Reaper: anybody else first)
     }
+    if (g.hedges.length && cfg.ranged && hedgeBefore(g, d.x, d.y, inv)) bonus -= 140; // (behind a hedge: anybody else first)
+    if (cfg.ranged && inv.cfg.grows) bonus -= 260; // (a sapling is for axes)
+    if (cfg.ranged && inv.cfg.leads) bonus += 120; // (the White Stag: where it goes, all of them go)
+    if (cfg.ranged && inv.seed) bonus += 90; // (an owl that has not dropped its acorn yet)
     if (cfg.ranged && inv.layer === 1 && !inv.climbing) bonus += 84; // (over the top: as pressing as when he was on the ladder)
     if (cfg.ranged && inv._rite) bonus += 130; // (an Embalmer at his rite: there is no undoing it once it is done)
     if (cfg.pierce && cfg.pierce[inv.type]) bonus += 30;
@@ -1326,7 +1334,8 @@ function acquireTarget(g, d, range) {
       if (s.kind === 'ladder' && s.state === 'docked') bonus += 75;
       else if (s.kind === 'tower' && s.state === 'docked') bonus += 55;
     }
-    if (cfg.ranged && s.kind === 'anchor' && s.state === 'attack') bonus += 110; // (it is at your wall)
+    if (cfg.ranged && (s.kind === 'anchor' || s.kind === 'root') && s.state === 'attack') bonus += s.kind === 'root' ? 40 : 110; // (it is at your wall)
+    if (cfg.ranged && s.kind === 'wood') bonus += s.state === 'approach' ? 60 : -60; // (before it gets there; after that, those who come out of it)
     if (s.kind === 'chain') bonus += 110;
     if (cfg.pierce && cfg.pierce[s.kind]) bonus += 70;
     if (cfg.antiSiege && (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower')) bonus += 52;
@@ -1346,11 +1355,11 @@ function rangeDecayMul(cfg, distPx, effRange) {
   return lerp(1, rd.minMul, t);
 }
 
-function defenderStrike(g, d, target, range) {
+export function defenderStrike(g, d, target, range) {
   const cfg = d.cfg;
   if (cfg.ranged) {
     const shotDist = dist(d.x, d.y, target.x, target.y);
-    const shotDmg = cfg.dmg * (cfg.antiEngine && target.kind === 'siege' ? cfg.antiEngine : 1) * rangeDecayMul(cfg, shotDist, range)
+    const shotDmg = cfg.dmg * (d.might || 1) * (cfg.antiEngine && target.kind === 'siege' ? cfg.antiEngine : 1) * rangeDecayMul(cfg, shotDist, range)
       * (g.rules && g.rules.rangedCut && /^(arrow|gravearrow|tombarrow|bolt)$/.test(cfg.proj) ? 1 - g.rules.rangedCut : 1);
     fireProjectile(g, d, { x: target.x, y: target.y, entity: target.ref, kind: target.kind }, cfg.proj, shotDmg, {
       faction: 'defender',
@@ -1371,11 +1380,12 @@ function defenderStrike(g, d, target, range) {
       victims.push({ ref: inv, kind: 'unit' });
     });
   }
-  const mob = mobMul(g, d) * gallopMul(d);
+  const mob = mobMul(g, d) * gallopMul(d) * (d.might || 1);
   let dealt = 0;
   for (const v of victims) {
     let dmg = cfg.dmg * mob;
     if (cfg.antiSiege && v.kind === 'siege' && (v.ref.kind === 'ram' || onWallTop(v.ref))) dmg *= cfg.antiSiege;
+    if (cfg.flanks && v.kind === 'unit') dmg *= flankMul(d, v.ref);
     const hp = v.ref.hp;
     applyDamage(g, v, dmg, d.type, !!d.buffed);
     dealt += Math.max(0, hp - Math.max(0, v.ref.hp));
@@ -1421,7 +1431,7 @@ function workClear(g, key, near) {
 }
 /** Can a mason work on `seg`? No enemy in or about an open breach (unless the Commander holds it), nor on his side of the wall. */
 function safeWork(g, seg) {
-  const open = g.breached.has(seg.id) && !holdsGap(g, seg);
+  const open = g.breached.has(seg.id) && !holdsGap(g, seg) && !gated(g, seg);
   const p = innerFacePoint(seg), yard = courtSide(g, seg.entryPoint.x, seg.entryPoint.y);
   return workClear(g, seg.id, (u, begun) => {
     // (a south wall's face hangs below it: those at its foot stand further out)
@@ -1617,7 +1627,7 @@ function countWorkingMasons(g, targetId) {
 
 function consumeRepairStep(g, bucketKey, baseAmt, d, targetId) {
   const n = countWorkingMasons(g, targetId);
-  const repMul = d.repairMul || 1;
+  const repMul = (d.repairMul || 1) * (d.might || 1);
   const effAmt = baseAmt * repMul;
   const rawStep = effAmt * (masonTeamMultiplier(n) / n);
   if (!g.repairBuckets) g.repairBuckets = {};
@@ -1639,6 +1649,12 @@ function consumeRepairStep(g, bucketKey, baseAmt, d, targetId) {
   return grant;
 }
 
+/** Not a plank of timber left in it: it is a wall again. */
+export function madeWhole(g, seg) {
+  delete g.patched[seg.id];
+  if (seg.takes?.tower) g.castle.towers.find((t) => t.id === seg.takes.tower).timber = false;
+}
+
 function doRepair(g, d, seg) {
   const cfg = d.cfg;
   const cur = g.segmentHp[seg.id];
@@ -1656,7 +1672,7 @@ function doRepair(g, d, seg) {
     const inWay = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && inGap(seg, u.x, u.y, 6);
     const him = nextProg >= shut && inWay(g.commander);
     if (him && g.time > (g._asideT || 0)) { g._asideT = g.time + 3; emitPopup(g.fx, g.commander.x, g.commander.y - 40, 'THE MASONS WAIT FOR YOU', '#7dd3fc', 12, { priority: true }); }
-    if (nextProg < shut || him || (seg.inner && g.defenders.some(inWay))) {
+    if (nextProg < shut || him || askOut(g, seg) || (seg.inner && g.defenders.some(inWay))) {
       emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });
       sfxAt(g, np, 'hammerTap');
       return;
@@ -1666,7 +1682,7 @@ function doRepair(g, d, seg) {
     g.rebuildProgress[seg.id] = 0;
     if (g.repairBuckets) delete g.repairBuckets[`${seg.id}:rebuild`];
     g.segmentHp[seg.id] = shut;
-    g.patched[seg.id] = cfg.thorns ? { thorns: cfg.thorns } : true;
+    g.patched[seg.id] = cfg.thorns ? { thorns: cfg.thorns } : cfg.hedge ? { hedge: cfg.hedge } : true;
     g.breached.delete(seg.id);
     if (seg.takes) asItStands(g);
     if (g.castle.whole) joinGaps(g);
@@ -1692,7 +1708,7 @@ function doRepair(g, d, seg) {
     const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
     if (step <= 0.05) return;
     g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + step);
-    if (g.segmentHp[seg.id] >= seg.maxHp && g.patched[seg.id]) { delete g.patched[seg.id]; if (seg.takes?.tower) g.castle.towers.find((t) => t.id === seg.takes.tower).timber = false; }
+    if (g.segmentHp[seg.id] >= seg.maxHp && g.patched[seg.id]) madeWhole(g, seg);
     else if (g.patched[seg.id]?.thorns && g.segmentHp[seg.id] >= seg.maxHp * SCRATCHED) g.patched[seg.id] = true; // (the last thorns come out)
     const gained = Math.round(g.segmentHp[seg.id] - before);
     if (gained <= 0) return;
@@ -1770,6 +1786,8 @@ export function updateDefender(g, d, dt) {
     tickGarrisonHost(g, d, dt);
     if (d.state === 'death') return;
     if (d.cfg.drive && !(d.route && d.route.length && d.route[0].stair) && driveThrough(g, d, dt)) return;
+    if (d.cfg.fly && d.cfg.fly.follows) { tickOwl(g, d, dt); return; }
+    if (d.cfg.gate && tickBirch(g, d, dt)) return;
     if ((d.cfg.climbs && tickDrake(g, d, dt)) || (d.cfg.fly && tickDragon(g, d, dt))) return;
   }
   if (clearOfGate(g, d, dt)) return;
@@ -2008,7 +2026,7 @@ export function updateDefender(g, d, dt) {
     }
 
     const oppRange = zt.uncovered ? Math.min(range, 22) : range;
-    const opp = acquireTarget(g, d, oppRange);
+    const opp = cfg.flanks && zt.kind === 'unit' && !d._held ? null : acquireTarget(g, d, oppRange); // (a Fox Rider stops for nobody on its way round)
     if (opp && (opp.kind !== 'siege' || dist(d.x, d.y, opp.x, opp.y) <= siegeMeleeReach(cfg, opp.ref))) {
       d._combatTargetPt = { x: opp.x, y: opp.y, maxR: opp.kind === 'siege' ? siegeMeleeReach(cfg, opp.ref) : (range + 6) };
       d.targetId = opp.ref.id;

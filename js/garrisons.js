@@ -238,7 +238,49 @@ const COURT = {
   },
 };
 
-const HOSTS = { ork: ORK_DEFENDERS, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB, drowned: COURT };
+// (new, each is worth about two thirds of what he costs; with three golden leaves, well over it: js/sim/rings.js)
+const GROVE = {
+  defender_grove_guard: {
+    name: 'Leaf Guard', short: 'Guard', role: 'Hold the line', cost: 40, like: SHIELD, weight: 1.1,
+    hp: 180, dmg: 13, range: 36, atkDur: 1.05, ranged: false, cleave: 1, arrowResist: 0.35,
+    blurb: 'Your line. The leaf stops 35% of arrow damage, and his spear strikes first. Two leaves from now he is worth two of him.',
+  },
+  defender_grove_archer: {
+    name: 'Far Bow', short: 'Far Bow', role: 'The longest reach', cost: 50, like: BOW, weight: 1,
+    hp: 95, dmg: 14, range: 250, atkDur: 1.3, ranged: true, proj: 'arrow', arrowArc: 0.3,
+    rangeDecay: { fullFrac: 0.25, minMul: 0.82 },
+    blurb: 'No other bowman shoots as far as this one, on either side of the wall. Weak when he is new.',
+  },
+  defender_grove_twigling: {
+    name: 'Twigling', short: 'Twigling', role: 'Cheap, grows fast', cost: 25, like: SHIELD, weight: 0.6,
+    hp: 95, dmg: 10, range: 25, atkDur: 0.9, ranged: false, cleave: 1, marchSpeed: 88, chaseSpeed: 86, quick: 2,
+    blurb: 'A knot of roots that woke up angry. Gets its golden leaves twice as quickly as anybody else.',
+  },
+  defender_grove_fox: {
+    name: 'Fox Rider', short: 'Fox', role: 'Goes round, yard only', cost: 120, like: HALBERD, weight: 2, yard: true,
+    hp: 270, dmg: 30, range: 40, atkDur: 1.1, ranged: false, cleave: 1, marchSpeed: 112, chaseSpeed: 124, flanks: 1.8,
+    blurb: 'Goes round the fight in your yard to those behind it, bowmen first. Hits 1.8x whoever is busy with somebody else. Always stands in the yard.',
+  },
+  defender_grove_owl: {
+    name: 'Owl Rider', short: 'Owl', role: 'Flies with your Commander', cost: 130, like: BOW, weight: 1.6,
+    hp: 180, dmg: 20, range: 150, atkDur: 1.2, ranged: false, fly: { follows: true, high: 52, speed: 300 },
+    blurb: 'Always in the air over your Commander, wherever you go, shooting whoever comes near. So it always grows. Only bows can reach it.',
+  },
+  defender_grove_birch: {
+    name: 'Old Birch', short: 'Birch', role: 'Stands in a gap like a gate', cost: 280, like: HALBERD, weight: 4.5, yard: true,
+    hp: 850, dmg: 54, range: 46, atkDur: 2.1, ranged: false, cleave: 2, antiSiege: 1.6, marchSpeed: 38, chaseSpeed: 38, gate: true,
+    topple: { back: true, len: 100, width: 34, dmg: 70 },
+    blurb: 'Slow. When a wall is down it goes and stands in the gap, and its roots hold whoever comes into it, while a Gardener closes it behind. When it falls, it falls on them. Otherwise it guards the yard.',
+  },
+  defender_grove_gardener: {
+    name: 'Gardener', short: 'Gardener', role: 'Her gaps mend themselves', cost: 140, like: MASON, weight: 0.5,
+    hp: 160, dmg: 7, range: 26, atkDur: 1.2, ranged: false, cleave: 1, hedge: 0.005,
+    marchSpeed: 86, repair: true, repairRange: 130, repairAmount: 11.5, rebuildStep: 35, keepRepairAmount: 8,
+    blurb: 'A gap she closes is a hedge, and it is alive: it mends itself, slowly, with nobody near it, until it is stone again. An ordinary mender otherwise.',
+  },
+};
+
+const HOSTS = { ork: ORK_DEFENDERS, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB, drowned: COURT, grove: GROVE };
 /** The recruits of each army, in the order of the number keys. */
 export const HOST_ORDER = {};
 /** Every one of them, by id. */
@@ -261,5 +303,6 @@ export const STAND_IN = {
   dwarf: { [SHIELD]: 'defender_dwarf_warrior', [BOW]: 'defender_dwarf_gunner', [XBOW]: 'defender_dwarf_gunner', [HALBERD]: 'defender_dwarf_miner', [MASON]: 'defender_dwarf_mason' },
   lily: { [SHIELD]: 'defender_lily_footman', [BOW]: 'defender_lily_bowman', [XBOW]: 'defender_lily_bowman', [HALBERD]: 'defender_lily_knight', [MASON]: 'defender_lily_mason' },
   drowned: { [SHIELD]: 'defender_drowned_blade', [BOW]: 'defender_drowned_spiner', [XBOW]: 'defender_drowned_spiner', [HALBERD]: 'defender_drowned_headsman', [MASON]: 'defender_drowned_wright' },
+  grove: { [SHIELD]: 'defender_grove_guard', [BOW]: 'defender_grove_archer', [XBOW]: 'defender_grove_archer', [HALBERD]: 'defender_grove_guard', [MASON]: 'defender_grove_gardener' },
   tomb: { [SHIELD]: 'defender_tomb_lidbearer', [BOW]: 'defender_tomb_bowman', [XBOW]: 'defender_tomb_bowman', [HALBERD]: 'defender_tomb_mummy', [MASON]: 'defender_tomb_mason' },
 };

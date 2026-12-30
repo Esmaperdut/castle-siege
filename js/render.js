@@ -40,12 +40,18 @@ import { dustAt } from './sim/collapse.js';
 import { drawWake, wakeThings } from './tallowArt.js';
 import { drawCourt, drawMercyPart } from './courtView.js';
 import { mercyAt, GREAT } from './sim/courtGuard.js';
+import { budOf } from './sim/rings.js';
+import { drawLeaves } from './groveGarrisonArt.js';
 import { drawRent, drawTombGround, tombThings, load } from './tombView.js';
 import { TURN } from './sim/hourglass.js';
 import { headsOf } from './sim/invaders.js';
 import { drawHauled } from './captiveView.js';
 import { SLAY } from './sim/captives.js';
 import { anchorThings, anchorPose } from './anchorView.js';
+import { groveThings, rootPose, drawRootUp, drawWood, drawGaze, drawHunt } from './groveView.js';
+import { drawSapling } from './groveArt.js';
+import { GROVE_UNIT_TYPES } from './groveMeta.js';
+import { GROW } from './sim/grove.js';
 import { standsOff } from './sim/state.js';
 import { isHost, artOf } from './garrisons.js';
 import { ARROW_ARC, siegeStrikePoint } from './sim/combat.js';
@@ -277,10 +283,11 @@ function drawUnitBody(ctx, g, u, t) {
     ctx.restore();
   }
 
-  const orkMeta = ORK_UNIT_TYPES[artOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type] || TOMB_UNIT_TYPES[u.type] || DROWNED_UNIT_TYPES[u.type] || (isHost(u.type) && UNIT_TYPES[u.type]) || undefined; // horde units carry their own bar sizes
+  const orkMeta = ORK_UNIT_TYPES[artOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type] || TOMB_UNIT_TYPES[u.type] || DROWNED_UNIT_TYPES[u.type] || GROVE_UNIT_TYPES[u.type] || (isHost(u.type) && UNIT_TYPES[u.type]) || undefined; // horde units carry their own bar sizes
   if (u.ward > 0 && u.state !== 'death') drawLilyBlessing(ctx, u.x, u.y, t + u.id, bodyRadius(u) / 9);
   if (u.hauled) return drawHauled(ctx, u, t, u.type);
-  if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
+  if (u.cfg && u.cfg.grows) drawSapling(ctx, u.x, u.y, clamp(u.growT / GROW, 0, 1), t + u.id, u.state === 'death' ? Math.min(1, u.deathT / 0.5) : 0);
+  else if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
   else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.woken && u.type === 'tomb_mummy' ? 'tomb_mummy_woken' : u.type === 'drowned_sisters' && u.state !== 'death' && headsOf(u) < 3 ? `drowned_sisters_${headsOf(u)}` : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
     state: u.animState || u.state, // walk/idle pose from how it actually moves
     phase: u.phase,
@@ -296,9 +303,9 @@ function drawUnitBody(ctx, g, u, t) {
   if (u.state === 'death') return;
 
   if (u.block) load(ctx, u);
-  if (u.gripT > 0) { // held fast in a Mummy's wrappings
+  if (u.gripT > 0) { // held fast in a Mummy's wrappings, or an Old Birch's roots
     ctx.save();
-    for (const [w, c] of [[3.6, '#17110a'], [2, '#f5eeda']]) {
+    for (const [w, c] of [[3.6, '#17110a'], [2, g.defenderRace === 'grove' ? '#937560' : '#f5eeda']]) {
       ctx.strokeStyle = c; ctx.lineWidth = w;
       ctx.beginPath(); ctx.ellipse(u.x, u.y - 2, bodyRadius(u) + 1, 4.4, 0.12, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.ellipse(u.x, u.y - 6, bodyRadius(u), 4, -0.14, 0, Math.PI * 2); ctx.stroke();
@@ -343,6 +350,10 @@ function drawUnitBody(ctx, g, u, t) {
   }
 
   const isCmd = u.type === 'defender_commander';
+  if (g.defenderRace === 'grove' && !isCmd && u.type.startsWith('defender_')) {
+    const n = u.rings || 0, bud = u.buffed && n < garrisonOf(g).rings.most && g.timeLeft > 0 ? budOf(g, u) : 0;
+    if (n || bud) drawLeaves(ctx, u.x, u.y + orkMeta.barY - 5 - (u.air ? u.air.h - 42 : 0), n, bud, g.time - (u.ringAt ?? -9));
+  }
   const pct = u.hp / u.maxHp;
   if (pct >= 0.999) return;
   const isDefender = u.type && u.type.indexOf('defender_') === 0;
@@ -350,7 +361,7 @@ function drawUnitBody(ctx, g, u, t) {
   const w = orkMeta ? orkMeta.barW : isCmd ? 30 : (isDefender || isKnight ? 20 : 16);
   const h = isCmd ? 4 : (orkMeta && orkMeta.barW >= 28) ? 4.5 : (isDefender || isKnight || (orkMeta && orkMeta.barW >= 18) ? 3.5 : 3);
   const alpha = (!isDefender && pct > 0.85) ? 0.72 : 0.96;
-  const barY = (orkMeta ? orkMeta.barY : (isCmd ? -40 : -34)) - heightOf(u);
+  const barY = (orkMeta ? orkMeta.barY : (isCmd ? -40 : -34)) - (u.type === 'defender_grove_owl' ? heightOf(u) - 42 : heightOf(u)); // (it is painted in the air)
   drawBar(ctx, u.x, u.y + barY, w, h, pct, hpColor(pct), alpha);
   const mercy = !isDefender && !isCmd && u.maxHp <= GREAT && mercyAt(g, u.x, u.y);
   if (mercy) drawMercyPart(ctx, u.x, u.y + barY, w, h, pct, mercy);
@@ -528,6 +539,8 @@ function drawSiegeEntity(ctx, g, s, t) {
     opts.phase = Math.min(1, k);
   } else if (s.kind === 'anchor') {
     if (s.state !== 'destroyed') Object.assign(opts, anchorPose(s, g.time));
+  } else if (s.kind === 'root') {
+    if (s.state !== 'destroyed') Object.assign(opts, rootPose(s));
   } else if (s.kind === 'hourglass') {
     const turn = s.turnT > 0 ? 1 - s.turnT / TURN : 0;
     if (s.state !== 'destroyed') opts.state = s.state === 'approach' ? 'move' : 'idle';
@@ -546,7 +559,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
   // towers stand tall (deck, poles, a raised bridge): keep their bar and squad above all that
-  const barY = s.y - (s.caged ? 76 : s.kind === 'tower' ? 62 : s.kind === 'hourglass' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
+  const barY = s.y - (s.caged ? 76 : s.kind === 'tower' ? 62 : s.kind === 'hourglass' || s.kind === 'root' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
   if (pct < 0.999) drawBar(ctx, s.x, barY, 30, 4, pct, hpColor(pct), 0.95);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
@@ -864,6 +877,7 @@ function collectActiveZoneHighlights(g, uiState) {
         }
         return list;
       }
+      if (cfg.fly && cfg.fly.follows) return list; // (it goes where he goes)
       let zone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
       if (cfg.yard) zone = groundZoneBelow(g.castle, zone) || zone; // (too heavy for the stairs)
       list.push({
@@ -1218,7 +1232,7 @@ export function renderWorld(ctx, g, uiState = null) {
     segmentHp: g.segmentHp,
     breached: g.breached,
     rebuildProgress: g.rebuildProgress,
-    patched: g.patched,
+    patched: g.patched, hedges: !!garrisonOf(g).rings,
     keepHpPct: g.keepHp / g.keepMaxHp,
     keepHit: !!g.keepHit,
   });
@@ -1341,6 +1355,7 @@ export function renderWorld(ctx, g, uiState = null) {
     if (zh.zone.layer === 1) drawZoneOverlay(ctx, g, zh.zone, { ...zh, t });
   }
   for (const u of air) drawLandingMark(ctx, u, t);
+  if (g.faction === 'grove') { drawGaze(ctx, g); drawHunt(ctx, g, t); }
   drawFootMarkers(ctx, g, ground);
   drawFootMarkers(ctx, g, upper);
   const all = towers;
@@ -1348,10 +1363,14 @@ export function renderWorld(ctx, g, uiState = null) {
   for (const e of upper) all.push(e);
   wakeThings(g, all);
   tombThings(g, all);
-  anchorThings(g, all, (c2, x, y, pct) => drawBar(c2, x, y, 26, 4, pct, hpColor(pct), 0.95));
+  const smallBar = (c2, x, y, pct) => drawBar(c2, x, y, 26, 4, pct, hpColor(pct), 0.95);
+  anchorThings(g, all, smallBar);
+  if (g.faction === 'grove') groveThings(g, all, smallBar);
   all.sort(byRenderY);
   for (const e of all) {
     if (e.paint) e.paint(ctx, t);
+    else if (e.root) drawRootUp(ctx, g, e, t, smallBar);
+    else if (e.kind === 'wood') drawWood(ctx, g, e, t, smallBar);
     else if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower' || standsOff(e.kind)) drawSiegeEntity(ctx, g, e, t);
     else drawUnitEntity(ctx, g, e, t);
   }

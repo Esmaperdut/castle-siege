@@ -4,7 +4,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { GROVE_UNIT_TYPES } from './groveMeta.js';
-import { mix, disc, gait, arm, pole, along, taper, wingBeat } from './leanKit.js';
+import { mix, disc, gait, arm, pole, along, taper, wingBeat, steed } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aHatch, aLimb, aSlash, inkCurve, hBoots } = WOODCUT_KIT;
 export const MOSS = '#5f7d31', MOSS_L = '#8dab4c', MOSS_D = '#384a20', GOLD = '#ebb63a', GOLD_L = '#ffe391', GOLD_D = '#b97f28', BIRCH = '#f2ecde', BIRCH_D = '#bfb6a2', BARK = '#6d5343', BARK_L = '#937560', BARK_D = '#44332b', BERRY = '#d03c34';
@@ -29,18 +29,18 @@ export const marks = (ctx, m, w = 1.3) => { for (let i = 0; i < m.length; i += 3
 function shed(ctx, q, list) { if (q <= 0 || q >= 1) return; for (const [x, y, a, h] of list) { ctx.save(); ctx.globalAlpha *= Math.min(1, (1 - q) * 3); leaf(ctx, x + Math.sin(q * 7 + a) * 5, y + q * h, a + q * 4, 6, 2.2, GOLD, 0.9); ctx.restore(); } }
 
 /** Moss jerkin with a skirt of leaves. */
-function jerkin(ctx, stride = 0, lag = 0) {
+export function jerkin(ctx, stride = 0, lag = 0) {
   const t = [-4.6, -16, -3.2, -18, 3.2, -18, 4.8, -16, 3.6, -8, -4, -8]; for (const [x, a, c] of [[-3.4, 2.05, MOSS_L], [3.4, 1.05, MOSS_L], [0, 1.57, GOLD]]) leaf(ctx, x, -9.4, a + stride * 0.12 - lag * 0.05, 8, 2.9, c, 1.1);
   aFill(ctx, t, MOSS, 1.6); aHatch(ctx, t, -1.4, 1.5, 0.4); aFill(ctx, [-4.2, -10.4, 3.9, -10.4, 4, -8.2, -4.3, -8.2], BARK, 1);
 }
 /** Friendly long-eared face. */
-function head(ctx, x, y, hat, back) {
+export function head(ctx, x, y, hat, back) {
   ctx.save(); ctx.translate(x, y); if (back) back();
   aFill(ctx, [-4.4, -2, -2.8, -5.2, 3.6, -5.2, 5, -0.8, 6.3, 1.4, 5, 2.2, 4.4, 4.6, 1.6, 5.8, -1.8, 4.8, -4.4, 2], SKIN, 1.3);
   seg(ctx, 2.9, -1.8, 2.9, 0.1, 1.5, A_INK, 'butt');
   hat(); aFill(ctx, [0.4, 1.8, -1.8, 1.8, -8.6, -3.2, -2, -1.8, 0.6, -0.4], SKIN, 1.1); ctx.restore();
 }
-const hairdo = (ctx, lag, c = HAIR) => { aFill(ctx, [-4.8, 1.6, -5, -3, -2.6, -6.6, 2, -7, 5, -4.4, 1.6, -3.4, -1.6, -1], c, 1.3); };
+export const hairdo = (ctx, lag, c = HAIR) => { aFill(ctx, [-4.8, 1.6, -5, -3, -2.6, -6.6, 2, -7, 5, -4.4, 1.6, -3.4, -1.6, -1], c, 1.3); };
 
 /** Helmet: the cap of a giant acorn, stalk and all. */
 const acornCap = (ctx) => { seg(ctx, -0.4, -8, -2, -12.4, 3.4, A_INK); seg(ctx, -0.4, -8, -2, -12, 1.6, BARK); const c = [-6.4, -1.6, -6, -5, -3, -8.6, 1.4, -9.2, 5, -6.8, 6.4, -3.4, 6.2, -2.4]; aFill(ctx, c, BARK_L, 1.5); for (const [a, b, e, f] of [[-5.4, -4.4, 5, -5.8], [-3.8, -7, 3.6, -7.6], [-2.6, -2, -2, -8.4], [1.6, -2.4, 1.4, -8.8]]) seg(ctx, a, b, e, f, 0.8, A_INK, 'butt'); };
@@ -191,6 +191,109 @@ function lady(ctx, k) {
   ctx.restore();
 }
 
+// ------------------------------------------------------------------ what grows in your courtyard
+function twigs(ctx, list, w, col) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const [q, c] of [[w + 2.6, A_INK], [w, col]]) { ctx.strokeStyle = c; for (const [x0, y0, cx, cy, x1, y1, f = 1] of list) { ctx.lineWidth = q * (c === A_INK ? 1 : f) - (c === A_INK ? w * (1 - f) : 0); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx, cy, x1, y1); ctx.stroke(); } }
+  ctx.restore();
+}
+/** What an owl let fall: 0 an acorn in the paving, 1 a sapling, 2 a young birch that begins to look round. */
+export function sprout(ctx, x, y, stage, time = 0, s = 1, fall = 0) {
+  ctx.save(); ctx.translate(x, y); const R = [13, 19, 27][stage]; flat(ctx, Array.from({ length: 24 }, (_, i) => (i % 2 ? Math.sin((i >> 1) / 12 * TAU) * R * 0.5 * (i % 4 === 1 ? 1 : 0.76) : Math.cos((i >> 1) / 12 * TAU) * R * (i % 4 ? 1 : 0.76))), '#6b4e35');
+  for (let i = 0; i < 7 + stage * 2; i++) { const a = i / (7 + stage * 2) * TAU + 0.3, q = R * 1.05; ctx.save(); ctx.translate(Math.cos(a) * q, Math.sin(a) * q * 0.52); ctx.rotate(a * 1.7); aFill(ctx, [-3.6, -2.4, 3, -3, 3.8, 1.8, -2.6, 2.8], '#cfc3a4', 1.1); ctx.restore(); }
+  ctx.rotate(-1.4 * fall); ctx.scale(s, s);
+  if (stage === 0) { ctx.save(); ctx.translate(0, -5); ctx.rotate(0.35); aFill(ctx, [-5, -2, -4.4, 4, 0, 8.4, 4.4, 4, 5, -2], GOLD, 1.5); aFill(ctx, [-6, -1.6, -5, -6, 0, -8, 5, -6, 6, -1.6], BARK_L, 1.5); seg(ctx, 0, -8, -1, -11, 2, A_INK); seg(ctx, -2, 0, -1.6, 4, 1.4, GOLD_L); ctx.restore(); for (const a of [-2.6, -1.9, -1.2, -0.5]) seg(ctx, Math.cos(a) * 14, -6 + Math.sin(a) * 14, Math.cos(a) * 19, -6 + Math.sin(a) * 19, 2, GOLD_L); }
+  if (stage === 1) { taper(ctx, [0, 2, 1, -6, -1, -14, 1, -22], 3.6, 1.8, BIRCH); for (const [Y, a, l] of [[-8, -0.5, 11], [-12, -2.6, 12], [-17, -0.7, 10], [-20, -2.3, 10], [-21, -1.5, 11]]) leaf(ctx, 0, Y, a + Math.sin(time * 2 + Y) * 0.05, l, 3.6, Y % 2 ? GOLD : MOSS_L, 1.2); }
+  if (stage === 2) { for (const q of [-13, -5, 6, 14]) taper(ctx, [0, -8, q * 0.5, -5, q, -3, q * 1.5, 3], 6, 1.8, BIRCH_D); clump(ctx, -9, -45, 10, GOLD_D, 1); clump(ctx, 10, -46, 10, GOLD_D, 2); taper(ctx, [0, 0, 2, -14, -1, -26, 0, -42], 12, 7, BIRCH); marks(ctx, [-1, -10, 2.4, 2, -17, 2.2, -1, -34, 2], 1.5); for (const e of [-2.4, 3]) { aFill(ctx, [e - 2, -27.4, e + 2, -27, e + 1.4, -24.4, e - 1.6, -24.6], BARK_D, 0.8); blob(ctx, e, -26, 0.9, GOLD_L); } twigs(ctx, [-1, 1].map((e) => [e * 5, -29, e * 13, -27, e * 17, -34]), 2, BIRCH); clump(ctx, 0, -53, 12, GOLD, 0.4); }
+  ctx.restore();
+}
+
+/** A sapling, k 0..1 grown, with the time it has left over it. fall 0..1: cut down. */
+export function drawSapling(ctx, x, y, k, time = 0, fall = 0) {
+  if (k < 0.16) sprout(ctx, x, y, 0, time, 0.8 + k, fall); else if (k < 0.6) sprout(ctx, x, y, 1, time, 0.7 + (k - 0.16) * 1.5, fall); else sprout(ctx, x, y, 2, time, 0.72 + (k - 0.6) * 0.75 + (k > 0.88 ? Math.sin(time * 26) * 0.012 : 0), fall);
+  if (fall) return;
+  const Y = y - [32, 48, 86][k < 0.16 ? 0 : k < 0.6 ? 1 : 2] - k * 6; ctx.beginPath(); ctx.arc(x, Y, 8.4, 0, TAU); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.beginPath(); ctx.moveTo(x, Y); ctx.arc(x, Y, 6.8, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.closePath(); ctx.fillStyle = k > 0.7 && Math.sin(time * 9) > 0 ? '#ff7a4a' : '#d8323c'; ctx.fill(); ctx.beginPath(); ctx.arc(x, Y, 8.4, 0, TAU); ctx.strokeStyle = A_INK; ctx.lineWidth = 1.8; ctx.stroke();
+}
+/** A golden acorn, its cap at (x, y). */
+export function drawAcorn(ctx, x, y, s = 1) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); aFill(ctx, [-5, 0, -4.4, 6, 0, 10.4, 4.4, 6, 5, 0], GOLD, 1.5); seg(ctx, -2, 2, -1.6, 6, 1.4, GOLD_L); aFill(ctx, [-6, 0.4, -5, -4, 0, -6, 5, -4, 6, 0.4], BARK_L, 1.5); ctx.restore(); }
+
+// ------------------------------------------------------------------ Old Yew, and the woods that nobody saw move
+const YEW = '#85503a', YEW_L = '#a96b4c', YEW_D = '#4b2c22', NEEDLE = '#2f4a2c', NEEDLE_L = '#4a6b35';
+const swing = (isAtk, phase) => (isAtk ? (phase < 0.38 ? easeOutCubic(phase / 0.38) : phase < 0.55 ? 1 - easeInCubic((phase - 0.38) / 0.17) * 1.7 : -0.7 * (1 - easeOutCubic(cl((phase - 0.62) / 0.38)))) : 0);
+// OLD YEW: he has not moved. You are nearly sure of it.
+function yew(ctx, k) {
+  const { isAtk, phase, isWalk, time, seed } = k, w = phase * TAU, c = isWalk ? Math.sin(w) : 0, up = swing(isAtk, phase), s1 = Math.sin(time * 1.2 + seed) * 0.05, hi = Math.max(0, up), lo = Math.max(0, -up);
+  const root = (x, s, col) => { const f = x * 1.5 + s * 6, u = Math.max(0, s) * 4; taper(ctx, [x, -20, x * 1.1, -10, f, -8 - u, f + (x < 0 ? -2 : 2), -2 - u], 12, 6, col); for (const e of [-8, -1, 7]) taper(ctx, [f, -4 - u, f + e * 0.6, -3 - u, f + e, -2 - u, f + e * 1.6, 0.4 - u], 4.4, 1.4, col); };
+  const hand = (x, y, a, col) => twigs(ctx, [-0.85, -0.3, 0.25, 0.8].map((e) => [x, y, x + Math.cos(a + e * 1.5) * 7, y + Math.sin(a + e * 1.5) * 7, x + Math.cos(a + e * 0.8) * 13, y + Math.sin(a + e * 0.8) * 13]), 2.2, col);
+  root(-10, -c, YEW_D); root(7, c, YEW);
+  ctx.save(); ctx.translate(lo * 5 - hi * 3, isWalk ? -Math.abs(Math.cos(w)) * 1.6 : 0); ctx.rotate(c * 0.02 - up * 0.06);
+  { const x = 34 + hi * 2 + c * 4, y = -8 - hi * 40; taper(ctx, [14, -44, 28, -46 - hi * 6, 33 + hi * 4, -28 - hi * 22, x, y], 9, 4.4, YEW_D); hand(x, y, 1.4 - hi * 1.6, YEW_D); } // the far arm: he leans on it
+  for (const [x, y, r, q] of [[-24, -36, 13, 0], [-19, -54, 14.4, 1], [-5, -68, 15, 2], [11, -73, 12, 3], [-29, -22, 9, 4]]) clump(ctx, x, y, r, NEEDLE, q + s1, 1.8); // needles down his back like a cloak
+  const t = [-16, -9, -15, -28, -11, -46, 0, -58, 13, -64, 24, -58, 27, -47, 21, -37, 11, -31, 10, -19, 14, -8, 4, -13, -3, -8, -9, -13]; aFill(ctx, t, YEW, 2.1); aHatch(ctx, t, -6, 2, 0.32);
+  for (const [a, b, e, f] of [[-9, -40, -9.6, -20], [-3, -48, -5, -26], [6, -28, 5.6, -16], [2, -52, 0, -42]]) seg(ctx, a, b, e, f, 1.4, A_INK, 'butt');
+  aFill(ctx, [-1.6, -36, 2.4, -40, 5.4, -34, 4, -20, 0.6, -18], YEW_D, 1.3); blob(ctx, 1.8, -31, 1, GOLD_D); blob(ctx, 3.4, -31.4, 1, GOLD_D); // somebody in the hollow
+  // a face like a split log: brows that hang over the eyes, a crack for a mouth
+  aFill(ctx, [9.4, -54, 14, -56.6, 16.6, -53, 14, -49.8, 10.6, -50], YEW_D, 1.1); aFill(ctx, [19.4, -54.4, 23, -56, 25.2, -52.6, 22.6, -50, 19.8, -50.6], YEW_D, 1.1);
+  aFill(ctx, [11.4, -52.8, 15.8, -52, 12, -51], GOLD_L, 0.2); aFill(ctx, [20.4, -52.4, 24.4, -52.6, 21.2, -51], GOLD_L, 0.2); seg(ctx, 8, -57, 17, -54, 3, A_INK, 'butt'); seg(ctx, 18.6, -54.4, 26, -57.4, 3, A_INK, 'butt');
+  aFill(ctx, [16, -52, 19.4, -52, 21.8, -45.4, 17, -45.6], YEW_L, 1.1); if (lo > 0.1) aFill(ctx, [11, -40, 17, -42.6, 23, -40.4, 21, -36.4, 13.6, -36], A_INK, 0.8); else for (const [q, r, e, f] of [[10.4, -38.6, 14.6, -41.8], [14.6, -41.8, 17.4, -40.8], [17.4, -40.8, 20, -42.2], [20, -42.2, 23.8, -39.8]]) seg(ctx, q, r, e, f, 1.9, A_INK, 'butt');
+  for (const [x, y, r, q, m] of [[-13, -57, 10, 0.4, NEEDLE_L], [1, -70, 12.6, 1.4, NEEDLE_L], [14, -70, 10.4, 2, NEEDLE], [-22, -40, 9, 3, NEEDLE_L]]) clump(ctx, x, y, r, m, q - s1, 1.7);
+  for (const [x, y] of [[-15, -60], [-9, -52], [-1, -74], [6, -67], [17, -72], [11, -76], [-24, -43], [-19, -35], [-22, -52]]) disc(ctx, x, y, 1.8, BERRY, 0.9);
+  const A = up >= 0 ? mix(1.25 + c * 0.14, -1.5, up) : mix(1.25, 0.35, lo / 0.7); ctx.save(); ctx.translate(-4, -46); ctx.rotate(A); if (lo > 0.1) aSlash(ctx, 46, -0.8, 0.1, 0.6); taper(ctx, [0, 0, 14, -6, 24, 5, 38, 0], 11, 5.4, YEW); for (const x of [10, 20, 29]) seg(ctx, x, -2, x + 5, 0, 1.2, A_INK, 'butt'); hand(38, 0, 0.1, YEW); clump(ctx, 17, 2, 6, NEEDLE_L, s1, 1.3); disc(ctx, 18, 5, 1.6, BERRY, 0.8); ctx.restore();
+  ctx.restore();
+}
+
+/** A wood of Old Yew's round (x, y). walk: it lifts its roots; eyes: who is in it looks out; hp 0..1: how many of its trees stand. */
+export function movingWood(ctx, x, y, { walk = 0, eyes = 1, time = 0, seed = 1, hp = 1, s = 1 } = {}) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.beginPath(); ctx.ellipse(0, 3, 60, 21, 0, 0, TAU); ctx.fillStyle = 'rgba(23,17,10,.34)'; ctx.fill();
+  const T = [[-22, -12, 0, 46], [16, -14, 1, 54], [-42, -5, 2, 38], [40, -6, 0, 42], [-4, -4, 3, 60], [-28, 5, 1, 44], [24, 6, 2, 48], [48, 5, 3, 33], [-50, 8, 3, 30], [-3, 12, 0, 40]].filter((_, i) => [1, 0.45, 0.8, 0.7, 0, 0.6, 0.3, 0.9, 0.95, 0.15][i] <= hp + 0.001), C = [[GOLD_D, GOLD, BIRCH], [MOSS_D, MOSS, BARK], [NEEDLE, NEEDLE_L, YEW], [MOSS, MOSS_L, BARK_L]];
+  T.forEach(([tx, ty, c, h], i) => { const u = walk ? Math.max(0, Math.sin(time * 6 + i * 2)) * 4 : 0, lean = walk ? 0.06 : 0, [a, b, bark] = C[c]; ctx.save(); ctx.translate(tx, ty - u); ctx.rotate(lean + Math.sin(time + i) * 0.02); const e = i % 2 ? 1 : -1;
+    for (const q of [-8, 0, 8]) taper(ctx, [0, -10, q * 0.4, -5, q * 0.9, -3, q * (walk ? 1.3 : 1.1), 1 + u * 0.8], 5, 1.6, bark); taper(ctx, [0, -4, e, -h * 0.3, -e * 2, -h * 0.5, 0, -h * 0.7], 8, 5, bark); if (bark === BIRCH) marks(ctx, [0, -h * 0.25, 1.8, -1, -h * 0.42, 1.8], 1.4);
+    clump(ctx, -h * 0.17, -h * 0.68, h * 0.24, a, i + seed, 1.6); clump(ctx, h * 0.18, -h * 0.72, h * 0.23, a, i * 2 + seed, 1.6); clump(ctx, 0, -h * 0.94, h * 0.3, b, i * 3 + seed, 1.7); ctx.restore(); });
+  if (eyes) for (const [a, b] of [[-34, -8], [-13, -13], [9, -10], [33, -9], [-22, -20], [22, -22], [44, -6]]) { ctx.beginPath(); ctx.ellipse(a, b - 1, 8, 6, 0, 0, TAU); ctx.fillStyle = 'rgba(18,14,8,.85)'; ctx.fill(); for (const e of [-2.2, 2.6]) blob(ctx, a + e, b - 1, 1.3, GOLD_L); }
+  ctx.restore();
+}
+
+// ------------------------------------------------------------------ Hern, and the White Stag
+const FUR = '#5b4638', FUR_L = '#7c6350', BONE = '#efe6d2', BONE_D = '#b8ab93';
+/** One antler from (x, y): s 1 leans forward, -1 back. */
+function antler(ctx, x, y, s, k = 1, col = BONE, w = 2.4) {
+  twigs(ctx, [[0, 0, 10, -5, 13, -13], [13, -13, 15, -19, 12, -26, 0.8], [4, -3, 5, -9, 3, -13, 0.8], [9, -6, 17, -8, 21, -14, 0.8], [13, -13, 19, -16, 21, -23, 0.7]].map((p) => p.map((v, i) => (i === 6 ? v : i % 2 ? y + v * k : x + v * k * s))), w * k, col);
+}
+
+// HERN THE HUNTSMAN: nobody has seen his face, and nobody has outrun him. The antlers are his. So was the stag they came from.
+function hernTop(ctx, k, lag) { // from the belt up
+  aFill(ctx, [-3.6, -19.4, -9, -18, -12 - lag * 0.6, -9, -15 - lag, 2, -9 - lag, 0, -6, 4, -2, -1, 0, -12], FUR, 1.7); for (const [x, y] of [[-10, -9], [-7, -4], [-11, -3]]) seg(ctx, x, y, x - 1.6, y + 4, 1.1, A_INK, 'butt');
+  const t = [-4.4, -8, -4.8, -17, -3, -19.6, 3.6, -19.6, 5, -16.6, 4, -8]; aFill(ctx, t, MOSS_D, 1.6); aHatch(ctx, t, -1.6, 1.5, 0.4); seg(ctx, -4, -17.4, 4, -9.6, 2.6, BARK, 'butt'); aFill(ctx, [-4.8, -9.8, 4.2, -9.8, 4.4, -7.4, -4.8, -7.4], BARK_L, 1); leaf(ctx, -0.4, -10.4, 1.57, 5, 2, GOLD, 0.9);
+  aFill(ctx, [-6.4, -16, -5, -21.6, 0, -22.6, 5.4, -21, 6.4, -17.4, 2.4, -18.8, -2, -16.8], FUR_L, 1.5); // wolf's collar
+}
+function hernHead(ctx, x, y) { // a stag's skull, worn low over the face
+  ctx.save(); ctx.translate(x, y); antler(ctx, -1.6, -5, -1, 0.92, BONE_D, 2.8);
+  aFill(ctx, [-4.8, 5, -6.4, -1, -4.4, -5.8, 1, -7.4, 4, -5, 2, 0, 1.6, 6], MOSS_D, 1.5); aFill(ctx, [0.4, 2, 5, 3, 4.4, 6.4, 0.6, 6.8, -2, 5], SKIN, 1.1);
+  aFill(ctx, [-3.4, -4.4, 0, -7, 4, -5.6, 6.6, -1.4, 10.4, 2.6, 9.4, 4.8, 4.6, 3.6, 1.4, 1.6, -2.4, 0.4], BONE, 1.5); aFill(ctx, [2, -3, 5, -2.4, 4.4, 0, 1.8, -0.6], A_INK, 0.3); blob(ctx, 3.6, -1.4, 0.9, GOLD); seg(ctx, 7.6, 2.2, 8.6, 3, 1, A_INK, 'butt');
+  antler(ctx, 0.6, -6, 1, 0.96, BONE, 2.8); antler(ctx, -2.4, -5.6, -1, 0.62, BONE, 3); ctx.restore();
+}
+function spear(ctx, p, slash) {
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); aSlash(ctx, 34, -1, 0.1, slash); aLimb(ctx, -16, 0, 25, 0, 1.8, BARK_L); leaf(ctx, 24, 0, 0, 15, 3.8, STEEL, 1.4); aFill(ctx, [21, -4.6, 24.4, -1.6, 24.4, 1.6, 21, 4.6, 22.4, 0], GOLD, 1); leaf(ctx, 19, 1, 1.9, 7, 2, GOLD_D, 1); leaf(ctx, 16, 1, 2.1, 6, 1.8, MOSS_L, 1); ctx.restore();
+}
+function hern(ctx, k) {
+  const { isAtk, phase, isWalk } = k, { stride, bob, lag } = gait(k); hBoots(ctx, stride, BARK_D); ctx.save(); ctx.translate(0, bob);
+  const p = pole(isAtk, phase, 0.5, [6.8, -11, isWalk ? -1.05 : -1.2], [0, -21, -2.3], [10, -13, 0.2]), a = along(p, 3), b = along(p, -4); arm(ctx, 3.4, -17, 7, -14, a[0], a[1], 2.3, MOSS_D, BARK);
+  hernTop(ctx, k, lag); spear(ctx, p, p.slash); arm(ctx, -3.4, -17, -5, -12, b[0], b[1], 2.3, MOSS_D, BARK); hernHead(ctx, 0.6, -26.4); ctx.restore();
+}
+// THE WHITE STAG: goes where it is quiet, and the hunt goes where it goes.
+function stagBody(ctx, k, ride) {
+  const push = -swing(k.isAtk, k.phase) * 5; ctx.save(); ctx.scale(1.16, 1.16);
+  const s = steed(ctx, k, { col: BIRCH, dark: '#c4b9a3', hoof: '#6b5844', push, eye: '#3a2a20',
+    tail: (c, x, y) => aFill(c, [x + 3, y - 2, x - 4, y - 5, x - 6, y + 1, x - 2, y + 4, x + 3, y + 2], '#fffdf6', 1.3),
+    mane: (c, x, y) => { for (const [e, m] of [[-1, GOLD_D], [1, GOLD]]) antler(c, x + 5, y - 7, e, 1.12, m, 3); for (const [a, b, q] of [[-10, -28, -2.4], [15, -30, -0.8], [22, -23, -0.3], [-14, -16, 2.8]]) leaf(c, x + 5 + a, y - 5 + b * 0.92, q, 7, 2.2, a > 0 ? MOSS_L : GOLD_L, 1); aFill(c, [x + 1, y + 2, x - 2, y + 14, x - 8, y + 19, x - 3, y + 10, x - 6, y + 5], '#fffdf6', 1.2); },
+    over: (c, Y) => { if (ride) aFill(c, [-7, Y - 6, 6, Y - 6.6, 7, Y + 2, 0, Y + 6, -7.6, Y + 2], MOSS_D, 1.4); else leaf(c, -3, Y - 1, 0.2, 9, 2.6, '#e2d8c2', 0.1); } });
+  if (ride) { ctx.save(); ctx.translate(-1 + s.push, -15.4 + s.bob); ride(ctx); ctx.restore(); } ctx.restore();
+}
+const stag = (ctx, k) => stagBody(ctx, k);
+function hernUp(ctx, k) {
+  const { lag } = gait(k); stagBody(ctx, k, (c) => { aLimb(c, 0, -8, 5, -4.6, 2.6, BARK); aLimb(c, 5, -4.6, 3.6, 1.6, 2.2, BARK_D); const p = pole(k.isAtk, k.phase, 0.5, [7, -12, -0.35], [2, -20, -1.6], [11, -12, 0.35]), a = along(p, 3), b = along(p, -4); arm(c, 3.4, -17, 7, -15, a[0], a[1], 2.2, MOSS_D, BARK); hernTop(c, k, lag); spear(c, p, p.slash); arm(c, -3.4, -17, -4, -12, b[0], b[1], 2.2, MOSS_D, BARK); hernHead(c, 0.6, -26.4); });
+}
+
 const reg = (id, def) => registerWoodcutUnit(id, { meta: GROVE_UNIT_TYPES[id], wide: true, shadow: [8, 4], ...def });
 reg('grove_guard', { paint: guard, reach: [32, -11] });
 reg('grove_archer', { paint: archer, ranged: true });
@@ -199,4 +302,10 @@ reg('grove_gardener', { paint: gardener, reach: [14, -2] });
 reg('grove_fox', { paint: fox, shadow: [20, 5], reach: [38, -20], customDeath: true, box: { w: 136, h: 108, ax: 66, ay: 82 } });
 reg('grove_owl', { paint: owl, ranged: true, shadow: [20, 5.6], customDeath: true, box: { w: 124, h: 150, ax: 60, ay: 114 } });
 reg('grove_birch', { paint: birch, heavy: true, shadow: [26, 7], reach: [36, -20], customDeath: true, box: { w: 200, h: 156, ax: 130, ay: 124 } });
+reg('grove_yew', { paint: yew, wide: true, shadow: [27, 8], box: { w: 170, h: 170, ax: 76, ay: 134 } });
+const RIDE = { shadow: [22, 6], box: { w: 170, h: 170, ax: 76, ay: 134 } };
+reg('grove_stag', { paint: stag, ...RIDE });
+reg('grove_hern_up', { paint: hernUp, ...RIDE });
+reg('grove_hern', { paint: hern, reach: [34, -12], shadow: [9, 4.4], box: { w: 130, h: 130, ax: 58, ay: 100 } });
+reg('grove_sapling', { paint: (ctx, k) => sprout(ctx, 0, 0, 2, k.time, 0.9, k.state === 'death' ? Math.min(1, k.phase * 2) : 0), shadow: [14, 5], box: { w: 120, h: 120, ax: 60, ay: 96 } });
 reg('grove_lady', { paint: lady, reach: [28, -8], box: { w: 108, h: 104, ax: 50, ay: 78 } });
