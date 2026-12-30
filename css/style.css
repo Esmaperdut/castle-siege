@@ -561,11 +561,11 @@ h3 { font-size: 2rem; }
 [data-race='tomb'] .recruit-portrait { top: .9rem; width: 3.1rem; height: 3.1rem; margin-left: -1.55rem; }
 
 /* (what follows gives its lower edge to an ornament: the enemy's four lines stand closer) */
-:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .foe-head { height: 1.7rem; }
-:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .clock { font-size: 2rem; }
-:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .timeline-next { line-height: 1.35rem; }
-:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .timeline-track { margin-top: .4rem; }
-:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .persona-row { height: 1rem; margin-top: .3rem; }
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon'], [data-race='pit'], [data-race='lantern']) .foe-head { height: 1.7rem; }
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon'], [data-race='pit'], [data-race='lantern']) .clock { font-size: 2rem; }
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon'], [data-race='pit'], [data-race='lantern']) .timeline-next { line-height: 1.35rem; }
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon'], [data-race='pit'], [data-race='lantern']) .timeline-track { margin-top: .4rem; }
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon'], [data-race='pit'], [data-race='lantern']) .persona-row { height: 1rem; margin-top: .3rem; }
 
 /* the Undercity: patched plum cloth; everything is sewn on */
 #hud [data-race='rat'] { --hud-accent: #ffe257; --groove: #1d1022; --bark-bg: #3f2846; --soft: #d6c3cf; --bad: #ff6a4a; --card: #37243d; --card-ready: #6a4476; --card-hover: #855893; --good: #a5cf5d; }
@@ -667,6 +667,48 @@ h3 { font-size: 2rem; }
 [data-race='noon'] .recruit-portrait { top: .8rem; width: 3.2rem; height: 3.2rem; margin-left: -1.6rem; }
 #hud [data-race='noon'] .lord-face { width: 4.1rem; height: 4.1rem; border-radius: 50%; }
 [data-race='noon'] .tool-btn.active { color: #24170d; background: #f2bb3f; }
+/* the Brimstone Host: a cracked iron door, the furnace behind it */
+#hud [data-race='pit'] { --hud-accent: #ffb25a; --groove: #120810; --bark-bg: #2a1620; --soft: #d9bcbc; --bad: #ff4b3a; --card: #40202c; --card-ready: #7a2438; --card-hover: #a03049; --good: #c9c04e; --worn: #ff9a2e; }
+.hud-foe[data-race='pit'] { padding: .8rem 4.4rem 1.6rem 1.4rem; }
+.hud-keep[data-race='pit'] { padding: 1rem 1.6rem 1.4rem 4.6rem; gap: .8rem; }
+#hud .hud-muster[data-race='pit'] { padding: 1.5rem 4.3rem 1rem 1rem; }
+.hud-lord[data-race='pit'] { padding: 1.4rem 1.4rem .9rem 4.4rem; gap: .7rem; }
+[data-race='pit'] .foe-face { width: 4.5rem; height: 4.5rem; padding: .35rem; }
+[data-race='pit'] :is(.foe-face, .foe-face canvas, .lord-face) { border-radius: 0; clip-path: polygon(0 0, 22% 9%, 78% 9%, 100% 0, 96% 62%, 74% 91%, 50% 100%, 26% 91%, 4% 62%); }
+[data-race='pit'] .foe-face canvas { background: #c98a55; }
+[data-race='pit'] .timeline-fill, [data-race='pit'] .persona-fill { background: linear-gradient(#ffd64f, #ff7a1c); }
+[data-race='pit'] .persona-fill.hot { background: #fff4bd; box-shadow: 0 0 .6rem #ff8420; }
+[data-race='pit'] .timeline-node { width: .9rem; height: 1.2rem; margin: -.75rem 0 0 -.45rem; transform: none; border: 0; background: #ffd64f; clip-path: polygon(50% 0, 78% 38%, 100% 66%, 78% 100%, 22% 100%, 0 66%, 24% 44%); }
+[data-race='pit'] .timeline-node.launched { background: #7d6067; }
+[data-race='pit'] .plan-wall { fill: #55434d; }
+[data-race='pit'] .plan-tower { fill: #75606b; }
+[data-race='pit'] .plan-keep { fill: #ff8420; }
+[data-race='pit'] .recruit-card { height: 4.9rem; border-bottom: 2px solid #ff8420; }
+[data-race='pit'] .recruit-portrait { top: .7rem; width: 3.1rem; height: 3.1rem; margin-left: -1.55rem; }
+#hud [data-race='pit'] .lord-face { width: 3.8rem; height: 3.8rem; }
+[data-race='pit'] .tool-btn, [data-race='pit'] .spd-val { height: 1.75rem; }
+
+/* the Thousand Lanterns: black lacquer, plum blossom, eaves and lanterns */
+#hud [data-race='lantern'] { --hud-accent: #ffc2d5; --groove: #0f0b12; --bark-bg: #251d29; --soft: #d3c4cf; --bad: #ff5f4a; --card: #3a2c3f; --card-ready: #7c3553; --card-hover: #a0496d; --good: #7fc7a4; }
+.hud-foe[data-race='lantern'] { padding: .92rem 4.4rem 1.48rem 1.4rem; }
+.hud-keep[data-race='lantern'] { padding: 1rem 1.6rem 1.4rem 4.6rem; gap: .8rem; }
+#hud .hud-muster[data-race='lantern'] { padding: 1.7rem 4.3rem .7rem 1rem; }
+.hud-lord[data-race='lantern'] { padding: 1.6rem 1.4rem .6rem 4.4rem; gap: .7rem; }
+[data-race='lantern'] .foe-face { width: 4.5rem; height: 4.5rem; padding: .3rem; }
+[data-race='lantern'] .foe-face canvas { background: #f8e3d3; }
+[data-race='lantern'] .foe-head { height: 1.55rem; }
+[data-race='lantern'] .timeline-fill, [data-race='lantern'] .persona-fill { background: #e2608a; }
+[data-race='lantern'] .persona-fill.hot { background: #ffcf6a; box-shadow: 0 0 .6rem #ffcf6a; }
+[data-race='lantern'] .timeline-node { width: .9rem; height: 1.1rem; margin: -.55rem 0 0 -.45rem; transform: none; border: 0; border-radius: 35%; background: linear-gradient(#251d29 0 14%, #ffcf6a 14% 86%, #251d29 86%); }
+[data-race='lantern'] .timeline-node.launched { background: #75657a; }
+[data-race='lantern'] .plan-wall { fill: #57475d; }
+[data-race='lantern'] .plan-tower { fill: #7a6782; }
+[data-race='lantern'] .plan-keep { fill: #edb93e; }
+[data-race='lantern'] .recruit-card { height: 4.9rem; border-top: 2px solid #edb93e; }
+[data-race='lantern'] .recruit-portrait { top: .7rem; width: 3.1rem; height: 3.1rem; margin-left: -1.55rem; }
+[data-race='lantern'] .recruit-key { background: #f8f0de; }
+#hud [data-race='lantern'] .lord-face { width: 3.8rem; height: 3.8rem; border-radius: 50%; box-shadow: 0 0 0 .2rem #edb93e; background: #4a6a8c; }
+[data-race='lantern'] .tool-btn, [data-race='lantern'] .spd-val { height: 1.75rem; }
 /* ... and the tomb under the Keep: who is in it, and how long till all are out */
 .tomb-strip { position: absolute; right: .6rem; bottom: 7.2rem; display: flex; align-items: center; gap: .5rem; height: 3.6rem; padding: 0 1rem 0 .8rem; background: #17233a; border: 1px solid #0c0d0b; border-top: .25rem solid #f0b532; box-shadow: inset 0 0 0 1px #2c4f87; }
 .north-only .tomb-strip { bottom: 15.6rem; }

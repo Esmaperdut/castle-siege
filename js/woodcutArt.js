@@ -427,7 +427,7 @@ function paintHuman(ctx, type, k) {
 // impact bursts, heavy footfall dust, hit recoil, frenzy tremble and a staged death.
 // =====================================================================================
 const ORK_PAINTERS = {
-  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js, sunlessArt.js, drownedArt.js, groveArt.js, noonArt.js, tombArt.js)
+  // filled by registerWoodcutUnit (goblinArt.js, orkWarriorArt.js, trollGiantArt.js, undeadArt.js, lilyArt.js, dwarfArt.js, ratArt.js, sunlessArt.js, drownedArt.js, groveArt.js, noonArt.js, pitArt.js, lanternArt.js, tombArt.js)
 };
 const ORK_SHADOW = {};
 const RANGED = new Set(['invader_archer']);
@@ -945,6 +945,26 @@ const PORTRAIT_FRAME = {
   noon_kite: { s: 0.54, dx: 0, dy: 0.68 },
   noon_hammertail: { s: 0.44, dx: 0.24, dy: 0.12 },
   noon_king: { s: 0.62, dx: 0.06, dy: 0.1 },
+  pit_imp: { s: 0.86, dx: 0.02, dy: 0.06 },
+  pit_guard: { s: 0.68, dx: 0.04, dy: 0.1 },
+  pit_thrower: { s: 0.72, dx: -0.04, dy: 0.1 },
+  pit_hound: { s: 0.62, dx: 0.12, dy: 0.06 },
+  pit_gaoler: { s: 0.7, dx: 0, dy: 0.08 },
+  pit_nightmare: { s: 0.48, dx: 0.06, dy: 0.1 },
+  pit_fury: { s: 0.62, dx: 0, dy: 0.62 },
+  pit_lord: { s: 0.36, dx: 0.02, dy: 0.12 },
+  pit_duke: { s: 0.62, dx: 0, dy: 0.16 },
+  pit_mason: { s: 0.76, dx: 0.1, dy: 0.08 },
+  lantern_spear: { s: 0.8, dx: -0.02, dy: 0.1 },
+  lantern_blade: { s: 0.68, dx: 0, dy: 0.1 },
+  lantern_bow: { s: 0.7, dx: 0.04, dy: 0.1 },
+  lantern_shadow: { s: 0.82, dx: 0.02, dy: 0.06 },
+  lantern_monk: { s: 0.72, dx: -0.06, dy: 0.06 },
+  lantern_rider: { s: 0.46, dx: 0.04, dy: 0.1 },
+  lantern_crane: { s: 0.54, dx: 0.04, dy: 0.66 },
+  lantern_dragon: { s: 0.42, dx: 0.62, dy: 0.2 },
+  lantern_general: { s: 0.62, dx: 0, dy: 0.14 },
+  lantern_joiner: { s: 0.76, dx: 0, dy: 0.12 },
   tomb_lidbearer: { s: 0.76, dx: 0.02, dy: 0.08 },
   tomb_mummy: { s: 0.84, dx: 0.04, dy: 0.08 },
   tomb_bowman: { s: 0.8, dx: 0.02, dy: 0.08 },

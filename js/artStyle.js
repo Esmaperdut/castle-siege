@@ -18,6 +18,8 @@ import './sunlessArt.js'; // registers the Sunless (northern raiders)
 import './drownedArt.js'; // registers the Drowned Court (dark elves)
 import './groveArt.js'; // registers the Walking Wood (wood elves)
 import './noonArt.js'; // registers the Long Noon (lizards)
+import './pitArt.js'; // registers the Brimstone Host (demons)
+import './lanternArt.js'; // registers the Thousand Lanterns (the eastern empire)
 import './tombArt.js'; // registers the Patient Dynasty (the dead of the desert)
 import { bakeWoodcutBase } from './woodcutTerrain.js';
 import { bakeGorgeBase } from './gorgeTerrain.js';
