@@ -4,7 +4,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { SUNLESS_UNIT_TYPES } from './sunlessMeta.js';
-import { mix, disc, gait, blow, arm, pole, along } from './leanKit.js';
+import { mix, disc, gait, blow, arm, pole, along, wingBeat } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aHatch, aLimb, aSlash, inkCurve, hBoots } = WOODCUT_KIT;
 export const IRON = '#444753', IRON_L = '#6a6e7d', IRON_D = '#2b2c35', FUR = '#dcd6ca', FUR_D = '#a49c90', BONE = '#ecdfbd', HOT = '#ee4b93', HOT_L = '#ffd0e4', HIDE = '#66534a', WOOD = '#4c3d37', STEEL = '#bcc2cb';
@@ -142,8 +142,8 @@ function wing(ctx, x, y, up, s, col, tip) {
   aFill(ctx, pts, col, 1.7); for (let i = 0; i < 4; i++) { const d = 0.94 - i * 0.2; seg(ctx, ...P(d, 0.1), ...P(d, 0.76), 1.1, tip, 'butt'); }
 }
 /** The raven around (0, 0). o: { flap (angle), claw 0 tucked..1 thrown forward, held (draws what it carries) } */
-function ravenBody(ctx, { flap = 0, claw = 0, held = null }) {
-  const up = Math.sin(flap) * 0.95 + 0.12; ctx.save(); ctx.translate(0, Math.sin(flap - 0.6) * 1.6);
+function ravenBody(ctx, { flap = wingBeat(0), claw = 0, held = null }) {
+  const up = flap() * 0.95 + 0.12; ctx.save(); ctx.translate(0, flap(0.6) * 1.6);
   wing(ctx, 3, -3, up, 0.86, PELT_D, '#5a4c55');
   aFill(ctx, [-9, -2, -20, -3.4, -26, 0, -22, 2, -25.4, 5, -18, 5.4, -9, 4], IRON_D, 1.5); // tail
   if (held) held(); for (const e of [0, 4]) { const a = mix(0.9, -0.5, claw); aLimb(ctx, -2 + e, 5, -2 + e + Math.sin(-a) * 5, 5 + Math.cos(a) * 5, 1.7, FUR_D); for (const q of [-0.5, 0.1, 0.7]) seg(ctx, -2 + e + Math.sin(-a) * 5, 5 + Math.cos(a) * 5, -2 + e + Math.sin(-a + q) * 9, 5 + Math.cos(a - q) * 9, 1.8, A_INK); }
@@ -155,12 +155,12 @@ function ravenBody(ctx, { flap = 0, claw = 0, held = null }) {
 /** Live drawing of a raven h px above its ground point; the shadow stays down there. */
 export function drawSunlessRaven(ctx, x, y, { h = 44, facing = 1, scale = 1, pitch = 0, time = 0, claw = 0, held = null, glide = 0 } = {}) {
   const q = Math.max(0.5, 1 - h / 150); ctx.save(); ctx.lineJoin = 'round'; ctx.fillStyle = `rgba(23, 17, 10, ${0.38 * q})`; ctx.beginPath(); ctx.ellipse(x, y + 1, 18 * scale * q, 4.8 * scale * q, 0, 0, TAU); ctx.fill();
-  ctx.translate(x, y - h); ctx.scale(facing * scale, scale); ctx.rotate(pitch); ravenBody(ctx, { flap: mix(time * 9, 0.35 + Math.sin(time * 2) * 0.08, glide), claw, held }); ctx.restore();
+  ctx.translate(x, y - h); ctx.scale(facing * scale, scale); ctx.rotate(pitch); ravenBody(ctx, { flap: wingBeat(time * 9, 0.35 + Math.sin(time * 2) * 0.08, glide), claw, held }); ctx.restore();
 }
 function raven(ctx, k) {
   const { isAtk, phase, isWalk, time, seed } = k, d = k.state === 'death' ? phase : 0, f = easeInCubic(cl(d / 0.55)), dive = isAtk ? Math.sin(cl((phase - 0.2) / 0.6) * Math.PI) : 0;
   ctx.save(); ctx.translate(dive * 5, mix(-38 + Math.sin(time * 2.6 + seed) * 1.4 + dive * 15, -7, f)); ctx.rotate(d ? -0.9 * Math.sin(cl(d / 0.55) * Math.PI) : isWalk ? 0.06 : dive * 0.3);
-  ravenBody(ctx, { flap: d ? mix(1.4, -0.4, f) : isWalk || isAtk ? phase * TAU + 0.6 : time * 8.9 + seed, claw: dive }); ctx.restore();
+  ravenBody(ctx, { flap: wingBeat(d ? mix(1.4, -0.4, f) : isWalk || isAtk ? phase * TAU + 0.6 : time * 8.9 + seed), claw: dive }); ctx.restore();
   if (d > 0.4) for (const [x, y, a] of [[-14, -16, 0.4], [6, -24, -0.7], [18, -12, 1]]) { const q = (d - 0.4) / 0.6; ctx.save(); ctx.globalAlpha *= 1 - q; ctx.translate(x + Math.sin(q * 6 + a) * 4, y + q * 14); ctx.rotate(a + q); aFill(ctx, [-4, 0, 0, -1.6, 5, 0, 0, 1.6], IRON, 0.9); ctx.restore(); }
 }
 

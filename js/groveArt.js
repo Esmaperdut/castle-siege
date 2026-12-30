@@ -4,7 +4,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { GROVE_UNIT_TYPES } from './groveMeta.js';
-import { mix, disc, gait, arm, pole, along, taper } from './leanKit.js';
+import { mix, disc, gait, arm, pole, along, taper, wingBeat } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aHatch, aLimb, aSlash, inkCurve, hBoots } = WOODCUT_KIT;
 export const MOSS = '#5f7d31', MOSS_L = '#8dab4c', MOSS_D = '#384a20', GOLD = '#ebb63a', GOLD_L = '#ffe391', GOLD_D = '#b97f28', BIRCH = '#f2ecde', BIRCH_D = '#bfb6a2', BARK = '#6d5343', BARK_L = '#937560', BARK_D = '#44332b', BERRY = '#d03c34';
@@ -126,8 +126,8 @@ function wing(ctx, x, y, up, tip, side, s, c, bar) {
   for (const q of [-4, -11]) { const a = P(6, q), b = P(20, q + 1), e = P(33, q + 1.5); seg(ctx, ...a, ...b, 2.2, bar, 'butt'); seg(ctx, ...b, ...e, 2.2, bar, 'butt'); }
 }
 /** The owl around (0, 0), flying to +X with its round face turned to you. o: { flap, crew, lag, aim 0..1 (the rider draws), shot } */
-function owlBody(ctx, { flap = 0, crew = true, lag = 0, aim = 0, shot = 0, limp = 0 }) {
-  const up = Math.sin(flap) * 0.7 + 0.2, tip = Math.sin(flap - 0.8) * 0.85; ctx.save(); ctx.translate(0, Math.sin(flap - 0.5) * 1.6);
+function owlBody(ctx, { flap = wingBeat(0), crew = true, lag = 0, aim = 0, shot = 0, limp = 0 }) {
+  const up = flap() * 0.7 + 0.2, tip = flap(0.8) * 0.85; ctx.save(); ctx.translate(0, flap(0.5) * 1.6);
   wing(ctx, 0, -4, up, tip, -1, 0.86, OWL_D, BARK_D); aFill(ctx, [-9, -4, -21, -6, -25, -1, -22, 2, -24, 6, -17, 6.4, -8, 5], OWL_D, 1.5); for (const y of [-2, 2.6]) seg(ctx, -12, y - 0.4, -21.6, y - 0.4, 1.7, BARK_D, 'butt');
   const b = [-12, -2, -8, -8, 3, -9.4, 11, -6, 12, 2, 6, 8, -4, 8.6, -10, 4]; aFill(ctx, b, OWL, 1.8); flat(ctx, [-4, 7.4, -1, 1.4, 8, -1, 11, 1.8, 5.6, 7], BIRCH); for (const [x, y] of [[0, 4], [4, 2.4], [3, 5.8], [7.4, 3.6]]) seg(ctx, x - 1.2, y, x + 1.2, y + 0.8, 1.2, BARK_D, 'butt');
   for (const e of [-1, 4]) { aLimb(ctx, e, 7, e - 1, 10, 1.7, BIRCH); for (const q of [-2.4, 0, 2.4]) seg(ctx, e - 1, 10.4, e - 1 + q, 13.4, 1.5, A_INK); }
@@ -143,14 +143,14 @@ function bowman(ctx, lag, aim, shot) {
 }
 /** Live drawing of an owl h px above its ground point; its shadow stays down there. shot 0..1 after the arrow has left. */
 export function drawGroveOwl(ctx, x, y, { h = 50, facing = 1, scale = 1, pitch = 0, time = 0, glide = 0, aim = 0, shot = 0 } = {}) {
-  const q = Math.max(0.55, 1 - h / 170), flap = mix(time * 4.6, 0.25 + Math.sin(time * 1.3) * 0.14, glide), sp = 0.8 + Math.cos(flap) * 0.2; ctx.save(); ctx.lineJoin = 'round'; ctx.save(); ctx.translate(x, y); ctx.scale(facing * scale * q, scale * q * 0.5);
+  const q = Math.max(0.55, 1 - h / 170), flap = wingBeat(time * 4.6, 0.25 + Math.sin(time * 1.3) * 0.14, glide), sp = 0.8 + flap(-Math.PI / 2) * 0.2; ctx.save(); ctx.lineJoin = 'round'; ctx.save(); ctx.translate(x, y); ctx.scale(facing * scale * q, scale * q * 0.5);
   flat(ctx, [22, 0, 18, -8, 9, -9, 6, -30 * sp, -4, -37 * sp, -16, -30 * sp, -19, -10, -26, -5, -26, 5, -19, 10, -16, 30 * sp, -4, 37 * sp, 6, 30 * sp, 9, 9, 18, 8], `rgba(23, 17, 10, ${(0.36 * q).toFixed(2)})`); ctx.restore();
   ctx.translate(x, y - h); ctx.scale(facing * scale, scale); ctx.rotate(pitch); owlBody(ctx, { flap, aim, shot, lag: Math.sin(time * 3) }); ctx.restore();
 }
 // OWL RIDER: you do not hear it coming. An archer on its back shoots down over the wall.
 function owl(ctx, k) {
   const { isAtk, phase, isWalk, time, seed } = k, d = k.state === 'death' ? phase : 0, f = easeInCubic(cl(d / 0.6)), aim = isAtk ? (phase < 0.55 ? easeOutCubic(cl((phase - 0.1) / 0.34)) : 0) : 0, shot = isAtk && phase >= 0.55 ? cl((phase - 0.55) / 0.2) : 0;
-  ctx.save(); ctx.translate(0, mix(-42 + Math.sin(time * 1.8 + seed) * 1.8, -9, f)); ctx.rotate(d ? 0.4 * Math.sin(cl(d / 0.6) * Math.PI) : 0); owlBody(ctx, { flap: d ? mix(1.5, -0.4, f) : (isWalk || isAtk ? phase * TAU : time * 4) + seed, aim, shot: shot < 1 ? shot : 0, crew: !d, lag: Math.sin(time * 3 + seed), limp: f }); ctx.restore();
+  ctx.save(); ctx.translate(0, mix(-42 + Math.sin(time * 1.8 + seed) * 1.8, -9, f)); ctx.rotate(d ? 0.4 * Math.sin(cl(d / 0.6) * Math.PI) : 0); owlBody(ctx, { flap: wingBeat(d ? mix(1.5, -0.4, f) : (isWalk || isAtk ? phase * TAU : time * 4) + seed), aim, shot: shot < 1 ? shot : 0, crew: !d, lag: Math.sin(time * 3 + seed), limp: f }); ctx.restore();
   if (d) { const o = cl(d / 0.62); ctx.save(); ctx.translate(-2 - 24 * o, mix(-50, -4, easeInCubic(o)) - Math.sin(o * Math.PI) * 6); ctx.rotate(-1.5 * easeOutCubic(o)); bowman(ctx, 0, 0, 0); ctx.restore(); }
 }
 

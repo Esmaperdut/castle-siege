@@ -4,7 +4,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { NOON_UNIT_TYPES } from './noonMeta.js';
-import { mix, disc, gait, blow, arm, pole, along, taper } from './leanKit.js';
+import { mix, disc, gait, blow, arm, pole, along, taper, wingBeat } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aHatch, aLimb, aSlash } = WOODCUT_KIT;
 export const RED = '#c94d31', RED_D = '#8f3324', BELLY = '#f1dbab', TURQ = '#37b0a3', TURQ_L = '#93dfcf', TURQ_D = '#1f6d69', STONE = '#e0d7c0', STONE_D = '#a59a84', GLASS = '#322f3e', GLASS_L = '#7d789a', GOLD = '#f2bb3f', GOLD_L = '#fff0bf', REED = '#b48d4c', REED_D = '#7d5d30', SAND = '#edb95a', SAND_D = '#b27d35', OLD = '#7fc4b2';
@@ -124,8 +124,8 @@ function wing(ctx, x, y, up, tip, side, s, bone, skin, dot) {
 }
 export function stone(ctx, x, y, r = 5.4) { aFill(ctx, [x - r, y + r * 0.3, x - r * 0.7, y - r * 0.7, x + r * 0.2, y - r, x + r, y - r * 0.3, x + r * 0.8, y + r * 0.6, x, y + r * 0.9], STONE_D, 1.5); flat(ctx, [x - r * 0.6, y - r * 0.5, x + r * 0.1, y - r * 0.8, x + r * 0.5, y - r * 0.3, x - r * 0.2, y], STONE); }
 /** The flying lizard around (0, 0), beak to +X. o: { flap, crew, carry (it holds a stone), lag, limp } */
-function kiteBody(ctx, { flap = 0, crew = true, carry = true, lag = 0, limp = 0 }) {
-  const up = Math.sin(flap) * 0.75 + 0.15, tip = Math.sin(flap - 0.9) * 0.9; ctx.save(); ctx.translate(0, Math.sin(flap - 0.5) * 1.8); wing(ctx, 1, -3, up, tip, -1, 0.88, RED_D, SAND_D, RED_D);
+function kiteBody(ctx, { flap = wingBeat(0), crew = true, carry = true, lag = 0, limp = 0 }) {
+  const up = flap() * 0.75 + 0.15, tip = flap(0.9) * 0.9; ctx.save(); ctx.translate(0, flap(0.5) * 1.8); wing(ctx, 1, -3, up, tip, -1, 0.88, RED_D, SAND_D, RED_D);
   taper(ctx, [-9, 1, -14, 2, -18, 2 + lag, -23, 0 + lag * 2], 5, 1.4, RED); aFill(ctx, [-22, lag * 2, -27, -3 + lag * 2, -29, 1 + lag * 2, -25, 3.4 + lag * 2], TURQ, 1);
   for (const e of [-6, -2]) { aLimb(ctx, e, 4, e + 1.4, 9, 1.8, RED_D); for (const q of [-1.6, 1.6]) seg(ctx, e + 1.4, 9, e + 1.4 + q, 12, 1.4, A_INK); } if (carry) stone(ctx, -2.4, 15, 6);
   taper(ctx, [7, -1, 13, -2, 12, -9 + limp * 7, 18, -10 + limp * 11], 7.6, 4.4, RED, 1, null, BELLY); const b = [-12, 0, -8, -5, 2, -5.8, 9.4, -4, 11, 0, 6, 4.4, -4, 5]; aFill(ctx, b, RED, 1.7); aHatch(ctx, b, -3, 1.6, 0.4); flat(ctx, [-6, 1.6, 9.6, 0.6, 5.6, 3.4, -3, 4], BELLY);
@@ -134,7 +134,7 @@ function kiteBody(ctx, { flap = 0, crew = true, carry = true, lag = 0, limp = 0 
 }
 /** Live drawing of a flying lizard h px above its ground point; its shadow stays down there. */
 export function drawNoonKite(ctx, x, y, { h = 50, facing = 1, scale = 1, pitch = 0, time = 0, glide = 0, carry = true } = {}) {
-  const q = Math.max(0.55, 1 - h / 170), flap = mix(time * 5.4, 0.3 + Math.sin(time * 1.5) * 0.18, glide), sp = 0.8 + Math.cos(flap) * 0.2; ctx.save(); ctx.lineJoin = 'round'; ctx.save(); ctx.translate(x, y); ctx.scale(facing * scale * q, scale * q * 0.5);
+  const q = Math.max(0.55, 1 - h / 170), flap = wingBeat(time * 5.4, 0.3 + Math.sin(time * 1.5) * 0.18, glide), sp = 0.8 + flap(-Math.PI / 2) * 0.2; ctx.save(); ctx.lineJoin = 'round'; ctx.save(); ctx.translate(x, y); ctx.scale(facing * scale * q, scale * q * 0.5);
   flat(ctx, [34, 0, 12, -5, 9, -22 * sp, -9, -48 * sp, -13, -28 * sp, -16, -8, -26, 0, -16, 8, -13, 28 * sp, -9, 48 * sp, 9, 22 * sp, 12, 5], `rgba(23, 17, 10, ${(0.36 * q).toFixed(2)})`); ctx.restore();
   ctx.translate(x, y - h); ctx.scale(facing * scale, scale); ctx.rotate(pitch); kiteBody(ctx, { flap, carry, lag: Math.sin(time * 3) }); ctx.restore();
 }
@@ -142,7 +142,7 @@ export function drawNoonKite(ctx, x, y, { h = 50, facing = 1, scale = 1, pitch =
 function kite(ctx, k) {
   const { isAtk, phase, isWalk, time, seed } = k, d = k.state === 'death' ? phase : 0, f = easeInCubic(cl(d / 0.6)), Y = mix(-44 + Math.sin(time * 1.9 + seed) * 1.8, -8, f), rel = 0.32, fallT = isAtk ? cl((phase - rel) / 0.2) : 0;
   if (isAtk && phase > rel && phase < 0.58) stone(ctx, -2.4, mix(Y + 15, -4, fallT * fallT), 6); else if (isAtk && phase >= 0.58 && phase < 0.8) for (const e of [-1, -0.3, 0.4, 1]) stone(ctx, -2.4 + e * (phase - 0.5) * 60, -2 - Math.sin(((phase - 0.58) / 0.22) * Math.PI) * 6, 2.4);
-  ctx.save(); ctx.translate(0, Y); ctx.rotate(d ? 0.42 * Math.sin(cl(d / 0.6) * Math.PI) : 0); kiteBody(ctx, { flap: d ? mix(1.5, -0.3, f) : (isWalk || isAtk ? phase * TAU : time * 4.6) + seed, carry: !d && (!isAtk || phase < rel || phase > 0.92), crew: !d, lag: Math.sin(time * 3 + seed), limp: f }); ctx.restore();
+  ctx.save(); ctx.translate(0, Y); ctx.rotate(d ? 0.42 * Math.sin(cl(d / 0.6) * Math.PI) : 0); kiteBody(ctx, { flap: wingBeat(d ? mix(1.5, -0.3, f) : (isWalk || isAtk ? phase * TAU : time * 4.6) + seed), carry: !d && (!isAtk || phase < rel || phase > 0.92), crew: !d, lag: Math.sin(time * 3 + seed), limp: f }); ctx.restore();
   if (d) { const o = cl(d / 0.62); ctx.save(); ctx.translate(2 - 26 * o, mix(-50, -3, easeInCubic(o)) - Math.sin(o * Math.PI) * 6); ctx.rotate(-1.5 * easeOutCubic(o)); rider(ctx, 0); plate(ctx); ctx.restore(); }
 }
 
