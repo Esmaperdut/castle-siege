@@ -36,6 +36,8 @@ import {
 const POST_RINGS = [0, 14, 18, 24, 30, 38, 46, 56, 68, 82, 98, 114];
 const POST_STEP = 2; // px: posts are sought this finely, so that whatever the BODY SPACING no room is lost
 const POST_ANGLES = 24;
+const POST_COS = Array.from({ length: POST_ANGLES }, (_, i) => Math.cos((i / POST_ANGLES) * Math.PI * 2 - Math.PI / 2));
+const POST_SIN = Array.from({ length: POST_ANGLES }, (_, i) => Math.sin((i / POST_ANGLES) * Math.PI * 2 - Math.PI / 2));
 
 /** An idle melee defender within this distance of its post counts as home. */
 const WORK_CLEAR = 90; // px round a mason's work that must be free of enemies
@@ -60,10 +62,14 @@ function postGap(g, d, forType, gap = bodyGap(g)) {
 
 export function findPostSpot(g, x, y, layer, area = null, forType = null, gap = bodyGap(g), onWay = false) {
   const margin = layer === 1 ? 5 : 8;
+  // the posts taken, as x, y and the gap to keep, in a row: thousands of spots are tried against them
+  const taken = [];
+  for (const d of g.defenders) if (d.state !== 'death' && !d.remove) taken.push(d.postX, d.postY, postGap(g, d, forType, gap));
   const isSpotFree = (px, py) => {
-    for (const d of g.defenders) {
-      if (d.state === 'death' || d.remove) continue;
-      if (dist(d.postX, d.postY, px, py) < postGap(g, d, forType, gap)) return false;
+    for (let i = 0; i < taken.length; i += 3) {
+      const dx = px - taken[i], dy = py - taken[i + 1], gapped = taken[i + 2];
+      if (dx > gapped || dx < -gapped || dy > gapped || dy < -gapped) continue; // (no need to work out how far)
+      if (Math.hypot(dx, dy) < gapped) return false;
     }
     return isWalkableForDefender(g.castle, px, py, layer, g.breached, margin, false)
       && !(layer === 0 && inClosedGate(g.castle, px, py, 2))
@@ -115,9 +121,8 @@ export function findPostSpot(g, x, y, layer, area = null, forType = null, gap = 
   for (let r = 0; r <= 114; r += POST_STEP) {
     const steps = r === 0 ? 1 : POST_ANGLES;
     for (let i = 0; i < steps; i++) {
-      const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
-      const px = x + Math.cos(a) * r;
-      const py = y + Math.sin(a) * r;
+      const px = x + POST_COS[i] * r;
+      const py = y + POST_SIN[i] * r;
       if (isSpotFree(px, py)) return { x: px, y: py };
     }
   }
@@ -130,8 +135,18 @@ export function findPostSpot(g, x, y, layer, area = null, forType = null, gap = 
  */
 export function newPostNear(g, x, y, layer, area, forType) {
   g.nav.ensureBuilt(g);
-  return findPostSpot(g, x, y, layer, area, forType, bodyGap(g), true) || findPostSpot(g, x, y, layer, area, forType, 0, true)
+  // One who can't get to the post he finds, or finds none, asks again on every step: the answer
+  // is the same until a post, the walls or he has moved
+  let sum = `${g.nav.version}|${g.breached.size}|${x}|${y}|${layer}|${area ? area.id : ''}|${forType}|${bodyGap(g)}`;
+  for (const d of g.defenders) if (d.state !== 'death' && !d.remove) sum += `|${d.type},${d.layer === 2},${d.postX},${d.postY}`;
+  const known = g._newPosts || (g._newPosts = new Map());
+  const was = known.get(sum);
+  if (was !== undefined) return was && { ...was };
+  const spot = findPostSpot(g, x, y, layer, area, forType, bodyGap(g), true) || findPostSpot(g, x, y, layer, area, forType, 0, true)
     || findPostSpot(g, x, y, layer, area, forType, 0);
+  if (known.size > 60) known.clear();
+  known.set(sum, spot && { ...spot });
+  return spot;
 }
 
 export function isZoneUnit(cfg) {
