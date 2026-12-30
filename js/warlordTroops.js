@@ -22,4 +22,5 @@ export const WARLORD_TROOPS = {
   nerion: { troops: [['drowned_blade', 378, 39], ['drowned_headsman', 53, 16], ['drowned_spiner', 89, 16], ['drowned_dancer', 68, 15], ['drowned_drake', 21, 9], ['drowned_dragon', 6, 4], ['drowned_prince', 1, 1], ['drowned_nerion', 1, 1]], engines: [['ladder', 19], ['ram', 2]] },
   corvane: { troops: [['drowned_blade', 408, 42], ['drowned_headsman', 67, 20], ['drowned_spiner', 93, 16], ['drowned_dancer', 65, 14], ['drowned_sisters', 5, 6], ['drowned_corvane', 1, 1]], engines: [['ladder', 19], ['anchor', 2]] },
   velka: { troops: [['drowned_blade', 407, 42], ['drowned_headsman', 67, 20], ['drowned_dancer', 86, 19], ['drowned_spiner', 102, 18], ['drowned_velka', 1, 1]], engines: [['ladder', 16], ['tower', 2], ['ram', 2]] },
+  rowan: { troops: [['grove_guard', 360, 49], ['grove_fox', 38, 18], ['grove_twigling', 171, 10], ['grove_archer', 37, 9], ['grove_owl', 19, 7], ['grove_sapling', 15, 4], ['grove_lady', 1, 2], ['grove_gardener', 4, 1]], engines: [['ladder', 17], ['ram', 2], ['root', 1]] },
 };

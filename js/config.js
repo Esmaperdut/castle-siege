@@ -135,7 +135,7 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6, drowned_dragon: 2.4, drowned_nerion: 2.4, drowned_drake: 2.6, drowned_headsman: 1.7, drowned_prince: 2.4, drowned_corvane: 2.4, drowned_velka: 2.4, drowned_sisters: 2.6, anchor: 1.8 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6, drowned_dragon: 2.4, drowned_nerion: 2.4, drowned_drake: 2.6, drowned_headsman: 1.7, drowned_prince: 2.4, drowned_corvane: 2.4, drowned_velka: 2.4, drowned_sisters: 2.6, anchor: 1.8, grove_fox: 2.6, grove_birch: 2.5, grove_lady: 2.4 },
     blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
@@ -297,7 +297,7 @@ export const INVADERS = {
   ...DROWNED_UNITS,
 
   // ------------------------------------------------------------ THE WALKING WOOD (wood elves)
-  // Art and first-guess stats only (js/groveMeta.js says what is missing).
+  // Led by the warlords in js/groveDirectors.js; what is theirs alone: js/sim/grove.js.
   ...GROVE_UNITS,
 
   // ------------------------------------------------------------ THE LONG NOON (lizards)
@@ -374,7 +374,7 @@ export const INVADERS = {
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen', 'drowned_headsman', 'drowned_drake', 'drowned_dragon', 'drowned_nerion', 'drowned_prince', 'drowned_corvane', 'drowned_velka', 'drowned_sisters']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen', 'drowned_headsman', 'drowned_drake', 'drowned_dragon', 'drowned_nerion', 'drowned_prince', 'drowned_corvane', 'drowned_velka', 'drowned_sisters', 'grove_fox', 'grove_birch', 'grove_lady']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
@@ -462,6 +462,18 @@ export const DROWNED_SIEGE = {
   },
 };
 
+// The Walking Wood's: the Sapling Ladder, the Acorn Ram and the Hollow Oak. (The Mother Root is SIEGE.root.)
+export const GROVE_SIEGE = {
+  ladder: { hp: 200, bounty: 8, carrySpeed: 62, climbDur: 4.8, capacity: 3, carriers: 2, carrierType: 'grove_guard' },
+  tower: {
+    hp: 900, bounty: 45, rollSpeed: 34, arrowResist: 0.5,
+    escortType: 'grove_guard', escortHeavyType: 'grove_guard',
+  },
+  ram: {
+    hp: 400, bounty: 25, rollSpeed: 44, segDmg: 38, cycle: 1.8,
+  },
+};
+
 export const ARCHER_IDLE_ASCENT = 15.0; // seconds of outside inactivity before archers seek a ladder/bridge
 
 // ---------------------------------------------------------------- siege engines
@@ -527,11 +539,19 @@ export const SIEGE = {
     id: 'anchor', hp: 340, bounty: 40, rollSpeed: 38, radius: 26, body: 17, arrowResist: 0.5,
     range: [130, 118, 106, 94, 82, 70, 58], wind: 25, aim: 3, reload: 20, chainHp: 190,
   },
+  // the Walking Wood's Mother Root (js/sim/grove.js). range as a cannon's, as far out as there is room; crawl: seconds
+  // its root takes for `far` px, again: seconds till it starts once more after it was cut (the player's own seconds);
+  // rampHp, capacity, climb: the root up the wall, as a ladder's
+  root: {
+    id: 'root', hp: 420, bounty: 42, rollSpeed: 32, radius: 26, body: 17, arrowResist: 0.5,
+    range: [215, 200, 185, 170, 155, 140, 126, 112, 98, 84, 70], far: 150, crawl: 14, again: 16,
+    rampHp: 800, rampBounty: 10, capacity: 4, climb: 2.8,
+  },
 };
 
 /** Who fills an army's siege towers, and what is shouted when the bridge comes down. */
-export const TOWER_CREW = { human: 'invader_raider', ork: 'ork_savage', undead: 'undead_skeleton', lily: 'lily_footman', dwarf: 'dwarf_warrior', tomb: 'tomb_mummy', drowned: 'drowned_blade' };
-export const TOWER_OPENS = { human: 'SIEGE TOWER DOCKED', ork: 'DA JAW DROPS!', undead: 'THE COFFIN-LID FALLS!', lily: 'THE PAVILION OPENS!', dwarf: 'THE HOLD IS OPEN!', tomb: 'THE TOMB IS OPEN!', drowned: 'BOARDERS ON THE WALL!' };
+export const TOWER_CREW = { human: 'invader_raider', ork: 'ork_savage', undead: 'undead_skeleton', lily: 'lily_footman', dwarf: 'dwarf_warrior', tomb: 'tomb_mummy', drowned: 'drowned_blade', grove: 'grove_guard' };
+export const TOWER_OPENS = { human: 'SIEGE TOWER DOCKED', ork: 'DA JAW DROPS!', undead: 'THE COFFIN-LID FALLS!', lily: 'THE PAVILION OPENS!', dwarf: 'THE HOLD IS OPEN!', tomb: 'THE TOMB IS OPEN!', drowned: 'BOARDERS ON THE WALL!', grove: 'THE OAK OPENS!' };
 
 // ---------------------------------------------------------------- enemy warlords (directors)
 export const DIRECTORS = [
@@ -745,6 +765,17 @@ export const DIRECTORS = [
       'Everybody still inside comes home: they walk back to their posts, at half their health, for nothing.',
     ],
   },
+  {
+    id: 'rowan', name: 'Lady Rowan', short: 'ROWAN', tag: 'Walking Wood · The Planting', faction: 'grove',
+    desc: 'She knows the name of every tree you cut down to build this. She has come to plant them again, and she is starting with your courtyard.',
+    lore: [
+      'OWLS bring golden ACORNS once along your walls, then over your courtyard. Shot down before that, they drop nothing.',
+      'WHERE ONE FALLS, A TREE GROWS. In 30 seconds it is an Old Birch, awake, inside your castle. Your Commander cuts a sapling down, and so does anyone with a blade posted near it.',
+      'By the last assault there are up to four at once. Which one first?',
+      'THE MOTHER ROOT stands far off, and her root crawls to your wall and up it. CUT IT UP THERE and it withers; it starts again elsewhere. Your bows can break the tree itself, slowly.',
+      'FAR BOWS outreach your walls, not your towers. Behind a HEDGE no arrow from the front finds them.',
+    ],
+  },
 ];
 
 export function getDirector(id) {
@@ -755,10 +786,18 @@ export function getDirector(id) {
 // Controls how courtyard infiltrators split between rampart/tower clearing,
 // courtyard garrison combat, and direct Keep rushes by Warlord & insideCount tier:
 //   low (1–10 inside), mid (11–20), flood (20+). Each pair is [rampartShare, keepShare].
-export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton', 'lily_peasant', 'lily_footman', 'dwarf_berserker', 'tomb_mummy', 'drowned_blade', 'drowned_dancer']);
+export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton', 'lily_peasant', 'lily_footman', 'dwarf_berserker', 'tomb_mummy', 'drowned_blade', 'drowned_dancer', 'grove_guard', 'grove_twigling']);
 export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman', 'lily_knight', 'dwarf_hammer', 'tomb_lidbearer', 'drowned_headsman']);
 
 export const BREACH_DOCTRINES = {
+  rowan: {
+    cap: 10,
+    heavyClimbs: true,
+    low: [0.40, 0],
+    mid: [0.40, 0.20],
+    flood: [0.30, 0.35],
+    bark: 'Up the steps, softly. And mind the seedlings.',
+  },
   vesper: {
     cap: 12,
     heavyClimbs: false,
@@ -981,6 +1020,7 @@ export const BODY_RADIUS = {
   tomb_soulbird: 11, tomb_colossus: 21, tomb_queen: 10, tomb_mason: 8,
   drowned_wright: 8, drowned_wyrm: 19,
   drowned_velka: 10, drowned_corvane: 10, drowned_blade: 9, drowned_spiner: 7.5, drowned_dancer: 8, drowned_headsman: 9.5, drowned_drake: 15, drowned_dragon: 16, drowned_nerion: 16, drowned_prince: 10, drowned_sisters: 21,
+  grove_guard: 9, grove_archer: 7.5, grove_twigling: 7, grove_gardener: 8, grove_fox: 15, grove_owl: 13, grove_sapling: 11, grove_birch: 20, grove_lady: 10,
   invader_raider: 9.5, invader_archer: 8.5, invader_knight: 11,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,
@@ -1004,6 +1044,7 @@ export const UNIT_MASS = {
   tomb_lidbearer: 1.8, tomb_mummy: 1.1, tomb_bowman: 1.2, tomb_beetle: 2.5, tomb_embalmer: 1.3, tomb_chariot: 4,
   tomb_soulbird: 2, tomb_colossus: 8, tomb_queen: 4, drowned_wyrm: 6,
   drowned_velka: 4, drowned_corvane: 4, drowned_blade: 1.4, drowned_spiner: 1.2, drowned_dancer: 1.3, drowned_headsman: 2.3, drowned_drake: 3, drowned_dragon: 4, drowned_nerion: 4, drowned_prince: 4, drowned_sisters: 8,
+  grove_guard: 1.6, grove_archer: 1.2, grove_twigling: 1, grove_gardener: 1.2, grove_fox: 3, grove_owl: 2, grove_sapling: 20, grove_birch: 8, grove_lady: 4,
   invader_raider: 1.5, invader_archer: 1.2, invader_knight: 2.5,
   defender_shieldbearer: 3, defender_halberdier: 2.5, defender_longbowman: 1.5,
   defender_crossbowman: 1.5, defender_mason: 1.5, defender_commander: 4,

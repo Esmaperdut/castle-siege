@@ -56,17 +56,19 @@ import { updateFlight, fallFromAir } from './flight.js';
 import { startScale, stepScale } from './nightflight.js';
 import { pricked } from './courtGuard.js';
 import { DROWNED_UNIT_TYPES } from '../drownedMeta.js';
+import { GROVE_UNIT_TYPES } from '../groveMeta.js';
+import { growTree, plantHedge } from './grove.js';
 import { shapeInvader } from './unitShape.js';
 
 /** Orks and the Undead share the horde trait layer (frenzy, cleave, pounce, aggro range…). */
 
 function isHorde(inv) {
   const f = inv && inv.cfg && inv.cfg.faction;
-  return f === 'ork' || f === 'undead' || f === 'lily' || f === 'dwarf' || f === 'tomb' || f === 'drowned';
+  return f === 'ork' || f === 'undead' || f === 'lily' || f === 'dwarf' || f === 'tomb' || f === 'drowned' || f === 'grove';
 }
 
 export function hitPhaseOf(type) {
-  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type] || UNDEAD_UNIT_TYPES[type] || LILY_UNIT_TYPES[type] || DWARF_UNIT_TYPES[type] || TOMB_UNIT_TYPES[type] || DROWNED_UNIT_TYPES[type];
+  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type] || UNDEAD_UNIT_TYPES[type] || LILY_UNIT_TYPES[type] || DWARF_UNIT_TYPES[type] || TOMB_UNIT_TYPES[type] || DROWNED_UNIT_TYPES[type] || GROVE_UNIT_TYPES[type];
   return m ? m.hitPhase : 0.5;
 }
 
@@ -99,7 +101,7 @@ function biteHeads(g, inv) {
 function invaderStrikeUnit(g, inv, target) {
   if (inv.cfg.heads) return; // (biteHeads)
   const heavy = inv.type === 'invader_knight' || inv.type === 'ork_black' || inv.type === 'ork_troll' || inv.type === 'ork_giant' || inv.type === 'ork_boyz'
-    || inv.type === 'undead_rider' || inv.type === 'undead_hulk' || ((inv.cfg.faction === 'lily' || inv.cfg.faction === 'dwarf' || inv.cfg.faction === 'tomb' || inv.cfg.faction === 'drowned') && inv.dmg >= 15);
+    || inv.type === 'undead_rider' || inv.type === 'undead_hulk' || ((inv.cfg.faction === 'lily' || inv.cfg.faction === 'dwarf' || inv.cfg.faction === 'tomb' || inv.cfg.faction === 'drowned' || inv.cfg.faction === 'grove') && inv.dmg >= 15);
   let dmg = inv.dmg * (isOrk(inv) ? orkDamageMul(g, inv) : grudgeMul(g, inv));
   // wolf riders: the first bite after a run is a pounce
   if (inv.cfg.pounce) {
@@ -318,7 +320,7 @@ function findInvaderMeleeTarget(g, inv, maxD = 140) {
     const effD = resolveL1Dist(d.x, d.y, dd);
     if (!Number.isFinite(effD)) return;
     // Shieldbearers pull nearby melee aggro; Layer-1 rampart raiders prioritize watchtower & ranged units.
-    const aggroBonus = inv.cfg.fly && inv.cfg.fly.hunts === 'bow' ? (d.cfg && d.cfg.ranged ? 90 : 0)
+    const aggroBonus = inv.cfg.hunts === 'bow' || (inv.cfg.fly && inv.cfg.fly.hunts === 'bow') ? (d.cfg && d.cfg.ranged ? 90 : 0)
       : (!keepRush && partOf(d) === 'defender_shieldbearer' && effD <= 75) ? 42 : 0;
     const l1Priority = rampartSweep
       ? ((getTowerBonusAt(g.castle, d.x, d.y).onTower ? 70 : 0) + (d.cfg && d.cfg.ranged ? 55 : 0))
@@ -1034,7 +1036,7 @@ function downTheRubble(g, inv, speed, dt) {
 
 function updateArcher(g, inv, dt) {
   const c = g.commander;
-  const armed = !inv.cfg.bless; // (a Maiden keeps to the archers' line, and shoots nobody)
+  const armed = !inv.cfg.bless && !inv.cfg.plants; // (a Maiden keeps to the archers' line, and shoots nobody; a Gardener too)
   const best = armed ? pickArcherTarget(g, inv, dt) : null;
   // nobody to shoot: a wooden gate barring the courtyard is fair game
   if (armed && !best && shootWoodenGate(g, inv, dt)) return;
@@ -1299,6 +1301,7 @@ function takeTurn(g, inv, dt) {
   if (stepFall(g, inv, dt)) return; // dropping from a broken ladder
   if (inv.dig) { stepDig(g, inv, dt); return; } // under the wall
   if (inv.scale) { stepScale(g, inv, dt); return; } // up the face of it
+  if (inv.cfg.grows) { growTree(g, inv, dt); return; } // (a sapling: it stands where it stands)
   if (inv.cfg.fly && updateFlight(g, inv, dt)) return; // on the wing
 
   if (inv.routing) {
@@ -1364,6 +1367,7 @@ function takeTurn(g, inv, dt) {
   if (!inv.entered && (inv.layer === 1 || isInsideNavBounds(inv.x, inv.y, 16))) inv.entered = true;
   if (isHorde(inv) && updateOrkTraits(g, inv, dt)) return;
   if (inv.cfg.bless && updateLilyTraits(g, inv, dt)) return;
+  if (inv.cfg.plants && plantHedge(g, inv, dt)) return;
   if (inv.rite && mourn(g, inv, dt)) return;
   if (inv.cfg.rite && holdRite(g, inv, dt)) return;
   if (inv.cfg.drive && driveThrough(g, inv, dt)) return;

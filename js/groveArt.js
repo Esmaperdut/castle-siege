@@ -29,18 +29,18 @@ export const marks = (ctx, m, w = 1.3) => { for (let i = 0; i < m.length; i += 3
 function shed(ctx, q, list) { if (q <= 0 || q >= 1) return; for (const [x, y, a, h] of list) { ctx.save(); ctx.globalAlpha *= Math.min(1, (1 - q) * 3); leaf(ctx, x + Math.sin(q * 7 + a) * 5, y + q * h, a + q * 4, 6, 2.2, GOLD, 0.9); ctx.restore(); } }
 
 /** Moss jerkin with a skirt of leaves. */
-function jerkin(ctx, stride = 0, lag = 0) {
+export function jerkin(ctx, stride = 0, lag = 0) {
   const t = [-4.6, -16, -3.2, -18, 3.2, -18, 4.8, -16, 3.6, -8, -4, -8]; for (const [x, a, c] of [[-3.4, 2.05, MOSS_L], [3.4, 1.05, MOSS_L], [0, 1.57, GOLD]]) leaf(ctx, x, -9.4, a + stride * 0.12 - lag * 0.05, 8, 2.9, c, 1.1);
   aFill(ctx, t, MOSS, 1.6); aHatch(ctx, t, -1.4, 1.5, 0.4); aFill(ctx, [-4.2, -10.4, 3.9, -10.4, 4, -8.2, -4.3, -8.2], BARK, 1);
 }
 /** Friendly long-eared face. */
-function head(ctx, x, y, hat, back) {
+export function head(ctx, x, y, hat, back) {
   ctx.save(); ctx.translate(x, y); if (back) back();
   aFill(ctx, [-4.4, -2, -2.8, -5.2, 3.6, -5.2, 5, -0.8, 6.3, 1.4, 5, 2.2, 4.4, 4.6, 1.6, 5.8, -1.8, 4.8, -4.4, 2], SKIN, 1.3);
   seg(ctx, 2.9, -1.8, 2.9, 0.1, 1.5, A_INK, 'butt');
   hat(); aFill(ctx, [0.4, 1.8, -1.8, 1.8, -8.6, -3.2, -2, -1.8, 0.6, -0.4], SKIN, 1.1); ctx.restore();
 }
-const hairdo = (ctx, lag, c = HAIR) => { aFill(ctx, [-4.8, 1.6, -5, -3, -2.6, -6.6, 2, -7, 5, -4.4, 1.6, -3.4, -1.6, -1], c, 1.3); };
+export const hairdo = (ctx, lag, c = HAIR) => { aFill(ctx, [-4.8, 1.6, -5, -3, -2.6, -6.6, 2, -7, 5, -4.4, 1.6, -3.4, -1.6, -1], c, 1.3); };
 
 /** Helmet: the cap of a giant acorn, stalk and all. */
 const acornCap = (ctx) => { seg(ctx, -0.4, -8, -2, -12.4, 3.4, A_INK); seg(ctx, -0.4, -8, -2, -12, 1.6, BARK); const c = [-6.4, -1.6, -6, -5, -3, -8.6, 1.4, -9.2, 5, -6.8, 6.4, -3.4, 6.2, -2.4]; aFill(ctx, c, BARK_L, 1.5); for (const [a, b, e, f] of [[-5.4, -4.4, 5, -5.8], [-3.8, -7, 3.6, -7.6], [-2.6, -2, -2, -8.4], [1.6, -2.4, 1.4, -8.8]]) seg(ctx, a, b, e, f, 0.8, A_INK, 'butt'); };
@@ -191,6 +191,32 @@ function lady(ctx, k) {
   ctx.restore();
 }
 
+// ------------------------------------------------------------------ what grows in your courtyard
+function twigs(ctx, list, w, col) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const [q, c] of [[w + 2.6, A_INK], [w, col]]) { ctx.strokeStyle = c; for (const [x0, y0, cx, cy, x1, y1, f = 1] of list) { ctx.lineWidth = q * (c === A_INK ? 1 : f) - (c === A_INK ? w * (1 - f) : 0); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx, cy, x1, y1); ctx.stroke(); } }
+  ctx.restore();
+}
+/** What an owl let fall: 0 an acorn in the paving, 1 a sapling, 2 a young birch that begins to look round. */
+export function sprout(ctx, x, y, stage, time = 0, s = 1, fall = 0) {
+  ctx.save(); ctx.translate(x, y); const R = [13, 19, 27][stage]; flat(ctx, Array.from({ length: 24 }, (_, i) => (i % 2 ? Math.sin((i >> 1) / 12 * TAU) * R * 0.5 * (i % 4 === 1 ? 1 : 0.76) : Math.cos((i >> 1) / 12 * TAU) * R * (i % 4 ? 1 : 0.76))), '#6b4e35');
+  for (let i = 0; i < 7 + stage * 2; i++) { const a = i / (7 + stage * 2) * TAU + 0.3, q = R * 1.05; ctx.save(); ctx.translate(Math.cos(a) * q, Math.sin(a) * q * 0.52); ctx.rotate(a * 1.7); aFill(ctx, [-3.6, -2.4, 3, -3, 3.8, 1.8, -2.6, 2.8], '#cfc3a4', 1.1); ctx.restore(); }
+  ctx.rotate(-1.4 * fall); ctx.scale(s, s);
+  if (stage === 0) { ctx.save(); ctx.translate(0, -5); ctx.rotate(0.35); aFill(ctx, [-5, -2, -4.4, 4, 0, 8.4, 4.4, 4, 5, -2], GOLD, 1.5); aFill(ctx, [-6, -1.6, -5, -6, 0, -8, 5, -6, 6, -1.6], BARK_L, 1.5); seg(ctx, 0, -8, -1, -11, 2, A_INK); seg(ctx, -2, 0, -1.6, 4, 1.4, GOLD_L); ctx.restore(); for (const a of [-2.6, -1.9, -1.2, -0.5]) seg(ctx, Math.cos(a) * 14, -6 + Math.sin(a) * 14, Math.cos(a) * 19, -6 + Math.sin(a) * 19, 2, GOLD_L); }
+  if (stage === 1) { taper(ctx, [0, 2, 1, -6, -1, -14, 1, -22], 3.6, 1.8, BIRCH); for (const [Y, a, l] of [[-8, -0.5, 11], [-12, -2.6, 12], [-17, -0.7, 10], [-20, -2.3, 10], [-21, -1.5, 11]]) leaf(ctx, 0, Y, a + Math.sin(time * 2 + Y) * 0.05, l, 3.6, Y % 2 ? GOLD : MOSS_L, 1.2); }
+  if (stage === 2) { for (const q of [-13, -5, 6, 14]) taper(ctx, [0, -8, q * 0.5, -5, q, -3, q * 1.5, 3], 6, 1.8, BIRCH_D); clump(ctx, -9, -45, 10, GOLD_D, 1); clump(ctx, 10, -46, 10, GOLD_D, 2); taper(ctx, [0, 0, 2, -14, -1, -26, 0, -42], 12, 7, BIRCH); marks(ctx, [-1, -10, 2.4, 2, -17, 2.2, -1, -34, 2], 1.5); for (const e of [-2.4, 3]) { aFill(ctx, [e - 2, -27.4, e + 2, -27, e + 1.4, -24.4, e - 1.6, -24.6], BARK_D, 0.8); blob(ctx, e, -26, 0.9, GOLD_L); } twigs(ctx, [-1, 1].map((e) => [e * 5, -29, e * 13, -27, e * 17, -34]), 2, BIRCH); clump(ctx, 0, -53, 12, GOLD, 0.4); }
+  ctx.restore();
+}
+
+/** A sapling, k 0..1 grown, with the time it has left over it. fall 0..1: cut down. */
+export function drawSapling(ctx, x, y, k, time = 0, fall = 0) {
+  if (k < 0.16) sprout(ctx, x, y, 0, time, 0.8 + k, fall); else if (k < 0.6) sprout(ctx, x, y, 1, time, 0.7 + (k - 0.16) * 1.5, fall); else sprout(ctx, x, y, 2, time, 0.72 + (k - 0.6) * 0.75 + (k > 0.88 ? Math.sin(time * 26) * 0.012 : 0), fall);
+  if (fall) return;
+  const Y = y - [32, 48, 86][k < 0.16 ? 0 : k < 0.6 ? 1 : 2] - k * 6; ctx.beginPath(); ctx.arc(x, Y, 8.4, 0, TAU); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.beginPath(); ctx.moveTo(x, Y); ctx.arc(x, Y, 6.8, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.closePath(); ctx.fillStyle = k > 0.7 && Math.sin(time * 9) > 0 ? '#ff7a4a' : '#d8323c'; ctx.fill(); ctx.beginPath(); ctx.arc(x, Y, 8.4, 0, TAU); ctx.strokeStyle = A_INK; ctx.lineWidth = 1.8; ctx.stroke();
+}
+/** A golden acorn, its cap at (x, y). */
+export function drawAcorn(ctx, x, y, s = 1) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); aFill(ctx, [-5, 0, -4.4, 6, 0, 10.4, 4.4, 6, 5, 0], GOLD, 1.5); seg(ctx, -2, 2, -1.6, 6, 1.4, GOLD_L); aFill(ctx, [-6, 0.4, -5, -4, 0, -6, 5, -4, 6, 0.4], BARK_L, 1.5); ctx.restore(); }
+
 const reg = (id, def) => registerWoodcutUnit(id, { meta: GROVE_UNIT_TYPES[id], wide: true, shadow: [8, 4], ...def });
 reg('grove_guard', { paint: guard, reach: [32, -11] });
 reg('grove_archer', { paint: archer, ranged: true });
@@ -199,4 +225,5 @@ reg('grove_gardener', { paint: gardener, reach: [14, -2] });
 reg('grove_fox', { paint: fox, shadow: [20, 5], reach: [38, -20], customDeath: true, box: { w: 136, h: 108, ax: 66, ay: 82 } });
 reg('grove_owl', { paint: owl, ranged: true, shadow: [20, 5.6], customDeath: true, box: { w: 124, h: 150, ax: 60, ay: 114 } });
 reg('grove_birch', { paint: birch, heavy: true, shadow: [26, 7], reach: [36, -20], customDeath: true, box: { w: 200, h: 156, ax: 130, ay: 124 } });
+reg('grove_sapling', { paint: (ctx, k) => sprout(ctx, 0, 0, 2, k.time, 0.9, k.state === 'death' ? Math.min(1, k.phase * 2) : 0), shadow: [14, 5], box: { w: 120, h: 120, ax: 60, ay: 96 } });
 reg('grove_lady', { paint: lady, reach: [28, -8], box: { w: 108, h: 104, ax: 50, ay: 78 } });

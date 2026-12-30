@@ -1,0 +1,224 @@
+// tests/walking-wood-audit.mjs
+// The Walking Wood's own rules, on every castle, in plain Node, one process for each part:
+//   A1  an owl shot down before it is over the yard drops nothing; one that gets there drops one acorn, where it meant to
+//   A2  30 of the player's seconds later an Old Birch stands there, not sooner; from every such place it gets to work
+//   A3  a sapling stays where it is, whoever pushes; the Commander cuts it down in time, and so does a Shieldbearer posted near it
+//   A4  the Birch falls backwards: whoever is behind it is hurt, whoever is before it is not
+//   M1  the Mother Root comes to stand, all of her on the map, and her root goes up a wall with a wall-walk
+//   M2  they climb it onto real floor; no bow can hurt it; cut by hand, it starts again, at another place if there is one
+//   M3  the tree broken, or the wall under it fallen, her root goes too, and nobody is left in the air
+//   H1  a hedge stops a shot from the front at a man behind it, until it is shot to pieces; none from the side, none at others
+//   H2  a Gardener plants before Far Bows who shoot, never in a rock
+//   T1  oil sends Twiglings running, nobody else
+//   W1  a whole match of Lady Rowan's: never more acorns than the assault allows, nobody in masonry, and it ends
+//
+//   node tests/walking-wood-audit.mjs [castle] [acorn|root|hedge|rowan]
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { G, STEP, CONFIG } from './lab/headless.mjs';
+import { damageInvader, damageSegment, damageSiege, fireProjectile } from '../js/sim/combat.js';
+import { invaderSolidAt, layer1Walkable, inCourtyard } from '../js/sim/movement.js';
+import { tryStation } from '../js/sim/defenders.js';
+import { GROW, saplings, sown, hedgeBefore, scareTwigs } from '../js/sim/grove.js';
+import { dist } from '../js/utils.js';
+
+const DT = 1 / 60;
+const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'], PARTS = ['acorn', 'root', 'hedge', 'rowan'];
+const castle = process.argv[2], part = process.argv[3], does = (p) => !part || p === part;
+if (!castle) {
+  const jobs = CASTLE_IDS.flatMap((c) => PARTS.map((q) => [c, q])), all = [];
+  await Promise.all(Array.from({ length: 12 }, async () => {
+    while (jobs.length) {
+      const [c, q] = jobs.shift();
+      all.push(await new Promise((done) => {
+        const p = spawn(process.execPath, [fileURLToPath(import.meta.url), c, q]);
+        let out = '';
+        p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+        p.on('close', (code) => done({ out, code }));
+      }));
+    }
+  }));
+  for (const r of all.sort((a, b) => (a.out < b.out ? -1 : 1))) process.stdout.write(r.out);
+  const bad = all.some((r) => r.code);
+  console.log(bad ? 'WALKING WOOD AUDIT FAILED' : 'ALL WALKING WOOD CHECKS PASSED');
+  process.exit(bad ? 1 : 0);
+}
+const fails = [], told = [];
+const check = (id, ok, what) => { if (!ok) fails.push(`${id} ${castle}: ${what}`); };
+const alive = (u) => u && u.state !== 'death' && !u.remove && !u.dead;
+const field = (seed = 5) => {
+  const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId: 'rowan', seed, garrison: 'ready' });
+  g.director.update = () => {};
+  g.defenders.length = 0;
+  Object.assign(g.commander, { x: -500, y: -500 }); // (out of the way)
+  return g;
+};
+const run = (g, secs, until = () => false) => { for (let t = 0; t < secs; t += DT) { STEP.stepGameSeconds(g, DT); if (until(t)) return true; } return false; };
+const come = (g, type, at, more = {}) => Object.assign(g.spawnInvader(type, g.castle.approachRoads[0].id, 'assault'), { x: at.x, y: at.y, _x0: at.x, _y0: at.y, layer: 0, entered: true, ...more });
+const away = (g) => { const z = g.castle.zones.find((q) => q.layer === 1), p = z.guardPts[0]; Object.assign(g.commander, { x: p.x, y: p.y, layer: 1 }); };
+const sapling = (g, p) => come(g, 'grove_sapling', p, { inCourt: true, growT: 0 });
+
+if (does('acorn')) {
+  const g0 = field();
+  away(g0);
+  g0.sowMost = 1;
+  const owl = come(g0, 'grove_owl', { x: 640, y: -40 }, { layer: 2 });
+  run(g0, 30, () => owl.seed);
+  check('A1', !!owl.seed, 'an owl without an acorn');
+  const spots = g0._yardSpots || [], want = { ...owl.seed };
+  check('A1', spots.length > 12, `only ${spots.length} places in the yard`);
+  run(g0, 40, () => saplings(g0).length);
+  const s = saplings(g0)[0];
+  check('A1', s && dist(s.x, s.y, want.x, want.y) < 3, 'the acorn did not fall where it was meant to');
+  { // shot down on its way
+    const g = field();
+    away(g); g.sowMost = 1;
+    const o = come(g, 'grove_owl', { x: 640, y: -40 }, { layer: 2 });
+    run(g, 30, () => o.seed);
+    run(g, 1.5);
+    damageInvader(g, o, 1e6, 'defender_longbowman');
+    run(g, 6);
+    check('A1', !saplings(g).length && !sown(g), 'shot down, it still dropped its acorn');
+  }
+  if (s) { // how long it takes
+    s.growT = 0;
+    const t0 = g0.time;
+    owl.remove = true;
+    run(g0, 60, () => g0.invaders.some((u) => u.type === 'grove_birch'));
+    check('A2', Math.abs(CONFIG.realSeconds(g0.time - t0) - 30) < 0.2, `it wakes after ${CONFIG.realSeconds(g0.time - t0).toFixed(1)} s`);
+  }
+  let worked = 0, tried = 0;
+  for (let i = 0; i < spots.length; i += Math.ceil(spots.length / 10)) {
+    const g = field(), p = spots[i];
+    away(g);
+    check('A2', inCourtyard(g, p.x, p.y) && !invaderSolidAt(g, p.x, p.y), `a place in masonry ${p.x},${p.y}`);
+    const u = sapling(g, p), hp = g.keepHp + g.keeps.reduce((n, k) => n + k.hp, 0) + Object.values(g.segmentHp).reduce((a, b) => a + b, 0);
+    u.growT = GROW - 0.1; tried++;
+    if (run(g, 75, () => g.keepHp + g.keeps.reduce((n, k) => n + k.hp, 0) + Object.values(g.segmentHp).reduce((a, b) => a + b, 0) < hp - 1)) worked++;
+    else { const b = g.invaders[0]; check('A2', false, `the Birch from ${p.x},${p.y} does nothing: at ${b && [b.x | 0, b.y | 0, b.state, b.dbg]}`); }
+  }
+  told.push(`${worked}/${tried} birches at work`);
+  let slow = 0;
+  for (let i = 1; i < spots.length; i += Math.ceil(spots.length / 6)) {
+    const p = spots[i];
+    { const g = field(), u = sapling(g, p); Object.assign(g.commander, { x: p.x + 26, y: p.y, layer: 0 }); const t0 = g.time; run(g, 21, () => !alive(u)); check('A3', !alive(u) && !g.invaders.some((q) => q.type === 'grove_birch'), `the Commander does not cut it down at ${p.x},${p.y}`); slow = Math.max(slow, CONFIG.realSeconds(g.time - t0)); }
+    { const g = field(), u = sapling(g, p); g.gold = 500; Object.assign(g.commander, { x: spots[0].x, y: spots[0].y, layer: 0 });
+      const near = spots.filter((q) => dist(q.x, q.y, p.x, p.y) > 40 && dist(q.x, q.y, p.x, p.y) < 90)[0];
+      if (near) { Object.assign(g.commander, near); tryStation(g, 'defender_shieldbearer'); const d = g.defenders[0]; Object.assign(g.commander, { x: -500, y: -500 }); if (d) { run(g, 21, () => !alive(u)); check('A3', !alive(u), `a Shieldbearer ${dist(near.x, near.y, p.x, p.y) | 0} px off lets it grow at ${p.x},${p.y}`); } } }
+    { const g = field(), u = sapling(g, p); away(g); for (let k = 0; k < 8; k++) come(g, 'grove_guard', { x: p.x + Math.cos(k) * 20, y: p.y + Math.sin(k) * 20 }, { inCourt: true }); run(g, 5); check('A3', dist(u.x, u.y, p.x, p.y) < 1, 'pushed out of its place'); }
+  }
+  told.push(`Commander cuts one in ${slow.toFixed(0)} s at most`);
+  { // which way it falls
+    const g = field(), p = spots.find((q) => [-60, -30, 30, 60].every((x) => inCourtyard(g, q.x + x, q.y))) || spots[0];
+    away(g);
+    const b = come(g, 'grove_birch', p, { inCourt: true, facing: 1 }), back = come(g, 'grove_guard', { x: p.x - 45, y: p.y }, { inCourt: true }), front = come(g, 'grove_guard', { x: p.x + 45, y: p.y }, { inCourt: true });
+    damageInvader(g, b, 1e6, 'defender_longbowman');
+    check('A4', back.hp < back.maxHp && front.hp === front.maxHp, `it falls on ${back.hp} behind, ${front.hp} before`);
+  }
+}
+
+if (does('root')) for (const side of [...new Set(field().castle.segments.map((q) => q.side))].filter(Boolean)) {
+  const g = field(), road = g.director.pickRoad(side);
+  away(g);
+  const s = g.spawnSiege('root', road.id, { side });
+  if (!s) { check('M1', false, `no Mother Root for ${side}`); continue; }
+  check('M1', run(g, 60, () => s.state === 'attack'), `${side}: never stands (${s.x | 0},${s.y | 0})`);
+  check('M1', s.y > 70 && s.x > 20 && s.x < 1260 && s.y < 706, `${side}: off the map at ${s.x | 0},${s.y | 0}`);
+  check('M1', run(g, 40, () => s.rampId), `${side}: no root`);
+  const ramp = g.siegeById.get(s.rampId);
+  if (!ramp) continue;
+  check('M1', layer1Walkable(g, ramp.rampartX, ramp.rampartY), `${side}: up a wall without a wall-walk`);
+  const men = Array.from({ length: 8 }, (_, i) => come(g, 'grove_guard', { x: ramp.x + (i % 4) * 14 - 21, y: ramp.y + (i > 3 ? 14 : 0) }));
+  const up = new Set(); // (whoever was up there once: some are down in the yard again before the last is up)
+  run(g, 25, () => { for (const u of men) if (u.layer === 1 && !u.climbing && !u.descending) { if (!up.has(u) && !layer1Walkable(g, u.x, u.y)) check('M2', false, `${side}: ${u.x | 0},${u.y | 0} is no floor`); up.add(u); } return up.size > 3; });
+  check('M2', up.size > 3, `${side}: ${up.size} of 8 got up: ${men.map((u) => `${u.x | 0},${u.y | 0} ${u.dbg}`).join(' ')}`);
+  for (const u of g.invaders) u.remove = true;
+  run(g, 0.1);
+  const slot = ramp.slotId, hp = ramp.hp, at = { x: ramp.rampartX, y: ramp.rampartY };
+  g.gold = 500;
+  Object.assign(g.commander, at); tryStation(g, 'defender_longbowman'); away(g);
+  run(g, 5);
+  check('M2', ramp.hp === hp, `${side}: a bow hurt the root`);
+  g.defenders.length = 0;
+  Object.assign(g.commander, { ...at, layer: 1 });
+  const t0 = g.time;
+  check('M2', run(g, 60, () => ramp.state === 'destroyed'), `${side}: the Commander does not cut it (${ramp.hp | 0} left)`);
+  told.push(`${side} cut alone in ${CONFIG.realSeconds(g.time - t0).toFixed(0)} s`);
+  away(g);
+  check('M2', run(g, 40, () => s.rampId), `${side}: it does not start again`);
+  const again = g.siegeById.get(s.rampId);
+  if (!again) continue;
+  told.push(again.slotId === slot ? 'same place' : 'another place');
+  const climb = Array.from({ length: 6 }, (_, i) => come(g, 'grove_guard', { x: again.x + (i % 3) * 14 - 14, y: again.y + (i > 2 ? 14 : 0) }));
+  run(g, 12, () => climb.filter((u) => u.climbing).length > 1);
+  if (side === 'N' || side === 'E') damageSiege(g, s, 1e6, 'defender_longbowman'); else damageSegment(g, again.segId, 1e6);
+  run(g, 3);
+  check('M3', again.state === 'destroyed' || again.remove, `${side}: the root stays`);
+  check('M3', !climb.some((u) => alive(u) && u.climbing), `${side}: somebody hangs in the air`);
+}
+
+if (does('hedge')) {
+  const g = field();
+  away(g);
+  const open = []; // ground outside with room round it
+  for (let x = 60; x < 1220; x += 20) for (let y = 90; y < 640; y += 20) if (!inCourtyard(g, x, y) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => !invaderSolidAt(g, x + Math.cos(k * 0.8) * 60, y + Math.sin(k * 0.8) * 60))) open.push({ x, y });
+  const p = open[open.length >> 1], h = { id: 1, x: p.x, y: p.y, x0: p.x - 39, y0: p.y, x1: p.x + 39, y1: p.y, hp: 60, maxHp: 60, k: 1, flash: 0 };
+  g.hedges.push(h);
+  const bow = come(g, 'grove_archer', { x: p.x, y: p.y + 24 }, { hp: 1000, maxHp: 1000 }), far = come(g, 'grove_archer', { x: p.x, y: p.y + 90 }, { hp: 1000, maxHp: 1000 });
+  const shot = (from, u) => { const a = u.hp, b = h.hp; fireProjectile(g, from, { x: u.x, y: u.y, entity: u, kind: 'unit' }, 'arrow', 15, { faction: 'defender', ownerType: 'defender_longbowman' }); for (const q of g.projectiles) { q.dur = 0.01; } STEP.stepGameSeconds(g, DT * 2); return { u: a - u.hp, h: b - h.hp }; };
+  const N = { x: p.x, y: p.y - 180 }, E = { x: p.x + 180, y: p.y + 24 };
+  let r = shot(N, bow); check('H1', r.u === 0 && r.h > 0, `from the front: ${r.u} to him, ${r.h} to the hedge`);
+  r = shot(E, bow); check('H1', r.u > 0 && r.h === 0, `from the side: ${r.u} to him, ${r.h} to the hedge`);
+  r = shot(N, far); check('H1', r.u > 0 && r.h === 0, `one far behind it: ${r.u} to him, ${r.h} to the hedge`);
+  for (let i = 0; i < 6; i++) shot(N, bow);
+  check('H1', !g.hedges.length, 'it never falls');
+  r = bow.hp; shot(N, bow); check('H1', bow.hp < r, 'it still hides him when it is gone');
+  let planted = 0;
+  for (const road of ['N', 'E', 'S', 'W']) { // a real line of them before a wall
+    const q = field(7), z = q.castle.zones.find((o) => o.layer === 1 && o.side === road) || q.castle.zones.find((o) => o.layer === 1);
+    q.gold = 900;
+    for (let i = 0; i < 3; i++) { const gp = z.guardPts[i % z.guardPts.length]; Object.assign(q.commander, { x: gp.x, y: gp.y, layer: 1 }); tryStation(q, 'defender_shieldbearer'); }
+    for (let i = 0; i < 4; i++) q.spawnInvader('grove_archer', q.director.pickRoad(road).id, 'archer');
+    q.spawnInvader('grove_gardener', q.director.pickRoad(road).id, 'archer');
+    for (const d of q.defenders) d.hp = d.maxHp = 1e5;
+    run(q, 45, () => q.hedges.length);
+    for (const o of q.hedges) { planted++; check('H2', !invaderSolidAt(q, o.x, o.y), `planted in a rock at ${o.x | 0},${o.y | 0}`); const only = { hedges: [{ ...o, k: 1 }] }; check('H2', q.invaders.some((u) => u.type === 'grove_archer' && q.defenders.some((d) => hedgeBefore(only, d.x, d.y, u))), 'it hides none of them from any of yours'); }
+  }
+  check('H2', planted > 1, `${planted} hedges in four tries`);
+  told.push(`${planted} hedges in 4 tries`);
+  const t = field(), T = [0, 1, 2].map((i) => come(t, 'grove_twigling', { x: p.x + i * 16, y: p.y })), G2 = come(t, 'grove_guard', { x: p.x - 16, y: p.y });
+  t.nav.ensureBuilt(t);
+  STEP.stepGameSeconds(t, DT);
+  scareTwigs(t, p.x, p.y, 40);
+  const d0 = T.map((u) => dist(u.x, u.y, p.x, p.y));
+  run(t, 1.5);
+  check('T1', T.every((u, i) => dist(u.x, u.y, p.x, p.y) > d0[i] + 25), `they do not run: ${T.map((u, i) => (dist(u.x, u.y, p.x, p.y) - d0[i]) | 0)}`);
+  check('T1', !(G2.fleeT > 0), 'a Leaf Guard runs');
+}
+
+if (does('rowan')) {
+  const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId: 'rowan', seed: 11, garrison: 'ready' });
+  const Z = g.castle.zones.filter((z) => (z.guardPts || []).length), born = new Map(), N = { fell: 0, woke: 0, up: 0, stone: 0, over: 0, moved: 0 };
+  g.events.on('acornFell', () => N.fell++); g.events.on('treeWoke', () => N.woke++); g.events.on('rootUp', () => N.up++);
+  let k = 0;
+  for (let t = 0; t < 330 && g.phase === 'playing'; t += DT) {
+    for (const q of g.keeps) q.hp = q.maxHp;
+    g.keepHp = g.keepMaxHp;
+    if (k++ % 45 === 0 && g.gold > 90) { const z = Z[(k / 45 | 0) % Z.length], q = z.guardPts[k % z.guardPts.length]; Object.assign(g.commander, { x: q.x, y: q.y, layer: z.layer }); tryStation(g, ['defender_longbowman', 'defender_shieldbearer', 'defender_halberdier'][k % 3]); }
+    STEP.stepGameSeconds(g, DT);
+    if (sown(g) > g.sowMost) N.over++;
+    for (const u of [...g.invaders]) {
+      if (!born.has(u.id)) born.set(u.id, g.time);
+      if (alive(u) && g.time - born.get(u.id) > 40 && u.type !== 'grove_owl') damageInvader(g, u, 1e6, 'defender_longbowman');
+      if ((u.type === 'grove_birch' || u.type === 'grove_sapling' || u.type === 'grove_lady') && alive(u) && u.entered && u.layer === 0 && !u.climbing && !u.crumb && invaderSolidAt(g, u.x, u.y)) N.stone++;
+    }
+  }
+  check('W1', N.fell > 1 && N.over === 0, `${N.fell} acorns fell, ${N.over} steps with too many`);
+  check('W1', N.stone < 30, `${N.stone} steps in masonry`);
+  check('W1', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}`);
+  told.push(`${N.fell} acorns, ${N.woke} woke, ${N.up} roots up, over at ${g.time | 0}`);
+}
+
+for (const f of [...new Set(fails)].slice(0, 12)) console.log(`  FAIL ${f}`);
+console.log(`${castle} ${part || ''}: ${told.join(', ')}: ${fails.length ? `${fails.length} FAILED` : 'ok'}`);
+process.exit(fails.length ? 1 : 0);

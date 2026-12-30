@@ -2,11 +2,11 @@
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
 import { SIEGE_TYPES } from '../siegeArt.js';
-import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, DROWNED_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
+import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, DROWNED_SIEGE, GROVE_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
 
 /** The engine overrides of the enemy faction (null = the human defaults). */
 function factionSiege(g) {
-  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE, dwarf: DWARF_SIEGE, tomb: TOMB_SIEGE, drowned: DROWNED_SIEGE }[g.faction] || null;
+  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE, dwarf: DWARF_SIEGE, tomb: TOMB_SIEGE, drowned: DROWNED_SIEGE, grove: GROVE_SIEGE }[g.faction] || null;
 }
 import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -26,6 +26,7 @@ import { updateCannon, addCrew, nextWall } from './dwarfs.js';
 import { updateHourglass } from './hourglass.js';
 import { updateAnchor, anchorWall } from './anchor.js';
 import { loadCage, tickCage } from './captives.js';
+import { updateRoot, rootWall } from './grove.js';
 import { updateRamp } from './ramp.js';
 import { deckSpot, cageDoor, LADDER_FOOT } from '../towerDeck.js';
 
@@ -251,7 +252,7 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
 
   const far = standsOff(kind); // (it stops well back from the wall)
   if (kind === 'ram' || far) {
-    const seg = kind === 'anchor' ? anchorWall(g, opts.side || road.side, startPt) : kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : far ? g.director.pickRamTarget(road.side, startPt, true) : way ? way.place.seg : g.director.pickRamTarget(road.side, startPt);
+    const seg = kind === 'anchor' ? anchorWall(g, opts.side || road.side, startPt) : kind === 'root' ? rootWall(g, opts.side || road.side, startPt) : kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : far ? g.director.pickRamTarget(road.side, startPt, true) : way ? way.place.seg : g.director.pickRamTarget(road.side, startPt);
     if (!seg) return null;
     const fr = far ? SIEGE[kind] : factionSiege(g) ? factionSiege(g).ram : null;
     const maxHp = Math.round((fr ? fr.hp : SIEGE.ram.hp) * g.diff.hpMul);
@@ -490,6 +491,46 @@ function offCauseway(castle, wps) {
   return i >= 0 ? wps.slice(0, i) : wps;
 }
 
+/** A ladder (or a Mother Root's root: sim/grove.js) hooks on at `slot`, and keeps `mul` of its life. */
+export function hookLadder(g, s, slot, mul = SIEGE.ladder.dockedHpMul ?? 1) {
+  s.state = 'docked';
+  s.dockT = 0;
+  s.dir = slot.approachDir;
+  // hooked on the wall it keeps a fifth of its life (the same share of it it had)
+  s.maxHp = Math.max(1, Math.round(s.maxHp * mul));
+  s.hp = Math.min(s.maxHp, Math.max(1, s.hp * mul));
+  s.path = null;
+  const hookPt = computeDockHookPoint(g.castle, slot, 10);
+  s.rampartX = hookPt.x;
+  s.rampartY = hookPt.y;
+  const band = slot.tower ? null : findRampartForSlot(g.castle, slot);
+  const u = dirVec(slot.approachDir);
+  const rim = slot.tower ? towerRimFor(g.castle, slot) : null;
+  if (rim) {
+    // against a tower: its top rests on the rim, as on a wall's parapet
+    const dockDist = slot.approachDir === 'up' ? 24 : 20;
+    s.ax = u.y !== 0 ? slot.groundPt.x : rim.x - u.x * dockDist;
+    s.ay = u.y !== 0 ? rim.y - u.y * dockDist : slot.groundPt.y;
+  } else if (band) {
+    if (slot.approachDir === 'down' || slot.approachDir === 'up') {
+      const edge = slot.approachDir === 'down' ? band.y : band.y + band.h;
+      const dockDist = slot.approachDir === 'up' ? 24 : 20;
+      s.ax = slot.groundPt.x;
+      s.ay = edge - u.y * dockDist;
+    } else {
+      const edge = slot.approachDir === 'right' ? band.x : band.x + band.w;
+      s.ay = slot.groundPt.y;
+      s.ax = edge - u.x * 20;
+    }
+  } else {
+    s.ax = (slot.groundPt.x + slot.rampartPt.x) * 0.5;
+    s.ay = (slot.groundPt.y + slot.rampartPt.y) * 0.5;
+  }
+  s.foot = ladderFoot(g, s, slot);
+  const { groundPt: a, rampartPt: b } = slot;
+  s.face = dist(s.foot.x, s.foot.y, (a.x + b.x) / 2, (a.y + b.y) / 2) / (dist(s.foot.x, s.foot.y, b.x, b.y) || 1);
+}
+
 export function updateSiege(g, s, dt) {
   s.flash = Math.max(0, s.flash - dt * 4);
   if (g.routing && s.kind === 'ram' && s.state === 'attack') return;
@@ -504,6 +545,7 @@ export function updateSiege(g, s, dt) {
   if (s.kind === 'hourglass') { updateHourglass(g, s, dt); return; }
   if (s.kind === 'anchor') { updateAnchor(g, s, dt); return; }
   if (s.kind === 'ramp') { updateRamp(g, s, dt); return; }
+  if (s.kind === 'root') { updateRoot(g, s, dt); return; }
 
   const slot = getSlot(g, s.slotId);
 
@@ -561,43 +603,7 @@ export function updateSiege(g, s, dt) {
         c.facing = dv.x !== 0 ? (dv.x > 0 ? 1 : -1) : c.facing;
       }
       if (arrived && slot) {
-        s.state = 'docked';
-        s.dockT = 0;
-        s.dir = slot.approachDir;
-        // hooked on the wall it keeps a fifth of its life (the same share of it it had)
-        const mul = SIEGE.ladder.dockedHpMul ?? 1;
-        s.maxHp = Math.max(1, Math.round(s.maxHp * mul));
-        s.hp = Math.min(s.maxHp, Math.max(1, s.hp * mul));
-        s.path = null;
-        const hookPt = computeDockHookPoint(g.castle, slot, 10);
-        s.rampartX = hookPt.x;
-        s.rampartY = hookPt.y;
-        const band = slot.tower ? null : findRampartForSlot(g.castle, slot);
-        const u = dirVec(slot.approachDir);
-        const rim = slot.tower ? towerRimFor(g.castle, slot) : null;
-        if (rim) {
-          // against a tower: its top rests on the rim, as on a wall's parapet
-          const dockDist = slot.approachDir === 'up' ? 24 : 20;
-          s.ax = u.y !== 0 ? slot.groundPt.x : rim.x - u.x * dockDist;
-          s.ay = u.y !== 0 ? rim.y - u.y * dockDist : slot.groundPt.y;
-        } else if (band) {
-          if (slot.approachDir === 'down' || slot.approachDir === 'up') {
-            const edge = slot.approachDir === 'down' ? band.y : band.y + band.h;
-            const dockDist = slot.approachDir === 'up' ? 24 : 20;
-            s.ax = slot.groundPt.x;
-            s.ay = edge - u.y * dockDist;
-          } else {
-            const edge = slot.approachDir === 'right' ? band.x : band.x + band.w;
-            s.ay = slot.groundPt.y;
-            s.ax = edge - u.x * 20;
-          }
-        } else {
-          s.ax = (slot.groundPt.x + slot.rampartPt.x) * 0.5;
-          s.ay = (slot.groundPt.y + slot.rampartPt.y) * 0.5;
-        }
-        s.foot = ladderFoot(g, s, slot);
-        const { groundPt: a, rampartPt: b } = slot;
-        s.face = dist(s.foot.x, s.foot.y, (a.x + b.x) / 2, (a.y + b.y) / 2) / (dist(s.foot.x, s.foot.y, b.x, b.y) || 1);
+        hookLadder(g, s, slot);
         // those who carried it are the first in line at its foot
         for (const id of s.carrierIds) {
           const c = getInvader(g, id);

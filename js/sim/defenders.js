@@ -2,6 +2,7 @@
 // Garrison stationing, dual-layer A* marching, target acquisition, combat,
 // boiling oil, and Castle Mason repairs.
 
+import { hedgeBefore } from './grove.js';
 import { joinGaps, asItStands } from './collapse.js';
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
@@ -1293,6 +1294,9 @@ function acquireTarget(g, d, range) {
     if (cfg.ranged && inv.cfg && inv.cfg.ethereal && (cfg.proj === 'arrow' || cfg.proj === 'gravearrow' || cfg.proj === 'bolt')) {
       bonus -= 140; // (they pass through a Shroud Reaper: anybody else first)
     }
+    if (g.hedges.length && cfg.ranged && hedgeBefore(g, d.x, d.y, inv)) bonus -= 140; // (behind a hedge: anybody else first)
+    if (cfg.ranged && inv.cfg.grows) bonus -= 260; // (a sapling is for axes)
+    if (cfg.ranged && inv.seed) bonus += 90; // (an owl that has not dropped its acorn yet)
     if (cfg.ranged && inv.layer === 1 && !inv.climbing) bonus += 84; // (over the top: as pressing as when he was on the ladder)
     if (cfg.ranged && inv._rite) bonus += 130; // (an Embalmer at his rite: there is no undoing it once it is done)
     if (cfg.pierce && cfg.pierce[inv.type]) bonus += 30;
@@ -1326,7 +1330,7 @@ function acquireTarget(g, d, range) {
       if (s.kind === 'ladder' && s.state === 'docked') bonus += 75;
       else if (s.kind === 'tower' && s.state === 'docked') bonus += 55;
     }
-    if (cfg.ranged && s.kind === 'anchor' && s.state === 'attack') bonus += 110; // (it is at your wall)
+    if (cfg.ranged && (s.kind === 'anchor' || s.kind === 'root') && s.state === 'attack') bonus += s.kind === 'root' ? 40 : 110; // (it is at your wall)
     if (s.kind === 'chain') bonus += 110;
     if (cfg.pierce && cfg.pierce[s.kind]) bonus += 70;
     if (cfg.antiSiege && (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower')) bonus += 52;
