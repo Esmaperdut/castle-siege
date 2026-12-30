@@ -1077,6 +1077,16 @@ export const BODY_RADIUS = {
 };
 for (const id of Object.keys(HOST_DEFENDERS)) BODY_RADIUS[id] = BODY_RADIUS[artOf(id)];
 const WINGS = 1.8; // in the air (layer 2) its wings are out: it takes this much more room
+// How tall those are who stand well above a foot soldier: px from the feet to the top of the art. At the foot of a south wall
+// that much of them is drawn up over the wall-walk, and over whoever stands there (keepsBack, js/sim/movement.js). The giants,
+// trolls and trees are not here: no weapon is long enough to clear the wall of them, and they mean to loom over it.
+export const MAN_HEIGHT = 36;
+const BODY_HEIGHT = {
+  undead_rider: 60, lily_knight: 48, lily_tourney: 67, dwarf_ancestor: 67, dwarf_king: 67, tomb_chariot: 52, tomb_queen: 56,
+  drowned_headsman: 56, drowned_drake: 55, drowned_prince: 57, drowned_corvane: 56, drowned_velka: 61,
+  grove_fox: 55, grove_hern: 73, grove_lady: 47,
+};
+export const bodyHeight = (u) => BODY_HEIGHT[u.type] || MAN_HEIGHT;
 export function bodyRadius(u) { return (BODY_RADIUS[u.type] || (SIEGE[u.type]?.body || 8)) * (u.layer === 2 ? WINGS : 1); }
 
 // Movement mass: who gives way when bodies press together. The lighter of two

@@ -21,7 +21,7 @@ import {
   inCourtyard, isInBreachGap, isOnBattlefield, isInsideNavBounds,
   invaderSolidAt, invaderToward, invaderSteer,
   layer1Walkable, layer1Toward, layer1Steer, invaderNavigateTo, layer1FlowTo, breachDescent,
-  nearestStairTop, stepDescent, wallStandPoint, wayToWall, crowdDepth, wallStrikeReach, nearestSegmentTo,
+  nearestStairTop, stepDescent, wallStandPoint, wayToWall, crowdDepth, wallStrikeReach, wallContactDepth, nearestSegmentTo,
   wallFaceDist, wallStrikePoint, courtSide, blockingInnerGate, intactInnerGate,
   onFallenWalk, dropIntoBreach, breachedSegs,
 } from './movement.js';
@@ -1884,7 +1884,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
   if (seg.wooden && !inv.cfg.chip && shootWoodenGate(g, inv, dt)) return;
   const faceDistNow = wallFaceDist(g, seg, inv.x, inv.y);
   if (inv.cfg.digs && faceDistNow < 40 && startDig(g, inv, seg)) return;
-  if (inv.cfg.scales && faceDistNow < 40 && startScale(g, inv, seg)) return;
+  if (inv.cfg.scales && faceDistNow < Math.max(40, wallContactDepth(g, seg, inv) + 3) && startScale(g, inv, seg)) return;
   // At the wall, or the crowd there, it closes up to whatever is free of the front (wayToWall).
   // It strikes from the foot of the wall, or from where others hold it up if its weapon
   // reaches; held up out of reach, it waits its turn there, pressing
