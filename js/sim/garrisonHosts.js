@@ -128,14 +128,21 @@ export function tickBlessing(g, d, dt) {
     d.blessT = 0.5;
     if (!g.invaders.some((u) => u.entered && u.state !== 'death' && dist(u.x, u.y, d.x, d.y) < b.radius * 2.2)) return false;
     let n = 0;
-    g.defenderGrid.forEachInRadius(d.x, d.y, b.radius, (o) => { if (o !== d && o.state !== 'death' && !o.remove && !(o.ward > 0)) n++; });
+    g.defenderGrid.forEachInRadius(d.x, d.y, b.radius, (o) => {
+      if (o !== d && o.state !== 'death' && !o.remove && ((o.ward || 0) < b.ward / 2 || (b.heal && o.hp < o.maxHp))) n++;
+    });
     if (!n) return false;
     beginAttack(d);
   }
   const was = d.atkT;
   if (tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) {
     d.blessT = b.every;
-    g.defenderGrid.forEachInRadius(d.x, d.y, b.radius, (o) => { if (!o.cfg.bless && o.state !== 'death' && !o.remove && dist(o.x, o.y, d.x, d.y) <= b.radius) blessUnit(g, o, b.ward); });
+    g.defenderGrid.forEachInRadius(d.x, d.y, b.radius, (o) => {
+      if (!o.cfg.bless && o.state !== 'death' && !o.remove && dist(o.x, o.y, d.x, d.y) <= b.radius) {
+        blessUnit(g, o, b.ward);
+        if (b.heal && o.hp < o.maxHp) o.hp = Math.min(o.maxHp, o.hp + b.heal);
+      }
+    });
     emitRing(g.fx, d.x, d.y - 6, { r0: 8, r1: b.radius, life: 0.7, color: 'rgba(255, 226, 132, 0.8)', width: 2.5 });
     sfxAt(g, d, 'blessing');
   } else if (d.atkT < was) { endAttack(d); return false; } // (one raising of the cup, not two)

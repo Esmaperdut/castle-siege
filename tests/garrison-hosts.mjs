@@ -1,6 +1,6 @@
 // What the Undead, dwarf, Lily and Dynasty garrisons can do, one check each, headless:  node tests/garrison-hosts.mjs
 import { G, STEP, DEF, CONFIG, DT } from './lab/headless.mjs';
-import { damageDefender, damageInvader, fireProjectile } from '../js/sim/combat.js';
+import { damageDefender, damageInvader, damageSegment, fireProjectile } from '../js/sim/combat.js';
 let bad = 0;
 const ok = (name, yes, note = '') => { if (!yes) bad++; console.log(`${yes ? 'ok  ' : 'FAIL'} ${name}${note !== '' ? `  (${note})` : ''}`); };
 const war = (race, castleId = 'stonekeep', seed = 5) => {
@@ -75,4 +75,12 @@ for (const type of ['invader_raider', 'ork_giant', 'undead_zombie']) {
 { const g = war('tomb'), d = post(g, 'chariot'); run(g, 10); alone(g, d); const way = d.x < g.castle.keep.x + g.castle.keep.w / 2 ? 1 : -1, us = [70, 84, 98].map((x) => foe(g, d, 'invader_raider', x * way)); us.forEach((u) => { u.hp = u.maxHp = 9000; u.cfg = { ...u.cfg, speed: 0, dmg: 0 }; }); const h = us.map(() => 0); let was = us.map((u) => u.hp); run(g, 5, () => { us.forEach((u, i) => { h[i] = Math.max(h[i], was[i] - u.hp); }); was = us.map((u) => u.hp); }); ok('a Chariot drives through all three', h.every((x) => x >= 41), h.map(Math.round).join()); }
 { const g = war('tomb'), d = post(g, 'colossus'); run(g, 10); const h = d.hp; damageDefender(g, d, 100, 'invader_archer'); ok('arrows only chip a Colossus', Math.abs(h - d.hp - 35) < 0.01, h - d.hp); }
 { const g = war('tomb'), d = post(g, 'lidbearer'); run(g, 6); const s = g.castle.segments.find((q) => Math.hypot(q.x + q.w / 2 - d.postX, q.y + q.h / 2 - d.postY) < 120) || g.castle.segments[0]; alone(g, d); G.devDamageSegment(g, s.id, 1e6); if (d.state !== 'death') damageDefender(g, d, 9999, 'invader_knight'); run(g, 22); const b = g.defenders[0]; ok('his wall gone, he still finds a place', !!b && !b.route.length, b && `${Math.round(b.x)},${Math.round(b.y)} L${b.layer}`); }
+// what each army's own Commander does besides
+const by = (g, d, dx = 0) => Object.assign(g.commander, { x: d.x + dx, y: d.y, layer: d.layer, zoneId: d.zoneId });
+{ const g = war('ork'), b = post(g, 'boyz'), f = post(g, 'forest_goblin'); run(g, 6); by(g, b); f.x = b.x + 20; f.y = b.y; run(g, 0.05); ok('the Warboss drives on brawlers, not bows', b.buffed && b.buffRate === 1.3 && !f.buffed);
+  const us = [-26, 26].map((x) => foe(g, b, 'invader_raider', x)); us.forEach((u) => { u.hp = u.maxHp = 9000; u.cfg = { ...u.cfg, dmg: 0 }; }); g.defenders.length = 0; let two = false; run(g, 3, () => { two = two || us.every((u) => u.hp < 9000); }); ok('... and hits two at once', two); }
+{ const g = war('dwarf'), s = g.castle.segments.find((q) => q.kind !== 'tower' && !q.corner), hit = () => { const h = g.segmentHp[s.id]; damageSegment(g, s.id, 100); return h - g.segmentHp[s.id]; };
+  Object.assign(g.commander, { x: s.x + s.w / 2, y: s.y + s.h / 2 }); run(g, 0.05); const near = hit(); Object.assign(g.commander, { x: s.x + 700, y: s.y + 400 }); const far = hit(); ok('walls near the Keywarden take a fifth less', Math.abs(near / far - 0.8) < 0.001 && g.commander.maxHp === 720, `${near} of ${far}`); }
+{ const g = war('lily'), d = post(g, 'footman'); run(g, 6); by(g, d, 20); let w = 0; run(g, 7, () => { w = Math.max(w, d.ward || 0); }); ok('men near the Lady Marshal get a small ward and walk faster', w === CONFIG.GARRISONS.lily.auraWard.ward && d.speedMul === 1.2, w); alone(g, d); run(g, 0.05); ok('... only near her', d.speedMul === 1); }
+{ const g = war('undead'), d = post(g, 'gravedigger'), s = g.castle.segments[0]; G.devDamageSegment(g, s.id, 1e6); let most = 0; run(g, 60, () => { most = Math.max(most, g.defenders.filter((x) => x.type === 'defender_undead_skeleton').length); }); ok('two Spearmen get up when a Gravedigger closes a breach', d && most === 2, most); run(g, 26); ok('... for 25 seconds', !g.defenders.some((x) => x.type === 'defender_undead_skeleton')); }
 process.exit(bad ? 1 : 0);

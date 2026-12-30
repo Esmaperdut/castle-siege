@@ -3,7 +3,7 @@
 
 import { collapse } from './collapse.js';
 import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut } from '../castles.js';
-import { COMMANDER, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, TOWER_CREW, INVADERS, DEFENDERS, MORALE, UNIT_WALL_DMG_MUL, wallDmgMul } from '../config.js';
+import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, TOWER_CREW, INVADERS, DEFENDERS, MORALE, UNIT_WALL_DMG_MUL, wallDmgMul, garrisonOf } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { tryReassemble } from './undead.js';
@@ -477,7 +477,7 @@ export function damageCommander(g, amount) {
   if (c.hp <= 0) {
     c.hp = 0;
     c.dead = true;
-    c.respawnT = COMMANDER.respawn;
+    c.respawnT = garrisonOf(g).cmdRespawn || COMMANDER.respawn;
     c.attacking = false;
     emitBurst(g.fx, c.x, c.y - 14, { count: 18, kind: 'blood', color: '#a8322a', speed: 110, life: 0.6, size: 2.6, gravity: 140 });
     emitPopup(g.fx, c.x, c.y - 40, 'COMMANDER DOWN!', '#ff8a72', 14, { priority: true });
@@ -693,8 +693,17 @@ export function damageSegment(g, segId, amount, from = null) {
   if (!seg) return;
   const cur = g.segmentHp[segId];
   if (cur <= 0) return;
+  // Keywarden Fortification aura: walls and gates within his aura take reduced damage
+  const gar = garrisonOf(g);
+  const c = g.commander;
+  let auraWallMul = 1;
+  if (gar.wallDmgMul && c && !c.dead) {
+    const nx = clamp(c.x, seg.x, seg.x + seg.w);
+    const ny = clamp(c.y, seg.y, seg.y + seg.h);
+    if (dist(c.x, c.y, nx, ny) <= (g.auraRadius || AURA_RADIUS)) auraWallMul = gar.wallDmgMul;
+  }
   // timber gates take more from every blow than stone and iron (seg.dmgTakenMul)
-  const next = Math.max(0, cur - amount * (seg.dmgTakenMul || 1));
+  const next = Math.max(0, cur - amount * (seg.dmgTakenMul || 1) * auraWallMul);
   g.segmentHp[segId] = next;
   g.segDmg[segId] += cur - next;
   if (next <= 0) {

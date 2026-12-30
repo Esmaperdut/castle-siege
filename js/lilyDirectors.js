@@ -75,7 +75,7 @@ function valmontPersona(director, g, rand) {
   g.events.on('invaderDeath', ({ inv, sourceType }) => {
     if (!KNIGHTS.has(inv.type)) return;
     const shot = !!(DEFENDERS[sourceType] && DEFENDERS[sourceType].proj) || sourceType === 'oil';
-    c.add(shot ? 8 : -8);
+    c.add(shot ? 14 : -10);
     c.say(shot ? 'insult' : 'honour', { mood: shot ? 'grumble' : 'glee', gap: 9 });
   });
 
