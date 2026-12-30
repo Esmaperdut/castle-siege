@@ -40,6 +40,9 @@ import { dustAt } from './sim/collapse.js';
 import { drawWake, wakeThings } from './tallowArt.js';
 import { drawRent, drawTombGround, tombThings, load } from './tombView.js';
 import { TURN } from './sim/hourglass.js';
+import { headsOf } from './sim/invaders.js';
+import { anchorThings, anchorPose } from './anchorView.js';
+import { standsOff } from './sim/state.js';
 import { isHost, artOf } from './garrisons.js';
 import { ARROW_ARC, siegeStrikePoint } from './sim/combat.js';
 
@@ -273,7 +276,7 @@ function drawUnitBody(ctx, g, u, t) {
   const orkMeta = ORK_UNIT_TYPES[artOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type] || TOMB_UNIT_TYPES[u.type] || DROWNED_UNIT_TYPES[u.type] || (isHost(u.type) && UNIT_TYPES[u.type]) || undefined; // horde units carry their own bar sizes
   if (u.ward > 0 && u.state !== 'death') drawLilyBlessing(ctx, u.x, u.y, t + u.id, bodyRadius(u) / 9);
   if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
-  else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.woken && u.type === 'tomb_mummy' ? 'tomb_mummy_woken' : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
+  else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.woken && u.type === 'tomb_mummy' ? 'tomb_mummy_woken' : u.type === 'drowned_sisters' && u.state !== 'death' && headsOf(u) < 3 ? `drowned_sisters_${headsOf(u)}` : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
     state: u.animState || u.state, // walk/idle pose from how it actually moves
     phase: u.phase,
     aim: aimOf(g, u),
@@ -515,6 +518,8 @@ function drawSiegeEntity(ctx, g, s, t) {
     const k = s.state === 'attack' ? s.atkT / SIEGE.cannon.shot : 1;
     if (s.state !== 'destroyed') opts.state = s.state === 'approach' && s.carrierIds.length ? 'move' : k < 1 ? 'fire' : 'idle';
     opts.phase = Math.min(1, k);
+  } else if (s.kind === 'anchor') {
+    if (s.state !== 'destroyed') Object.assign(opts, anchorPose(s, g.time));
   } else if (s.kind === 'hourglass') {
     const turn = s.turnT > 0 ? 1 - s.turnT / TURN : 0;
     if (s.state !== 'destroyed') opts.state = s.state === 'approach' ? 'move' : 'idle';
@@ -533,7 +538,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
   // towers stand tall (deck, poles, a raised bridge): keep their bar and squad above all that
-  const barY = s.y - (s.kind === 'tower' ? 62 : s.kind === 'hourglass' ? 58 : s.kind === 'ram' ? 38 : 34) * ENGINE_SIZE[s.kind];
+  const barY = s.y - (s.kind === 'tower' ? 62 : s.kind === 'hourglass' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
   if (pct < 0.999) drawBar(ctx, s.x, barY, 30, 4, pct, hpColor(pct), 0.95);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
@@ -1335,10 +1340,11 @@ export function renderWorld(ctx, g, uiState = null) {
   for (const e of upper) all.push(e);
   wakeThings(g, all);
   tombThings(g, all);
+  anchorThings(g, all, (c2, x, y, pct) => drawBar(c2, x, y, 26, 4, pct, hpColor(pct), 0.95));
   all.sort(byRenderY);
   for (const e of all) {
     if (e.paint) e.paint(ctx, t);
-    else if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower' || e.kind === 'cannon' || e.kind === 'hourglass') drawSiegeEntity(ctx, g, e, t);
+    else if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower' || standsOff(e.kind)) drawSiegeEntity(ctx, g, e, t);
     else drawUnitEntity(ctx, g, e, t);
   }
   // those in the air pass over everything

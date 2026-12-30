@@ -40,14 +40,14 @@ const ORDER = ['own', 'heavy', 'voices', 'falls', 'hits', 'coins', 'shots', 'mag
 const FALL = { ork: 'fallOrk', undead: 'fallBones', dwarf: 'fallDwarf', tomb: 'fallTomb' };
 const FALL_AS = { lily_maiden: 'fallMaiden', lily_tourney: 'fallHorse', lily_pegasus: 'fallHorse', dwarf_copter: 'copterCrash', tomb_chariot: 'fallHorse', tomb_soulbird: 'fallSoul', tomb_beetle: 'fallShell', drowned_drake: 'fallHorse' };
 // the great ones are heard whatever else is going on
-const GREAT = { lily_griffin: 'fallGriffin', dwarf_ancestor: 'fallStone', dwarf_king: 'fallKing', undead_lord: 'fallLord', tomb_colossus: 'fallStone', tomb_queen: 'fallQueen', drowned_dragon: 'fallGriffin', drowned_nerion: 'fallGriffin' };
+const GREAT = { lily_griffin: 'fallGriffin', dwarf_ancestor: 'fallStone', dwarf_king: 'fallKing', undead_lord: 'fallLord', tomb_colossus: 'fallStone', tomb_queen: 'fallQueen', drowned_dragon: 'fallGriffin', drowned_nerion: 'fallGriffin', drowned_sisters: 'fallGriffin' };
 const fall = (fac, type = '') => FALL_AS[type] || (/goblin/.test(type) ? 'fallGob' : /troll/.test(type) ? 'fallTroll' : /giant/.test(type) ? null : // (his own fall is an alarm)
    FALL[fac] || 'fallMan');
 // one of yours: always with the ring of his shield; big ones, small ones and beasts in their own way
 const loss = (type = '') => (/goblin/.test(type) ? 'fallOursGob' : /troll|giant|hulk/.test(type) ? 'fallOursBig' : /ancestor|colossus/.test(type) ? 'fallOursStone' : /tourney|chariot/.test(type) ? 'fallOursHorse' : /maiden/.test(type) ? 'fallOursMaiden' : 'fallOurs');
 // each warlord's throat: how far the voice (an ork's, or a man's) is lowered or raised
-const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86, senu: 1.08, nerion: 1.16 };
-const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn', 'senu', 'nerion']);
+const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86, senu: 1.08, nerion: 1.16, corvane: 0.8 };
+const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn', 'senu', 'nerion', 'corvane']);
 const SPEAKS = { ysolde: 'barkMere', brunna: 'barkSteam', tallow: 'barkLullaby', tiaret: 'barkReed', tiaretRage: 'barkReedRage', nebamun: 'barkSand' }; // no voice of their own: a harp and a choir, a steam whistle, a reed pipe, running sand
 const MOOD = { rage: 'Rage', glee: 'Glee' };
 const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : SPEAKS[who] ? SPEAKS[who + (mood === 'grumble' ? 'Rage' : MOOD[mood] || '')] || SPEAKS[who] : !THROAT[who] ? null : MANLY.has(who) ? `barkMan${MOOD[mood] || 'Say'}` : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
@@ -137,6 +137,11 @@ export const CUES = {
   rentLast: { s: () => 'rentLast', duck: [-7, 1.4], far: 1 }, // his gong again: four seconds left
   rentPaid: { s: () => 'rentPaid', duck: [-5, 1], far: 0 },
   rentRefused: { s: () => 'rentRefused', duck: [-10, 1.8], far: 0 },
+  // the Great Anchor: thrown, in the wall, winding, and its chain cut
+  anchorThrown: { s: () => 'anchorThrown', k: 'heavy', far: 4 },
+  anchorBites: { s: () => 'anchorBites', gap: 0.5, duck: [-7, 1.2], far: 2 },
+  chainWinds: { s: () => 'chainWinds', k: 'heavy', gap: 0.5, far: 4 },
+  chainCut: { s: () => 'chainCut', k: 'own', gap: 0.5, far: 1 },
   // the Great Hourglass is set down (its turning is Nebamun's great moment); the ramp has reached the top
   glassSet: { s: () => 'glassSet', gap: 3, duck: [-8, 1.5], far: 2 },
   // its last sand, counted (watch() below); and an hour in which nobody had died
@@ -160,7 +165,7 @@ export const CUES = {
   caveInStart: { s: () => 'rumble', duck: [-6, 1.2], far: 2, hold: true },
   caveInStopped: { s: () => 'wallSaved', far: 2, stops: 'rumble' },
   finalAssault: { s: () => 'finalCall', gap: 5, duck: [-8, 2.6], far: 0 },
-  engineSeen: { s: (kind) => (kind === 'tower' ? 'towerComes' : kind === 'cannon' ? 'cannonComes' : 'ramComes'), gap: 3, far: 4 },
+  engineSeen: { s: (kind) => (kind === 'tower' ? 'towerComes' : kind === 'cannon' || kind === 'anchor' ? 'cannonComes' : 'ramComes'), gap: 3, far: 4 },
   breachClosed: { s: () => 'breachClosed', duck: [-4, 0.8], far: 2 },
   callHere: { s: () => 'callHere', far: 5, rate: pitchOf },
   callNo: { s: () => 'callNo', far: 5, rate: pitchOf },

@@ -1,5 +1,5 @@
-// the Black Court's next two warlords and the Cage Tower.
-// Approved on 2026-12-30; when each is built they go to js/drownedArt.js and js/drownedSiegeArt.js.
+// the Black Court's next warlord and her Cage Tower.
+// Approved on 2026-12-30; when she is built they go to js/drownedArt.js and js/drownedSiegeArt.js.
 import { registerWoodcutUnit, WOODCUT_KIT } from '../js/woodcutArt.js';
 import { mix, disc, gait, blow, arm, pole, along } from '../js/leanKit.js';
 import { drawAnyUnit } from '../js/artStyle.js';
@@ -13,31 +13,6 @@ const ease = (p, a = 0.14) => Math.min(1, p / a, (1 - p) / a);
 export function links(ctx, pts, w = 1.6) {
   const path = () => { ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i + 3 < pts.length; i += 4) ctx.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); };
   ctx.save(); ctx.lineCap = 'round'; path(); ctx.strokeStyle = A_INK; ctx.lineWidth = w + 1.5; ctx.stroke(); ctx.lineCap = 'butt'; ctx.setLineDash([3, 1.5]); path(); ctx.strokeStyle = STEEL; ctx.lineWidth = w; ctx.stroke(); ctx.restore();
-}
-
-// ADMIRAL CORVANE: has not set foot on dry land for sixty years, so he is taking some of yours with him. A hat like a
-// dragon's two wings, a long coat, and an anchor where others carry an axe.
-function corvane(ctx, k) {
-  const { isAtk, phase, time, seed } = k, { stride, bob, lag } = gait(k), w = Math.sin(time * 2.4 + seed) * 0.6;
-  const p = pole(isAtk, phase, 0.52, [12.6 + stride * 0.6, -27.4 + (k.isWalk ? -2 : 0) + lag * 0.3, 1.52], [-2, -33, -2], [9, -14, 0.5]), g1 = along(p, isAtk ? 3 : 9), g2 = along(p, 10);
-  const head = () => { // the anchor on its haft
-    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); aSlash(ctx, 32, -0.9, 0.4, p.slash); aLimb(ctx, -1, 0, 24, 0, 2, STEEL_D); ctx.beginPath(); ctx.arc(-3.4, 0, 3, 0, TAU); ctx.strokeStyle = A_INK; ctx.lineWidth = 3.6; ctx.stroke(); ctx.strokeStyle = STEEL; ctx.lineWidth = 1.6; ctx.stroke();
-    aFill(ctx, [3, -5.4, 5.6, -5.4, 5.6, 5.4, 3, 5.4], WINE, 1.2);
-    aFill(ctx, [19, -2, 25, -2.6, 23.4, -9.6, 18.4, -11, 20, -14.6, 14, -14.4, 16.6, -8.2, 19, -6, 19, 6, 16.6, 8.2, 14, 14.4, 20, 14.6, 18.4, 11, 23.4, 9.6, 25, 2.6, 28.4, 0, 25, -2.6], STEEL, 1.6); ctx.restore();
-  };
-  const c = [-4.4, -22, 4.6, -22, 5.6, -12, 9.4 + stride, -1.4, 3, -3, -2, -0.4, -8, -2.4, -14.6 - lag + w, 0.6, -9.4, -11]; aFill(ctx, c, IRON_D, 1.8);
-  flat(ctx, [1.8, -13, 3.2, -13, 5.8 + stride, -3, 2.6, -3.8, 0, -1.8, -1.2, -3], WINE); hBoots(ctx, stride * 0.8, IRON_D); aFill(ctx, c.slice(8).concat([-2, -12]), IRON, 1.6); aHatch(ctx, c, -6, 1.7, 0.4);
-  seg(ctx, -8, -2.8, -14 - lag + w, -0.2, 1.4, STEEL_D, 'butt'); seg(ctx, 5, -12, 8.6 + stride, -2.4, 1.3, STEEL_D, 'butt');
-  ctx.save(); ctx.translate(0, bob); aFill(ctx, [-5, -20, -3.4, -22.8, 3.6, -22.8, 5.2, -20, 4, -12, -4, -12], IRON, 1.6); aFill(ctx, [-0.2, -22.4, 4.2, -21, 2.8, -12.4, -0.2, -12.4], WINE, 1.1); for (const y of [-19, -16.4, -13.8]) disc(ctx, -1.6, y, 0.8, STEEL, 0.6); aFill(ctx, [-4.4, -12.8, 4.2, -12.8, 4.2, -10.4, -4.4, -10.4], STEEL, 1);
-  for (const [x, s] of [[5, 0.9], [-4.6, 1.1]]) { aFill(ctx, [x - 4.4 * s, -18.6, x - 3.6 * s, -22.8, x + 3 * s, -22.8, x + 4.2 * s, -18.8], WINE, 1.4); for (let i = -1; i < 2; i++) seg(ctx, x + i * 2.4 * s, -18.8, x + i * 2.6 * s, -16.4, 1.5, STEEL, 'butt'); }
-  head();
-  arm(ctx, 4, -20, isAtk ? 8 : 8, isAtk ? -16.6 : -15.4, g1[0], g1[1], 2.3, IRON_L, IRON_D); if (isAtk) arm(ctx, -4, -20, 1, -15, g2[0] - 6, g2[1], 2.3, IRON_L, IRON_D); else { aLimb(ctx, -4.4, -19.8, -7.6, -15, 2.3, IRON_L); aLimb(ctx, -7.6, -15, -3.8, -11.6, 2.1, IRON_L); disc(ctx, -3.6, -11.6, 1.6, IRON_D); }
-  aFill(ctx, [-6.4, -24, -5.4, -28.6, -2, -23.6, 3.4, -23.6, 5.8, -26.6, 5.6, -22, -4, -21.2], WINE, 1.3); // the collar
-  face(ctx, 0.6, -29, () => { // the hat
-    const h = [-19 - lag * 0.4, -8.6, -13.4, -9, -8.6, -12.4, -4.6, -10.2, 0.6, -11.6, 5.8, -10.2, 9.8, -12, 13.6, -8.4, 19, -7.4, 12.4, -4.4, 6, -3, 0.6, -4, -5.6, -3, -12, -4.8]; aFill(ctx, h, IRON, 1.7);
-    flat(ctx, [-15.6, -7.6, -12.8, -7.8, -8.4, -10.8, -5, -8.8, -3.4, -5, -6, -4.2, -11.6, -5.8], WINE); flat(ctx, [15.4, -6.9, 13, -7.2, 9.6, -10.4, 6.2, -8.8, 4.6, -5, 6.4, -4.2, 11.8, -5.4], WINE);
-    for (const [a, b, X, Y] of [[-3.6, -4.8, -8.4, -11], [4.8, -4.8, 9.6, -10.6]]) seg(ctx, a, b, X, Y, 1.1, A_INK, 'butt'); inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(-11.6, -4.6); ctx.quadraticCurveTo(0.6, -2.4, 12, -4.2); }, 1.4, STEEL); badge(ctx, 0.6, -7.4, 3.4);
-  }, () => aFill(ctx, [-2, -3, -5.4, -1, -8.6 - lag * 0.6, 7, -11 - lag, 13, -6.4, 9.4, -3, 4], HAIR, 1.3)); ctx.restore();
 }
 
 // MISTRESS VELKA: never raises her voice. A fan of black blades behind the head, white hair to the knee, and a chain that comes back when called.
@@ -63,7 +38,6 @@ function velka(ctx, k) {
 
 const F = 'drowned', meta = (id, name, o) => ({ id, name, faction: F, hitPhase: 0.5, baseScale: 1.28, barY: -52, barW: 30, ...o });
 const reg = (id, def) => registerWoodcutUnit(id, { wide: true, shadow: [9, 4.4], ...def });
-reg('court_corvane', { meta: meta('court_corvane', 'Admiral Corvane'), paint: corvane, reach: [32, -14], box: { w: 140, h: 128, ax: 66, ay: 102 } });
 reg('court_velka', { meta: meta('court_velka', 'Mistress Velka'), paint: velka, reach: [40, -14], box: { w: 150, h: 128, ax: 66, ay: 102 } });
 
 /** The Stern Tower with her cage as its top storey; men: the captives' unit types, at most six. */

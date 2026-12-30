@@ -14,7 +14,7 @@ import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCR
 import { artOf } from '../garrisons.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { nid, sfx, sfxAt, blowOf, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
+import { nid, sfx, sfxAt, blowOf, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf, onWallTop, struckOnes } from './state.js';
 import { bodyGap } from './bodies.js';
 import { driveThrough } from './tomb.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
@@ -285,8 +285,8 @@ function findAdjacentSeamTarget(g, Z, d) {
     }
   }
 
-  for (const s of g.sieges) {
-    if (s.state === 'destroyed' || s.remove || (s.kind !== 'ladder' && s.kind !== 'tower') || s.state !== 'docked') continue;
+  for (const s of struckOnes(g)) {
+    if (s.state === 'destroyed' || s.remove || !onWallTop(s) || s.state !== 'docked') continue;
     const ed = dist(d.x, d.y, s.rampartX, s.rampartY);
     if (ed > 120) continue;
     const p = findGridPath(g.nav.defL1, d.x, d.y, s.rampartX, s.rampartY);
@@ -609,9 +609,9 @@ export function assignZoneThreats(g) {
     }
 
     if (Z.layer === 1) {
-      for (const s of g.sieges) {
+      for (const s of struckOnes(g)) {
         if (s.state === 'destroyed' || s.remove) continue;
-        if ((s.kind === 'ladder' || s.kind === 'tower') && s.state === 'docked') {
+        if (onWallTop(s) && s.state === 'docked') {
           if (!Z.dockSlotIds.includes(s.slotId) && !Z.segmentIds.includes(s.segId)) continue;
           threats.push({
             key: `s:${s.id}`,
@@ -621,8 +621,8 @@ export function assignZoneThreats(g) {
             y: s.rampartY,
             isSiege: true,
             antiSiegeOnly: false,
-            capacity: s.kind === 'tower' ? 2 : 1,
-            urgency: s.kind === 'tower' ? 55 : (s.climberIds && s.climberIds.length ? 48 : 30),
+            capacity: s.kind === 'ladder' ? 1 : 2,
+            urgency: s.kind !== 'ladder' ? 55 : (s.climberIds && s.climberIds.length ? 48 : 30),
             assigned: 0,
           });
         }
@@ -1200,7 +1200,7 @@ function effectiveRange(g, d) {
 }
 
 function siegeMeleeReach(cfg, siege) {
-  if (siege && (siege.kind === 'ladder' || siege.kind === 'tower')) {
+  if (siege && onWallTop(siege)) {
     return cfg.antiSiege ? Math.min(cfg.range, 26) : Math.min(cfg.range, 21);
   }
   // a ram is a long engine: allow for its bulk when measuring to its centre (same level only)
@@ -1282,16 +1282,16 @@ function acquireTarget(g, d, range) {
     consider(inv, 'unit', inv.x, inv.y, bonus, null, unitHigh(inv));
   });
 
-  for (const s of g.sieges) {
+  for (const s of cfg.ranged ? g.sieges : struckOnes(g)) {
     if (s.state === 'destroyed' || s.remove || s.earth) continue;
-    if (!isOnBattlefield(s.x, s.y, 4)) continue;
+    if (s.kind !== 'chain' && !isOnBattlefield(s.x, s.y, 4)) continue;
     if (cfg.ranged && s.kind === 'ladder') continue; // (nobody shoots a ladder to pieces: they shoot who carries it and who climbs it)
     const p = siegeStrikePoint(s);
     let customMaxDist = null;
     if (!cfg.ranged) {
       // melee only reaches engines on its own level (no striking a ram from the wall-walk)
       if (p.layer !== d.layer) continue;
-      if ((s.kind === 'ladder' || s.kind === 'tower') && s.state !== 'docked') continue;
+      if (onWallTop(s) && s.state !== 'docked') continue;
       if (s.kind === 'ram' && !cfg.antiSiege) continue;
       customMaxDist = siegeMeleeReach(cfg, s);
     }
@@ -1307,6 +1307,8 @@ function acquireTarget(g, d, range) {
       if (s.kind === 'ladder' && s.state === 'docked') bonus += 75;
       else if (s.kind === 'tower' && s.state === 'docked') bonus += 55;
     }
+    if (cfg.ranged && s.kind === 'anchor' && s.state === 'attack') bonus += 110; // (it is at your wall)
+    if (s.kind === 'chain') bonus += 110;
     if (cfg.pierce && cfg.pierce[s.kind]) bonus += 70;
     if (cfg.antiSiege && (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower')) bonus += 52;
     if (s.kind === 'ladder' && s.state === 'docked' && s.climberIds.length) bonus += 24;
@@ -1354,7 +1356,7 @@ function defenderStrike(g, d, target, range) {
   let dealt = 0;
   for (const v of victims) {
     let dmg = cfg.dmg * mob;
-    if (cfg.antiSiege && v.kind === 'siege' && (v.ref.kind === 'ladder' || v.ref.kind === 'ram' || v.ref.kind === 'tower')) dmg *= cfg.antiSiege;
+    if (cfg.antiSiege && v.kind === 'siege' && (v.ref.kind === 'ram' || onWallTop(v.ref))) dmg *= cfg.antiSiege;
     const hp = v.ref.hp;
     applyDamage(g, v, dmg, d.type, !!d.buffed);
     dealt += Math.max(0, hp - Math.max(0, v.ref.hp));
@@ -1996,7 +1998,7 @@ export function updateDefender(g, d, dt) {
     }
 
     const stopDist = zt.kind === 'guard' ? (d.state === 'walk' ? 3 : 10) : zt.isSiege
-      ? ((zt.ref.kind === 'ladder' || zt.ref.kind === 'tower') ? (cfg.antiSiege ? 15 : 11) : Math.max(10, d.cfg.range - 6))
+      ? (onWallTop(zt.ref) ? (cfg.antiSiege ? 15 : 11) : Math.max(10, d.cfg.range - 6))
       : Math.max(8, d.cfg.range - POST_LEASH.stopMelee);
 
     // he closes with his foe by whichever side of it is open, or closes up behind the friends

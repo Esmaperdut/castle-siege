@@ -69,8 +69,34 @@ export function hitPhaseOf(type) {
   return m ? m.hitPhase : 0.5;
 }
 
+/** The Three Sisters: how many of her heads are still up. */
+export const headsOf = (u) => Math.max(1, Math.ceil(u.cfg.heads.length * u.hp / u.maxHp - 1e-6));
+
+/** Each head bites in its turn of the swing, and each a man of its own while there are any. */
+function biteHeads(g, inv) {
+  const { heads, range } = inv.cfg, was = inv._bitAt || 0, now = inv.phase;
+  if (now < was) inv._bitten = null;
+  inv._bitAt = now;
+  for (let i = heads.length - headsOf(inv); i < heads.length; i++) {
+    if (!(heads[i] <= now && (heads[i] > was || now < was))) continue;
+    const bitten = inv._bitten || (inv._bitten = []), all = [];
+    const near = (d) => { if (d.state !== 'death' && !d.remove && !d.dead && d.layer === inv.layer && dist(inv.x, inv.y, d.x, d.y) < range + 14) all.push(d); };
+    g.defenderGrid.forEachInRadius(inv.x, inv.y, range + 14, near);
+    near(g.commander);
+    if (!all.length) return;
+    all.sort((a, b) => bitten.includes(a.id) - bitten.includes(b.id) || dist(inv.x, inv.y, a.x, a.y) - dist(inv.x, inv.y, b.x, b.y));
+    const d = all[0];
+    bitten.push(d.id);
+    emitBurst(g.fx, d.x, d.y - 12, { count: 6, kind: 'spark', color: '#ffd9a0', speed: 100, life: 0.3, size: 2 });
+    sfxAt(g, inv, blowOf(inv.type), true);
+    applyDamage(g, { ref: d, kind: 'unit', x: d.x, y: d.y }, inv.dmg, inv.type);
+    if (d.cfg && !d.cfg.ranged) noteMeleeHit(g, d, inv);
+  }
+}
+
 /** Lands a melee blow from an invader on a unit target (mob courage, cleave, stomp). */
 function invaderStrikeUnit(g, inv, target) {
+  if (inv.cfg.heads) return; // (biteHeads)
   const heavy = inv.type === 'invader_knight' || inv.type === 'ork_black' || inv.type === 'ork_troll' || inv.type === 'ork_giant' || inv.type === 'ork_boyz'
     || inv.type === 'undead_rider' || inv.type === 'undead_hulk' || ((inv.cfg.faction === 'lily' || inv.cfg.faction === 'dwarf' || inv.cfg.faction === 'tomb' || inv.cfg.faction === 'drowned') && inv.dmg >= 15);
   let dmg = inv.dmg * (isOrk(inv) ? orkDamageMul(g, inv) : grudgeMul(g, inv));
@@ -1268,6 +1294,7 @@ function takeTurn(g, inv, dt) {
     return;
   }
 
+  if (inv.cfg.heads && inv.attacking) biteHeads(g, inv);
   if (stepFall(g, inv, dt)) return; // dropping from a broken ladder
   if (inv.dig) { stepDig(g, inv, dt); return; } // under the wall
   if (inv.scale) { stepScale(g, inv, dt); return; } // up the face of it

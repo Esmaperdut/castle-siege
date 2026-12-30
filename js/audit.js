@@ -13,7 +13,7 @@ import {
 } from './castles.js';
 import { engineSolidAt, pointInCliffs, isInBreachPass } from './game.js';
 import { findGridPath, hasGridLOS } from './sim/nav.js';
-import { engineOnBreach, homeOf } from './sim/state.js';
+import { engineOnBreach, homeOf, onWallTop, struckOnes } from './sim/state.js';
 
 function inRect(x, y, r, pad = 0) {
   return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
@@ -224,9 +224,9 @@ export function geometryViolations(g) {
       }
     }
     if (!threat && d.layer === 1) {
-      for (const s of g.sieges) {
+      for (const s of struckOnes(g)) {
         if (s.state === 'destroyed' || s.remove) continue;
-        if ((s.kind === 'ladder' || s.kind === 'tower') && s.state === 'docked') {
+        if (onWallTop(s) && s.state === 'docked') {
           if (zone ? (zone.dockSlotIds.includes(s.slotId) || zone.segmentIds.includes(s.segId))
                    : dist(s.rampartX, s.rampartY, d.postX, d.postY) <= AURA_RADIUS + 20) {
             threat = true;
@@ -432,9 +432,9 @@ export function createCombatTracker(windowSecs = 6) {
         }
       }
       if (!threat && zone && d.layer === 1) {
-        for (const s of g.sieges) {
+        for (const s of struckOnes(g)) {
           if (s.state === 'destroyed' || s.remove) continue;
-          if ((s.kind === 'ladder' || s.kind === 'tower') && s.state === 'docked'
+          if (onWallTop(s) && s.state === 'docked'
               && (zone.dockSlotIds.includes(s.slotId) || zone.segmentIds.includes(s.segId))
               && reachableInZone(s.rampartX, s.rampartY)) {
             threat = true;

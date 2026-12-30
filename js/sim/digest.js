@@ -39,6 +39,7 @@ export function stateDigest(g) {
     m.num(d.id); m.num(d.x); m.num(d.y); m.num(d.hp); m.num(d.state); m.num(d.layer);
   }
   for (const s of g.sieges) { m.num(s.id); m.num(s.x); m.num(s.y); m.num(s.hp); m.num(s.state); }
+  for (const s of g.chains || []) { m.num(s.id); m.num(s.hp); }
   for (const seg of g.castle.segments) m.num(g.segmentHp[seg.id]);
   for (const k of g.keeps || []) m.num(k.hp);
   const c = g.commander;

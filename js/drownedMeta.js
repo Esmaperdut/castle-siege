@@ -4,10 +4,9 @@
 // js/drownedArt.js, engines by js/drownedSiegeArt.js). Kept art-free so the simulation can import it.
 // Dragons are the only animals in this army.
 //
-// Led by Prince Nerion (js/drownedDirectors.js; dragons and drakes: js/sim/nightflight.js). Approved and still to come
-// (designs in tests/black-court-art.js, how each plays in tests/black-court-proposal.html): Admiral Corvane with the Great
-// Anchor (drawAnchor, drawChain and anchorMouth are ready in js/drownedSiegeArt.js) and the Three Sisters, and Mistress
-// Velka with her Cage Tower. `plan`: what one who does not march yet is meant to do.
+// Led by Prince Nerion (dragons and drakes: js/sim/nightflight.js) and Admiral Corvane (Great Anchors: js/sim/anchor.js;
+// the Three Sisters), both in js/drownedDirectors.js. Approved and still to come: Mistress Velka with her Cage Tower
+// (design in tests/black-court-art.js, how she plays in tests/black-court-proposal.html).
 
 const F = 'drowned';
 export const DROWNED_UNIT_TYPES = {
@@ -17,6 +16,7 @@ export const DROWNED_UNIT_TYPES = {
   drowned_headsman: { id: 'drowned_headsman', name: 'Headsman', faction: F, hitPhase: 0.52, baseScale: 1.06, barY: -50, barW: 18 },
   drowned_drake: { id: 'drowned_drake', name: 'Drake Rider', faction: F, hitPhase: 0.50, baseScale: 1.04, barY: -56, barW: 28 },
   drowned_dragon: { id: 'drowned_dragon', name: 'Dragon Rider', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -84, barW: 30 },
+  drowned_corvane: { id: 'drowned_corvane', name: 'Admiral Corvane', faction: F, hitPhase: 0.5, baseScale: 1.28, barY: -52, barW: 30 },
   drowned_sisters: { id: 'drowned_sisters', name: 'The Three Sisters', faction: F, hitPhase: 0.54, baseScale: 1.1, barY: -92, barW: 44 },
   drowned_nerion: { id: 'drowned_nerion', name: 'Nerion\'s Dragon', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -88, barW: 40 },
   drowned_prince: { id: 'drowned_prince', name: 'Prince Nerion', faction: F, hitPhase: 0.50, baseScale: 1.2, barY: -58, barW: 30 },
@@ -66,8 +66,12 @@ export const DROWNED_UNITS = {
   },
   drowned_sisters: {
     id: 'drowned_sisters', name: 'The Three Sisters', faction: F, hp: 900, dmg: 34, range: 60, atkDur: 2.2,
-    speed: 24, bounty: 92, chip: 46, noClimb: true,
-    plan: 'Each head strikes a different man (at 0.36, 0.52 and 0.68 of the swing). The heads fall one by one as it is hurt. One per siege, two in the last wave.',
-    blurb: 'One dragon, three heads, and they have not agreed on anything in four hundred years.',
+    speed: 27, bounty: 92, chip: 46, noClimb: true, aggroR: 130, heads: [0.36, 0.52, 0.68],
+    blurb: 'One dragon, three heads, and they have not agreed on anything in four hundred years. She comes when an anchor has pulled a wall down. Each head bites a different man, and for every third of her health she loses, a head falls.',
+  },
+  drowned_corvane: {
+    id: 'drowned_corvane', name: 'Admiral Corvane', faction: F, hp: 680, dmg: 34, range: 36, atkDur: 1.5,
+    speed: 40, bounty: 90, chip: 16, cleave: 3, aggroR: 200,
+    blurb: 'Has not set foot on dry land for sixty years, so he is taking some of yours with him. Comes ashore for the last assault, with an anchor where others carry an axe.',
   },
 };

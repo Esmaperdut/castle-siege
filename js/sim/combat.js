@@ -15,7 +15,7 @@ import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
 import { burnFallen, goesToTomb, toTomb } from './tomb.js';
 import {
-  nid, sfxAt, getSegment, getSlot, boardPt, getInvader, engineOnBreach,
+  nid, sfxAt, getSegment, getSlot, boardPt, getInvader, engineOnBreach, onWallTop,
   addGold, creditGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals, noteShot,
 } from './state.js';
@@ -74,7 +74,7 @@ export function tickLocomotion(u, dt, moving, speed) {
 
 /** World point + elevation layer a defender must strike to damage this engine. */
 export function siegeStrikePoint(s) {
-  if ((s.kind === 'ladder' || s.kind === 'tower') && (s.state === 'docked' || s.state === 'attack')) {
+  if (onWallTop(s) && (s.state === 'docked' || s.state === 'attack')) {
     return { x: s.rampartX, y: s.rampartY, layer: 1 };
   }
   return { x: s.x, y: s.y, layer: 0 };
@@ -488,6 +488,13 @@ export function damageCommander(g, amount) {
 
 export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) {
   if (s.state === 'destroyed' || s.remove) return;
+  if (s.kind === 'chain') { // (its engine sees to the rest: js/sim/anchor.js)
+    s.hp -= amount;
+    s.flash = 1;
+    if (s.hp <= 0) s.state = 'destroyed';
+    else emitBurst(g.fx, s.x, s.y - 12, { count: 2, kind: 'spark', color: '#eef2f8', speed: 90, life: 0.25, size: 1.8 });
+    return;
+  }
   const resist = s.arrowResist !== undefined ? s.arrowResist : SIEGE[s.kind].arrowResist;
   if (resist && (isArrow(shotOf(sourceType)) || shotOf(sourceType) === 'tombarrow' || sourceType === 'invader_archer')) {
     amount *= (1 - resist);
@@ -503,6 +510,7 @@ export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) 
 
 export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
   s.state = 'destroyed';
+  if (s.chain) { g.chains = g.chains.filter((c) => c !== s.chain); s.chain = null; }
   s.hp = 0;
   s.wreckT = 0;
   const baseBounty = Math.round((s.bounty || SIEGE[s.kind].bounty) * g.diff.goldMul);

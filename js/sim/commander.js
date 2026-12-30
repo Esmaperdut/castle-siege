@@ -8,7 +8,7 @@ import { UNIT_TYPES } from '../unitArt.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, garrisonOf } from '../config.js';
 import { dist, dist2 } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { sfxAt, setFacing, reachBonus, nearestLiveKeep } from './state.js';
+import { sfxAt, setFacing, reachBonus, nearestLiveKeep, onWallTop, struckOnes } from './state.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, applyDamage,
@@ -55,9 +55,9 @@ export function findCommanderTarget(g) {
     if (d < maxR) take({ ref: inv, kind: 'unit', x: inv.x, y: inv.y }, d, false);
   });
 
-  for (const s of g.sieges) {
+  for (const s of struckOnes(g)) {
     if (s.state === 'destroyed' || s.remove || s.earth) continue;
-    const onWall = s.kind === 'ladder' || s.kind === 'tower';
+    const onWall = onWallTop(s);
     if (onWall && s.state !== 'docked') continue;
     const p = siegeStrikePoint(s);
     // the commander fights hand to hand: only engines on his own level (a ram below the wall

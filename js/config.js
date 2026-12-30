@@ -135,7 +135,7 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6, drowned_dragon: 2.4, drowned_nerion: 2.4, drowned_drake: 2.6, drowned_headsman: 1.7, drowned_prince: 2.4 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6, drowned_dragon: 2.4, drowned_nerion: 2.4, drowned_drake: 2.6, drowned_headsman: 1.7, drowned_prince: 2.4, drowned_corvane: 2.4, drowned_sisters: 2.6, anchor: 1.8 },
     blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
@@ -370,7 +370,7 @@ export const INVADERS = {
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen', 'drowned_headsman', 'drowned_drake', 'drowned_dragon', 'drowned_nerion', 'drowned_prince']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen', 'drowned_headsman', 'drowned_drake', 'drowned_dragon', 'drowned_nerion', 'drowned_prince', 'drowned_corvane', 'drowned_sisters']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
@@ -515,6 +515,12 @@ export const SIEGE = {
   hourglass: {
     id: 'hourglass', hp: 340, bounty: 40, rollSpeed: 36, radius: 28, body: 18, arrowResist: 0,
     range: [190, 175, 160, 145, 130, 115, 100, 85, 70, 55], sand: 45,
+  },
+  // Admiral Corvane's Great Anchor (js/sim/anchor.js). wind: seconds to bring a wall down; aim, reload: seconds to the
+  // first throw, and to the next one after its chain is cut (all three in the player's own seconds)
+  anchor: {
+    id: 'anchor', hp: 340, bounty: 40, rollSpeed: 38, radius: 26, body: 17, arrowResist: 0.5,
+    range: [130, 118, 106, 94, 82, 70, 58], wind: 25, aim: 3, reload: 20, chainHp: 190,
   },
 };
 
@@ -712,6 +718,17 @@ export const DIRECTORS = [
       'In the last assault he flies with them himself. Shoot his dragon down, and he comes for your Commander on foot.',
     ],
   },
+  {
+    id: 'corvane', name: 'Admiral Corvane', short: 'CORVANE', tag: 'Black Court · Anchors Away', faction: 'drowned',
+    desc: 'He has not set foot on dry land for sixty years. He throws an anchor into your wall and winds it in, wall and all, and by the last assault he has three at it at once.',
+    lore: [
+      'THE GREAT ANCHOR stops before a wall, throws, and winds. That wall is down in 25 seconds, whatever it is made of.',
+      'CUT THE CHAIN where it bites, up on the wall, by hand: your Commander and every swordsman posted there. The next throw takes them 20 seconds.',
+      'BREAK THE ENGINE with bows, from the walls. That ends it. Arrows do half damage to it, bolts far more.',
+      'So post a sword or two on every wall, and keep your bowmen where they reach several.',
+      'If a wall does fall, THE THREE SISTERS walk in through it. Each head bites a different man, and they fall one by one. Hold the gap, and let your Masons close it.',
+    ],
+  },
 ];
 
 export function getDirector(id) {
@@ -847,6 +864,14 @@ export const BREACH_DOCTRINES = {
     flood: [0.20, 0.40],
     bark: 'Go up and count the towers. I am charging for each.',
   },
+  corvane: {
+    cap: 10,
+    heavyClimbs: true,
+    low: [0.35, 0],
+    mid: [0.35, 0.15],
+    flood: [0.20, 0.30],
+    bark: 'She is holed! In through the gap, the lot of you, before they plug her.',
+  },
   nerion: {
     cap: 10,
     heavyClimbs: true,
@@ -930,7 +955,7 @@ export const BODY_RADIUS = {
   dwarf_ancestor: 19, dwarf_king: 19,
   tomb_lidbearer: 9.5, tomb_mummy: 7.5, tomb_bowman: 7.5, tomb_beetle: 13, tomb_embalmer: 8, tomb_chariot: 16.5,
   tomb_soulbird: 11, tomb_colossus: 21, tomb_queen: 10, tomb_mason: 8,
-  drowned_blade: 9, drowned_spiner: 7.5, drowned_dancer: 8, drowned_headsman: 9.5, drowned_drake: 15, drowned_dragon: 16, drowned_nerion: 16, drowned_prince: 10, drowned_sisters: 21,
+  drowned_corvane: 10, drowned_blade: 9, drowned_spiner: 7.5, drowned_dancer: 8, drowned_headsman: 9.5, drowned_drake: 15, drowned_dragon: 16, drowned_nerion: 16, drowned_prince: 10, drowned_sisters: 21,
   invader_raider: 9.5, invader_archer: 8.5, invader_knight: 11,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,
@@ -953,7 +978,7 @@ export const UNIT_MASS = {
   dwarf_ancestor: 7, dwarf_king: 5,
   tomb_lidbearer: 1.8, tomb_mummy: 1.1, tomb_bowman: 1.2, tomb_beetle: 2.5, tomb_embalmer: 1.3, tomb_chariot: 4,
   tomb_soulbird: 2, tomb_colossus: 8, tomb_queen: 4,
-  drowned_blade: 1.4, drowned_spiner: 1.2, drowned_dancer: 1.3, drowned_headsman: 2.3, drowned_drake: 3, drowned_dragon: 4, drowned_nerion: 4, drowned_prince: 4, drowned_sisters: 8,
+  drowned_corvane: 4, drowned_blade: 1.4, drowned_spiner: 1.2, drowned_dancer: 1.3, drowned_headsman: 2.3, drowned_drake: 3, drowned_dragon: 4, drowned_nerion: 4, drowned_prince: 4, drowned_sisters: 8,
   invader_raider: 1.5, invader_archer: 1.2, invader_knight: 2.5,
   defender_shieldbearer: 3, defender_halberdier: 2.5, defender_longbowman: 1.5,
   defender_crossbowman: 1.5, defender_mason: 1.5, defender_commander: 4,

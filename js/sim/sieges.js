@@ -12,7 +12,7 @@ import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import {
   nid, sfxAt, getSegment, getSlot, boardPt, getRoad, resolveRoad,
-  getInvader, registerSiege,
+  getInvader, registerSiege, standsOff,
 } from './state.js';
 import {
   isInsideNavBounds, layer1Walkable, invaderSolidAt, invaderToward,
@@ -24,6 +24,7 @@ import { findInvaderPath } from './nav.js';
 import { worthClimbing } from './walkways.js';
 import { updateCannon, addCrew, nextWall } from './dwarfs.js';
 import { updateHourglass } from './hourglass.js';
+import { updateAnchor, anchorWall } from './anchor.js';
 import { updateRamp } from './ramp.js';
 import { deckSpot, LADDER_FOOT } from '../towerDeck.js';
 
@@ -246,9 +247,9 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   const startWpIdx = Math.min(1, road.waypoints.length - 1);
   const startedIn = isInsideNavBounds(startPt.x, startPt.y, 18);
 
-  const far = kind === 'cannon' || kind === 'hourglass'; // (it stops well back from the wall)
+  const far = standsOff(kind); // (it stops well back from the wall)
   if (kind === 'ram' || far) {
-    const seg = kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : far ? g.director.pickRamTarget(road.side, startPt, true) : way ? way.place.seg : g.director.pickRamTarget(road.side, startPt);
+    const seg = kind === 'anchor' ? anchorWall(g, opts.side || road.side, startPt) : kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : far ? g.director.pickRamTarget(road.side, startPt, true) : way ? way.place.seg : g.director.pickRamTarget(road.side, startPt);
     if (!seg) return null;
     const fr = far ? SIEGE[kind] : factionSiege(g) ? factionSiege(g).ram : null;
     const maxHp = Math.round((fr ? fr.hp : SIEGE.ram.hp) * g.diff.hpMul);
@@ -498,6 +499,7 @@ export function updateSiege(g, s, dt) {
 
   if (s.kind === 'cannon') { updateCannon(g, s, dt); return; }
   if (s.kind === 'hourglass') { updateHourglass(g, s, dt); return; }
+  if (s.kind === 'anchor') { updateAnchor(g, s, dt); return; }
   if (s.kind === 'ramp') { updateRamp(g, s, dt); return; }
 
   const slot = getSlot(g, s.slotId);
