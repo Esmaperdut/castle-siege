@@ -1296,6 +1296,7 @@ function acquireTarget(g, d, range) {
     }
     if (g.hedges.length && cfg.ranged && hedgeBefore(g, d.x, d.y, inv)) bonus -= 140; // (behind a hedge: anybody else first)
     if (cfg.ranged && inv.cfg.grows) bonus -= 260; // (a sapling is for axes)
+    if (cfg.ranged && inv.cfg.leads) bonus += 120; // (the White Stag: where it goes, all of them go)
     if (cfg.ranged && inv.seed) bonus += 90; // (an owl that has not dropped its acorn yet)
     if (cfg.ranged && inv.layer === 1 && !inv.climbing) bonus += 84; // (over the top: as pressing as when he was on the ladder)
     if (cfg.ranged && inv._rite) bonus += 130; // (an Embalmer at his rite: there is no undoing it once it is done)

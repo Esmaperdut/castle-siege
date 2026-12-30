@@ -30,6 +30,19 @@ export function drawGaze(ctx, g) {
   for (const u of g.invaders) if (u.still && u.state !== 'death' && !g.routing) seen(u.x, u.y - 40, 40);
 }
 
+/** Where a White Stag is bound for once it runs, and for a while where it has called the hunt to. */
+export function drawHunt(ctx, g, t) {
+  for (const u of g.invaders) {
+    if (!u.cfg.leads || u.state === 'death' || !u.lair || g.routing) continue;
+    const a = u.runs ? 1 : u.calledAt !== undefined ? Math.max(0, 1 - (g.time - u.calledAt) / 5) : 0;
+    if (!a) continue;
+    const { x, y } = u.lair, q = (t * 0.9) % 1;
+    ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round';
+    for (const [r, o] of [[30, 0.95], [30 + q * 26, 0.7 * (1 - q)]]) { ctx.globalAlpha = a * o; for (const [w, c] of [[6, 'rgba(26,19,14,0.5)'], [3, '#fff6dc']]) { ctx.lineWidth = w; ctx.strokeStyle = c; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.52, 0, 0, Math.PI * 2); ctx.stroke(); } }
+    ctx.restore();
+  }
+}
+
 export function groveThings(g, all, bar) {
   for (const h of g.hedges) {
     const across = Math.abs(h.y1 - h.y0), n = Math.max(1, Math.round(across / 13)), pct = h.hp / h.maxHp;

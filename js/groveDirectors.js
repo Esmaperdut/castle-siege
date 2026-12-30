@@ -8,6 +8,10 @@
 //   OLD YEW - "The Moving Forest"
 //     Nobody sees his army: it stands in woods round the castle, and they walk only where the Commander is not
 //     looking (js/sim/woods.js). So where he stands decides which walls are left alone, and which have to do without.
+//
+//   HERN - "The Hunt"
+//     The White Stag chooses the wall, and it goes where the fewest bows are; the whole hunt goes where it goes
+//     (js/sim/hunt.js). So the player chooses the wall, by where the bows are posted, and what waits behind it.
 import { WORLD_W, WORLD_H } from './castles.js';
 import { bark, toast } from './sim/state.js';
 import { emitPopup } from './particles.js';
@@ -16,6 +20,7 @@ import { FINAL_WAVE_SECONDS, SIEGE, realSeconds } from './config.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
 import { GROW, saplings, sown } from './sim/grove.js';
 import { hidden, woods } from './sim/woods.js';
+import { callHunt, dismount, joinHunt, leadLadders, lookAgain, packOf, stags } from './sim/hunt.js';
 
 const court = (director, g, rand, host, lines) => sharedCourt(director, g, rand, host, lines, ['grove_archer', 'grove_gardener']);
 const weak = (director, intel) => director.rankedSides('weakest', intel || director.analyzeSides()).map((r) => r.side);
@@ -201,4 +206,103 @@ function yewPersona(director, g, rand) {
   };
 }
 
-export const GROVE_PERSONAS = { rowan: rowanPersona, yew: yewPersona };
+const LEAD = 14; // s before an assault that the stag comes, or looks for another place
+
+function hernPersona(director, g, rand) {
+  const c = court(director, g, rand, 1, {
+    open: ['Quiet. It is choosing.', 'Watch the stag. Everybody else will.'],
+    runs: ['It runs. So do we.', 'After it! Leave the wall, there are others.', 'You have only made it angry. And quick.'],
+    falls: ['It gets up again. It always has. Give it a moment.', 'There was one before that one, too.'],
+    engine: ['Never mind the ladder. Keep up.'],
+    breach: ['That is a gate, where I come from.', 'It is in the open. Run.'],
+    cmd: ['He stood still. That is all it takes.'],
+    chatter: [
+      'Nobody is chasing you. We are only behind you.',
+      'You smell of stone and soup.',
+      'My hounds are foxes. They are cleverer, and they bill me.',
+      'It likes a quiet place. You have been so good as to leave one.',
+      'A castle is a very slow animal.',
+      'I have never lost one yet. I have misplaced a few.',
+    ],
+    late: ['Nearly dark. Best time for it.'],
+    himself: ['Mine, this one. You may all watch.'],
+    foot: ['Good. I was getting stiff.', 'I walked behind it before I ever rode it.'],
+  });
+  let tier = 0, called = -99, first = true, coming = 0;
+  const wall = (p) => SIDE[p.side].toUpperCase();
+  g.events.on('stagRuns', ({ lair }) => {
+    c.say('runs', { mood: 'glee' });
+    if (first) toast(g, 'THE STAG RUNS, AND THE HUNT AFTER IT', `To the ${SIDE[lair.side]} wall. The third time, it falls`, GOLDEN);
+    first = false;
+  });
+  g.events.on('invaderDeath', ({ inv }) => { if (inv.type === 'grove_stag') c.say('falls', { force: true, mood: 'grumble' }); });
+  g.events.on('hernOnFoot', () => { c.say('foot', { force: true }); toast(g, 'HERN IS ON FOOT', 'And he can climb', '#ff9a7a'); });
+  const bring = (type, wait) => {
+    coming++;
+    director.at(wait, () => { coming--; g.spawnInvader(type, director.pickRoad(weak(director)[coming % 2]).id, 'assault'); });
+  };
+  const upTo = (n) => { for (let i = stags(g).length + coming; i < n; i++) bring('grove_stag', (i % 3) * 1.5); };
+  /** Everybody who comes in goes to a stag, the i-th of them. */
+  const to = (i) => (u) => { const all = stags(g); if (all.length) joinHunt(g, u, all[i % all.length]); };
+  const led = (i, rows) => { const s = stags(g)[i], side = s && s.lair ? s.lair.side : weak(director)[i % 2]; return c.waves(rows.map(([type, n, gap]) => [side, type, n, gap])).map((w) => ({ ...w, with: to(i) })); };
+
+  return {
+    surges: [
+      { id: 'hern_1', name: 'The First Horn', at: 36, tier: 1 },
+      { id: 'hern_2', name: 'The Foxes Are Out', at: 88, tier: 2 },
+      { id: 'hern_3', name: 'Full Cry', at: 140, tier: 3 },
+      { id: 'hern_4', name: 'The Wild Hunt', at: 190, tier: 4 },
+    ],
+    meter() {
+      const all = stags(g).filter((s) => s.lair), s = all.find((o) => o.cfg.ridden) || all[0];
+      if (!s) return { label: 'NO STAG IN SIGHT', pct: 0, hot: false };
+      return { label: all.length > 1 ? `${all.length} STAGS` : `THE STAG: ${wall(s.lair)}${s.runs ? ', RUNNING' : s.called ? '' : '?'}`, pct: s.hp / s.maxHp, hot: !!s.called };
+    },
+    open() { c.say('open', { force: true, dur: 5 }); upTo(1); },
+    update(dt) {
+      c.tick(dt, 20, () => {});
+      if (g.routing) return;
+      leadLadders(g);
+      const next = director.surges.find((s) => !s.launched);
+      if (next && director.elapsed >= next.at - LEAD && !next.stag) {
+        next.stag = true;
+        for (const s of stags(g)) lookAgain(s);
+        if (next.tier === 4) bring('grove_hern_up', 0);
+        upTo(next.tier === 4 ? 3 : 1);
+      }
+      // (his hunt nearly gone, he comes himself)
+      const he = tier === 4 && director.elapsed > called + 14 && g.remainingAttackers < 45 && stags(g).find((s) => s.cfg.ridden && s._stands);
+      if (he) dismount(g, he);
+    },
+    trickle(t, intel, group) {
+      const n = Math.max(1, Math.round(group * (t < 70 ? 0.7 : t < 130 ? 0.8 : 1.2))), i = Math.floor(rand() * 3);
+      const kinds = Array.from({ length: n }, () => { const r = rand(); return r < 0.58 ? 'grove_guard' : r < 0.86 ? 'grove_twigling' : r < 0.93 || t < 80 ? 'grove_archer' : 'grove_fox'; });
+      for (const w of led(i, kinds.map((k) => [k, 1]))) director.scheduleWave(w, 0);
+      if (t > 28 && rand() < 0.3 * g.diff.siegeMul) director.scheduleWave(led(i, [['ladder', 1]])[0], 1 + rand() * 1.8);
+      return n;
+    },
+    resolveSurge(surge) {
+      const G = 'grove_guard', T = 'grove_twigling', A = 'grove_archer', F = 'grove_fox', N = 'grove_gardener', B = 'grove_birch', L = 'ladder';
+      c.set(surge, {
+        1: () => led(0, [[L, 3, 1.2], [G, 8, 0.35], [A, 2, 0.8], [T, 5, 0.3]]),
+        2: () => led(0, [[L, 4, 1.2], [G, 12, 0.3], [A, 2, 0.6], [N, 1], [T, 8, 0.24], [F, 3, 0.5]]),
+        3: () => led(0, [[L, 5, 1.2], [G, 20, 0.26], [A, 4, 0.5], [N, 1], [B, 1], [T, 14, 0.2], [F, 5, 0.4]]),
+        4: () => [...led(0, [[L, 5, 1], [G, 21, 0.24], [A, 4, 0.5], [B, 1], [T, 13, 0.2], [F, 4, 0.4]]), ...led(1, [[L, 4, 1], [G, 17, 0.28], [A, 4, 0.5], [T, 11, 0.2], [F, 3, 0.4]]), ...led(2, [[L, 4, 1], [G, 17, 0.28], [A, 4, 0.5], [T, 11, 0.2], [F, 3, 0.4]])],
+      }[surge.tier]());
+    },
+    beforeLaunch(surge) {
+      tier = surge.tier; called = director.elapsed;
+      for (const s of stags(g)) callHunt(g, s);
+      if (tier === 4) director.at(6, () => c.say('himself', { force: true, dur: 5 }));
+      bark(g, [
+        'There. That wall. Off you go.',
+        'It has found a better one. It always does.',
+        'Loose the foxes. All of them, and do not get in front.',
+        'Three horns, three walls. Try to keep up with yourselves.',
+      ][surge.tier - 1], { force: true, dur: 5 });
+    },
+    rollTowerSquad: () => ['grove_guard', 'grove_guard', 'grove_guard', 'grove_guard'],
+  };
+}
+
+export const GROVE_PERSONAS = { rowan: rowanPersona, yew: yewPersona, hern: hernPersona };

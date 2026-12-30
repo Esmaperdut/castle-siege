@@ -17,6 +17,7 @@ import { burnFallen, goesToTomb, toTomb } from './tomb.js';
 import { takesCaptive, freeCage } from './captives.js';
 import { hedgeBefore, hitHedge, scareTwigs, withers } from './grove.js';
 import { felled } from './woods.js';
+import { woundStag } from './hunt.js';
 import {
   nid, sfxAt, getSegment, getSlot, boardPt, getInvader, engineOnBreach, onWallTop,
   addGold, creditGold, toast, endMatch,
@@ -329,8 +330,11 @@ export function damageInvader(g, inv, amount, sourceType = null, auraBonus = fal
     emitBurst(g.fx, inv.x, inv.y - 14, { count: 3, kind: 'spark', color: '#ffe484', speed: 60, life: 0.3, size: 1.8 });
     if (!(amount > 0)) return;
   }
-  g.stats.damageDealt += Math.min(Math.max(0, inv.hp), Math.max(0, amount));
-  inv.hp -= amount;
+  if (inv.cfg.leads) { if (woundStag(g, inv, amount)) return; }
+  else {
+    g.stats.damageDealt += Math.min(Math.max(0, inv.hp), Math.max(0, amount));
+    inv.hp -= amount;
+  }
   inv.flash = 1;
   if (inv.hp <= 0) {
     if (tryReassemble(g, inv, sourceType)) return; // shot-down skeleton: a bone pile for now

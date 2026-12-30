@@ -2,7 +2,7 @@
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
 import { SIEGE_TYPES } from '../siegeArt.js';
-import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, DROWNED_SIEGE, GROVE_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
+import { HUNT, SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, DROWNED_SIEGE, GROVE_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
 
 /** The engine overrides of the enemy faction (null = the human defaults). */
 function factionSiege(g) {
@@ -606,7 +606,7 @@ export function updateSiege(g, s, dt) {
         c.facing = dv.x !== 0 ? (dv.x > 0 ? 1 : -1) : c.facing;
       }
       if (arrived && slot) {
-        hookLadder(g, s, slot);
+        hookLadder(g, s, slot, s.pack ? HUNT.holds : undefined);
         // those who carried it are the first in line at its foot
         for (const id of s.carrierIds) {
           const c = getInvader(g, id);

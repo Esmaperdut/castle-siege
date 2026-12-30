@@ -4,7 +4,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { GROVE_UNIT_TYPES } from './groveMeta.js';
-import { mix, disc, gait, arm, pole, along, taper, wingBeat } from './leanKit.js';
+import { mix, disc, gait, arm, pole, along, taper, wingBeat, steed } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aHatch, aLimb, aSlash, inkCurve, hBoots } = WOODCUT_KIT;
 export const MOSS = '#5f7d31', MOSS_L = '#8dab4c', MOSS_D = '#384a20', GOLD = '#ebb63a', GOLD_L = '#ffe391', GOLD_D = '#b97f28', BIRCH = '#f2ecde', BIRCH_D = '#bfb6a2', BARK = '#6d5343', BARK_L = '#937560', BARK_D = '#44332b', BERRY = '#d03c34';
@@ -253,6 +253,47 @@ export function movingWood(ctx, x, y, { walk = 0, eyes = 1, time = 0, seed = 1, 
   ctx.restore();
 }
 
+// ------------------------------------------------------------------ Hern, and the White Stag
+const FUR = '#5b4638', FUR_L = '#7c6350', BONE = '#efe6d2', BONE_D = '#b8ab93';
+/** One antler from (x, y): s 1 leans forward, -1 back. */
+function antler(ctx, x, y, s, k = 1, col = BONE, w = 2.4) {
+  twigs(ctx, [[0, 0, 10, -5, 13, -13], [13, -13, 15, -19, 12, -26, 0.8], [4, -3, 5, -9, 3, -13, 0.8], [9, -6, 17, -8, 21, -14, 0.8], [13, -13, 19, -16, 21, -23, 0.7]].map((p) => p.map((v, i) => (i === 6 ? v : i % 2 ? y + v * k : x + v * k * s))), w * k, col);
+}
+
+// HERN THE HUNTSMAN: nobody has seen his face, and nobody has outrun him. The antlers are his. So was the stag they came from.
+function hernTop(ctx, k, lag) { // from the belt up
+  aFill(ctx, [-3.6, -19.4, -9, -18, -12 - lag * 0.6, -9, -15 - lag, 2, -9 - lag, 0, -6, 4, -2, -1, 0, -12], FUR, 1.7); for (const [x, y] of [[-10, -9], [-7, -4], [-11, -3]]) seg(ctx, x, y, x - 1.6, y + 4, 1.1, A_INK, 'butt');
+  const t = [-4.4, -8, -4.8, -17, -3, -19.6, 3.6, -19.6, 5, -16.6, 4, -8]; aFill(ctx, t, MOSS_D, 1.6); aHatch(ctx, t, -1.6, 1.5, 0.4); seg(ctx, -4, -17.4, 4, -9.6, 2.6, BARK, 'butt'); aFill(ctx, [-4.8, -9.8, 4.2, -9.8, 4.4, -7.4, -4.8, -7.4], BARK_L, 1); leaf(ctx, -0.4, -10.4, 1.57, 5, 2, GOLD, 0.9);
+  aFill(ctx, [-6.4, -16, -5, -21.6, 0, -22.6, 5.4, -21, 6.4, -17.4, 2.4, -18.8, -2, -16.8], FUR_L, 1.5); // wolf's collar
+}
+function hernHead(ctx, x, y) { // a stag's skull, worn low over the face
+  ctx.save(); ctx.translate(x, y); antler(ctx, -1.6, -5, -1, 0.92, BONE_D, 2.8);
+  aFill(ctx, [-4.8, 5, -6.4, -1, -4.4, -5.8, 1, -7.4, 4, -5, 2, 0, 1.6, 6], MOSS_D, 1.5); aFill(ctx, [0.4, 2, 5, 3, 4.4, 6.4, 0.6, 6.8, -2, 5], SKIN, 1.1);
+  aFill(ctx, [-3.4, -4.4, 0, -7, 4, -5.6, 6.6, -1.4, 10.4, 2.6, 9.4, 4.8, 4.6, 3.6, 1.4, 1.6, -2.4, 0.4], BONE, 1.5); aFill(ctx, [2, -3, 5, -2.4, 4.4, 0, 1.8, -0.6], A_INK, 0.3); blob(ctx, 3.6, -1.4, 0.9, GOLD); seg(ctx, 7.6, 2.2, 8.6, 3, 1, A_INK, 'butt');
+  antler(ctx, 0.6, -6, 1, 0.96, BONE, 2.8); antler(ctx, -2.4, -5.6, -1, 0.62, BONE, 3); ctx.restore();
+}
+function spear(ctx, p, slash) {
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); aSlash(ctx, 34, -1, 0.1, slash); aLimb(ctx, -16, 0, 25, 0, 1.8, BARK_L); leaf(ctx, 24, 0, 0, 15, 3.8, STEEL, 1.4); aFill(ctx, [21, -4.6, 24.4, -1.6, 24.4, 1.6, 21, 4.6, 22.4, 0], GOLD, 1); leaf(ctx, 19, 1, 1.9, 7, 2, GOLD_D, 1); leaf(ctx, 16, 1, 2.1, 6, 1.8, MOSS_L, 1); ctx.restore();
+}
+function hern(ctx, k) {
+  const { isAtk, phase, isWalk } = k, { stride, bob, lag } = gait(k); hBoots(ctx, stride, BARK_D); ctx.save(); ctx.translate(0, bob);
+  const p = pole(isAtk, phase, 0.5, [6.8, -11, isWalk ? -1.05 : -1.2], [0, -21, -2.3], [10, -13, 0.2]), a = along(p, 3), b = along(p, -4); arm(ctx, 3.4, -17, 7, -14, a[0], a[1], 2.3, MOSS_D, BARK);
+  hernTop(ctx, k, lag); spear(ctx, p, p.slash); arm(ctx, -3.4, -17, -5, -12, b[0], b[1], 2.3, MOSS_D, BARK); hernHead(ctx, 0.6, -26.4); ctx.restore();
+}
+// THE WHITE STAG: goes where it is quiet, and the hunt goes where it goes.
+function stagBody(ctx, k, ride) {
+  const push = -swing(k.isAtk, k.phase) * 5; ctx.save(); ctx.scale(1.16, 1.16);
+  const s = steed(ctx, k, { col: BIRCH, dark: '#c4b9a3', hoof: '#6b5844', push, eye: '#3a2a20',
+    tail: (c, x, y) => aFill(c, [x + 3, y - 2, x - 4, y - 5, x - 6, y + 1, x - 2, y + 4, x + 3, y + 2], '#fffdf6', 1.3),
+    mane: (c, x, y) => { for (const [e, m] of [[-1, GOLD_D], [1, GOLD]]) antler(c, x + 5, y - 7, e, 1.12, m, 3); for (const [a, b, q] of [[-10, -28, -2.4], [15, -30, -0.8], [22, -23, -0.3], [-14, -16, 2.8]]) leaf(c, x + 5 + a, y - 5 + b * 0.92, q, 7, 2.2, a > 0 ? MOSS_L : GOLD_L, 1); aFill(c, [x + 1, y + 2, x - 2, y + 14, x - 8, y + 19, x - 3, y + 10, x - 6, y + 5], '#fffdf6', 1.2); },
+    over: (c, Y) => { if (ride) aFill(c, [-7, Y - 6, 6, Y - 6.6, 7, Y + 2, 0, Y + 6, -7.6, Y + 2], MOSS_D, 1.4); else leaf(c, -3, Y - 1, 0.2, 9, 2.6, '#e2d8c2', 0.1); } });
+  if (ride) { ctx.save(); ctx.translate(-1 + s.push, -15.4 + s.bob); ride(ctx); ctx.restore(); } ctx.restore();
+}
+const stag = (ctx, k) => stagBody(ctx, k);
+function hernUp(ctx, k) {
+  const { lag } = gait(k); stagBody(ctx, k, (c) => { aLimb(c, 0, -8, 5, -4.6, 2.6, BARK); aLimb(c, 5, -4.6, 3.6, 1.6, 2.2, BARK_D); const p = pole(k.isAtk, k.phase, 0.5, [7, -12, -0.35], [2, -20, -1.6], [11, -12, 0.35]), a = along(p, 3), b = along(p, -4); arm(c, 3.4, -17, 7, -15, a[0], a[1], 2.2, MOSS_D, BARK); hernTop(c, k, lag); spear(c, p, p.slash); arm(c, -3.4, -17, -4, -12, b[0], b[1], 2.2, MOSS_D, BARK); hernHead(c, 0.6, -26.4); });
+}
+
 const reg = (id, def) => registerWoodcutUnit(id, { meta: GROVE_UNIT_TYPES[id], wide: true, shadow: [8, 4], ...def });
 reg('grove_guard', { paint: guard, reach: [32, -11] });
 reg('grove_archer', { paint: archer, ranged: true });
@@ -262,5 +303,9 @@ reg('grove_fox', { paint: fox, shadow: [20, 5], reach: [38, -20], customDeath: t
 reg('grove_owl', { paint: owl, ranged: true, shadow: [20, 5.6], customDeath: true, box: { w: 124, h: 150, ax: 60, ay: 114 } });
 reg('grove_birch', { paint: birch, heavy: true, shadow: [26, 7], reach: [36, -20], customDeath: true, box: { w: 200, h: 156, ax: 130, ay: 124 } });
 reg('grove_yew', { paint: yew, wide: true, shadow: [27, 8], box: { w: 170, h: 170, ax: 76, ay: 134 } });
+const RIDE = { shadow: [22, 6], box: { w: 170, h: 170, ax: 76, ay: 134 } };
+reg('grove_stag', { paint: stag, ...RIDE });
+reg('grove_hern_up', { paint: hernUp, ...RIDE });
+reg('grove_hern', { paint: hern, reach: [34, -12], shadow: [9, 4.4], box: { w: 130, h: 130, ax: 58, ay: 100 } });
 reg('grove_sapling', { paint: (ctx, k) => sprout(ctx, 0, 0, 2, k.time, 0.9, k.state === 'death' ? Math.min(1, k.phase * 2) : 0), shadow: [14, 5], box: { w: 120, h: 120, ax: 60, ay: 96 } });
 reg('grove_lady', { paint: lady, reach: [28, -8], box: { w: 108, h: 104, ax: 50, ay: 78 } });

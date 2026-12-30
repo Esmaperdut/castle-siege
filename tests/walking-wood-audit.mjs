@@ -16,8 +16,12 @@
 //   Y3  felled on its way, everybody who was in it stands on open ground, and nobody is lost or made up
 //   Y4  its roots cut, or the wall under them fallen, the rest stand at the foot of it, nobody in the air
 //   Y5  a whole match of Old Yew's: he comes, he never moves while he is looked at, nobody in masonry, and it ends
+//   H3  the White Stag goes where no bow reaches, turns away while the hunt is not called, and stays once it is
+//   H4  no blow takes more than a third of it: twice it runs to another wall, the third time it falls
+//   H5  whoever is outside runs after it and gets there, with the ladders; whoever is on one, up or inside, does not
+//   H6  a whole match of Hern's: three stags in the last assault, he comes on foot, nobody in masonry, and it ends
 //
-//   node tests/walking-wood-audit.mjs [castle] [acorn|root|hedge|rowan|wood|yew]
+//   node tests/walking-wood-audit.mjs [castle] [acorn|root|hedge|rowan|wood|yew|stag|hern]
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { G, STEP, CONFIG } from './lab/headless.mjs';
@@ -26,10 +30,11 @@ import { invaderSolidAt, layer1Walkable, inCourtyard } from '../js/sim/movement.
 import { tryStation } from '../js/sim/defenders.js';
 import { GROW, saplings, sown, hedgeBefore, scareTwigs } from '../js/sim/grove.js';
 import { gaze, plantWood, hidden, woods } from '../js/sim/woods.js';
+import { bowsAt, callHunt, joinHunt, leadLadders, stags } from '../js/sim/hunt.js';
 import { dist } from '../js/utils.js';
 
 const DT = 1 / 60;
-const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'], PARTS = ['acorn', 'root', 'hedge', 'rowan', 'wood', 'yew'];
+const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'], PARTS = ['acorn', 'root', 'hedge', 'rowan', 'wood', 'yew', 'stag', 'hern'];
 const castle = process.argv[2], part = process.argv[3], does = (p) => !part || p === part;
 if (!castle) {
   const jobs = CASTLE_IDS.flatMap((c) => PARTS.map((q) => [c, q])), all = [];
@@ -311,6 +316,95 @@ if (does('yew')) {
   check('Y5', N.stone < 30, `${N.stone} steps in masonry`);
   check('Y5', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}`);
   told.push(`${N.woods} woods, ${N.up} rooted, ${N.most} at once, he stood still ${N.still / 60 | 0} s, over at ${g.time | 0}`);
+}
+
+// ------------------------------------------------------------------ Hern
+/** A bowman at each guard point of these walls. */
+const bows = (g, zones) => {
+  g.gold = 1e5;
+  for (const z of zones) for (const p of z.guardPts) { Object.assign(g.commander, { x: p.x, y: p.y, layer: 1, zoneId: z.id }); tryStation(g, 'defender_longbowman'); }
+  Object.assign(g.commander, { x: -500, y: -500 });
+  for (const d of g.defenders) d.cfg = { ...d.cfg, dmg: 0 }; // (they only stand there)
+};
+const stagAt = (g) => { const s = g.spawnInvader('grove_stag', g.director.pickRoad(null).id, 'assault'); run(g, 40, () => s._stands); return s; };
+
+if (does('stag')) {
+  const walls = field().castle.zones.filter((z) => z.layer === 1 && (z.guardPts || []).length), took = [];
+  for (const z of walls) {
+    const g = field(6), w = g.castle.zones.filter((q) => q.layer === 1 && (q.guardPts || []).length);
+    if (w.length > 1) bows(g, w.filter((q) => q.id !== z.id));
+    const s = stagAt(g), least = Math.min(...g._stagSpots.map((p) => bowsAt(g, p.x, p.y)));
+    check('H3', s._stands && !invaderSolidAt(g, s.x, s.y), `${z.id}: it does not get to its place (${s.x | 0}, ${s.y | 0})`);
+    check('H3', bowsAt(g, s.lair.x, s.lair.y) <= least + 1, `${z.id}: ${bowsAt(g, s.lair.x, s.lair.y)} bows reach it, elsewhere ${least}`);
+    took.push(s.lair.id);
+    // bows where it stands: it goes, till it is called
+    const first = s.lair.id, near = w.reduce((a, q) => { const d = Math.min(...q.guardPts.map((p) => dist(p.x, p.y, s.x, s.y))); return d < a.d ? { q, d } : a; }, { d: 1e9 }).q;
+    bows(g, [near]); bows(g, [near]);
+    const more = bowsAt(g, s.x, s.y), could = Math.min(...g._stagSpots.map((p) => bowsAt(g, p.x, p.y)));
+    run(g, 3);
+    if (more > could + 2) check('H3', s.lair.id !== first, `${z.id}: ${more} bows and it stays, ${could} elsewhere`);
+    run(g, 20, () => s._stands);
+    callHunt(g, s); const at = s.lair.id; bows(g, [near]);
+    run(g, 5);
+    check('H3', s.lair.id === at, `${z.id}: called, and it goes all the same`);
+  }
+  for (let seed = 1; seed <= 3; seed++) {
+    const g = field(seed), s = stagAt(g); callHunt(g, s);
+    for (const q of g.keeps) q.hp = q.maxHp = 1e7;
+    g.keepHp = g.keepMaxHp = 1e7;
+    const all = [], road = g.freeRoads.reduce((a, q) => (dist(q.waypoints[1].x, q.waypoints[1].y, s.x, s.y) < dist(a.waypoints[1].x, a.waypoints[1].y, s.x, s.y) ? q : a));
+    for (let i = 0; i < 24; i++) { const u = g.spawnInvader(i % 8 === 7 ? 'grove_archer' : i % 6 === 5 ? 'grove_fox' : 'grove_guard', road.id, i % 8 === 7 ? 'archer' : 'assault'); joinHunt(g, u, s); all.push(u); run(g, 0.2); }
+    for (let i = 0; i < 2; i++) g.spawnSiege('ladder', road.id, { side: s.lair.side });
+    run(g, 0.1); leadLadders(g);
+    const lads = g.sieges.filter((q) => q.kind === 'ladder');
+    check('H5', lads.every((q) => q.pack === s.id), 'a ladder that is nobody\'s');
+    run(g, 16, () => { leadLadders(g); return lads.some((q) => q.state === 'docked' && q.dockT > 3); });
+    check('H5', lads.some((q) => q.state === 'docked'), 'no ladder gets to the wall');
+    for (let n = 1; n <= 2; n++) {
+      const wall = s.lair.wall, hp = s.hp, busy = all.filter((u) => alive(u) && (u.layer === 1 || u.inCourt || (u.climbing && u.climbT > 0)));
+      damageInvader(g, s, 1e6, 'defender_longbowman');
+      check('H4', alive(s) && Math.abs(hp - s.hp - s.maxHp / 3) < 1, `wound ${n}: ${hp | 0} to ${s.hp | 0}`);
+      if (new Set(g._stagSpots.map((p) => p.wall)).size > 1) check('H4', s.lair.wall !== wall, `wound ${n}: it stays at ${wall}`);
+      check('H5', !busy.some((u) => u.trail), 'one on the wall or inside runs after it');
+      const run1 = all.filter((u) => alive(u) && u.trail);
+      if (n === 1) check('H5', run1.length > 5, `only ${run1.length} run after it`);
+      const t0 = g.time; run(g, 25, () => { leadLadders(g); return s._stands; });
+      check('H4', s._stands && g.time - t0 < 14, `wound ${n}: ${(g.time - t0).toFixed(1)} s to its new place`);
+      run(g, 16, () => { leadLadders(g); return !all.some((u) => u.trail); });
+      const there = run1.filter((u) => alive(u) && !u.carrying), far = there.filter((u) => u.layer === 0 && !u.inCourt && dist(u.x, u.y, s.x, s.y) > 260);
+      check('H5', far.length <= there.length * 0.25, `wound ${n}: ${far.length} of ${there.length} are not there (${far.slice(0, 3).map((u) => `${u.x | 0},${u.y | 0} ${u.dbg}`).join('; ')} for ${s.x | 0},${s.y | 0})`);
+      run(g, 12, () => { leadLadders(g); return false; });
+      const lost = g.sieges.filter((q) => q.kind === 'ladder' && q.state === 'approach' && !q.carrierIds.some((id) => alive(g.invaders.find((u) => u.id === id))));
+      check('H5', !lost.length, `${lost.length} ladders with nobody at them`);
+    }
+    damageInvader(g, s, 1e6, 'defender_longbowman');
+    check('H4', !alive(s), 'the third time, and it stands');
+  }
+  told.push(`stands at ${[...new Set(took)].join(' ')}`);
+}
+
+if (does('hern')) {
+  const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId: 'hern', seed: 11, garrison: 'ready' });
+  const Z = g.castle.zones.filter((z) => (z.guardPts || []).length), born = new Map(), N = { calls: 0, runs: 0, foot: 0, stone: 0, most: 0, lost: 0 };
+  g.events.on('huntCalled', () => N.calls++); g.events.on('stagRuns', () => N.runs++); g.events.on('hernOnFoot', () => N.foot++);
+  let k = 0;
+  for (let t = 0; t < 330 && g.phase === 'playing'; t += DT) {
+    for (const q of g.keeps) q.hp = q.maxHp;
+    g.keepHp = g.keepMaxHp; g.commander.hp = g.commander.maxHp;
+    if (k++ % 45 === 0 && g.gold > 90) { const z = Z[(k / 45 | 0) % Z.length], q = z.guardPts[k % z.guardPts.length]; Object.assign(g.commander, { x: q.x, y: q.y, layer: z.layer, zoneId: z.id }); tryStation(g, ['defender_longbowman', 'defender_shieldbearer', 'defender_halberdier'][(k / 45 | 0) % 3]); }
+    STEP.stepGameSeconds(g, DT);
+    N.most = Math.max(N.most, stags(g).length);
+    for (const u of [...g.invaders]) {
+      if (!born.has(u.id)) born.set(u.id, g.time);
+      if (alive(u) && g.time - born.get(u.id) > 40 && !u.cfg.leads) damageInvader(g, u, 1e6, 'defender_longbowman');
+      if (alive(u) && u.entered && u.layer === 0 && !u.climbing && !u.descending && !u.crumb && !u._fall && !u.routing && invaderSolidAt(g, u.x, u.y)) N.stone++;
+    }
+  }
+  check('H6', N.calls >= 4 && N.most === 3, `${N.calls} calls, ${N.most} stags at most`);
+  check('H6', N.foot === 1, `he got off ${N.foot} times`);
+  check('H6', N.stone < 30, `${N.stone} steps in masonry`);
+  check('H6', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}`);
+  told.push(`${N.calls} calls, ran ${N.runs} times, over at ${g.time | 0}`);
 }
 
 for (const f of [...new Set(fails)].slice(0, 12)) console.log(`  FAIL ${f}`);

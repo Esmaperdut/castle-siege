@@ -14,6 +14,9 @@ export const GROVE_UNIT_TYPES = {
   grove_owl: { id: 'grove_owl', name: 'Owl Rider', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -82, barW: 28 },
   grove_birch: { id: 'grove_birch', name: 'Old Birch', faction: F, hitPhase: 0.54, baseScale: 1.1, barY: -102, barW: 42 },
   grove_sapling: { id: 'grove_sapling', name: 'Sapling', faction: F, hitPhase: 0.5, baseScale: 1, barY: -64, barW: 26 },
+  grove_stag: { id: 'grove_stag', name: 'The White Stag', faction: F, hitPhase: 0.5, baseScale: 1.1, barY: -70, barW: 34 },
+  grove_hern_up: { id: 'grove_hern_up', name: 'Hern, riding', faction: F, hitPhase: 0.5, baseScale: 1.1, barY: -76, barW: 38 },
+  grove_hern: { id: 'grove_hern', name: 'Hern the Huntsman', faction: F, hitPhase: 0.5, baseScale: 1.2, barY: -62, barW: 32 },
   grove_yew: { id: 'grove_yew', name: 'Old Yew', faction: F, hitPhase: 0.5, baseScale: 1.12, barY: -94, barW: 40 },
   grove_lady: { id: 'grove_lady', name: 'Lady Rowan', faction: F, hitPhase: 0.50, baseScale: 1.28, barY: -44, barW: 30 },
 };
@@ -66,6 +69,21 @@ export const GROVE_UNITS = {
     speed: 24, bounty: 110, chip: 56, wood: true, wallBreaker: true, towering: true, noClimb: true, cleave: 3, shy: true,
     topple: { len: 110, width: 32, unitDmg: 70, wallDmg: 0 },
     blurb: 'Older than the castle, the road and the word for either. While your Commander looks at him he is a tree. That is when your bows should be busy.',
+  },
+  grove_stag: {
+    id: 'grove_stag', name: 'The White Stag', faction: F, hp: 900, dmg: 0, range: 0, atkDur: 1,
+    speed: 78, bounty: 60, chip: 0, noClimb: true, far: true, leads: true,
+    blurb: 'It stands where the fewest of your bows reach it, and the hunt comes in there. Wounded, it runs to another wall, and they run after it. The third time, it falls.',
+  },
+  grove_hern_up: {
+    id: 'grove_hern_up', name: 'Hern, riding', faction: F, hp: 1200, dmg: 0, range: 0, atkDur: 1,
+    speed: 78, bounty: 60, chip: 0, noClimb: true, leads: true, ridden: true,
+    blurb: 'He rides one of the last three. When it falls, or when his hunt is nearly gone, he comes on foot.',
+  },
+  grove_hern: {
+    id: 'grove_hern', name: 'Hern the Huntsman', faction: F, hp: 900, dmg: 40, range: 44, atkDur: 1.1,
+    speed: 66, bounty: 95, chip: 14, cleave: 2, aggroR: 240,
+    blurb: 'A stag\'s skull over his face, and a spear with leaves on it. The antlers are his. So was the stag they came from.',
   },
   grove_lady: {
     id: 'grove_lady', name: 'Lady Rowan', faction: F, hp: 620, dmg: 28, range: 38, atkDur: 1.2,

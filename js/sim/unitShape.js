@@ -56,7 +56,7 @@ const INVADERS = unitShape([
   '_bitAt', '_bitten',
   'scale', '_noScale', '_run', '_ring', '_puffAt', 'poisonT', 'poisonAcc', 'poisonDps', 'poisonBy',
   'woken', 'dig', '_noDig', 'gripT', 'crew', 'site', '_drive', '_driveAt', 'block', '_fetch', '_back', 'lane', '_side', '_works', '_rite', '_riteOver', 'soul', '_bears', '_lookAt',
-  'seed', 'seeds', '_bed', 'growT', 'rootX', 'rootY', 'still',
+  'seed', 'seeds', '_bed', 'growT', 'rootX', 'rootY', 'still', 'pack', 'trail',
 ]);
 
 // ('garrison' first: the garrison's units are made with it, the others get it here)
