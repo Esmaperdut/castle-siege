@@ -2,11 +2,11 @@
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
 import { SIEGE_TYPES } from '../siegeArt.js';
-import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
+import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, DROWNED_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
 
 /** The engine overrides of the enemy faction (null = the human defaults). */
 function factionSiege(g) {
-  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE, dwarf: DWARF_SIEGE, tomb: TOMB_SIEGE }[g.faction] || null;
+  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE, dwarf: DWARF_SIEGE, tomb: TOMB_SIEGE, drowned: DROWNED_SIEGE }[g.faction] || null;
 }
 import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';

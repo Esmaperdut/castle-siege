@@ -18,6 +18,7 @@ import { applyCrowdPressure } from './pressure.js';
 import { updateSiege } from './sieges.js';
 import { tickUndead } from './undead.js';
 import { tickTomb } from './tomb.js';
+import { tickNight } from './nightflight.js';
 import { tickCollector } from './rent.js';
 
 /**
@@ -59,7 +60,7 @@ function tickPoison(g, u, dt, isCmd, foe = false) {
   if (u.poisonAcc >= 0.5) {
     const dmg = (u.poisonDps || 3) * u.poisonAcc;
     u.poisonAcc = 0;
-    emitBurst(g.fx, u.x, u.y - 16, { count: 2, kind: 'ember', color: '#9be15a', speed: 25, life: 0.5, size: 1.6, gravity: -50 });
+    emitBurst(g.fx, u.x, u.y - 16, { count: 2, kind: 'ember', color: g.faction === 'drowned' ? '#c39ae6' : '#9be15a', speed: 25, life: 0.5, size: 1.6, gravity: -50 });
     if (isCmd) damageCommander(g, dmg);
     else if (foe) damageInvader(g, u, dmg, 'poison');
     else damageDefender(g, u, dmg, 'poison');
@@ -167,9 +168,10 @@ export function stepGame(g, dt) {
   updateProjectiles(g, simDt);
   for (const d of g.defenders) tickPoison(g, d, simDt, false);
   tickPoison(g, g.commander, simDt, true);
-  if (g.defenderRace !== 'human') for (const u of g.invaders) if (u.poisonT > 0 || u.chillT > 0) tickPoison(g, u, simDt, false, true);
+  if (g.defenderRace !== 'human' || g.faction === 'drowned') for (const u of g.invaders) if (u.poisonT > 0 || u.chillT > 0) tickPoison(g, u, simDt, false, true);
   tickUndead(g, simDt);
   tickTomb(g, simDt);
+  if (g.faction === 'drowned') tickNight(g, simDt);
   if (g.collector) tickCollector(g, simDt);
 
   // Hard-rule safety post-pass for ground invaders.

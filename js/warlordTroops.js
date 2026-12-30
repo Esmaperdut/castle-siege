@@ -19,4 +19,5 @@ export const WARLORD_TROOPS = {
   tiaret: { troops: [['tomb_lidbearer', 204, 45], ['tomb_bowman', 74, 22], ['tomb_chariot', 18, 12], ['tomb_mummy', 114, 8], ['tomb_colossus', 4, 8], ['tomb_embalmer', 5, 3], ['tomb_queen', 1, 2]], engines: [['ladder', 17], ['ram', 2]] },
   nebamun: { troops: [['tomb_mummy', 420, 41], ['tomb_bowman', 60, 23], ['tomb_lidbearer', 68, 20], ['tomb_soulbird', 14, 14], ['tomb_embalmer', 3, 2]], engines: [['ladder', 18], ['ram', 2], ['hourglass', 1]] },
   senu: { troops: [['tomb_lidbearer', 256, 48], ['tomb_bowman', 83, 21], ['tomb_mummy', 245, 15], ['tomb_beetle', 29, 11], ['tomb_colossus', 2, 3], ['tomb_embalmer', 4, 2]], engines: [['ladder', 13], ['ramp', 2], ['ram', 2]] },
+  nerion: { troops: [['drowned_blade', 380, 39], ['drowned_headsman', 57, 17], ['drowned_spiner', 91, 16], ['drowned_dancer', 62, 14], ['drowned_drake', 21, 9], ['drowned_dragon', 6, 4], ['drowned_prince', 1, 1], ['drowned_nerion', 1, 1]], engines: [['ladder', 19], ['ram', 2]] },
 };

@@ -77,7 +77,7 @@ export function wake(g, f) {
 const FAR = [105, 90, 75, 60]; // px before his wall he stands, as far out as there is ground: any bow, crossbow or gun on that wall reaches him
 const APART = 175; // px between two of them, where there is room
 const ASIDE = [0, 50, -50, 100, -100, 150, -150, 200, -200]; // ... and px to one side, where there is none straight before it
-/** Where he does his work: behind the rest, where only a long shot or a sally reaches him. */
+/** Where he does his work: behind the rest, where only a shot reaches him. */
 export function workPlace(g, u) {
   const s = getSegment(g, u.segId), d = dirVec(s.approachDir), own = ((u.id * 37) % 70) - 35, ax = s.dockPoint.x - d.x * 24, ay = s.dockPoint.y - d.y * 24;
   const others = g.invaders.filter((o) => o !== u && o._works && !o._riteOver && alive(o));
