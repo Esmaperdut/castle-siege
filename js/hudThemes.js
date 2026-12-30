@@ -327,14 +327,75 @@ function noonPlate(w, h, id) {
   return flipped(s, w, h, left, !top);
 }
 
+// ---------------------------------------------------------------- the Brimstone Host: a cracked iron door with the furnace behind it
+const CHAR = '#2a1620', LAVA = '#ff8420', LAVA_L = '#ffd64f';
+function furnacePlate(w, h, id) {
+  const uid = `pit-${id}`, r = dice({ foe: 15, keep: 33, muster: 57, lord: 77 }[id] || 3), top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord', y = h - 9;
+  let s = '';
+  // hot along the side that faces the field: it drips from the panels above, and burns up from those below
+  if (top) {
+    let d = `M8 ${y - 3}`;
+    for (let x = 10; x < w - 44;) { const g = 3 + r() * r() * 34, k = 9 + r() * 8, l = 6 + r() * r() * 11, a = x + g, f = (v) => v.toFixed(1); d += `H${f(a)}C${f(a + k * 0.3)} ${y - 2} ${f(a + k * 0.22)} ${f(y + l * 0.5)} ${f(a + k * 0.26)} ${f(y + l - 2)}Q${f(a + k * 0.5)} ${f(y + l + 2.4)} ${f(a + k * 0.74)} ${f(y + l - 2)}C${f(a + k * 0.78)} ${f(y + l * 0.5)} ${f(a + k * 0.7)} ${y - 2} ${f(a + k)} ${y - 3}`; x = a + k; }
+    s += `<path d="${d}H${w - 8}V${y - 8}H8Z" fill="${LAVA}" stroke="${INK}" stroke-width="2.400" stroke-linejoin="round"/>` + line(`M12 ${y + 0.6}H${w - 14}`, LAVA_L, 1.8);
+  } else {
+    let d = `M8 ${y - 2}`, inner = '';
+    for (let x = 8; x < w - 12;) { const k = 9 + r() * 8, l = 5 + r() * 8, b = r() * 4 - 1; d += `Q${(x + k * 0.1).toFixed(1)} ${(y + l * 0.6).toFixed(1)} ${(x + k * 0.5 + b).toFixed(1)} ${(y + l).toFixed(1)}Q${(x + k * 0.6).toFixed(1)} ${(y + l * 0.4).toFixed(1)} ${(x + k).toFixed(1)} ${y + 0.5}`; inner += `M${(x + k * 0.26).toFixed(1)} ${y - 1}L${(x + k * 0.5 + b * 0.6).toFixed(1)} ${(y + l * 0.56).toFixed(1)}L${(x + k * 0.76).toFixed(1)} ${y - 1}Z`; x += k; }
+    s += `<path d="${d}V${y - 8}H8Z" fill="${LAVA}" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"/><path d="${inner}" fill="${LAVA_L}"/>`;
+  }
+  // the door: iron, spiked at the corners
+  const edge = `M2 1L12 4H${w - 13}L${w - 2} 1L${w - 4} 12V${y - 9}L${w - 1} ${y + 2}L${w - 13} ${y}H12L1 ${y + 2}L4 ${y - 9}V12Z`;
+  s += `<path d="${edge}" fill="#4a434f" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>` + line(`M13 5.600H${w - 14}`, '#857b8e', 1.2);
+  const well = `M8 8H${w - 8}V${y - 4}H8Z`;
+  s += `<defs><clipPath id="${uid}"><path d="${well}"/></clipPath></defs><path d="${well}" fill="${CHAR}" stroke="${INK}" stroke-width="1.800"/><g clip-path="url(#${uid})">`;
+  // cracks from the far end, where it is hottest: gone before they reach the words
+  for (let i = 0; i < 5; i++) { let x = w - 6, q = 12 + (i * (y - 18)) / 4, d = `M${x} ${q.toFixed(1)}`; for (let j = 0; j < 3 + (i % 2); j++) { x -= 7 + r() * 5; q += (r() - 0.5) * 11; d += `L${x.toFixed(1)} ${q.toFixed(1)}`; } s += line(d, LAVA, 5, 0.16) + line(d, LAVA, 1.6, 0.85); }
+  s += '</g>';
+  for (const x of [w * 0.25, w * 0.5, w * 0.75]) s += `<circle cx="${x.toFixed(1)}" cy="${y - 2}" r="1.700" fill="#857b8e" stroke="${INK}" stroke-width="1"/>`;
+  s = flipped(s, w, h, left, !top);
+  // a horned skull at the end, the right way up in every corner, with a fire in it
+  const cx = left ? 21 : w - 21, cy = (top ? y : h + 9) / 2 + 4;
+  s += `<g transform="translate(${cx} ${cy})">` + line('M0-3V8', LAVA, 26, 0.12);
+  for (const k of [1, -1]) s += `<path transform="scale(${k} 1)" d="M5-8C11-8 15-12 14-20C20-14 19-5 10-2Z" fill="#e8d6a8" stroke="${INK}" stroke-width="1.800" stroke-linejoin="round"/>`;
+  s += `<path d="M-9-7Q-7-12 0-12T9-7L8.500 2 5 6 4 12H-4L-5 6-8.500 2Z" fill="#a92a45" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M-7-4L-1.500-.5-3 2-6.500.5ZM7-4L1.500-.5 3 2 6.500.5Z" fill="${LAVA_L}" stroke="${INK}" stroke-width=".9"/><path d="M-3.500 7H3.500M-1.300 7V11M1.300 7V11" fill="none" stroke="${LAVA_L}" stroke-width="1.400"/></g>`;
+  return s;
+}
+
+// ---------------------------------------------------------------- the Thousand Lanterns: black lacquer; eaves over it, or lanterns under it
+const LACQUER = '#251d29', CHERRY = '#e2608a', PETAL = '#f6b3c8';
+const petals = (x, y, k, c = PETAL) => { let s = ''; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 0.4; s += `<circle cx="${(x + Math.cos(a) * k * 0.62).toFixed(1)}" cy="${(y + Math.sin(a) * k * 0.62).toFixed(1)}" r="${(k * 0.5).toFixed(1)}" fill="${c}" stroke="${INK}" stroke-width="1.300" paint-order="stroke"/>`; } return `${s}<circle cx="${x}" cy="${y}" r="${(k * 0.34).toFixed(1)}" fill="#edb93e"/>`; };
+function lacquerPlate(w, h, id) {
+  const top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord', X = (x) => (left ? w - x : x), y0 = top ? 4 : 11, y1 = top ? h - 10 : h - 2;
+  let s = '';
+  if (top) for (const [x, k] of [[w - 22, 1], [w - 46, 0.84], [30, 0.84]]) { // lit, and hung where no word is over them
+    s += `<g transform="translate(${X(x)} ${y1}) scale(${k})"><circle cy="9" r="13" fill="#ffcf6a" fill-opacity=".2"/><path d="M0-2V4" stroke="${INK}" stroke-width="2"/><path d="M-3.500 3H3.500Q7.500 5 7.500 8.500T3.500 14H-3.500Q-7.500 12-7.500 8.500T-3.500 3Z" fill="${CHERRY}" stroke="${INK}" stroke-width="1.900"/><path d="M-2.500 5H2.500V12H-2.500Z" fill="#ffd98a"/><path d="M-7 8.500H7M-3.500 3H3.500M-3.500 14H3.500" stroke="${INK}" stroke-width="1.300"/></g>`;
+  }
+  s += `<path d="M4 ${y0}H${w - 4}V${y1}H4Z" fill="${LACQUER}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>` + line(`M8 ${y0 + 4}H${w - 8}`, '#ffffff', 1, 0.12);
+  s += `<path d="M7.500 ${y0 + 3.5}H${w - 7.5}V${y1 - 3.5}H7.500Z" fill="none" stroke="#c9973a" stroke-width="1.200"/>`;
+  // a plum branch painted on it, from the end: in flower there, bare before it reaches the words
+  const m = (y0 + y1) / 2, B = `M${X(w - 6)} ${y1 - 6}C${X(w - 16)} ${m + 6} ${X(w - 12)} ${m} ${X(w - 24)} ${y0 + 13}`, C = `M${X(w - 13)} ${m + 5}C${X(w - 22)} ${m + 9} ${X(w - 26)} ${y1 - 12} ${X(w - 37)} ${y1 - 9}`;
+  s += line(B, '#7a5a48', 3) + line(C, '#7a5a48', 2.2) + petals(X(w - 22), y0 + 15, 5.4) + petals(X(w - 12), m - 1, 4.6, CHERRY) + petals(X(w - 25), y1 - 12, 4.4) + `<circle cx="${X(w - 36)}" cy="${y1 - 9.500}" r="2" fill="${CHERRY}" stroke="${INK}" stroke-width="1"/><path d="M${X(w - 31)} ${m + 1}q2-2 3 .5-2 1.500-3-.5Z" fill="${PETAL}"/>`;
+  if (top) { // the beam it hangs from
+    s += `<path d="M0 0H${w}L${w - 4} 6.500H4Z" fill="#8f2f50" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"/>` + line(`M5 2.600H${w - 5}`, CHERRY, 1.3);
+    for (const x of [16, w / 2, w - 16]) s += `<path d="M${x - 5} -.5H${x + 5}V7H${x - 5}Z" fill="#edb93e" stroke="${INK}" stroke-width="1.700"/>`;
+    return s;
+  }
+  // the eaves: tiles, and corners that turn up
+  const roof = `M-3 -2Q8 5 22 3.500H${w - 22}Q${w - 8} 5 ${w + 3} -2L${w - 1} 8Q${w - 8} 13 ${w - 20} 12.500H20Q8 13 1 8Z`;
+  s += `<defs><clipPath id="roof-${id}"><path d="${roof}"/></clipPath></defs><path d="${roof}" fill="#57475d"/><g clip-path="url(#roof-${id})">`;
+  for (let x = 6; x < w; x += 9) s += `<path d="M${x} 0V9a3 3 0 0 0 6 0V0" fill="#6f5d76" stroke="${INK}" stroke-width="1.300"/>`;
+  s += `</g><path d="${roof}" fill="none" stroke="${INK}" stroke-width="2.600" stroke-linejoin="round"/>` + line(`M20 3.500H${w - 20}`, INK, 5.4) + line(`M20 3.500H${w - 20}`, CHERRY, 2.6);
+  for (const x of [-1, w + 1]) s += `<circle cx="${x}" cy="0" r="3" fill="#edb93e" stroke="${INK}" stroke-width="1.700"/>`;
+  return s;
+}
+
 const PLATES = {
   ork: orkPlate, human: castlePlate, undead: gravePlate, dwarf: forgePlate, lily: pennonPlate, tomb: tombPlate,
-  // (these five have no warlord and no garrison yet: seen on tests/hud-preview.html, worn as soon as they have)
-  rat: patchPlate, sunless: nightPlate, drowned: wingPlate, grove: birchPlate, noon: noonPlate,
+  // (these seven have no warlord and no garrison yet: seen on tests/hud-preview.html, worn as soon as they have)
+  rat: patchPlate, sunless: nightPlate, drowned: wingPlate, grove: birchPlate, noon: noonPlate, pit: furnacePlate, lantern: lacquerPlate,
 };
 
 /** The enemy armies with a style of their own. (The human one is the castle garrison's, in the player's blue.) */
-const FOE_SKINS = new Set(['ork', 'undead', 'dwarf', 'lily', 'tomb', 'rat', 'sunless', 'drowned', 'grove', 'noon']);
+const FOE_SKINS = new Set(['ork', 'undead', 'dwarf', 'lily', 'tomb', 'rat', 'sunless', 'drowned', 'grove', 'noon', 'pit', 'lantern']);
 /** What the enemy warlord's panel wears: his army's style or, until it has one, the player's `race`. */
 export const foeSkin = (faction, race) => (FOE_SKINS.has(faction) ? faction : race);
 
@@ -358,12 +419,14 @@ const EMBLEMS = {
   drowned: 'M3 2c7 .5 14 4 19 11-2-.9-3.700-.8-5 .3.300 1.700-.1 3.300-1.200 4.900-1.200-1.300-2.500-1.800-4-1.500-.2 1.900-1 3.600-2.600 5.300-.3-2.500-1.300-4.300-3-5.500C5.900 11.500 5 7 3 2zm3.500 4c1.200 3 1.900 6 2.300 9l1.700.6C10.300 12.100 9 8.900 6.500 6zm2.800 1.800c2 2.300 3.300 4.800 3.900 7.300l1.700.5c-.4-3-2.300-5.700-5.600-7.800z',
   grove: 'M21.500 2.500C22.500 11 19 18 11 18c-1.800 0-3.200-.4-4.300-1.100L3.500 22 1.600 20.700 5.200 15.400C4 13.900 3.500 12.200 3.700 10.500 4.500 5 12 3.500 21.500 2.500zM17.500 6C12.500 8 9 11 6.700 14.300l1.300 1C10.500 12 13.500 9 17.500 6z',
   noon: 'M12 6a6 6 0 110 12 6 6 0 010-12zm0 1.800c-1.500 2.600-1.500 5.800 0 8.400 1.500-2.600 1.500-5.800 0-8.400zM10.700 0h2.600L12 4.500zM10.700 24h2.600L12 19.500zM0 10.700v2.600L4.500 12zM24 10.700v2.600L19.500 12zM2.600 4.400l1.800-1.800 2.200 4zM21.400 4.400l-1.800-1.800-2.200 4zM2.600 19.600l1.800 1.800 2.200-4zM21.400 19.600l-1.800 1.800-2.200-4z',
+  pit: 'M3 1.500c.2 3.500 1.600 5.300 4.200 6C8.500 6.400 10.200 6 12 6s3.500.4 4.800 1.500c2.600-.7 4-2.500 4.200-6 2.200 4 1.800 7.800-1.700 10.200l-.4 3.300-2.700 2.400-.7 4.600h-7l-.7-4.600-2.700-2.400-.4-3.300C1.200 9.300.8 5.500 3 1.500zM7.500 11l1 3 2.800.6-.6-1.800zM16.500 11l-1 3-2.800.6.6-1.800zM10 17.500v2.300h1v-2.300zM13 17.500v2.300h1v-2.300z',
+  lantern: 'M11 0h2v2.500h3V5c2.700 1.200 4 3.300 4 6s-1.300 4.800-4 6v2.500h-3V24h-2v-4.500H8V17c-2.700-1.200-4-3.300-4-6s1.300-4.800 4-6V2.500h3zM6.300 9.200h11.400a5 5 0 00-1.300-2H7.600a5 5 0 00-1.300 2zM6 11.200c0 .7.100 1.300.3 1.800h11.400c.2-.5.3-1.100.3-1.800zM7.600 15h8.800l.1-.1H7.500z',
   castle: 'M3 22V9H1.500V2H6v3h3.500V2h5v3H18V2h4.500v7H21v13h-6.500v-6a2.5 2.5 0 00-5 0v6H3z',
   random: 'M12 2a10 10 0 100 20 10 10 0 000-20zm-1.3 13.500h2.600V18h-2.600v-2.500zM12 6c2.5 0 4.2 1.4 4.2 3.5 0 1.5-.8 2.4-1.8 3.1-.8.6-1.1 1-1.1 1.800h-2.600c0-1.8.7-2.7 1.8-3.5.7-.5 1-.8 1-1.4 0-.7-.6-1.2-1.5-1.2-1 0-1.6.6-1.7 1.600H7.800C7.9 7.5 9.5 6 12 6z',
 };
 export const emblemSvg = (army, cls = 'emblem') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${EMBLEMS[army] || EMBLEMS.human}"/></svg>`;
 
-export const ARMY_NAMES = { human: 'Human Host', ork: 'Ork Horde', undead: 'Undead Host', lily: 'Lily Kingdom', dwarf: 'Grudge Hold', tomb: 'Patient Dynasty', rat: 'Undercity', sunless: 'Sunless', drowned: 'Drowned Court', grove: 'Walking Wood', noon: 'Long Noon' };
+export const ARMY_NAMES = { human: 'Human Host', ork: 'Ork Horde', undead: 'Undead Host', lily: 'Lily Kingdom', dwarf: 'Grudge Hold', tomb: 'Patient Dynasty', rat: 'Undercity', sunless: 'Sunless', drowned: 'Drowned Court', grove: 'Walking Wood', noon: 'Long Noon', pit: 'Brimstone Host', lantern: 'Thousand Lanterns' };
 
 /** Whose face stands for each warlord: one of the soldiers he brings (warlords have no art of their own, but the dwarf king and the Dynasty's three). */
 export const WARLORD_FACE = {

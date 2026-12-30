@@ -18,6 +18,10 @@ const ART_ONLY = {
     men: [['grove_guard', 'Guard'], ['grove_archer', 'Far Bow'], ['grove_twigling', 'Twigling'], ['grove_gardener', 'Gardener'], ['grove_fox', 'Fox'], ['grove_owl', 'Owl'], ['grove_birch', 'Birch']] },
   noon: { leader: 'noon_king', name: 'HESSAK', bark: 'Such warm walls. You are only standing on them.', meter: 'HEAT', surge: 'The Tenth Hour',
     men: [['noon_basker', 'Basker'], ['noon_stalker', 'Stalker'], ['noon_chameleon', 'Dart'], ['noon_frill', 'Frill'], ['noon_sprinter', 'Sprinter'], ['noon_kite', 'Dropper'], ['noon_hammertail', 'Hammer']] },
+  pit: { leader: 'pit_duke', name: 'ASMOREL', bark: 'We are quite full below. Yours has a view.', meter: 'FURNACE', surge: 'The Doors Open',
+    men: [['pit_imp', 'Imp'], ['pit_guard', 'Guard'], ['pit_thrower', 'Thrower'], ['pit_hound', 'Hound'], ['pit_gaoler', 'Gaoler'], ['pit_lord', 'Pit Lord'], ['pit_mason', 'Mason']] },
+  lantern: { leader: 'lantern_general', name: 'ASAGIRI', bark: 'There is a plum tree in the painting. Kindly move.', meter: 'BELL', surge: 'First Blossom',
+    men: [['lantern_spear', 'Spear'], ['lantern_blade', 'Blade'], ['lantern_bow', 'Tall Bow'], ['lantern_monk', 'Monk'], ['lantern_rider', 'Rider'], ['lantern_dragon', 'Dragon'], ['lantern_joiner', 'Joiner']] },
 };
 /** The playable ones: a warlord of each. */
 const LED_BY = { human: 'ironmaw', ork: 'gorgrak', undead: 'vaelith', dwarf: 'hargrim', lily: 'valmont', tomb: 'nebamun' };
@@ -51,6 +55,7 @@ async function show() {
   g.director.personaMeter = () => ({ label: as.meter, pct: 0.15 + (g.time % 60) / 75, hot: g.time % 60 > 55 });
   g.director.surges.forEach((s) => { s.name = as.surge; });
   const dressed = () => {
+    if (g.bark) g.bark.text = as.bark;
     if ($('.hud-foe').dataset.race === army) return;
     for (const [id, size] of Object.entries({ foe: [322, 72], keep: [300, 72], muster: [474, 74], lord: [312, 62] })) {
       const p = $(`.hud-${id}`);
@@ -68,7 +73,6 @@ async function show() {
       paintPortraitCanvas(c.querySelector('canvas'), as.men[i][0], 40);
       c.querySelector('.recruit-name').textContent = as.men[i][1];
     });
-    if (g.bark) g.bark.text = as.bark;
   };
   timer = win.setInterval(dressed, 30);
 }

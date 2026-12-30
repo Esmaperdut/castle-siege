@@ -16,7 +16,7 @@ import { engineOnBreach } from './sim/state.js';
 import { VIEW, renderWorld, renderTitleBackdrop } from './render.js';
 import { initHud, setHudVisible, updateHud, paintPortraitCanvas } from './hud.js';
 import { initWarRoom, showCastle, showDiff, showDirector, showGarrison } from './warRoom.js';
-import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES, DROWNED_TYPES, GROVE_TYPES, NOON_TYPES, TOMB_TYPES } from './config.js';
+import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES, DROWNED_TYPES, GROVE_TYPES, NOON_TYPES, PIT_TYPES, LANTERN_TYPES, TOMB_TYPES } from './config.js';
 import { audio } from './audio.js';
 import { WARLORD_FACE } from './hudThemes.js';
 import { matchLog } from './matchLog.js';
@@ -201,6 +201,16 @@ const ARMIES = {
       engineCard('Tortoise Ram', 'The shell of a tortoise as big as a cart. Its head is now a stone one, on a log.', 'Same size as every other ram'),
     ],
   },
+  pit: {
+    types: PIT_TYPES,
+    note: 'Hell is full. The Brimstone Host is looking for somewhere with thick walls and a view, and has seen yours. Duke Asmorel has not come for you yet, so you will not meet them in battle.',
+    engines: [],
+  },
+  lantern: {
+    types: LANTERN_TYPES,
+    note: 'Your castle stands where the Emperor\'s favourite painting shows a hill with a plum tree. The Emperor does not change paintings. General Asagiri has not come for you yet, so you will not meet them in battle.',
+    engines: [],
+  },
   tomb: {
     types: TOMB_TYPES,
     engines: [
@@ -229,6 +239,8 @@ const CODEX_TABS = [
   { id: 'drowned', label: 'Drowned Court' },
   { id: 'grove', label: 'Walking Wood' },
   { id: 'noon', label: 'Long Noon' },
+  { id: 'pit', label: 'Brimstone Host' },
+  { id: 'lantern', label: 'Thousand Lanterns' },
 ];
 
 /** 'HP 54 · DMG 9' as separate figures. */

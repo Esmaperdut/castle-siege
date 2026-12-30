@@ -10,6 +10,8 @@ import { SUNLESS_UNITS } from './sunlessMeta.js';
 import { DROWNED_UNITS } from './drownedMeta.js';
 import { GROVE_UNITS } from './groveMeta.js';
 import { NOON_UNITS } from './noonMeta.js';
+import { PIT_UNITS } from './pitMeta.js';
+import { LANTERN_UNITS } from './lanternMeta.js';
 import { TOMB_UNITS } from './tombMeta.js';
 
 // ---------------------------------------------------------------- loop / match
@@ -298,6 +300,11 @@ export const INVADERS = {
   // Art and first-guess stats only (js/noonMeta.js says what is missing).
   ...NOON_UNITS,
 
+  // ------------------------------------------------------------ THE BRIMSTONE HOST (demons), THE THOUSAND LANTERNS (the eastern empire)
+  // Art and first-guess stats only (js/pitMeta.js and js/lanternMeta.js say what is missing).
+  ...PIT_UNITS,
+  ...LANTERN_UNITS,
+
   // ------------------------------------------------------------ THE PATIENT DYNASTY (the dead of the desert)
   // Led by the warlords in js/tombDirectors.js; the fallen who get up again, and the rest: js/sim/tomb.js.
   ...TOMB_UNITS,
@@ -374,6 +381,8 @@ export const SUNLESS_TYPES = Object.keys(SUNLESS_UNITS);
 export const DROWNED_TYPES = Object.keys(DROWNED_UNITS);
 export const GROVE_TYPES = Object.keys(GROVE_UNITS);
 export const NOON_TYPES = Object.keys(NOON_UNITS);
+export const PIT_TYPES = Object.keys(PIT_UNITS);
+export const LANTERN_TYPES = Object.keys(LANTERN_UNITS);
 export const TOMB_TYPES = Object.keys(TOMB_UNITS);
 
 // The Lily Kingdom's engines: the Oak Ladder, the Pavilion Tower and the Unicorn Ram.

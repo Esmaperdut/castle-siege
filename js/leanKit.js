@@ -4,7 +4,7 @@
 
 import { WOODCUT_KIT } from './woodcutArt.js';
 
-const { TAU, A_INK, easeOutCubic, easeInCubic, trace, aFill, aLimb } = WOODCUT_KIT;
+const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aLimb } = WOODCUT_KIT;
 
 export const mix = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 export function disc(ctx, x, y, r, fill, lw = 1.2) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = A_INK; ctx.lineWidth = lw; ctx.stroke(); }
@@ -47,4 +47,21 @@ export function crumble(ctx, p, pieces) {
     const t = Math.max(0, Math.min(1, (p - delay) / 0.42)), hop = t >= 1 ? Math.abs(Math.sin(Math.min(1, (p - delay - 0.42) / 0.16) * Math.PI)) * 1.8 : 0;
     ctx.save(); ctx.translate(px + sx * easeOutCubic(t), py + sy * t * t - hop); ctx.rotate(turn * easeOutCubic(t)); ctx.translate(-px, -py); draw(); ctx.restore();
   }
+}
+/**
+ * A horse, feet on the ground, saddle at (-1, -23 + its bob). k: the painter's; col, dark (the far legs): its coat; hoof;
+ * push: how far it leans forward; mane(ctx, x, y): drawn behind the head at its crest; over(ctx): on the body, before
+ * the near legs; d: 0..1 of its fall. Returns { bob, push }, for the rider.
+ */
+export function steed(ctx, k, { col, dark, hoof = '#3a2f2a', eye = A_INK, push = 0, d = 0, mane = () => {}, tail = () => {}, over = () => {}, mask = () => {} }) {
+  const w = k.phase * TAU, g = k.isWalk ? Math.sin(w) : 0, bob = k.isWalk ? -Math.abs(Math.cos(w)) * 2.6 : Math.sin(k.time * 2 + k.seed) * 0.4, f = easeInCubic(Math.min(1, d / 0.5)), Y = -17 + bob + f * 11, rear = Math.max(0, push) * 0.12;
+  const leg = (x, s, c, front) => { const st = s * g * 7 + (k.isWalk ? 0 : s * 1.4) + f * (front ? 9 : -9) * 0.7, up = (k.isWalk ? Math.max(0, Math.cos(w) * s) * 4 : 0), fx = x + st + push * (front ? 0.8 : 0.1), kx = (x + fx) / 2 + (front ? 1.6 : -1.8), ky = -8.4 - up * 0.7 + f * 3; aLimb(ctx, x + push * 0.4, Y + 3, kx, ky, front ? 3.4 : 4.2, c); aLimb(ctx, kx, ky, fx, -2.6 - up, 2.2, c); aFill(ctx, [fx - 2, -3.4 - up, fx + 1.6, -3.4 - up, fx + 3.2, 0.4 - up, fx - 2.4, 0.4 - up], hoof, 1.1); };
+  leg(-10, -1, dark, false); leg(10, 1, dark, true);
+  ctx.save(); ctx.translate(push * 0.5, 0); tail(ctx, -15, Y - 3);
+  const hx = 21 + push * 0.6, hy = Y - 14 + g * 0.8 + f * 12 + push * 0.5; mane(ctx, hx - 6, hy + 2);
+  taper(ctx, [8, Y - 1, 13, Y - 4, 14, Y - 10 + f * 8, hx - 2, hy], 13, 6.6, col);
+  aFill(ctx, [hx - 4.4, hy - 2.6, hx - 3.6, hy - 7.4, hx - 0.8, hy - 4.4, hx + 3.4, hy - 2.4, hx + 9.4, hy + 3.4, hx + 9.6, hy + 6.2, hx + 6.6, hy + 7, hx + 1.4, hy + 4.4, hx - 2.4, hy + 4.4], col, 1.6); aFill(ctx, [hx + 0.6, hy - 1.4, hx + 3.6, hy, hx + 2.6, hy + 1.2, hx + 0.6, hy + 0.4], eye, 0.5); seg(ctx, hx + 8.4, hy + 4, hx + 8.8, hy + 4.4, 1.2, A_INK); mask(ctx, hx, hy);
+  const b = [-15, Y - 4, -11, Y - 7, 0, Y - 5.6, 9, Y - 7.4, 14, Y - 3, 13, Y + 3, 7, Y + 5.6, -6, Y + 4.4, -13, Y + 4.8, -15.8, Y]; aFill(ctx, b, col, 1.8); over(ctx, Y); ctx.restore();
+  leg(-9, 1, col, false); leg(8, -1, col, true);
+  return { bob: bob + f * 11, push: push * 0.5, rear };
 }
