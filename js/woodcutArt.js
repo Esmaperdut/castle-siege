@@ -931,6 +931,7 @@ const PORTRAIT_FRAME = {
   drowned_nerion: { s: 0.44, dx: 0.1, dy: 0.36 },
   drowned_prince: { s: 0.62, dx: 0, dy: 0.18 },
   drowned_corvane: { s: 0.62, dx: 0, dy: 0.18 },
+  drowned_velka: { s: 0.62, dx: 0, dy: 0.18 },
   grove_guard: { s: 0.76, dx: 0, dy: 0.06 },
   grove_archer: { s: 0.8, dx: 0, dy: 0.06 },
   grove_twigling: { s: 0.84, dx: 0, dy: 0 },

@@ -1,11 +1,11 @@
 import { drawAnyUnit } from '../js/artStyle.js';
-import './black-court-art.js';
-import { drawCageTower } from './black-court-art.js';
+import { drawCageTower as cageTower } from '../js/captiveView.js';
+const drawCageTower = (c, x, y, o, men) => cageTower(c, x, y, { ...o, cage: men });
 const sheet = (id, w, h) => { const c = document.createElement('canvas'); c.id = id; c.width = w; c.height = h; document.body.append(c); const x = c.getContext('2d'); x.fillStyle = '#e7dcc0'; x.fillRect(0, 0, w, h); return x; };
 const x = sheet('lords', 1500, 1040);
 const put = (t, X, Y, s, o = {}) => drawAnyUnit(x, t, X, Y, { state: 'idle', phase: 0, facing: 1, time: 1, seed: 3, scale: s, ...o });
 const lab = (t, X, Y, f = 'bold 22px Segoe UI', c = '#1d1610', al = 'center') => { x.font = f; x.fillStyle = c; x.textAlign = al; x.fillText(t, X, Y); };
-[['drowned_corvane', 'Admiral Corvane', 0], ['court_velka', 'Mistress Velka', 1]].forEach(([id, n, r]) => {
+[['drowned_corvane', 'Admiral Corvane', 0], ['drowned_velka', 'Mistress Velka', 1]].forEach(([id, n, r]) => {
   const Y = 330 + r * 360; lab(n, 300, Y - 275, 'bold 28px Segoe UI', '#1d1610', 'left');
   put(id, 190, Y, 5); put(id, 470, Y, 3.4, { state: 'walk', phase: 0.2 }); [0.3, 0.5, 0.62].forEach((p, i) => put(id, 690 + i * 210, Y, 3.4, { state: 'attack', phase: p })); ['', 'walking', 'striking'].forEach((t, i) => t && lab(t, [0, 470, 900][i], Y + 34, '17px Segoe UI', '#5a4c36'));
   put(id, 1310, Y, 1); put('drowned_prince', 1360, Y, 1); put('defender_commander', 1410, Y, 1, { facing: -1 }); lab('in the game', 1360, Y + 34, '17px Segoe UI', '#5a4c36');
@@ -19,7 +19,7 @@ import { bakeAnyCastleBase } from '../js/artStyle.js';
 import { CASTLES } from '../js/castles.js';
 import { drawDrownedDragon, nerionUp } from '../js/drownedArt.js';
 import { drawGreatAnchor, drawAnchor, drawChain, anchorMouth } from '../js/drownedSiegeArt.js';
-import { links } from './black-court-art.js';
+import { links } from '../js/drownedArt.js';
 const base = bakeAnyCastleBase(CASTLES.stonekeep, 2), TAU = Math.PI * 2, FW = 730, FH = 360;
 /** One step: its number, a title, a line under it, and what the player sees. (sx, sy): the corner of the map shown; k: how close. */
 function step(c, col, row, n, title, text, sx, sy, k, draw) {
@@ -64,7 +64,7 @@ const LB = 'defender_longbowman', CB = 'defender_crossbowman', SH = 'defender_sh
 }
 { const c = sheet('velka', 1520, 960), men = [LB, SH, CB, HA, LB], bound = (s, x, y, t, r = -1.2) => s.at(y, () => { s.c.save(); s.c.translate(x, y); s.c.rotate(r); drawAnyUnit(s.c, t, 0, 10, { state: 'idle', phase: 0, facing: 1, time: 1, seed: 3, scale: 1 }); links(s.c, [-9, -4, 0, 0, 9, -5], 1.6); links(s.c, [-9, 1, 0, 5, 9, 0], 1.6); s.c.restore(); });
   const tower = (s, x, y, m, o = {}) => s.at(o.z ?? y + 50, () => { s.c.save(); s.c.translate(x, y); s.c.scale(1.12, 1.12); drawCageTower(s.c, 0, 0, { dir: 'down', state: 'approach', phase: 1, hpPct: 1, time: 1, seed: 3, ...o }, m); s.c.restore(); });
-  step(c, 0, 0, '1', 'She does not kill your men, she keeps them', 'Whoever falls on a wall is chained and pulled over the edge. Your Commander never is', 460, 10, 1.6, (s) => { for (const [x, x1, t] of [[560, 540, LB], [672, 690, SH]]) { bound(s, x, 150, t); s.at(149, () => links(s.c, [x, 140, (x + x1) / 2, 122, x1, 88], 1.8)); s.u(H, x1, 100); } s.u(D, 610, 196, { state: 'attack' }); s.u(B, 530, 196, { state: 'attack' }); s.u(CB, 640, 194, { state: 'attack', facing: -1 }); s.u(LB, 770, 192, { ...shoot, facing: -1 }); s.u('court_velka', 800, 92, { facing: -1 }); s.crowd([B, B, S, B], 580, 50, 100, 24); });
+  step(c, 0, 0, '1', 'She does not kill your men, she keeps them', 'Whoever falls on a wall is chained and pulled over the edge. Your Commander never is', 460, 10, 1.6, (s) => { for (const [x, x1, t] of [[560, 540, LB], [672, 690, SH]]) { bound(s, x, 150, t); s.at(149, () => links(s.c, [x, 140, (x + x1) / 2, 122, x1, 88], 1.8)); s.u(H, x1, 100); } s.u(D, 610, 196, { state: 'attack' }); s.u(B, 530, 196, { state: 'attack' }); s.u(CB, 640, 194, { state: 'attack', facing: -1 }); s.u(LB, 770, 192, { ...shoot, facing: -1 }); s.u('drowned_velka', 800, 92, { facing: -1 }); s.crowd([B, B, S, B], 580, 50, 100, 24); });
   step(c, 1, 0, '2', 'In the next assault they come back, in a cage', 'It rides on her siege tower. No archer of yours will shoot at it', 460, 10, 1.6, (s) => { tower(s, 640, 64, men); s.tag('5 of your men', 640, 22); s.u(LB, 560, 192); s.u(CB, 600, 194); s.u(LB, 700, 192); for (const x of [556, 700]) s.tag('will not shoot', x, 222); s.crowd([B, B, H, B], 480, 70, 110, 60); s.crowd([B, D, B, S], 710, 66, 120, 60); });
   step(c, 0, 1, '3', 'At the wall, break it by hand, and fast', 'Commander and swordsmen strike the tower. Every 5 s a Headsman takes one', 460, 10, 1.6, (s) => { tower(s, 600, 92, men.slice(0, 4), { state: 'docked', z: 160 }); s.at(161, () => drawAnyUnit(s.c, H, 580, 113, { state: 'attack', phase: 0.3, facing: 1, time: 1, seed: 2, scale: 0.86 })); s.bar(600, 40, 0.4, '#d8323c'); s.tag('5 s', 552, 52, '#6b2f8f'); s.king(648, 194, { state: 'attack', phase: 0.5, facing: -1 }); s.u(HA, 562, 200, { state: 'attack', phase: 0.5 }); s.u(B, 602, 204, { state: 'attack' }); s.u(SH, 690, 200, { state: 'attack', facing: -1 }); s.u(LB, 750, 190, shoot); s.crowd([B, B, D, B], 690, 60, 120, 60); });
   step(c, 1, 1, '4', 'Break it, and everybody still inside comes home', 'They step onto that wall and go back to their posts, at half health, free of charge', 460, 10, 1.6, (s) => { tower(s, 600, 96, [], { state: 'destroyed', wreckT: 9, z: 100 }); s.king(668, 196, { facing: -1 }); [[540, 186, LB], [574, 200, SH], [606, 188, CB], [630, 206, HA]].forEach(([x, y, t], i) => { s.at(y - 1, () => { s.c.strokeStyle = 'rgba(255,216,102,.95)'; s.c.lineWidth = 2.4; s.c.beginPath(); s.c.ellipse(x, y, 13, 6, 0, 0, TAU); s.c.stroke(); }); s.u(t, x, y, { facing: i % 2 ? 1 : -1 }); }); s.tag('4 men home', 700, 222, '#8a6a10'); s.u(LB, 760, 190, shoot); s.crowd([B, S, B, B], 720, 60, 110, 50, 1); });

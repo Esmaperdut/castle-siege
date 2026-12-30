@@ -190,6 +190,33 @@ function sisters(ctx, k, heads = 3) {
 const PLATE = IRON_L;
 
 // ------------------------------------------------------------------ the warlords
+/** A chain along a curve given as points. */
+export function links(ctx, pts, w = 1.6) {
+  const path = () => { ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i + 3 < pts.length; i += 4) ctx.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); };
+  ctx.save(); ctx.lineCap = 'round'; path(); ctx.strokeStyle = A_INK; ctx.lineWidth = w + 1.5; ctx.stroke(); ctx.lineCap = 'butt'; ctx.setLineDash([3, 1.5]); path(); ctx.strokeStyle = STEEL; ctx.lineWidth = w; ctx.stroke(); ctx.restore();
+}
+
+// MISTRESS VELKA: never raises her voice. A fan of black blades behind the head, white hair to the knee, and a chain that comes back when called.
+function velka(ctx, k) {
+  const { isAtk, phase, time, seed } = k, { stride, bob, lag } = gait(k), w = Math.sin(time * 2.2 + seed) * 0.8, o = isAtk ? ease(phase, 0.2) : 0;
+  const t = isAtk ? (phase < 0.34 ? -easeOutCubic(phase / 0.34) : phase < 0.52 ? mix(-1, 1, easeInCubic((phase - 0.34) / 0.18)) : 1 - easeOutCubic(Math.min(1, (phase - 0.6) / 0.36))) : 0;
+  ctx.save(); ctx.translate(0, bob); // the fan
+  for (let i = 0; i < 8; i++) { const a = -3.5 + i * 0.4, L = [17, 20, 22.6, 24, 24, 22, 19, 15][i], b = a + 0.4; if (i < 7) aFill(ctx, [-0.6, -23, -0.6 + Math.cos(a) * L * 0.86, -23 + Math.sin(a) * L * 0.86, -0.6 + Math.cos((a + b) / 2) * L * 0.62, -23 + Math.sin((a + b) / 2) * L * 0.62, -0.6 + Math.cos(b) * L * 0.86, -23 + Math.sin(b) * L * 0.86], WINE, 0.9); }
+  for (let i = 0; i < 8; i++) { const a = -3.5 + i * 0.4, L = [17, 20, 22.6, 24, 24, 22, 19, 15][i], c = Math.cos(a), s = Math.sin(a), X = (r, q) => [-0.6 + c * r - s * q, -23 + s * r + c * q]; aFill(ctx, [...X(5, -1), ...X(L * 0.62, -1.3), ...X(L + 1.5, 0), ...X(L * 0.62, 1.3), ...X(5, 1)], i % 2 ? STEEL_D : IRON_L, 1.1); }
+  ctx.restore();
+  const d = [-3.4, -14, 3.4, -14, 5, -7, 8.4 + stride * 1.4, -0.4, 1, 0.6, -6, 0.4, -14 - lag * 1.2 + w, 1, -8, -4, -4.8, -8]; aFill(ctx, d, WINE, 1.7); aHatch(ctx, d, -5, 1.6, 0.4); aFill(ctx, [-0.6, -13.6, 2.4, -13.6, 4.4 + stride, -0.6, -1.4, 0.2], IRON_D, 1);
+  ctx.save(); ctx.translate(0, bob); aFill(ctx, [-4.4, -19.8, -3, -22.6, 3, -22.6, 4.6, -19.8, 2.8, -14, -2.8, -14], IRON, 1.6); flat(ctx, [0.8, -21.4, 2.8, -21.4, 3.6, -19.6, 2.4, -15, 0.8, -15], IRON_L); aFill(ctx, [-3.6, -14.8, 3.6, -14.8, 3.6, -12.4, -3.6, -12.4], STEEL, 1); spike(ctx, -3.8, -20.4, 0.76);
+  ctx.beginPath(); ctx.arc(-2.6, -9.6, 2.6, 0, TAU); ctx.strokeStyle = A_INK; ctx.lineWidth = 2.8; ctx.stroke(); ctx.strokeStyle = STEEL; ctx.lineWidth = 1.2; ctx.stroke(); for (const [x, y] of [[-4.4, -4], [-1.6, -3.4]]) { seg(ctx, -2.8, -7.4, x, y, 2.6, A_INK, 'butt'); seg(ctx, -2.8, -7.4, x, y, 1.1, STEEL, 'butt'); }
+  aLimb(ctx, -3.6, -19.6, -7, -15.4, 2, IRON_L); aLimb(ctx, -7, -15.4, -3.6, -12.8, 1.9, IRON_L); disc(ctx, -3.4, -12.8, 1.5, SKIN);
+  const hx = 8 + t * 4, hy = -14 - Math.abs(t) * 6 - (t < 0 ? 4 * -t : 0);
+  const H = (x, y, a) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(-1, 0); ctx.quadraticCurveTo(8, 0, 7, -6); ctx.quadraticCurveTo(5, -9, 2, -7); }, 2.4, STEEL); ctx.restore(); };
+  if (o > 0.3) { if (t < 0) { links(ctx, [hx, hy, -4, -44, -22, -34 - t * 4, -30, -28, -28, -18]); H(-28, -18, 1.8); } else { links(ctx, [hx, hy, 22, -30 + t * 14, 24 + t * 14, -15]); H(24 + t * 14, -15, 0.1); } }
+  else { links(ctx, [hx, hy, 8, -1, 14, 0.4 + w * 0.3, 21, 1.6, 18, -4, 14, -7, 12.6, -2.6]); H(20 , -0.4, 0); }
+  arm(ctx, 3.4, -19.6, mix(7.4, 8, o), mix(-17, -21, o), hx, hy, 2, IRON_L, SKIN);
+  face(ctx, 0.4, -27.4, () => { aFill(ctx, [-4.2, 1.6, -4.8, -3, -2.8, -6.2, 2, -6.6, 4.8, -3.8, 1.4, -3.8, -1.6, -1.2], HAIR, 1.3); aFill(ctx, [-3.4, -4.6, 1, -5, 5.2, -4.2, 3.4, -6.4, 2.8, -10.4, 0.6, -7, -1.6, -9.6, -2, -6.6], STEEL, 1.1); }, () => { const h = [-1.4, -5.6, -4.8, -5, -8, 1, -10.6 - lag * 0.6, 10, -13 - lag * 1.4 + w, 21, -9.6 - lag, 17.6, -7.4 - lag, 22, -5, 13, -2.6, 5]; aFill(ctx, h, HAIR, 1.5); aHatch(ctx, h, -7, 1.5, 0.35); });
+  ctx.restore();
+}
+
 // ADMIRAL CORVANE: has not set foot on dry land for sixty years, so he is taking some of yours with him. A hat like a
 // dragon's two wings, a long coat, and an anchor where others carry an axe.
 function corvane(ctx, k) {
@@ -238,6 +265,7 @@ reg('drowned_dragon', { paint: dragon, shadow: [22, 5.8], reach: [44, -8], custo
 reg('drowned_nerion', { paint: (ctx, k) => dragon(ctx, k, nerionUp), shadow: [22, 5.8], reach: [44, -8], customDeath: true, box: { w: 150, h: 180, ax: 72, ay: 140 } });
 const SISTERS = { heavy: true, shadow: [30, 7.6], reach: [58, -40], customDeath: true, box: { w: 176, h: 136, ax: 84, ay: 116 } };
 for (const n of [2, 1]) reg(`drowned_sisters_${n}`, { ...SISTERS, meta: DROWNED_UNIT_TYPES.drowned_sisters, paint: (ctx, k) => sisters(ctx, k, n) }); // (with that many heads still up)
+reg('drowned_velka', { paint: velka, reach: [40, -14], box: { w: 150, h: 128, ax: 66, ay: 102 } });
 reg('drowned_corvane', { paint: corvane, reach: [32, -14], box: { w: 140, h: 128, ax: 66, ay: 102 } });
 reg('drowned_sisters', { ...SISTERS, paint: sisters });
 reg('drowned_prince', { paint: prince, reach: [32, -14], box: { w: 130, h: 124, ax: 60, ay: 98 } });

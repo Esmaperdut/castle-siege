@@ -21,3 +21,9 @@ export function deckSpot(dir, i) {
   const k = ENGINE_SIZE.tower;
   return { x: (dx * f + Math.abs(dy) * a) * k, y: (dy * f + Math.abs(dx) * a) * k };
 }
+
+/** On a tower with a cage on its deck (js/sim/captives.js) they all come out from under it, at the foot of the bridge. */
+export function cageDoor(dir) {
+  const [dx, dy] = DIR[dir] || DIR.up;
+  return { x: dx * 15 * ENGINE_SIZE.tower, y: dy * 15 * ENGINE_SIZE.tower };
+}

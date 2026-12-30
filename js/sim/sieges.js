@@ -25,8 +25,9 @@ import { worthClimbing } from './walkways.js';
 import { updateCannon, addCrew, nextWall } from './dwarfs.js';
 import { updateHourglass } from './hourglass.js';
 import { updateAnchor, anchorWall } from './anchor.js';
+import { loadCage, tickCage } from './captives.js';
 import { updateRamp } from './ramp.js';
-import { deckSpot, LADDER_FOOT } from '../towerDeck.js';
+import { deckSpot, cageDoor, LADDER_FOOT } from '../towerDeck.js';
 
 // a siege tower's stair, as shares of the whole climb: hidden on it, then (the last third of a
 // second) up through the trapdoor onto the deck, then over the bridge on foot
@@ -46,7 +47,7 @@ function stepTowerClimber(s, c, rp, dur, dt) {
   c.insideTower = true;
   if (!rode && c.climbT < STAIR_TOP) { c.x = s.x; c.y = s.y; c.layer = 0; return false; }
   if (!rode && c.bridgeOf !== s.id) {
-    const h = deckSpot(s.dir, -1);
+    const h = s.caged ? cageDoor(s.dir) : deckSpot(s.dir, -1);
     c.bridgeOf = s.id;
     c.crossX = s.x + h.x; c.crossY = s.y + h.y;
     c.crossToX = rp.x; c.crossToY = rp.y;
@@ -237,6 +238,7 @@ const RAMS_WHOLE = 2; // rams at one time against a castle all of whose walls ca
 
 export function spawnSiege(g, kind, roadId, opts = {}) {
   if (kind === 'ram' && g.castle.whole && g.sieges.filter((s) => s.kind === 'ram' && s.state !== 'destroyed' && !s.remove).length >= RAMS_WHOLE) return null;
+  if (kind === 'ladder' && g.captor && g.director.freeSlots(['tower']).length < 2) return null; // (Velka keeps a place for her cage)
   const asked = resolveRoad(g, roadId, opts.side);
   if (!asked) return null;
   const way = g.director.entry(kind, asked); // (a free warlord's: the place first, then the way in)
@@ -335,6 +337,7 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
       }
     }
   } else if (kind === 'tower') {
+    if (g.captor) loadCage(g, s);
     const kChance = SIEGE.tower.escortKnightChance?.[g.difficultyId]?.[g.directorId] ?? 0.15;
     for (let i = 0; i < 2; i++) {
       const heavy = g.rng.next() < (okCfg ? kChanceOrk(g) : kChance);
@@ -664,6 +667,7 @@ export function updateSiege(g, s, dt) {
       s.bridgeT += dt;
       s.phase = clamp(s.bridgeT / SIEGE.tower.bridgeDur, 0, 1);
       if (s.phase >= 1) {
+        if (s.cage) tickCage(g, s, dt);
         // those on the bridge walk on; once the squad is off, others go in at the tower's foot
         // and climb its inner stair
         const gp = slot ? slot.groundPt : { x: s.groundX, y: s.groundY };
@@ -687,15 +691,15 @@ export function updateSiege(g, s, dt) {
               let kx = slot.rampartPt.x + (horiz ? spread : 0);
               let ky = slot.rampartPt.y + (horiz ? 0 : spread);
               if (!layer1Walkable(g, kx, ky)) { kx = slot.rampartPt.x; ky = slot.rampartPt.y; }
-              const from = deckSpot(s.dir, nth);
+              const from = s.caged ? cageDoor(s.dir) : deckSpot(s.dir, nth);
               inv.crossX = inv.x = s.x + from.x;
               inv.crossY = inv.y = s.y + from.y;
               inv.crossToX = kx;
               inv.crossToY = ky;
               inv.crossDur = dist(inv.x, inv.y, kx, ky) / DECK_PACE;
               inv.bridgeOf = s.id;
-              inv.fromStair = nth > 3;
-              inv.rise = nth > 3 ? 0 : 1;
+              inv.fromStair = nth > 3 || !!s.caged;
+              inv.rise = inv.fromStair ? 0 : 1;
               inv.climbing = true;
               inv.insideTower = true;
               inv.climbT = 0;

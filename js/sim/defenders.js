@@ -17,6 +17,7 @@ import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, blowOf, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf, onWallTop, struckOnes } from './state.js';
 import { bodyGap } from './bodies.js';
 import { driveThrough } from './tomb.js';
+import { haul } from './captives.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
 import { STAND_IN, isHost } from '../garrisons.js';
 import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
@@ -1287,6 +1288,7 @@ function acquireTarget(g, d, range) {
     if (s.state === 'destroyed' || s.remove || s.earth) continue;
     if (s.kind !== 'chain' && !isOnBattlefield(s.x, s.y, 4)) continue;
     if (cfg.ranged && s.kind === 'ladder') continue; // (nobody shoots a ladder to pieces: they shoot who carries it and who climbs it)
+    if (cfg.ranged && s.cage && s.cage.length) continue; // (their own men are in it)
     const p = siegeStrikePoint(s);
     let customMaxDist = null;
     if (!cfg.ranged) {
@@ -1741,6 +1743,7 @@ export function updateDefender(g, d, dt) {
   if (d.state === 'death') {
     if ((d.boneT > 0 || d.risingT > 0) && tickBones(g, d, dt)) return;
     d.deathT += dt;
+    if (d.hauled && haul(d)) d.remove = true;
     d.phase = clamp(d.deathT / 0.9, 0, 1);
     if (d.deathT > 1.6) d.remove = true;
     return;

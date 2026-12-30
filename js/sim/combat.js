@@ -14,6 +14,7 @@ import { raiseDefender } from './defenders.js';
 import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
 import { burnFallen, goesToTomb, toTomb } from './tomb.js';
+import { takesCaptive, freeCage } from './captives.js';
 import {
   nid, sfxAt, getSegment, getSlot, boardPt, getInvader, engineOnBreach, onWallTop,
   addGold, creditGold, toast, endMatch,
@@ -457,7 +458,8 @@ export function damageDefender(g, d, amount, sourceType = null) {
     d.deathT = 0;
     d.attacking = false;
     d.buffed = false;
-    if (goesToTomb(g, d)) toTomb(g, d); // (the Dynasty's: he will be back)
+    if (takesCaptive(g, d)) g.stats.defendersLost++; // (Velka has him: until he comes home)
+    else if (goesToTomb(g, d)) toTomb(g, d); // (the Dynasty's: he will be back)
     else g.stats.defendersLost++;
     g.posts = g.posts.filter((p) => p.ownerId !== d.id);
     emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: /^(ork|undead)_/.test(artOf(d.type)) ? '#4f6a1e' : /^tomb_/.test(artOf(d.type)) ? '#cdbf9c' : '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });
@@ -509,6 +511,7 @@ export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) 
 }
 
 export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
+  s.state0 = s.state; // (what it was at when it broke)
   s.state = 'destroyed';
   if (s.chain) { g.chains = g.chains.filter((c) => c !== s.chain); s.chain = null; }
   s.hp = 0;
@@ -531,6 +534,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
   emitBurst(g.fx, s.x, s.y - 6, { count: 8, kind: 'smoke', color: '#5d5145', speed: 40, life: 1.1, size: 6, gravity: -12 });
   sfxAt(g, s, 'engineDown', s.kind);
 
+  if (s.cage && s.cage.length) freeCage(g, s);
   if (s.kind === 'tower') {
     let trappedDeaths = 0;
     for (const id of s.climberIds) {

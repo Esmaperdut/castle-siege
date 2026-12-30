@@ -4,9 +4,8 @@
 // js/drownedArt.js, engines by js/drownedSiegeArt.js). Kept art-free so the simulation can import it.
 // Dragons are the only animals in this army.
 //
-// Led by Prince Nerion (dragons and drakes: js/sim/nightflight.js) and Admiral Corvane (Great Anchors: js/sim/anchor.js;
-// the Three Sisters), both in js/drownedDirectors.js. Approved and still to come: Mistress Velka with her Cage Tower
-// (design in tests/black-court-art.js, how she plays in tests/black-court-proposal.html).
+// Led by Prince Nerion (dragons and drakes: js/sim/nightflight.js), Admiral Corvane (Great Anchors: js/sim/anchor.js;
+// the Three Sisters) and Mistress Velka (prisoners and the Cage Tower: js/sim/captives.js), all in js/drownedDirectors.js.
 
 const F = 'drowned';
 export const DROWNED_UNIT_TYPES = {
@@ -16,6 +15,7 @@ export const DROWNED_UNIT_TYPES = {
   drowned_headsman: { id: 'drowned_headsman', name: 'Headsman', faction: F, hitPhase: 0.52, baseScale: 1.06, barY: -50, barW: 18 },
   drowned_drake: { id: 'drowned_drake', name: 'Drake Rider', faction: F, hitPhase: 0.50, baseScale: 1.04, barY: -56, barW: 28 },
   drowned_dragon: { id: 'drowned_dragon', name: 'Dragon Rider', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -84, barW: 30 },
+  drowned_velka: { id: 'drowned_velka', name: 'Mistress Velka', faction: F, hitPhase: 0.5, baseScale: 1.28, barY: -52, barW: 30 },
   drowned_corvane: { id: 'drowned_corvane', name: 'Admiral Corvane', faction: F, hitPhase: 0.5, baseScale: 1.28, barY: -52, barW: 30 },
   drowned_sisters: { id: 'drowned_sisters', name: 'The Three Sisters', faction: F, hitPhase: 0.54, baseScale: 1.1, barY: -92, barW: 44 },
   drowned_nerion: { id: 'drowned_nerion', name: 'Nerion\'s Dragon', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -88, barW: 40 },
@@ -68,6 +68,11 @@ export const DROWNED_UNITS = {
     id: 'drowned_sisters', name: 'The Three Sisters', faction: F, hp: 900, dmg: 34, range: 60, atkDur: 2.2,
     speed: 27, bounty: 92, chip: 46, noClimb: true, aggroR: 130, heads: [0.36, 0.52, 0.68],
     blurb: 'One dragon, three heads, and they have not agreed on anything in four hundred years. She comes when an anchor has pulled a wall down. Each head bites a different man, and for every third of her health she loses, a head falls.',
+  },
+  drowned_velka: {
+    id: 'drowned_velka', name: 'Mistress Velka', faction: F, hp: 600, dmg: 26, range: 44, atkDur: 1.3,
+    speed: 44, bounty: 90, chip: 10, cleave: 4, aggroR: 200,
+    blurb: 'Never raises her voice, and never throws anything away that still breathes. She comes for the last assault, with a long chain that sweeps up to four of your men at once.',
   },
   drowned_corvane: {
     id: 'drowned_corvane', name: 'Admiral Corvane', faction: F, hp: 680, dmg: 34, range: 36, atkDur: 1.5,
