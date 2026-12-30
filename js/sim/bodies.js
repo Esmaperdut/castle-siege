@@ -38,7 +38,7 @@ export const FRONT = {
   together: 3,   // how much a soldier goes the way of his whole front, against the push he himself feels
   second: 0.5,     // share of it lent by a friend in the line who isn't pressed himself
   brace: { defender_shieldbearer: 1.5, defender_halberdier: 1.2, defender_commander: 3, defender_ork_boyz: 1.4, defender_ork_black: 1.5, defender_ork_troll: 1.3, defender_ork_giant: 1.5,
-    defender_undead_swordsman: 1.4, defender_undead_hulk: 1.4, defender_dwarf_warrior: 1.6, defender_dwarf_hammer: 1.5, defender_dwarf_ancestor: 1.6, defender_tomb_lidbearer: 1.5, defender_tomb_mummy: 1.3, defender_tomb_colossus: 1.6, defender_lily_footman: 1.5, defender_lily_knight: 1.4 },
+    defender_undead_swordsman: 1.4, defender_undead_hulk: 1.4, defender_dwarf_warrior: 1.6, defender_dwarf_hammer: 1.5, defender_dwarf_ancestor: 1.6, defender_tomb_lidbearer: 1.5, defender_tomb_mummy: 1.3, defender_tomb_colossus: 1.6, defender_lily_footman: 1.5, defender_lily_knight: 1.4, defender_grove_guard: 1.5, defender_grove_birch: 1.6 },
 };
 const AHEAD = 0.7; // within 45 degrees of its way
 const WEDGED = 0.3; // ... of one that makes no headway: two bodies either side of its way stop it too
@@ -147,7 +147,7 @@ function firmBody(of, type) {
 export function solveDefenders(g, dt) {
   const us = [];
   for (const d of g.defenders) {
-    if (d.state !== 'death' && !d.remove && d.cfg && !(d.route && d.route.length && d.route[0].stair) && !d._drive && !d.scale && d.layer !== 2) us.push(d); else d._held = false;
+    if (d.state !== 'death' && !d.remove && d.cfg && !(d.route && d.route.length && d.route[0].stair) && !d._drive && !d.scale && d.layer !== 2 && !(d.gate && !d.route.length)) us.push(d); else d._held = false;
   }
   if (us.length) settleSide(g, us, defendersSide(g), dt, false);
 }

@@ -178,6 +178,10 @@ export const GARRISONS = {
     mercy: 1 / 3, auraRate: 1, // (whoever near her has less than this left of his health dies: js/sim/courtGuard.js; and nobody strikes faster for her)
     aura: 'MERCY: an enemy inside your circle with less than a third of his health left dies at once (not the great ones). Your soldiers do not strike faster in it, but earn 20% more gold',
     desc: 'Quick, deadly, and easily killed. They wound a crowd, and the Merciful Queen finishes it: near her, whoever is under a third of his health dies. Walk her to where the wounded are.' },
+  grove: { id: 'grove', name: 'Walking Wood', commander: 'defender_keeper', order: HOST_ORDER.grove,
+    rings: { every: 15, most: 3, health: 0.25, might: 0.2 }, auraRate: 1, // (s of the player's; each leaf: that much more of what he began with: js/sim/rings.js)
+    aura: 'RINGS: every 15 seconds in your circle a soldier grows a golden leaf, three at most: 25% more health and 20% harder blows each, until he falls. Nobody strikes faster in it, but all earn 20% more gold',
+    desc: 'Weak when they are new, strong when they have grown. Near the Keeper of Rings a soldier gains a golden leaf every 15 seconds, up to three, and keeps them until he falls. Use the quiet: whom do you raise, and who holds without you?' },
 };
 export const garrisonOf = (g) => GARRISONS[(g && g.defenderRace) || 'human'] || GARRISONS.human;
 /** Whose part a defender plays (what he aims at first): his own, or that of the human he is like. */

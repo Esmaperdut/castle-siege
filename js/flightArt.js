@@ -27,7 +27,7 @@ const WARN_S = 2.2; // s before it comes down that its mark shows
 /** Where it is about to come down: a shadow that closes in; as wide as its landing hits, if it does. */
 export function drawLandingMark(ctx, u, time) {
   const a = u.air, fly = u.cfg.fly;
-  if (!a || a.home || a.t < 0 || fly.bombs || fly.carries || fly.pass || fly.sows || fly.sweep || u.state === 'death') return;
+  if (!a || a.home || a.t < 0 || fly.bombs || fly.carries || fly.pass || fly.sows || fly.sweep || fly.follows || u.state === 'death') return;
   const left = Math.hypot(a.to.x - u.x, a.to.y - u.y) / (fly.speed * 0.8);
   if (left > WARN_S) return;
   const k = sm(1 - left / WARN_S), r = fly.slam ? fly.slam.r : 24;
@@ -51,6 +51,11 @@ export function drawFlight(ctx, u, now, time) {
     const dead = u.state === 'death';
     if (u.soul && !dead) soul(ctx, u.x + u.facing * 6, u.y - o.h + 22, 1, time);
     drawSoulBird(ctx, u.x, u.y, { h: o.h + (dead ? 0 : Math.sin(time * 2 + u.id) * 3), facing: u.facing, scale: 1.06, time: time + u.id, pitch: dead ? 0.8 * cl(u.deathT * 3) : (u.flash || 0) * -0.12, claws: u.soul ? 1 : 0, glide: sm(Math.sin((a ? a.t : 0) * 0.8 + u.id) * 2 - 0.4) });
+    return;
+  }
+  if (fly.follows) { // (an Owl Rider of yours: painted 42 px up)
+    const dead = u.state === 'death', shoots = u.state === 'attack';
+    drawAnyUnit(ctx, u.type, u.x, u.y + (dead ? 0 : 42 - o.h), { state: dead ? 'death' : shoots ? 'attack' : 'walk', phase: dead || shoots ? u.phase : (time * 0.75 + u.id * 0.37) % 1, facing: u.facing, time, seed: u.id, flash: u.flash, scale: 1 });
     return;
   }
   if (fly.sweep) { // (the Court Dragon along the player's own wall: its picture is painted 44 px up, times its size)

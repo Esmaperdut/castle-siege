@@ -20,6 +20,7 @@ import { tickUndead } from './undead.js';
 import { tickTomb } from './tomb.js';
 import { tickNight } from './nightflight.js';
 import { tickGrove } from './grove.js';
+import { tickRings } from './rings.js';
 import { tickCollector } from './rent.js';
 
 /**
@@ -145,6 +146,7 @@ export function stepGame(g, dt) {
   // Commander always acts at full speed (100%) regardless of the world/unit pace multiplier.
   updateCommander(g, cmdDt);
   updateBuffs(g, cmdDt);
+  tickRings(g, simDt);
 
   assignZoneThreats(g);
   rememberStarts(g);

@@ -276,7 +276,7 @@ function renderCodexTab(tabId) {
       title.innerHTML = `<span>[${c.hotkey}] ${c.name}</span><span class="codex-badge">${c.cost}g</span>`;
       const stats = document.createElement('div');
       stats.className = 'codex-stats';
-      stats.innerHTML = figures(`HP ${c.hp} · DMG ${c.dmg} · RNG ${c.ranged ? `${c.range}px` : 'Melee'} · ${c.atkDur.toFixed(2)}s`);
+      stats.innerHTML = figures(`HP ${c.hp} · DMG ${c.dmg} · RNG ${c.ranged || c.fly?.follows ? `${c.range}px` : 'Melee'} · ${c.atkDur.toFixed(2)}s`);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = c.blurb;

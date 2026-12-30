@@ -18,6 +18,7 @@ import './sunlessArt.js'; // registers the Sunless (northern raiders)
 import './drownedArt.js'; // registers the Black Court (dark elves)
 import './courtGarrisonArt.js'; // ... and what it has only as a garrison
 import './groveArt.js'; // registers the Walking Wood (wood elves)
+import './groveGarrisonArt.js'; // ... and what it has only as a garrison
 import './noonArt.js'; // registers the Long Noon (lizards)
 import './pitArt.js'; // registers the Brimstone Host (demons)
 import './lanternArt.js'; // registers the Thousand Lanterns (the eastern empire)

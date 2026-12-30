@@ -1,6 +1,6 @@
 // What each defender is worth for his price: the same siege held by one kind of defender (with a
 // few of the line to stand before the bowmen), bought with the same gold, race against race.
-//   node tests/garrison-value.mjs [--mixed] [--seeds 1,2,3] [--castles stonekeep,frostmarch] [--diff siege] [--race undead,dwarf,lily,drowned] [--price dwarf_hammer=110,...] [--plan "lily:footman,bowman"]
+//   node tests/garrison-value.mjs [--mixed] [--seeds 1,2,3] [--castles stonekeep,frostmarch] [--diff siege] [--race undead,dwarf,lily,drowned,grove] [--price dwarf_hammer=110,...] [--plan "lily:footman,bowman"]
 //   --king 0x30,0.5x20: the Commander fights too; those the Late King kills get up with that part of a spearman's health
 //   (0: he raises nobody), and his own blow does so much
 // Prints how long each held, how much of the keep and walls was left, and what was killed per gold spent.
@@ -10,7 +10,7 @@ import { cpus } from 'node:os';
 if (!isMainThread) {
   const { G, STEP, DEF, CONFIG, DT } = await import('./lab/headless.mjs');
   const job = workerData;
-  const race = (/^defender_(ork|undead|dwarf|lily|tomb|drowned)_/.exec(job.plan[0]) || [0, 'human'])[1];
+  const race = (/^defender_(ork|undead|dwarf|lily|tomb|drowned|grove)_/.exec(job.plan[0]) || [0, 'human'])[1];
   for (const p of job.price.split(',').filter(Boolean)) { const [k, v] = p.split('='); CONFIG.DEFENDERS[`defender_${k}`].cost = +v; }
   const g = G.createGame({ castleId: job.castle, difficultyId: job.diff, directorId: job.dir, seed: job.seed, defenderRace: race });
   const fights = job.king !== null, raises = CONFIG.GARRISONS.undead.raises;
@@ -49,7 +49,7 @@ if (!isMainThread) {
 } else {
   const a = process.argv, opt = (k, d) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
   const H = (x) => `defender_${x}`, O = (x) => `defender_ork_${x}`, of = (r) => (x) => `defender_${r}_${x}`;
-  const LINE = { ork: 'boyz', undead: 'swordsman', dwarf: 'warrior', lily: 'footman', tomb: 'lidbearer', drowned: 'blade' }; // (who stands before the shooters)
+  const LINE = { ork: 'boyz', undead: 'swordsman', dwarf: 'warrior', lily: 'footman', tomb: 'lidbearer', drowned: 'blade', grove: 'guard' }; // (who stands before the shooters)
   const ALL = a.includes('--mixed') ? {
     'human mix': ['shieldbearer', 'longbowman', 'longbowman', 'shieldbearer', 'halberdier', 'crossbowman'].map(H),
     'human mix + mason': ['shieldbearer', 'longbowman', 'longbowman', 'mason', 'halberdier', 'shieldbearer', 'crossbowman', 'longbowman'].map(H),
@@ -65,6 +65,8 @@ if (!isMainThread) {
     'tomb mix + mason': ['lidbearer', 'bowman', 'bowman', 'mason', 'mummy', 'embalmer', 'lidbearer', 'chariot', 'mummy', 'colossus'].map(of('tomb')),
     'court mix': ['blade', 'spiner', 'spiner', 'dancer', 'headsman'].map(of('drowned')),
     'court mix + wright': ['blade', 'spiner', 'spiner', 'wright', 'headsman', 'dancer', 'drake', 'spiner', 'wyrm'].map(of('drowned')),
+    'grove mix': ['guard', 'archer', 'archer', 'twigling', 'guard', 'owl'].map(of('grove')),
+    'grove mix + gardener': ['guard', 'archer', 'archer', 'gardener', 'owl', 'guard', 'fox', 'archer', 'birch'].map(of('grove')),
     'ork heavy mix': ['boyz', 'forest_goblin', 'troll', 'forest_goblin', 'black', 'giant'].map(O),
   } : Object.fromEntries([
     ...['shieldbearer', 'longbowman', 'crossbowman', 'halberdier'].map((x) => [x, H(x)]),
@@ -73,6 +75,7 @@ if (!isMainThread) {
     ...['warrior', 'berserker', 'gunner', 'miner', 'hammer', 'ancestor'].map((x) => [`dwarf ${x}`, of('dwarf')(x)]),
     ...['peasant', 'footman', 'bowman', 'knight', 'maiden', 'tourney'].map((x) => [`lily ${x}`, of('lily')(x)]),
     ...['mummy', 'lidbearer', 'bowman', 'embalmer', 'chariot', 'colossus'].map((x) => [`tomb ${x}`, of('tomb')(x)]),
+    ...['guard', 'archer', 'twigling', 'fox', 'owl', 'birch'].map((x) => [`grove ${x}`, of('grove')(x)]),
     ...['blade', 'spiner', 'dancer', 'headsman', 'drake', 'wyrm'].map((x) => [`court ${x}`, of('drowned')(x)]),
   ].map(([n, t]) => [n, /bow|forest|shaman|archer|gunner|maiden|spiner/.test(n) ? [LINE[t.split('_')[1]] ? of(t.split('_')[1])(LINE[t.split('_')[1]]) : H('shieldbearer'), t, t, t] : [t]]));
   const only = opt('--race', '').split(',').filter(Boolean);

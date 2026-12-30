@@ -44,7 +44,7 @@ const GREAT = { lily_griffin: 'fallGriffin', dwarf_ancestor: 'fallStone', dwarf_
 const fall = (fac, type = '') => FALL_AS[type] || (/goblin/.test(type) ? 'fallGob' : /troll/.test(type) ? 'fallTroll' : /giant|birch|yew/.test(type) ? null : // (his own fall is an alarm)
    FALL[fac] || 'fallMan');
 // one of yours: always with the ring of his shield; big ones, small ones and beasts in their own way
-const loss = (type = '') => (/goblin/.test(type) ? 'fallOursGob' : /troll|giant|hulk|wyrm/.test(type) ? 'fallOursBig' : /ancestor|colossus/.test(type) ? 'fallOursStone' : /tourney|chariot|drake/.test(type) ? 'fallOursHorse' : /maiden|dancer/.test(type) ? 'fallOursMaiden' : 'fallOurs');
+const loss = (type = '') => (/goblin|twigling/.test(type) ? 'fallOursGob' : /troll|giant|hulk|wyrm|birch/.test(type) ? 'fallOursBig' : /ancestor|colossus/.test(type) ? 'fallOursStone' : /tourney|chariot|drake|_fox|_owl/.test(type) ? 'fallOursHorse' : /maiden|dancer/.test(type) ? 'fallOursMaiden' : 'fallOurs');
 // each warlord's throat: how far the voice (an ork's, or a man's) is lowered or raised
 const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86, senu: 1.08, nerion: 1.16, corvane: 0.8, velka: 0.94, rowan: 1.1, yew: 1, hern: 0.88 };
 const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn', 'senu', 'nerion', 'corvane', 'hern']);
@@ -53,7 +53,7 @@ const MOOD = { rage: 'Rage', glee: 'Glee' };
 const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : SPEAKS[who] ? SPEAKS[who + (mood === 'grumble' ? 'Rage' : MOOD[mood] || '')] || SPEAKS[who] : !THROAT[who] ? null : MANLY.has(who) ? `barkMan${MOOD[mood] || 'Say'}` : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
 // each trade shouts as it answers when recruited
 const PITCH = { defender_shieldbearer: 0.92, defender_longbowman: 1.08, defender_crossbowman: 1.02, defender_halberdier: 0.86, defender_mason: 0.96 };
-const PITCH_LIKE = [[/goblin|ork_mason/, 1.5], [/ork_black/, 0.84], [/troll|giant|hulk/, 0.68], [/_dwarf_/, 0.78], [/_tomb_/, 0.7], [/_drowned_/, 1.06], [/peasant|lily_bowman/, 1.12]];
+const PITCH_LIKE = [[/goblin|ork_mason/, 1.5], [/ork_black/, 0.84], [/troll|giant|hulk/, 0.68], [/_dwarf_/, 0.78], [/_tomb_/, 0.7], [/_drowned_/, 1.06], [/twigling/, 1.4], [/birch/, 0.6], [/_grove_/, 1.08], [/peasant|lily_bowman/, 1.12]];
 const pitchOf = (type = '') => PITCH[type] || (PITCH_LIKE.find(([like]) => like.test(type)) || [])[1] || 1;
 // (the other garrisons': js/sound/garrisonSounds.js, recruit_ork_boyz and so on)
 const RECRUIT = {
@@ -61,7 +61,7 @@ const RECRUIT = {
   defender_halberdier: 'recruitHalberd', defender_mason: 'recruitMason',
 };
 const HOST = { ork: 'Ork', undead: 'Undead', lily: 'Lily', dwarf: 'Dwarf', tomb: 'Tomb' };
-const SIDE = { ...HOST, drowned: 'Drowned' }; // (... and whose own the player's side has: js/sound/garrisonSounds.js)
+const SIDE = { ...HOST, drowned: 'Drowned', grove: 'Grove' }; // (... and whose own the player's side has: js/sound/garrisonSounds.js)
 const call = (when) => (sides, faction) => when + (HOST[faction] || 'Human');
 export const CUES = {
   clang: { s: (heavy) => (heavy ? 'clangHeavy' : 'clang'), k: 'hits', bed: ['melee', 1] },
@@ -88,7 +88,7 @@ export const CUES = {
   ramImpact: { s: (kind) => (kind === 'gate' ? 'ramGate' : 'ramWall'), k: 'heavy', far: 5 },
   giantStomp: { s: () => 'stomp', k: 'heavy', far: 4 },
   // the Lily Kingdom's flyers: heard as they take wing, from where they will land; then as they land
-  takeWing: { s: (type) => (type === 'lily_griffin' || type === 'drowned_dragon' ? 'griffinCry' : 'takeWing'), k: 'heavy', gap: 0.35, far: 4 },
+  takeWing: { s: (type) => (type === 'lily_griffin' || type === 'drowned_dragon' ? 'griffinCry' : type === 'grove_owl' ? 'owlWing' : 'takeWing'), k: 'heavy', gap: 0.35, far: 4 },
   landing: { s: (type) => (type === 'lily_griffin' ? 'griffinLand' : 'landWing'), k: 'heavy', gap: 0.2, far: 5 },
   shotDown: { s: (type) => (type === 'dwarf_copter' ? 'engineBreak' : type === 'tomb_soulbird' ? null : 'stomp'), k: 'heavy', db: -5, gap: 0.2, far: 5 },
   blessing: { s: () => 'blessing', k: 'magic', gap: 1.5 },
@@ -144,6 +144,8 @@ export const CUES = {
   captiveSlain: { s: () => 'captiveSlain', k: 'own', gap: 0.5, far: 1 },
   cageFreed: { s: () => 'cageFreed', duck: [-6, 1.4], far: 1 },
   // the Walking Wood: an acorn in your courtyard, the tree that wakes there and the one that falls; roots, hedges
+  leafGrows: { s: () => 'leafGrows', k: 'own', gap: 0.16, far: 3 },
+  rootsDown: { s: () => 'rootsDown', k: 'heavy', gap: 0.5, far: 3 },
   acornFalls: { s: () => 'acornFalls', gap: 0.4, duck: [-6, 1.2], far: 1 },
   treeWakes: { s: () => 'treeWakes', gap: 0.5, duck: [-8, 1.8], far: 1 },
   treeFalls: { s: () => 'treeFalls', duck: [-6, 1.2], far: 2 },

@@ -287,21 +287,22 @@ function wingPlate(w, h, id) {
 const BIRCH = '#f2ecde', WOOD_D = '#26351a', LEAF_G = '#7f9f43', LEAF_Y = '#ebb63a';
 const leafAt = (x, y, a, k, c, rib) => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${k})"><path d="M0 0C4-7 11-8 14-6L16-8 18-4.500C22-3 25-1 28 0C25 1 22 3 18 4.500L16 8 14 6C11 8 4 7 0 0Z" fill="${c}" stroke="${INK}" stroke-width="${2 / k}" stroke-linejoin="round"/><path d="M-3 0H22M8 0l4-3.500M8 0l4 3.500M14 0l3.500-2.500M14 0l3.500 2.500" fill="none" stroke="${rib}" stroke-width="1.300" stroke-linecap="round"/></g>`;
 function birchPlate(w, h, id) {
+  const own = id !== 'foe', DARK = own ? '#1c2a45' : WOOD_D, VEIN = own ? '#2a3d63' : '#2f4120', LF = own ? '#7f9fd0' : LEAF_G, LF_D = own ? '#33558c' : '#4d6a26'; // (the player's: the castle's blue)
   const uid = `birch-${id}`, r = dice({ foe: 19, keep: 37, muster: 61, lord: 79 }[id] || 3), top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord';
   const ring = `M7 1.500C${w * 0.3} 3 ${w * 0.7} .5 ${w - 8} 2Q${w - 1} 3 ${w - 1.5} 10V${h - 11}Q${w - 2} ${h - 2} ${w - 10} ${h - 2}C${w * 0.6} ${h - 0.5} ${w * 0.3} ${h - 3} 8 ${h - 1.5}Q1.500 ${h - 2} 1.500 ${h - 9}V8Q1.500 2 7 1.500Z`;
   const well = `M9 7H${w - 9}Q${w - 7} 7 ${w - 7} 10V${h - 12}Q${w - 7} ${h - 8} ${w - 11} ${h - 8}H10Q7 ${h - 8} 7 ${h - 11}V9Q7 7 9 7Z`;
   let s = `<defs><clipPath id="${uid}"><path d="${ring}"/></clipPath><clipPath id="${uid}-w"><path d="${well}"/></clipPath></defs><path d="${ring}" fill="${BIRCH}"/><g clip-path="url(#${uid})">`;
   s += `<path d="M0 ${h - 4}H${w}" stroke="#bfb6a2" stroke-width="3"/>`;
   for (let x = 12; x < w - 10; x += 13 + r() * 26) { const t = r() < 0.5, l = 4 + r() * 9; s += line(`M${x.toFixed(0)} ${t ? 3.4 : h - 5.4}h${l.toFixed(0)}`, '#2b241f', 1.9) + (r() < 0.4 ? line(`M${(x + 3).toFixed(0)} ${t ? 5.4 : h - 3.4}h4`, '#2b241f', 1.3) : ''); }
-  s += `</g><path d="${ring}" fill="none" stroke="${INK}" stroke-width="2.800"/><path d="${well}" fill="${WOOD_D}" stroke="${INK}" stroke-width="2"/><g clip-path="url(#${uid}-w)">`;
+  s += `</g><path d="${ring}" fill="none" stroke="${INK}" stroke-width="2.800"/><path d="${well}" fill="${DARK}" stroke="${INK}" stroke-width="2"/><g clip-path="url(#${uid}-w)">`;
   // one great leaf's veins in the dark, from the end
-  s += line(`M${w} ${h * 0.5}C${w * 0.6} ${h * 0.4} ${w * 0.3} ${h * 0.6} 0 ${h * 0.5}`, '#2f4120', 3.4);
-  for (let i = 1; i < w / 46; i++) { const x = w - i * 46; s += line(`M${x + 14} ${h * 0.5}L${x - 14} 6M${x + 14} ${h * 0.5}L${x - 14} ${h - 6}`, '#2f4120', 2.4); }
+  s += line(`M${w} ${h * 0.5}C${w * 0.6} ${h * 0.4} ${w * 0.3} ${h * 0.6} 0 ${h * 0.5}`, VEIN, 3.4);
+  for (let i = 1; i < w / 46; i++) { const x = w - i * 46; s += line(`M${x + 14} ${h * 0.5}L${x - 14} 6M${x + 14} ${h * 0.5}L${x - 14} ${h - 6}`, VEIN, 2.4); }
   s += '</g>';
   // the twig at the end: leaves, an acorn
   const x = w - 13, y = h - 12;
   s += line(`M${w - 6} 12C${w - 16} ${h * 0.35} ${w - 6} ${h * 0.6} ${x} ${y}`, INK, 5.4) + line(`M${w - 6} 12C${w - 16} ${h * 0.35} ${w - 6} ${h * 0.6} ${x} ${y}`, '#937560', 2.6);
-  s += leafAt(w - 9, h * 0.36, -28, 0.78, LEAF_G, '#4d6a26') + leafAt(w - 11, h * 0.5, 152, 0.56, LEAF_Y, '#b97f28') + leafAt(x + 1, y - 2, 12, 0.86, LEAF_Y, '#b97f28') + leafAt(x, y + 1, 166, 0.82, LEAF_G, '#4d6a26') + leafAt(x, y + 2, 62, 0.6, '#d8662c', '#a5471f');
+  s += leafAt(w - 9, h * 0.36, -28, 0.78, LF, LF_D) + leafAt(w - 11, h * 0.5, 152, 0.56, LEAF_Y, '#b97f28') + leafAt(x + 1, y - 2, 12, 0.86, LEAF_Y, '#b97f28') + leafAt(x, y + 1, 166, 0.82, LF, LF_D) + leafAt(x, y + 2, 62, 0.6, '#d8662c', '#a5471f');
   s += `<path d="M${x - 5} ${y - 1}Q${x - 4.5} ${y + 8} ${x} ${y + 11}Q${x + 4.500} ${y + 8} ${x + 5} ${y - 1}Z" fill="#c98f3c" stroke="${INK}" stroke-width="1.800"/><path d="M${x - 6.500} ${y}Q${x} ${y - 9} ${x + 6.500} ${y}Z" fill="#6d5343" stroke="${INK}" stroke-width="1.800" stroke-linejoin="round"/>`;
   return flipped(s, w, h, left, !top);
 }
@@ -391,7 +392,7 @@ function lacquerPlate(w, h, id) {
 
 const PLATES = {
   ork: orkPlate, human: castlePlate, undead: gravePlate, dwarf: forgePlate, lily: pennonPlate, tomb: tombPlate,
-  // (all of these but the Black Court have no warlord and no garrison yet: seen on tests/hud-preview.html, worn as soon as they have)
+  // (all of these but the Black Court and the Walking Wood have no warlord and no garrison yet: seen on tests/hud-preview.html, worn as soon as they have)
   rat: patchPlate, sunless: nightPlate, drowned: wingPlate, grove: birchPlate, noon: noonPlate, pit: furnacePlate, lantern: lacquerPlate,
 };
 

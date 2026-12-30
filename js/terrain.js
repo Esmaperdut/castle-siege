@@ -169,8 +169,9 @@ function drawHornDamage(ctx, k, kPct, time) {
 export function drawCastleDynamic(ctx, castle, state = {}) {
   const {
     time = 0, segmentHp = {}, breached = null, rebuildProgress = {}, patched = {},
-    keepHpPct = 1, keepHit = false,
+    keepHpPct = 1, keepHit = false, hedges = false, // (hedges: those of this garrison close a gap with one)
   } = state;
+  const kindOf = (p) => (p && (p.thorns ? true : p.hedge ? 'hedge' : false)) || (hedges && p === undefined ? 'hedge' : false);
   // 1. Segment cracks and open breaches
   for (const seg of castle.segments) {
     const hp = segmentHp[seg.id] !== undefined ? segmentHp[seg.id] : seg.maxHp;
@@ -178,7 +179,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     const isBreached = breached ? breached.has(seg.id) : pct <= 0;
     if ((seg.takes?.tower || seg.corner) && (isBreached || patched[seg.id])) { // (its ruin is in the picture of the land)
       const k = isBreached ? Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT)) : 1;
-      drawTimberTower(ctx, castle, seg, k, isBreached ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT)), !!patched[seg.id]?.thorns);
+      drawTimberTower(ctx, castle, seg, k, isBreached ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT)), kindOf(patched[seg.id]));
       continue;
     }
     if (!isBreached && pct >= 0.99) continue;
@@ -190,7 +191,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
       const baked = getBakedRubble(castle, seg);
       ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
       const k = Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT));
-      drawTimberPatch(ctx, castle, seg, k);
+      drawTimberPatch(ctx, castle, seg, k, 0, kindOf());
       drawTimberSteps(ctx, castle, seg, (k - 0.7) / 0.3);
     } else if (patched[seg.id]) {
       // shut with timber: the stronger it gets, the more of it is stone again, from both ends
@@ -205,7 +206,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
       else ctx.rect(seg.x - baked.pad, seg.y + cut - spill, baked.w, seg.h - 2 * (cut - spill));
       ctx.clip();
       ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
-      drawTimberPatch(ctx, castle, seg, 1, stone, !!patched[seg.id].thorns);
+      drawTimberPatch(ctx, castle, seg, 1, stone, kindOf(patched[seg.id]));
     } else {
       // Progressive stone cracks
       const cx = seg.x + seg.w * 0.5;

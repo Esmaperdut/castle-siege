@@ -68,7 +68,7 @@ const DEFENDERS = unitShape([
   'poisonT', 'poisonAcc', 'poisonDps', 'rage', 'frenzyT', 'frenzyRate', 'chantT',
   'lifeT', 'risen', 'whole', 'boneT', 'risingT', 'ward', 'blessT', '_runDist', '_stillT', '_px', '_py', '_blows',
   'repairSegId', 'repairNavVer', 'chillT', 'chillMul', '_repairKeepId', '_drive', '_driveAt', 'speedMul', 'repairMul',
-  'scale', 'air', 'face', 'home', '_lookT', '_flyAt', '_puffAt', 'speed', 'poisonBy',
+  'scale', 'air', 'face', 'home', '_lookT', '_flyAt', '_puffAt', 'speed', 'poisonBy', 'rings', 'ringT', 'ringAt', 'might', 'gate',
 ]);
 
 export const shapeInvader = INVADERS.shape;

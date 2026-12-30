@@ -73,6 +73,7 @@ const OWN = {
   dwarf: { voices: [['horn', -12, 0.55], ['horn', 0, 0.23], ['anvil', 0, 0.3, 2]], melody: ['horn', -12] },
   tomb: { voices: [['flute', 0, 0.7], ['horn', -12, 0.32], ['tick', 0, 0.4, 1]], melody: ['flute', 0], under: 'drone' },
   drowned: { voices: [['chime', 12, 0.4], ['voices', 0, 0.55], ['horn', -12, 0.32]], melody: ['chime', 12], under: 'drone' },
+  grove: { voices: [['lute', 0, 1.1], ['flute', 0, 0.4], ['frame', 0, 0.3, 2]], melody: ['lute', 12], under: 'drone' },
   lily: { voices: [['lute', 12, 1.05], ['flute', 12, 0.42], ['horn', 0, 0.16]], melody: ['flute', 0] },
 };
 
