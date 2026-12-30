@@ -67,7 +67,7 @@ const UNITS = [
   ['drowned_spiner', 'three shots at a time', 'His bow loads itself from a box. Three barbs in a row, each one weak, and all of them poisoned: the wound goes on hurting for a few seconds.'],
   ['drowned_dancer', 'fights in circles', 'Two saw-edged knives and no armour. She spins through a crowd and cuts everyone around her, and half the arrows only find her hair.'],
   ['drowned_headsman', 'he only has to be asked once', 'A silver skull for a face and one very long sword. He kills outright any man who is already badly hurt.'],
-  ['drowned_drake', 'the cavalry', 'A young dragon that has not grown its wings yet. It runs low and fast, and it does not stop at the wall: it goes up it.'],
+  ['drowned_drake', 'the cavalry', 'A young dragon, its wings still too small to fly. It runs low and fast, and it does not stop at the wall: it goes up it.'],
   ['drowned_dragon', 'poisons the rampart', 'Flies along the wall over your men. What it breathes is not fire but poison, and shields do not help. Only arrows and bolts can reach it.'],
   ['drowned_sisters', 'the big one: one dragon, three heads', 'Too old and heavy to fly. Each head fights a different man, so a crowd does not help you. As it is hurt the heads fall one by one. One per siege, two in the last wave.'],
 ];
