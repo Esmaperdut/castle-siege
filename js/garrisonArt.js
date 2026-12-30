@@ -8,7 +8,7 @@ import { UNIT_TYPES } from './unitArt.js';
 import { mix, disc, gait, blow, arm, pole, along } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, trace, seg, aFill, aHatch, aLimb, aSlash, inkCurve, hBoots, SKIN, STEEL, STEEL_L } = WOODCUT_KIT;
-const AZ = '#3b74c4', AZ_D = '#28549a', WHITE = '#f8f3e4', GOLD = '#ecbd3f', LEATHER = '#6b4a2a', WOOD = '#8a5f35', HOT = '#f2902c';
+const AZ = '#3b74c4', AZ_D = '#28549a', WHITE = '#f8f3e4', GOLD = '#ecbd3f', LEATHER = '#6b4a2a', WOOD = '#8a5f35', HOT = '#f2902c', MAIL = '#9aa1a8', NIGHT = '#17131a';
 const flat = (ctx, pts, c) => { trace(ctx, pts); ctx.fillStyle = c; ctx.fill(); };
 const lowSwing = (phase, hit, low = 1.95) => (phase < hit + 0.08 ? blow(phase, hit, low, -2.2 + TAU, 0.15 + TAU) : blow(phase, hit, low, -2.2, 0.15));
 
@@ -74,20 +74,21 @@ function archer(ctx, k) {
   });
   ctx.restore();
 }
-// CROSSBOWMAN: the marksman. Wide steel hat, striped padded jacket, a big crossbow with gold tips.
+// CROSSBOWMAN: the marksman. A flat-topped great helm with a gold cross, a long white war coat, a big crossbow with
+// gold tips. Nothing of the Longbowman's: no brim, no feather, hardly any blue (tests/crossbow-proposals.html, number 11).
 function xbow(ctx, k) {
-  const { isAtk, phase, isWalk } = k, { stride, bob } = gait(k);
+  const { isAtk, phase, isWalk } = k, { stride, bob, lag } = gait(k);
   if (!k.layer) hBoots(ctx, stride); ctx.save(); ctx.translate(0, bob);
-  const w = 6;
   const loaded = !isAtk || phase < 0.35 || phase > 0.8, kick = isAtk && phase >= 0.35 && phase < 0.52 ? Math.sin(((phase - 0.35) / 0.17) * Math.PI) : 0, down = isAtk && phase > 0.52 ? Math.sin(Math.min(1, (phase - 0.52) / 0.42) * Math.PI) : 0, up = isAtk ? Math.min(1, phase / 0.12) * (1 - down) : 0;
   shooter(k, () => {
-  const t = [-w, -14.6, -w + 1.6, -16.6, w - 1.6, -16.6, w - 0.2, -14.6, w + 0.4, -3, -w - 0.6, -3]; aFill(ctx, t, AZ, 1.6);
-  for (const x of [-3.6, 0, 3.4]) flat(ctx, [x, -15.8, x + 1.4, -15.8, x + 1.5, -3.8, x - 0.1, -3.8], WHITE); aHatch(ctx, t, -2.4, 1.5, 0.35); aFill(ctx, [-w - 0.1, -9.2, w, -9.2, w + 0.1, -7, -w - 0.2, -7], LEATHER, 1);
-  aFill(ctx, [-8, -9.6, -3.4, -9.6, -3.8, -3.2, -7.6, -3.2], LEATHER, 1.2); for (const x of [-7, -5]) seg(ctx, x, -9.8, x, -12, 1.5, GOLD, 'butt');
-  man(ctx, 0.2, -21.4, () => {
-    const d = [-5.6, -2.8, -4.8, -6.8, -1.4, -9.2, 2.6, -9.2, 5.6, -6.6, 6.4, -2.8]; aFill(ctx, d, AZ, 1.5); aHatch(ctx, d, -1.4, 1.3, 0.4);
-    aFill(ctx, [-10.6, -1.4, -6.4, -4, 7, -4.2, 11.4, -1.8, 7, -1.8, -6, -1.4], STEEL_L, 1.4);
-  });
+  const t = [-6, -14.6, -4.4, -16.8, 4.4, -16.8, 5.8, -14.6, 6.8, -1.8, 0.8, -3, -7.6 - lag * 0.4, -1.8]; aFill(ctx, t, WHITE, 1.6); aHatch(ctx, t, -2.6, 1.5, 0.35);
+  flat(ctx, [-6.2, -6.4, 6, -6.4, 6.2, -3.9, -6.6, -3.9], AZ); aFill(ctx, [-6.1, -9.2, 6, -9.2, 6.1, -7, -6.2, -7], LEATHER, 1);
+  for (const x of [-9.4, -7, -4.6]) { seg(ctx, x, -9, x - 1, -14, 2.4, A_INK); seg(ctx, x, -9, x - 1, -14, 1.1, GOLD, 'butt'); } aFill(ctx, [-11, -10.4, -3.4, -10.4, -3.8, -2.4, -10, -2.4], LEATHER, 1.4); // bolts at the hip
+  ctx.save(); ctx.translate(0.6, -22.2); ctx.scale(0.88, 0.88);
+  aFill(ctx, [-6, 5, 5.6, 5, 7, 9, 0, 11, -7.4, 9.4], AZ, 1.3); // collar
+  const h = [-6.4, -7.6, -3.8, -9.4, 4.4, -9.4, 6.4, -7.4, 7.6, -1.6, 7.2, 6, 4, 8.6, -3.4, 7.8, -6.6, 5]; aFill(ctx, h, STEEL_L, 1.7); aHatch(ctx, h, -2.6, 1.5, 0.5); flat(ctx, [-5.6, -7.4, -3.4, -8.6, 4.2, -8.6, 5.7, -7.2], MAIL); seg(ctx, -6.2, -6.9, 6.4, -6.9, 1, A_INK, 'butt');
+  aFill(ctx, [3, -6.4, 5, -6.4, 5.4, 7.6, 3.2, 8.2], GOLD, 0.9); aFill(ctx, [-1.6, -3.4, 7.4, -3.4, 7.7, 0.4, -1.6, 0.4], GOLD, 0.9); flat(ctx, [-0.4, -2.2, 7.6, -2.2, 7.8, -0.8, -0.4, -0.8], NIGHT); // the cross, and the slit he aims through
+  ctx.fillStyle = NIGHT; for (const [x, y] of [[0.4, 3], [0.4, 5.2], [6.4, 3]]) ctx.fillRect(x, y, 1.1, 1.1); ctx.restore();
   }, () => {
   ctx.save(); ctx.translate(2.4 - kick * 2.4, -11.2 - up * 2 + down * 1.4); ctx.rotate((isWalk || !isAtk ? 0.14 : 0) + down * 0.95 - kick * 0.18);
   aFill(ctx, [-5.4, -1.7, 14, -1.7, 14, 1.6, 2, 2, -5.4, 3.6], WOOD, 1.4);
@@ -95,7 +96,7 @@ function xbow(ctx, k) {
   inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(9.4, -9.4); ctx.quadraticCurveTo(17.4, 0, 9.4, 9.4); }, 2.5, STEEL_L); for (const e of [-1, 1]) disc(ctx, 9.4, e * 9.4, 1.3, GOLD, 0.9);
   if (loaded) aFill(ctx, [4, -1, 17, -1, 20.4, 0, 17, 1, 4, 1], STEEL_L, 0.8);
   disc(ctx, 6.6, 1.8, 1.8, SKIN); ctx.restore();
-  arm(ctx, -3.8, -13.4, -5, -9, 0.4 - kick * 2, -9.2 - up * 1.6 + down, 2.7, AZ, SKIN);
+  arm(ctx, -3.8, -13.4, -5, -9, 0.4 - kick * 2, -9.2 - up * 1.6 + down, 2.7, MAIL, SKIN);
   });
   ctx.restore();
 }
