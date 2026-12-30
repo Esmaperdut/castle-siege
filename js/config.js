@@ -151,16 +151,24 @@ export const DEFENDERS = {
   },
   ...HOST_DEFENDERS,
 };
-/** The races the player can defend with: who each has, in the order of the number keys. */
-// (commander: how the Commander who leads them is drawn; he is the same in all else)
+/** The races the player can defend with: who each has, in the order of the number keys, and how their Commander fights. */
 export const GARRISONS = {
-  human: { id: 'human', name: 'Castle Garrison', commander: 'defender_commander', order: DEFENDER_ORDER, desc: 'Steady men with one job each. Longbows and boiling oil do the killing.' },
-  ork: { id: 'ork', name: 'Ork Horde', commander: 'defender_warboss', order: HOST_ORDER.ork, desc: 'From a cheap goblin to a Giant. Weaker bows, stronger brawlers. Trolls and Giants stand only in the yard.' },
+  human: { id: 'human', name: 'Castle Garrison', commander: 'defender_commander', order: DEFENDER_ORDER,
+    desc: 'Steady men with one job each. Longbows and boiling oil do the killing. Balanced Commander aura (+20% attack speed & gold).' },
+  ork: { id: 'ork', name: 'Ork Horde', commander: 'defender_warboss', order: HOST_ORDER.ork,
+    cleave: 2, auraRate: 1.30, auraMeleeOnly: true,
+    aura: 'Brawlers inside your aura strike 30% faster and earn 20% more gold. Bows get nothing from it',
+    desc: 'From a cheap goblin to a Giant. Warboss cleaves 2 and whips nearby melee into a +30% WAAAGH! (+20% gold on melee kills only). Trolls and Giants stand in the yard.' },
   undead: { id: 'undead', name: 'Undead Host', commander: 'defender_lateking', order: HOST_ORDER.undead,
     raises: { type: 'defender_undead_skeleton', health: 0.5 }, blade: 20, // (whoever the Late King himself kills serves him for good; he pays with a weaker blow than the others' 30)
     desc: 'Skeletons get up once, and whoever a zombie kills fights for you a while. Those the Late King himself kills serve him for good. The king strikes softer than other Commanders.' },
-  dwarf: { id: 'dwarf', name: 'Grudge Hold', commander: 'defender_keywarden', order: HOST_ORDER.dwarf, desc: 'Slow, stubborn and well armoured. Guns that no armour stops, powder over the wall, the best builder.' },
-  lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily, desc: 'Cheap crowds behind good shields, a Maiden to protect them, and knights to ride down who gets in.' },
+  dwarf: { id: 'dwarf', name: 'Grudge Hold', commander: 'defender_keywarden', order: HOST_ORDER.dwarf,
+    cmdHp: 720, cmdSpeed: 135, cmdRegen: 9, wallDmgMul: 0.80, repairMul: 1.35,
+    aura: 'Soldiers inside your aura strike 20% faster and earn 20% more gold. Walls in it take 20% less damage, and masons mend 35% faster',
+    desc: 'Slow, stubborn and well armoured. Keywarden is slower and tougher: walls in his aura take 20% less damage and Hold Masons repair 35% faster.' },
+  lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily,
+    cmdSpeed: 205, cmdRespawn: 3.5, auraSpeedMul: 1.20, auraWard: { every: 6, ward: 12 },
+    desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 12-HP ward.' },
   tomb: { id: 'tomb', name: 'Patient Dynasty', commander: 'defender_unsealed', order: HOST_ORDER.tomb,
     tomb: true, // (whoever falls is mended under the Keep and comes back: js/sim/tomb.js)
     desc: 'The dearest soldiers there are, and you buy each only once. Whoever falls goes to the TOMB under the Keep, which mends them one at a time, the dearer the longer. Then he walks back to his post.' },

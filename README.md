@@ -43,19 +43,21 @@ wherever they can reach them, and chew walls down until they breach.
 | 5 | Castle Mason | 50g | Repairs walls within 130px; rebuilds a *clear* breach to 25% |
 
 Or defend with the **Ork Horde** (start screen, `G`): Night Goblin 20g, Forest Goblin 40g, Orc Boyz 45g,
-Savage Ork 60g, Black Ork 95g, Ork Shaman 85g, Troll 180g, Giant 340g, Scrap Mason 140g. Trolls and
-Giants only stand in the yard.
+Savage Ork 60g, Black Ork 95g, Ork Shaman 85g, Troll 180g, Giant 340g, Scrap Mason 95g. Trolls and
+Giants only stand in the yard. The Warboss hits two at once, and his aura is for brawlers only: +30% attack speed, no bows.
 
 The other four armies defend too, each with its own Commander, builder and HUD:
 
 - **Undead Host** (the Late King): Plague Zombie 30g, Skeleton Spearman 45g, Barrow Bowman 55g, Skeleton Swordsman 60g,
   Shroud Reaper 110g, Dread Rider 140g, Charnel Hulk 270g, Gravedigger 145g. Skeletons get up once; whoever a zombie kills
   fights for you for 20 s; the Hulk bursts into three zombies. Whoever the Late King kills with
-  his own blade gets up as a Skeleton Spearman at half health, for good; his blow does 20, other Commanders' 30.
+  his own blade gets up as a Skeleton Spearman at half health, for good; his blow does 20, other Commanders' 30. A Gravedigger who closes a breach raises two Spearmen for 25 s.
 - **Grudge Hold** (the Keywarden): Hold Warrior 50g, Oathless Berserker 65g, Handgunner 80g, Powder Miner 90g, Hammer Guard 95g,
-  Stone Ancestor 300g, Hold Mason 160g. Lead ignores armour; kegs fall on crowds; every third hammer blow throws its man back.
+  Stone Ancestor 300g, Hold Mason 170g. Lead ignores armour; kegs fall on crowds; every third hammer blow throws its man back.
+  The Keywarden is slow and hard to kill (720 health); walls in his aura take 20% less damage and Hold Masons mend 35% faster.
 - **Lily Kingdom** (the Lady Marshal): Peasant Mob 20g, Man-at-Arms 40g, Village Bowman 45g, Knight of the Lily 85g,
-  Maiden of the Lake 60g, Tourney Knight 135g, Cathedral Mason 150g. The Maiden wards those round her every 8 s.
+  Maiden of the Lake 60g, Tourney Knight 135g, Cathedral Mason 150g. The Maiden wards and heals those round her every 8 s.
+  The Lady Marshal is the fastest, is back in 3.5 s, and those in her aura walk 20% faster and get a small ward every 6 s.
 - **Patient Dynasty** (the Unsealed King): Mummy 20g, Lidbearer 60g, Tomb Bowman 60g, Embalmer 90g, Chariot 190g, Colossus 440g,
   Pyramid Mason 170g. Nobody is lost: whoever falls goes to the tomb under the Keep, which mends one man at a time
   (8 gold of soldier a second, half as fast again with an Embalmer in the yard), and walks back to his post.

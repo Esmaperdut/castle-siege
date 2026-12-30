@@ -1073,7 +1073,7 @@ function marchDefender(g, d, dt) {
     route[route.length - 1] = { ...freeNear(g, d, end.x, end.y), layer: d.layer, hold: true, free: true };
   }
   const wp = route[0];
-  const speed = (d.cfg && d.cfg.marchSpeed) || 78;
+  const speed = ((d.cfg && d.cfg.marchSpeed) || 78) * (d.speedMul || 1);
 
   // held short of a target out of reach: it waits at the nearest point it can get to
   if (route.length === 1 && wp.hold && (wp.layer ?? d.layer) === d.layer && dist(d.x, d.y, wp.x, wp.y) <= 6) {
@@ -1263,9 +1263,10 @@ function acquireTarget(g, d, range) {
     if (partOf(d) === 'defender_crossbowman') {
       if (HEAVY_INVADERS.has(inv.type)) bonus += 160;
     } else if (partOf(d) === 'defender_longbowman') {
-      if (inv.role === 'archer') bonus += inv.type === 'ork_shaman' ? 120 : 95;
+      if (inv.role === 'archer') bonus += inv.type === 'lily_maiden' ? 125 : inv.type === 'ork_shaman' ? 120 : 95;
       if (inv.role === 'carrier') bonus += 85;
       if (inv.cfg.tends) bonus += 95; // (an Embalmer: whoever he gets to stands up again)
+      if (inv.type === 'dwarf_miner' && !inv.kegSet) bonus += 130; // (his keg goes off where he falls: better out there than at the wall)
       if (inv.rite) bonus += 160; // (a Mourner at his lights comes before all but those upon him)
       if (inv.layer === 2) bonus += 95; // (only arrows and bolts reach it up there)
       if (inv.climbing) bonus += 70;
@@ -1273,6 +1274,9 @@ function acquireTarget(g, d, range) {
       if (inv.climbing) bonus += 60;
     } else if (partOf(d) === 'defender_shieldbearer') {
       if (inv.climbing) bonus += 60;
+    }
+    if (cfg.ranged && inv.cfg && inv.cfg.ethereal && (cfg.proj === 'arrow' || cfg.proj === 'gravearrow' || cfg.proj === 'bolt')) {
+      bonus -= 140; // (they pass through a Shroud Reaper: anybody else first)
     }
     if (cfg.pierce && cfg.pierce[inv.type]) bonus += 30;
     if (inv.climbing) bonus += 14;
@@ -1594,13 +1598,15 @@ function countWorkingMasons(g, targetId) {
 
 function consumeRepairStep(g, bucketKey, baseAmt, d, targetId) {
   const n = countWorkingMasons(g, targetId);
-  const rawStep = baseAmt * (masonTeamMultiplier(n) / n);
+  const repMul = d.repairMul || 1;
+  const effAmt = baseAmt * repMul;
+  const rawStep = effAmt * (masonTeamMultiplier(n) / n);
   if (!g.repairBuckets) g.repairBuckets = {};
   let b = g.repairBuckets[bucketKey];
   const buffMul = d.buffed ? (d.buffRate || BUFF_ATK_SPEED) : 1;
   const atkDur = (d.cfg && d.cfg.atkDur) || 1.2;
-  const maxRate = (baseAmt / atkDur) * 3.0 * buffMul;
-  const maxCap = baseAmt * 3.0;
+  const maxRate = (effAmt / atkDur) * 3.0 * buffMul;
+  const maxCap = effAmt * 3.0;
   if (!b) {
     b = { t: g.time, avail: maxCap };
     g.repairBuckets[bucketKey] = b;
@@ -1653,6 +1659,15 @@ function doRepair(g, d, seg) {
     emitBurst(g.fx, np.x, np.y, { count: 16, kind: 'dust', color: '#d8cdb2', speed: 75, life: 0.75, size: 3.4, gravity: 40 });
     sfxAt(g, np, 'breachClosed');
     if (held) sfxAt(g, np, 'gapShut');
+    if (cfg.closeRaise) {
+      const cr = cfg.closeRaise;
+      let raised = 0;
+      for (let i = 0; i < cr.count; i++) {
+        const ox = (i === 0 ? -12 : 12);
+        if (raiseDefender(g, d, cr.type, d.x + ox, d.y, 0, cr.life) || raiseDefender(g, d, cr.type, d.x, d.y, 0, cr.life)) raised++;
+      }
+      if (raised) emitPopup(g.fx, d.x, d.y - 28, 'BONE GUARD!', '#8cf0aa', 11);
+    }
   } else {
     const before = cur;
     const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
@@ -2030,7 +2045,7 @@ export function updateDefender(g, d, dt) {
         const ad = aim.ad;
         const hx = aim.x;
         const hy = aim.y;
-        const speed = cfg.chaseSpeed || 76;
+        const speed = (cfg.chaseSpeed || 76) * (d.speedMul || 1);
         const remD = foe ? dd : dd - stopDist;
         const stepLen = Math.min(Math.max(ad, remD), speed * dt);
         const alreadyOutside = !isPointInZone(g.castle, zone, d.x, d.y, 12);

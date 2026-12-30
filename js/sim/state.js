@@ -398,13 +398,14 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     onEnd: null,
   };
 
+  const cmdHp = (GARRISONS[g.defenderRace] && GARRISONS[g.defenderRace].cmdHp) || COMMANDER.hp;
   g.commander = {
     id: nid(g), type: 'defender_commander',
     x: castle.commanderStart.x, y: castle.commanderStart.y, layer: castle.commanderStart.layer,
     zoneId: (getZoneAt(castle, castle.commanderStart.x, castle.commanderStart.y, castle.commanderStart.layer) || {}).id || 'courtyard',
     facing: 1, state: 'idle', phase: 0, animT: 0,
     atkT: 0, atkDur: COMMANDER.atkDur, hitFired: false, attacking: false,
-    hp: COMMANDER.hp, maxHp: COMMANDER.hp, flips: 0,
+    hp: cmdHp, maxHp: cmdHp, flips: 0,
     flash: 0, buffed: false, buffRate: 1,
     dead: false, respawnT: 0, invulnT: 1.5,
     deathT: 0, remove: false,

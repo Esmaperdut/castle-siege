@@ -226,7 +226,6 @@ export function initHud(callbacks = {}) {
   const cmdrDownVal = el('span', 'cmdr-down hidden');
   lordFace.append(lordCv, cmdrDownVal);
   const lordMain = el('div', 'lord-main');
-  lordMain.title = 'Soldiers inside your aura strike 20% faster and earn 20% more gold';
   const cmdrRow = row('Life', 'cmdr-bar');
   const auraRow = row('Aura', 'aura-bar');
   lordMain.append(cmdrRow.r, auraRow.r);
@@ -278,7 +277,7 @@ export function initHud(callbacks = {}) {
     panels, face, faceCv, lordCv, warlordLabel, clockVal, clockSub, timelineFill, timelineNodes, timelineNext,
     personaRow, personaLabel, personaFill, barkEl,
     plan, keepRow, wallRow, breachChip, defCountVal, purse, goldVal,
-    cmdrRow, auraRow, cmdrDownVal, lordFace,
+    cmdrRow, auraRow, cmdrDownVal, lordFace, lordMain,
     moraleRow: moraleBox, moraleBar, moraleFill, moraleSegs, moraleVal,
     speedVal, slower, faster, showSpeed: (v) => { speed = v; }, muteBtn, pauseBtn, cards, buildCards,
     tooltip, ttName, ttRole, ttStats, ttDesc, refusal, toastEl, toastTitle, toastSub, debugEl,
@@ -297,6 +296,7 @@ function dress(g) {
   const debugShown = prev.dbgShow;
   prev = { dbgShow: debugShown };
   const race = garrisonOf(g);
+  refs.lordMain.title = race.aura || 'Soldiers inside your aura strike 20% faster and earn 20% more gold';
   rootEl.dataset.army = g.faction || 'human'; // (whose colour the enemy's name wears)
   refs.tooltip.dataset.race = refs.refusal.dataset.race = race.id;
   paintPortraitCanvas(refs.lordCv, race.commander, 48);

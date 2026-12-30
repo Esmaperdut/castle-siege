@@ -15,6 +15,7 @@ import {
 } from './combat.js';
 import { raiseDefender } from './defenders.js';
 import { kingRaises } from './garrisonHosts.js';
+import { blessUnit } from './lily.js';
 
 export function respawnCommander(g) {
   const c = g.commander;
@@ -71,10 +72,22 @@ export function findCommanderTarget(g) {
 export function commanderStrike(g, c, target) {
   emitBurst(g.fx, target.x, target.y - 12, { count: 7, kind: 'spark', color: '#fff0c0', speed: 110, life: 0.32, size: 2.2 });
   sfxAt(g, target, 'commanderHit');
+  const gar = garrisonOf(g);
+  const dmg = gar.blade || COMMANDER.dmg;
   const u = target.kind === 'unit' && target.ref.state !== 'death' ? target.ref : null;
-  applyDamage(g, target, garrisonOf(g).blade || COMMANDER.dmg, 'defender_commander');
+  applyDamage(g, target, dmg, 'defender_commander');
   if (u && u.state === 'death') kingRaises(g, c, u, raiseDefender);
   if (target.ref) { target.ref._hitBy = c.id; target.ref._hitT = g.time; }
+  // Ork Warboss personal cleave: swings through adjacent enemies on the same floor
+  if (gar.cleave > 1 && target.kind === 'unit') {
+    let extra = gar.cleave - 1;
+    g.invaderGrid.forEachInRadius(c.x, c.y, COMMANDER.range + 14, (inv) => {
+      if (extra <= 0 || inv === target.ref || inv.insideTower || inv.layer !== c.layer || inv.state === 'death' || inv.remove) return;
+      extra--;
+      applyDamage(g, { ref: inv, kind: 'unit' }, dmg * 0.75, 'defender_commander');
+      inv._hitBy = c.id; inv._hitT = g.time;
+    });
+  }
 }
 
 export function updateCommander(g, dt) {
@@ -86,8 +99,9 @@ export function updateCommander(g, dt) {
     if (c.respawnT <= 0) respawnCommander(g);
     return;
   }
+  const gar = garrisonOf(g);
   if (c.invulnT > 0) c.invulnT -= dt;
-  c.hp = Math.min(c.maxHp, c.hp + COMMANDER.regen * dt);
+  c.hp = Math.min(c.maxHp, c.hp + (gar.cmdRegen || COMMANDER.regen) * dt);
 
   const inp = g.input;
   let mx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
@@ -95,7 +109,7 @@ export function updateCommander(g, dt) {
   const mag = Math.hypot(mx, my);
   if (mag > 0) { mx /= mag; my /= mag; }
 
-  const speed = COMMANDER.speed * (c.layer === 0 ? waterSpeedMul(g.castle, c.x, c.y) : 1);
+  const speed = (gar.cmdSpeed || COMMANDER.speed) * (c.layer === 0 ? waterSpeedMul(g.castle, c.x, c.y) : 1);
   let moved = false;
   if (mag > 0) {
     const nx = c.x + mx * speed * dt;
@@ -137,11 +151,33 @@ export function updateBuffs(g, dt) {
   const r2 = g.auraRadius * g.auraRadius;
   const c = g.commander;
   const live = !c.dead;
+  const gar = garrisonOf(g);
+  const rate = gar.auraRate || BUFF_ATK_SPEED;
+  const wardCfg = gar.auraWard;
+  let doWard = false;
+  if (live && wardCfg) {
+    c._wardT = (c._wardT ?? wardCfg.every * 0.5) - dt;
+    if (c._wardT <= 0) {
+      c._wardT = wardCfg.every;
+      doWard = true;
+    }
+  }
 
+  let wardedAny = false;
   for (const d of g.defenders) {
-    if (d.state === 'death') { d.buffed = false; continue; }
-    const on = live && dist2(d.x, d.y, c.x, c.y) <= r2;
+    if (d.state === 'death') { d.buffed = false; d.speedMul = 1; d.repairMul = 1; continue; }
+    const inAura = live && dist2(d.x, d.y, c.x, c.y) <= r2;
+    const on = inAura && (!gar.auraMeleeOnly || !(d.cfg && d.cfg.ranged));
     d.buffed = on;
-    d.buffRate = BUFF_ATK_SPEED;
+    d.buffRate = rate;
+    d.speedMul = inAura && gar.auraSpeedMul ? gar.auraSpeedMul : 1;
+    d.repairMul = inAura && gar.repairMul ? gar.repairMul : 1;
+    if (doWard && inAura && !d.cfg?.bless && (d.ward || 0) < wardCfg.ward) {
+      blessUnit(g, d, wardCfg.ward);
+      wardedAny = true;
+    }
+  }
+  if (wardedAny) {
+    emitRing(g.fx, c.x, c.y - 6, { r0: 10, r1: g.auraRadius, life: 0.65, color: 'rgba(255, 226, 132, 0.65)', width: 2 });
   }
 }
