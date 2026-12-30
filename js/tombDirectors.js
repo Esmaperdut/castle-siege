@@ -91,7 +91,7 @@ function tiaretPersona(director, g, rand) {
     /** What is still owed, of all she has asked. */
     meter() {
       const n = owed(), k = g.collector && g.collector.state !== 'goes';
-      return { label: k ? `RENT DUE · ${g.collector.rent}G` : n ? `ARREARS · ${n}G` : 'ARREARS', pct: n / (RENT[2] + RENT[3] + RENT[4]), hot: open() > 1 };
+      return { label: k ? `RENT DUE · ${g.collector.rent}G` : n ? `ARREARS · ${n}G` : 'ARREARS · 0G', pct: n / (RENT[2] + RENT[3] + RENT[4]), hot: open() > 1 };
     },
     open() { c.say('open', { force: true, dur: 5 }); },
     update(dt) {

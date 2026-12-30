@@ -290,6 +290,12 @@ export function setHudVisible(visible) {
   rootEl.classList.toggle('hidden', !visible);
 }
 
+/** Puts race `skin`'s colours on `node` (data-host: every race but the castle's own, for what they share). */
+function wear(node, skin) {
+  node.dataset.race = skin;
+  node.toggleAttribute('data-host', skin !== 'human');
+}
+
 /** Dresses the panels for the player's race, the enemy army and the castle of match `g`. */
 function dress(g) {
   shownGame = g;
@@ -298,16 +304,20 @@ function dress(g) {
   const race = garrisonOf(g);
   refs.lordMain.title = race.aura || 'Soldiers inside your aura strike 20% faster and earn 20% more gold';
   rootEl.dataset.army = g.faction || 'human'; // (whose colour the enemy's name wears)
-  refs.tooltip.dataset.race = refs.refusal.dataset.race = race.id;
+  for (const n of [refs.tooltip, refs.refusal]) wear(n, race.id);
   paintPortraitCanvas(refs.lordCv, race.commander, 48);
   if (refs.race !== race.id) { refs.race = race.id; refs.buildCards(race.order); }
   // nobody comes from the south, and they come in all along the top: every panel goes to the bottom
   rootEl.classList.toggle('north-only', g.castle.approachRoads.every((r) => r.side === 'N'));
   for (const [id, [w, h]] of Object.entries(race.id === 'human' ? PANELS : PANELS_HOST)) {
     const skin = id === 'foe' ? foeSkin(g.faction, race.id) : race.id; // (his panel is his own army's)
-    refs.panels[id].el.dataset.race = skin;
+    wear(refs.panels[id].el, skin);
     refs.panels[id].plate.innerHTML = plateSvg(skin, id, w, h);
   }
+  // (a new canvas: Chrome goes on showing the last army's colour behind an old one)
+  const faceCv = el('canvas');
+  refs.faceCv.replaceWith(faceCv);
+  refs.faceCv = faceCv;
   paintPortraitCanvas(refs.faceCv, WARLORD_FACE[g.directorId] || 'invader_knight', 50);
 
   // the castle's plan: every wall that can be broken, where it stands

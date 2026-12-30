@@ -13,6 +13,8 @@
 //   - BODY_RADIUS, UNIT_MASS and HEAVY_INVADERS entries;
 //   - the abilities in `plan` below. The mirror at work, the climb and the Stone Dropper's flight (drawNoonKite) are played
 //     out in tests/noon-preview.js.
+// Its HUD is ready (js/hudThemes.js, [data-race='noon'] in css/style.css, seen on tests/hud-preview.html): a warlord of this
+// faction wears it at once; he needs a face in WARLORD_FACE.
 // The numbers are first guesses, never tried in a battle.
 
 const F = 'noon';

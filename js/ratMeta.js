@@ -11,6 +11,8 @@
 //   - BODY_RADIUS, UNIT_MASS and HEAVY_INVADERS entries;
 //   - the abilities in `plan` below. The ladle at work and the glider's flight are played out in
 //     tests/rat-preview.js (drawRatLadle, drawRatGlider).
+// Its HUD is ready (js/hudThemes.js, [data-race='rat'] in css/style.css, seen on tests/hud-preview.html): a warlord of this
+// faction wears it at once; he needs a face in WARLORD_FACE.
 // The numbers are first guesses, never tried in a battle.
 
 const F = 'rat';

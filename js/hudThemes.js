@@ -5,7 +5,8 @@
 // at the panel's own size) and the colours and bars (css/style.css, [data-race=...] on each panel).
 //
 // A new race: add a painter to PLATES (w, h: the panel's size in px of a 1280 px wide frame; id: which
-// panel) and a [data-race] block in the CSS. A race without one gets the plain war-table plate.
+// panel), a mark to EMBLEMS and a [data-race] block in the CSS. A race without one gets the plain war-table
+// plate. tests/hud-preview.html shows every army's, over a real battle.
 
 const INK = '#0c0d0b';
 
@@ -178,34 +179,162 @@ function pennonPlate(w, h, id) {
   return flipped(s, w, h, id === 'keep' || id === 'lord', false); // (the point always towards the field)
 }
 
-// ---------------------------------------------------------------- the Patient Dynasty: a lacquered wall under a painted cornice
-const LACQ = '#231d33', VIOLET = '#6d50a4', SUN = '#f0b532', SUN_L = '#ffe9a6', LINEN = '#f5eeda';
+// ---------------------------------------------------------------- the Patient Dynasty: a temple gate, under a winged sun
+// The gate stands upright in every corner (never flipped upside down): leaning walls, a gold roll, and a cornice of
+// palm leaves with the sun on it. The enemy's is violet; the garrison's lapis, like the cloth its soldiers wear.
+const LACQ = '#231d33', VIOLET = '#6d50a4', SUN = '#f0b532', SUN_L = '#ffe9a6';
 function tombPlate(w, h, id) {
-  const top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord', y = h - 14;
-  let s = `<path d="M5 2H${w - 5}L${w - 3} ${y}H3Z" fill="${LACQ}" stroke="${INK}" stroke-width="2.500" stroke-linejoin="round"/>`;
-  s += `<path d="M9 6H${w - 9}" stroke="${SUN}" stroke-width="1.600"/><path d="M8 9.500H${w - 8}" stroke="${VIOLET}" stroke-width="1.200"/>`;
-  // the cornice: a gold roll, and over it palm leaves that lean outwards
-  s += `<path d="M4 ${y + 1}H${w - 4}L${w} ${h - 1}H0Z" fill="${VIOLET}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`;
-  const n = Math.round((w - 8) / 11);
-  for (let i = 0; i < n; i++) if (i % 3 !== 2) {
-    const a = 5 + (i * (w - 10)) / n, b = 5 + ((i + 1) * (w - 10)) / n, out = (x) => (x - w / 2) * (1 + 4 / w * 2) + w / 2;
-    s += `<path d="M${a.toFixed(1)} ${y + 2}H${b.toFixed(1)}L${(out(b) - 1).toFixed(1)} ${h - 2.4}H${(out(a) + 1).toFixed(1)}Z" fill="${i % 3 ? SUN : LINEN}" stroke="${INK}" stroke-width="1"/>`;
+  const own = id !== 'foe', body = own ? '#17233a' : LACQ, hue = own ? '#2f5fa6' : VIOLET, dim = own ? '#24406e' : '#453070', cut = own ? '#33486e' : '#4a3d68';
+  const y = 11, m = w / 2;
+  let s = `<path d="M7 ${y}H${w - 7}L${w - 1.5} ${h - 1.5}H1.5Z" fill="${body}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`;
+  // what is written on it, cut small into the wall's end: an eye, water, a loaf, the sun
+  const x = id === 'keep' || id === 'lord' ? 15 : w - 15, gap = (h - y - 20) / 3, k0 = y + 11;
+  s += line(`M${x - 5} ${k0}Q${x} ${k0 - 5} ${x + 5} ${k0}Q${x} ${k0 + 4} ${x - 5} ${k0}M${x} ${k0 + 2.5}l-3 4`, cut, 1.5) + `<circle cx="${x}" cy="${k0 - 0.4}" r="1.400" fill="${cut}"/>`;
+  s += line(`M${x - 5} ${k0 + gap + 2}l2.500-2.500 2.500 2.500 2.500-2.500 2.500 2.500`, cut, 1.6) + `<path d="M${x - 4.5} ${k0 + gap * 2 + 2}a4.500 4.500 0 0 1 9 0Z" fill="${cut}"/><circle cx="${x}" cy="${k0 + gap * 3 - 0.5}" r="3" fill="none" stroke="${cut}" stroke-width="1.500"/>`;
+  // the walls' edge in gold, and the ground line
+  s += `<path d="M9.500 ${y + 3}L4.600 ${h - 4.5}H${w - 4.6}L${w - 9.5} ${y + 3}" fill="none" stroke="${SUN}" stroke-width="1.300" stroke-linejoin="round"/>`;
+  // the cornice: palm leaves, quiet, leaning outwards; and the roll under it
+  s += `<path d="M7 ${y}Q6 4 1 1H${w - 1}Q${w - 6} 4 ${w - 7} ${y}Z" fill="${dim}" stroke="${INK}" stroke-width="2.400" stroke-linejoin="round"/>`;
+  const n = Math.round((w - 14) / 9), out = (v) => (v - m) * (1 + 8 / w) + m;
+  for (let i = 1; i < n; i++) { const v = 7 + (i * (w - 14)) / n; s += `<path d="M${v.toFixed(1)} ${y - 1}L${out(v).toFixed(1)} 3" stroke="${hue}" stroke-width="3.200"/>`; }
+  s += line(`M5.500 ${y}H${w - 5.5}`, INK, 5.6) + line(`M5.500 ${y}H${w - 5.5}`, SUN, 3) + line(`M7 ${y - 0.8}H${w - 7}`, SUN_L, 0.9);
+  // the winged sun
+  const wing = (k) => `<g transform="translate(${m} 6) scale(${k} 1)"><path d="M5-3.500C16-6 34-6.500 48-6L44-2.800 39-2.600 36 .2 30 .2 27 2.800 20 2.600 17 4.600 5 4.500Z" fill="${SUN}" stroke="${INK}" stroke-width="1.800" stroke-linejoin="round"/><path d="M8-1.600C18-3.600 30-4 41-4M8 1C15-.4 22-1 29-1.200" fill="none" stroke="${hue}" stroke-width="1.500"/></g>`;
+  s += wing(1) + wing(-1) + `<circle cx="${m}" cy="6" r="7" fill="#e8622c" stroke="${INK}" stroke-width="2"/><path d="M${m - 3.6} 3.600a4.400 4.400 0 0 1 4-2.200" fill="none" stroke="#ffc08a" stroke-width="1.500" stroke-linecap="round"/>`;
+  return s;
+}
+
+// ---------------------------------------------------------------- the Undercity: stolen cloth, stitched together and gnawed
+const PLUM = '#3f2846', PLUM_L = '#553660', STITCH = '#cdb98c', GLOW = '#ffdf3d', TAIL = '#e8a199';
+function patchPlate(w, h, id) {
+  const uid = `patch-${id}`, r = dice({ foe: 7, keep: 23, muster: 41, lord: 59 }[id] || 3), top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord';
+  // straight where it was hemmed; along the other edge somebody has been eating
+  let low = `L${w - 3} ${h - 5}`;
+  for (let x = w - 3; x > 14;) {
+    const run = 16 + r() * 30, bite = 7 + r() * 5, a = Math.max(8, x - run), b = Math.max(4, a - bite * 2);
+    low += `L${a.toFixed(1)} ${(h - 2 - r() * 2).toFixed(1)}`;
+    if (b > 8) low += `q-1.500-${(bite * 0.55).toFixed(1)} -${(bite * 0.66).toFixed(1)}-${(bite * 0.4).toFixed(1)}t-${(bite * 0.7).toFixed(1)}-1t-${(bite * 0.64).toFixed(1)} ${(bite * 0.5).toFixed(1)}`;
+    x = b;
   }
-  s += `<path d="M1 ${y - 1.5}H${w - 1}" stroke="${INK}" stroke-width="6.500" stroke-linecap="round"/><path d="M1.500 ${y - 1.5}H${w - 1.5}" stroke="${SUN}" stroke-width="3.600" stroke-linecap="round"/><path d="M3 ${y - 2.5}H${w - 3}" stroke="${SUN_L}" stroke-width="1"/>`;
-  // the column at the end, with what is written on it: an eye, water, a loaf, the sun
-  const x = w - 25, m = x + 9.5;
-  s += `<path d="M${x} 5.500H${x + 19}V${y - 5}H${x}Z" fill="${SUN}" stroke="${INK}" stroke-width="2"/><path d="M${x + 3} 8.500H${x + 16}V${y - 8}H${x + 3}Z" fill="${VIOLET}" stroke="${INK}" stroke-width="1.300"/>`;
-  const g = (d, k, fill = LINEN) => `<path transform="translate(${m} ${k})" d="${d}" fill="${fill}" stroke="${INK}" stroke-width=".8" stroke-linejoin="round"/>`, k0 = 14, gap = (y - 26) / 3;
-  s += g('M-5 0Q0-5 5 0Q0 3.500-5 0Z', k0) + `<circle cx="${m}" cy="${k0 - 0.4}" r="1.500" fill="${INK}"/><path d="M${m - 1} ${k0 + 2}l-2.400 3.500" stroke="${LINEN}" stroke-width="1.300"/>`;
-  s += `<path d="M${m - 5} ${k0 + gap + 1}l2.500-2.500 2.500 2.500 2.500-2.500 2.500 2.500" fill="none" stroke="${LINEN}" stroke-width="1.600"/>`;
-  s += g('M-4.500 2A4.500 4.500 0 0 1 4.500 2Z', k0 + gap * 2, SUN_L) + `<circle cx="${m}" cy="${k0 + gap * 3}" r="3.400" fill="${SUN}" stroke="${INK}" stroke-width=".9"/>`;
+  const edge = `M4 3L${w * 0.4} 2L${w - 4} 3.500${low}L3 ${h - 3}Z`;
+  let s = `<defs><clipPath id="${uid}"><path d="${edge}"/></clipPath></defs><path d="${edge}" fill="${PLUM}"/><g clip-path="url(#${uid})">`;
+  const a = Math.round(w * 0.37), b = Math.round(w * 0.71);
+  s += `<path d="M${a} 0H${b}L${b + 6} ${h}H${a - 5}Z" fill="#37233e"/><path d="M${b} 0H${w}V${h}H${b + 6}Z" fill="${PLUM_L}"/>`;
+  for (let i = 0; i < 9; i++) s += line(`M${b + 8 + i * 13} 0L${b - 20 + i * 13} ${h}`, '#4b3055', 2.6); // striped, once a curtain
+  const seamAt = (d) => line(d, '#281730', 1.6) + `<path d="${d}" fill="none" stroke="${STITCH}" stroke-width="5" stroke-dasharray="1.300 6" stroke-opacity=".26"/>`;
+  s += seamAt(`M${a} 0L${a - 5} ${h}`) + seamAt(`M${b} 0L${b + 6} ${h}`) + '</g>';
+  s += `<path d="${edge}" fill="none" stroke="${INK}" stroke-width="3.500" stroke-linejoin="round"/>`;
+  s += `<path d="M9 7.500H${w - 10}" fill="none" stroke="${STITCH}" stroke-width="1.500" stroke-dasharray="6 4"/>`;
+  s = flipped(s, w, h, left, !top);
+  // a hole at the end, and who looks out of it (the right way up in every corner)
+  const x = left ? 19 : w - 19, y = h * 0.5 + (top ? -2 : 2), k = left ? -1 : 1;
+  s += `<g transform="translate(${x} ${y}) scale(${k} 1)"><path d="M-14 4Q-16-8-8-14T8-13T14 1T8 14T-8 14T-14 4Z" fill="#150a18" stroke="${STITCH}" stroke-width="1.300" stroke-dasharray="2.500 2.500"/>`;
+  s += `<path d="M-9-4Q-12-11-5.500-11-3-10.500-2.500-7H2.500Q3-10.500 5.500-11 12-11 9-4 8 4 3 8.500H-3Q-8 4-9-4Z" fill="#4b3a3c"/>`;
+  for (const ex of [-4.4, 4.4]) s += `<circle cx="${ex}" cy="-1.500" r="4.600" fill="${GLOW}" fill-opacity=".2"/><path d="M${ex + (ex < 0 ? -2.8 : 2.8)}-3.600Q${ex} -3.200 ${ex + (ex < 0 ? 2.4 : -2.4)} .8Q${ex + (ex < 0 ? -2.4 : 2.4)} 1.400 ${ex + (ex < 0 ? -2.8 : 2.8)}-3.600Z" fill="${GLOW}"/>`;
+  s += `<path d="M-1.800 5.800H1.800L0 7.800Z" fill="${TAIL}"/><path d="M-1.500 8.800H1.500V12H-1.500Z" fill="#fff4d8"/><path d="M0 8.800V12" stroke="#150a18" stroke-width=".8"/></g>`;
+  // a tail hangs out from under the cloth
+  const tail = `M${w - 40} ${h - 5}C${w - 42} ${h + 4} ${w - 58} ${h + 5} ${w - 66} ${h}S${w - 84} ${h - 4} ${w - 90} ${h + 3}`;
+  return s + flipped(line(tail, INK, 5.6) + line(tail, TAIL, 2.6), w, h, left, !top);
+}
+
+// ---------------------------------------------------------------- the Sunless: black ice, antlers, and the sun that went out
+const HOT = '#ee4b93', FROST = '#c9d3e2', HORN = '#ecdfbd';
+function nightPlate(w, h, id) {
+  const uid = `night-${id}`, r = dice({ foe: 13, keep: 31, muster: 53, lord: 71 }[id] || 3), top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord', y = h - 8;
+  // broken off above in long flat faces, icicles below
+  let low = '';
+  for (let x = w - 30; x > 8;) { const k = 6 + r() * 9, l = 3 + r() * 9; low += `L${x.toFixed(1)} ${y}L${(x - k * 0.45).toFixed(1)} ${(y + l).toFixed(1)}L${Math.max(6, x - k).toFixed(1)} ${y}`; x -= k + (r() < 0.35 ? 8 + r() * 14 : 0.5); }
+  const edge = `M6 5L${w * 0.3} 2L${w * 0.66} 4.500L${w - 8} 2L${w - 2} 12V${y - 6}L${w - 12} ${y + 3}L${w - 26} ${y}${low}L2 ${y - 5}Z`;
+  let s = `<defs><clipPath id="${uid}"><path d="${edge}"/></clipPath></defs><path d="${edge}" fill="#20222c"/><g clip-path="url(#${uid})">`;
+  for (const [p, c] of [[[[0, 0], [w * 0.3, 0], [w * 0.18, h]], '#282b37'], [[[w * 0.3, 0], [w * 0.52, h], [w * 0.18, h]], '#1b1c25'], [[[w * 0.66, 0], [w * 0.84, h], [w * 0.52, h]], '#272a36'], [[[w * 0.84, h], [w, 0], [w, h]], '#2d303d']]) s += `<polygon points="${P(p)}" fill="${c}"/>`;
+  s += `<path d="M0 ${y - 1.5}H${w}V${h + 6}H0Z" fill="${FROST}"/><path d="M0 ${y + 1.5}H${w}V${h + 6}H0Z" fill="#8f9db4"/></g>`; // rime along the edge
+  s += `<path d="${edge}" fill="none" stroke="${INK}" stroke-width="3.200" stroke-linejoin="round"/>` + line(`M8 6.500L${w * 0.3} 4.200L${w * 0.66} 6.700L${w - 9} 4.500`, '#6a6e7d', 1.2);
+  s = flipped(s, w, h, left, !top);
+  // the black sun under a pair of antlers: upright in every corner
+  const cx = left ? 21 : w - 21, cy = h * 0.5 + 10, horn = 'M4-8C8-15 17-15 17-24C17-29 15-32 16-37M14.500-17C10-20 9-23 9.500-28M17-25C21-27 22-30 22-34';
+  let rays = '';
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, q = i % 2 ? 13 : 15.5; rays += `M${(cx + Math.cos(a - 0.2) * 8.5).toFixed(1)} ${(cy + Math.sin(a - 0.2) * 8.5).toFixed(1)}L${(cx + Math.cos(a) * q).toFixed(1)} ${(cy + Math.sin(a) * q).toFixed(1)}L${(cx + Math.cos(a + 0.2) * 8.5).toFixed(1)} ${(cy + Math.sin(a + 0.2) * 8.5).toFixed(1)}`; }
+  s += `<circle cx="${cx}" cy="${cy}" r="18" fill="${HOT}" fill-opacity=".14"/><path d="${rays}Z" fill="${HOT}" stroke="${INK}" stroke-width="1.600" stroke-linejoin="round" paint-order="stroke"/>`;
+  for (const k of [1, -1]) s += `<g transform="translate(${cx} ${cy}) scale(${k} ${(h / 72).toFixed(2)})">${line(horn, INK, 5.6)}${line(horn, HORN, 2.8)}</g>`;
+  return s + `<circle cx="${cx}" cy="${cy}" r="9" fill="#08080c" stroke="${HOT}" stroke-width="2.200"/>`;
+}
+
+// ---------------------------------------------------------------- the Drowned Court: a dragon's wing, folded out
+const TIDE = '#14363b', TIDE_L = '#1c484c', CORAL = '#f27a48', PEARL = '#f0ebf0';
+function wingPlate(w, h, id) {
+  const uid = `wing-${id}`, top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord';
+  // the skin hangs in bows between the fingers
+  const n = Math.round(w / 52), dw = (w - 22) / n, tips = [];
+  let low = '';
+  for (let i = 0; i < n; i++) { const x = w - 18 - i * dw, q = x - dw; low += `Q${(x - dw / 2).toFixed(1)} ${h - 9} ${q.toFixed(1)} ${h - (i === n - 1 ? 3 : 1)}`; tips.push([q, h - (i === n - 1 ? 3 : 1)]); }
+  const edge = `M3 4H${w - 10}L${w - 2} 16L${w - 18} ${h - 1}${low}Z`;
+  let s = `<defs><clipPath id="${uid}"><path d="${edge}"/></clipPath></defs><path d="${edge}" fill="${TIDE}"/><g clip-path="url(#${uid})">`;
+  // scales, more of them towards the shoulder
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 7 - j; i++) s += `<path d="M${w - 12 - i * 13 - (j % 2) * 6.5} ${8 + j * 9}a6.500 6.500 0 0 1-13 0" fill="none" stroke="${TIDE_L}" stroke-width="2"/>`;
+  for (const [x, y] of tips) s += line(`M${w - 12} 9Q${(x + w) / 2 - 6} 12 ${x} ${y}`, TIDE_L, 3); // the fingers, seen through it
+  s += `<path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${INK}" stroke-width="10"/><path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${CORAL}" stroke-width="6.500"/></g>`;
+  s += `<path d="${edge}" fill="none" stroke="${INK}" stroke-width="3.200" stroke-linejoin="round"/>`;
+  for (const [x, y] of [...tips, [w - 18, h - 1]]) s += `<path d="M${x - 3.5} ${y - 5}H${x + 3.5}L${x - 0.5} ${y + 4.5}Z" fill="${PEARL}" stroke="${INK}" stroke-width="1.700" stroke-linejoin="round"/>`;
+  // the arm above, its claw at the wrist, a string of pearls
+  s += line(`M4 4.500H${w - 12}`, INK, 8) + line(`M4 4.500H${w - 12}`, '#4a8f8c', 4.4) + line(`M6 3.400H${w - 14}`, '#8cc4bd', 1.1);
+  s += `<path d="M${w - 17}-1.500C${w - 4}-3.500 ${w + 9} 3 ${w + 12} 15C${w + 5} 10 ${w - 2} 10.500 ${w - 9} 14Z" fill="${PEARL}" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"/>` + line(`M${w - 6} 3C${w} 3.500 ${w + 5} 6.500 ${w + 8} 10`, '#b9b2c0', 1.6);
+  for (let i = 0; i < 5; i++) s += `<circle cx="${(w - 10 - i * 1.7).toFixed(1)}" cy="${21 + i * (h - 34) / 4.6}" r="${3.6 - i * 0.35}" fill="${PEARL}" stroke="${INK}" stroke-width="1.400"/>`;
   return flipped(s, w, h, left, !top);
 }
 
-const PLATES = { tomb: tombPlate, ork: orkPlate, human: castlePlate, undead: gravePlate, dwarf: forgePlate, lily: pennonPlate };
+// ---------------------------------------------------------------- the Walking Wood: birch bark round deep green, and the branch still has its leaves
+const BIRCH = '#f2ecde', WOOD_D = '#26351a', LEAF_G = '#7f9f43', LEAF_Y = '#ebb63a';
+const leafAt = (x, y, a, k, c, rib) => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${k})"><path d="M0 0C4-7 11-8 14-6L16-8 18-4.500C22-3 25-1 28 0C25 1 22 3 18 4.500L16 8 14 6C11 8 4 7 0 0Z" fill="${c}" stroke="${INK}" stroke-width="${2 / k}" stroke-linejoin="round"/><path d="M-3 0H22M8 0l4-3.500M8 0l4 3.500M14 0l3.500-2.500M14 0l3.500 2.500" fill="none" stroke="${rib}" stroke-width="1.300" stroke-linecap="round"/></g>`;
+function birchPlate(w, h, id) {
+  const uid = `birch-${id}`, r = dice({ foe: 19, keep: 37, muster: 61, lord: 79 }[id] || 3), top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord';
+  const ring = `M7 1.500C${w * 0.3} 3 ${w * 0.7} .5 ${w - 8} 2Q${w - 1} 3 ${w - 1.5} 10V${h - 11}Q${w - 2} ${h - 2} ${w - 10} ${h - 2}C${w * 0.6} ${h - 0.5} ${w * 0.3} ${h - 3} 8 ${h - 1.5}Q1.500 ${h - 2} 1.500 ${h - 9}V8Q1.500 2 7 1.500Z`;
+  const well = `M9 7H${w - 9}Q${w - 7} 7 ${w - 7} 10V${h - 12}Q${w - 7} ${h - 8} ${w - 11} ${h - 8}H10Q7 ${h - 8} 7 ${h - 11}V9Q7 7 9 7Z`;
+  let s = `<defs><clipPath id="${uid}"><path d="${ring}"/></clipPath><clipPath id="${uid}-w"><path d="${well}"/></clipPath></defs><path d="${ring}" fill="${BIRCH}"/><g clip-path="url(#${uid})">`;
+  s += `<path d="M0 ${h - 4}H${w}" stroke="#bfb6a2" stroke-width="3"/>`;
+  for (let x = 12; x < w - 10; x += 13 + r() * 26) { const t = r() < 0.5, l = 4 + r() * 9; s += line(`M${x.toFixed(0)} ${t ? 3.4 : h - 5.4}h${l.toFixed(0)}`, '#2b241f', 1.9) + (r() < 0.4 ? line(`M${(x + 3).toFixed(0)} ${t ? 5.4 : h - 3.4}h4`, '#2b241f', 1.3) : ''); }
+  s += `</g><path d="${ring}" fill="none" stroke="${INK}" stroke-width="2.800"/><path d="${well}" fill="${WOOD_D}" stroke="${INK}" stroke-width="2"/><g clip-path="url(#${uid}-w)">`;
+  // one great leaf's veins in the dark, from the end
+  s += line(`M${w} ${h * 0.5}C${w * 0.6} ${h * 0.4} ${w * 0.3} ${h * 0.6} 0 ${h * 0.5}`, '#2f4120', 3.4);
+  for (let i = 1; i < w / 46; i++) { const x = w - i * 46; s += line(`M${x + 14} ${h * 0.5}L${x - 14} 6M${x + 14} ${h * 0.5}L${x - 14} ${h - 6}`, '#2f4120', 2.4); }
+  s += '</g>';
+  // the twig at the end: leaves, an acorn
+  const x = w - 13, y = h - 12;
+  s += line(`M${w - 6} 12C${w - 16} ${h * 0.35} ${w - 6} ${h * 0.6} ${x} ${y}`, INK, 5.4) + line(`M${w - 6} 12C${w - 16} ${h * 0.35} ${w - 6} ${h * 0.6} ${x} ${y}`, '#937560', 2.6);
+  s += leafAt(w - 9, h * 0.36, -28, 0.78, LEAF_G, '#4d6a26') + leafAt(w - 11, h * 0.5, 152, 0.56, LEAF_Y, '#b97f28') + leafAt(x + 1, y - 2, 12, 0.86, LEAF_Y, '#b97f28') + leafAt(x, y + 1, 166, 0.82, LEAF_G, '#4d6a26') + leafAt(x, y + 2, 62, 0.6, '#d8662c', '#a5471f');
+  s += `<path d="M${x - 5} ${y - 1}Q${x - 4.5} ${y + 8} ${x} ${y + 11}Q${x + 4.500} ${y + 8} ${x + 5} ${y - 1}Z" fill="#c98f3c" stroke="${INK}" stroke-width="1.800"/><path d="M${x - 6.500} ${y}Q${x} ${y - 9} ${x + 6.500} ${y}Z" fill="#6d5343" stroke="${INK}" stroke-width="1.800" stroke-linejoin="round"/>`;
+  return flipped(s, w, h, left, !top);
+}
+
+// ---------------------------------------------------------------- the Long Noon: a warm pale stone (the only light one), a frill spread behind it
+const SLAB = '#e6d9b8', SLAB_D = '#c9b88f', TURQ = '#37b0a3', NOON_RED = '#c94d31';
+function noonPlate(w, h, id) {
+  const uid = `noon-${id}`, r = dice({ foe: 9, keep: 27, muster: 45, lord: 63 }[id] || 3), top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord', y = h - 10;
+  // the frill: skin between spines
+  const n = Math.round((w - 24) / 17), dw = (w - 24) / n;
+  let frill = `M6 ${y - 4}`, spines = '';
+  for (let i = 0; i < n; i++) { const a = 8 + i * dw, t = a + dw * 0.62; frill += `L${t.toFixed(1)} ${h + 1}L${(a + dw).toFixed(1)} ${h - 6}`; spines += `M${(a + dw * 0.3).toFixed(1)} ${y - 3}L${t.toFixed(1)} ${h}`; }
+  let s = `<path d="${frill}L${w - 12} ${y - 4}Z" fill="${NOON_RED}" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"/>` + line(spines, TURQ, 2);
+  const edge = `M8 2H${w - 9}L${w - 2} 9V${y - 8}L${w - 10} ${y}H9L2 ${y - 6}V8Z`;
+  s += `<defs><clipPath id="${uid}"><path d="${edge}"/></clipPath></defs><path d="${edge}" fill="${SLAB}"/><g clip-path="url(#${uid})">`;
+  s += `<path d="M0 ${y - 2}H${w}" stroke="${SLAB_D}" stroke-width="5"/><path d="M0 3.500H${w}" stroke="#fbf3db" stroke-width="3"/>`;
+  for (let i = 0; i < w / 60; i++) { const x = r() * w, k = 8 + r() * 14; s += line(`M${x.toFixed(0)} 2l${(k * 0.4).toFixed(0)} ${(k * 0.5).toFixed(0)} ${(-k * 0.3).toFixed(0)} ${(k * 0.4).toFixed(0)}M${(x + 40).toFixed(0)} ${y}l-${(k * 0.4).toFixed(0)}-${(k * 0.4).toFixed(0)} 3-${(k * 0.3).toFixed(0)}`, SLAB_D, 1.5); } // cracked by the heat
+  s += `</g><path d="${edge}" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`;
+  // the sun at its height, with a lizard's pupil
+  const cx = w - 16, cy = y * 0.5 + 1;
+  let rays = '';
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; rays += `M${(cx + Math.cos(a - 0.22) * 10).toFixed(1)} ${(cy + Math.sin(a - 0.22) * 10).toFixed(1)}L${(cx + Math.cos(a) * 16).toFixed(1)} ${(cy + Math.sin(a) * 16).toFixed(1)}L${(cx + Math.cos(a + 0.22) * 10).toFixed(1)} ${(cy + Math.sin(a + 0.22) * 10).toFixed(1)}`; }
+  s += `<path d="${rays}Z" fill="${NOON_RED}" stroke="${INK}" stroke-width="1.500" stroke-linejoin="round"/><circle cx="${cx}" cy="${cy}" r="10" fill="#f2bb3f" stroke="${INK}" stroke-width="2.200"/><path d="M${cx - 6} ${cy - 4}Q${cx - 3} ${cy - 7.5} ${cx + 1} ${cy - 7.2}" fill="none" stroke="#fff0bf" stroke-width="1.600" stroke-linecap="round"/><path d="M${cx} ${cy - 7.500}Q${cx + 4.500} ${cy} ${cx} ${cy + 7.500}Q${cx - 4.500} ${cy} ${cx} ${cy - 7.500}Z" fill="${INK}"/>`;
+  return flipped(s, w, h, left, !top);
+}
+
+const PLATES = {
+  ork: orkPlate, human: castlePlate, undead: gravePlate, dwarf: forgePlate, lily: pennonPlate, tomb: tombPlate,
+  // (these five have no warlord and no garrison yet: seen on tests/hud-preview.html, worn as soon as they have)
+  rat: patchPlate, sunless: nightPlate, drowned: wingPlate, grove: birchPlate, noon: noonPlate,
+};
 
 /** The enemy armies with a style of their own. (The human one is the castle garrison's, in the player's blue.) */
-const FOE_SKINS = new Set(['ork', 'undead', 'dwarf', 'lily', 'tomb']);
+const FOE_SKINS = new Set(['ork', 'undead', 'dwarf', 'lily', 'tomb', 'rat', 'sunless', 'drowned', 'grove', 'noon']);
 /** What the enemy warlord's panel wears: his army's style or, until it has one, the player's `race`. */
 export const foeSkin = (faction, race) => (FOE_SKINS.has(faction) ? faction : race);
 
@@ -224,12 +353,17 @@ const EMBLEMS = {
   lily: 'M12 1.500c2.6 3 3 5.6 1.5 9.5 1-2.9 3-4.5 5-4.5 2.3 0 3.5 1.7 3.5 3.6 0 2.2-1.6 3.7-3.7 3.7 0-1.3-.6-1.9-1.3-1.9-1 0-1.9 1-2.3 2.600H17v2.200h-3.300c.2 2.4-.5 4.3-1.7 5.8-1.2-1.5-1.9-3.4-1.7-5.800H7v-2.200h2.300C8.9 12.9 8 11.9 7 11.900c-.7 0-1.3.6-1.3 1.900C3.6 13.8 2 12.3 2 10.1 2 8.2 3.2 6.5 5.5 6.500c2 0 4 1.6 5 4.500C9 7.1 9.4 4.5 12 1.500z',
   dwarf: 'M4 3h13l3 3v4l-3 1h-3.500v11h-3V11H4V3zm2.5 2.500v3h2v-3h-2z',
   tomb: 'M12 4.500c4.6 0 8 2.6 10 5.700-2 3-5.2 5.2-9 5.500l3.200 5.300h-2.800l-3-5.300H9.800l-2.300 3.800c-.9 1.4-2.9 1.6-4 .4l1.600-1.500c.3.3.7.2.9-.1l1.700-2.900C5.200 14.400 3.300 12.600 2 10.200 4 7.1 7.4 4.5 12 4.500zm0 2.400a3.300 3.300 0 100 6.600 3.300 3.300 0 000-6.600zM3 3.500C5.500 1.800 8.500 1 12 1s6.500.8 9 2.500l-1.200 1.700C17.700 3.900 15 3.200 12 3.200s-5.700.7-7.800 2z',
+  rat: 'M5 4a4.200 4.200 0 014 1.700C10 5.300 11 5 12 5s2 .3 3 .7A4.200 4.200 0 1120.500 12c0 1.500-1.700 3.800-4 5.700L12 22l-4.500-4.300C5.200 15.800 3.500 13.500 3.500 12A4.200 4.200 0 015 4zm3.500 6.500a1.600 1.900 0 100 3.800 1.600 1.900 0 000-3.800zm7 0a1.600 1.900 0 100 3.800 1.600 1.900 0 000-3.800zM10.500 18.500h3L12 20.300z',
+  sunless: 'M12 9a5.500 5.500 0 110 11 5.500 5.500 0 010-11zm0 2.400a3.100 3.100 0 100 6.200 3.100 3.100 0 000-6.200zM9.500 8.800C5.500 8.500 3 6 2.500 1.500h1.900c.2 1.400.6 2.500 1.200 3.400L6.500 1h1.800l-.9 5.300c.8.5 1.800.7 3 .8zM14.500 8.800c4-.3 6.500-2.800 7-7.300h-1.900c-.2 1.400-.6 2.500-1.200 3.400L17.500 1h-1.800l.9 5.300c-.8.5-1.800.7-3 .8zM11 21h2v2.500h-2zM2.500 13.500H5v2H2.500zM19 13.500h2.500v2H19z',
+  drowned: 'M3 2c7 .5 14 4 19 11-2-.9-3.700-.8-5 .3.300 1.700-.1 3.300-1.200 4.900-1.200-1.300-2.500-1.800-4-1.500-.2 1.900-1 3.600-2.600 5.300-.3-2.500-1.300-4.300-3-5.500C5.900 11.500 5 7 3 2zm3.500 4c1.200 3 1.900 6 2.300 9l1.700.6C10.300 12.100 9 8.900 6.500 6zm2.800 1.800c2 2.300 3.300 4.800 3.900 7.300l1.700.5c-.4-3-2.300-5.700-5.600-7.800z',
+  grove: 'M21.500 2.500C22.500 11 19 18 11 18c-1.800 0-3.200-.4-4.300-1.100L3.500 22 1.600 20.700 5.200 15.400C4 13.900 3.500 12.200 3.700 10.500 4.500 5 12 3.500 21.500 2.500zM17.500 6C12.500 8 9 11 6.700 14.300l1.300 1C10.500 12 13.500 9 17.500 6z',
+  noon: 'M12 6a6 6 0 110 12 6 6 0 010-12zm0 1.800c-1.500 2.600-1.500 5.800 0 8.400 1.500-2.600 1.500-5.800 0-8.400zM10.700 0h2.600L12 4.500zM10.700 24h2.600L12 19.500zM0 10.700v2.600L4.500 12zM24 10.700v2.600L19.500 12zM2.600 4.400l1.800-1.800 2.200 4zM21.400 4.400l-1.800-1.800-2.200 4zM2.600 19.600l1.800 1.800 2.200-4zM21.400 19.600l-1.800 1.800-2.200-4z',
   castle: 'M3 22V9H1.500V2H6v3h3.500V2h5v3H18V2h4.500v7H21v13h-6.500v-6a2.5 2.5 0 00-5 0v6H3z',
   random: 'M12 2a10 10 0 100 20 10 10 0 000-20zm-1.3 13.500h2.600V18h-2.600v-2.500zM12 6c2.5 0 4.2 1.4 4.2 3.5 0 1.5-.8 2.4-1.8 3.1-.8.6-1.1 1-1.1 1.800h-2.600c0-1.8.7-2.7 1.8-3.5.7-.5 1-.8 1-1.4 0-.7-.6-1.2-1.5-1.2-1 0-1.6.6-1.7 1.600H7.800C7.9 7.5 9.5 6 12 6z',
 };
 export const emblemSvg = (army, cls = 'emblem') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${EMBLEMS[army] || EMBLEMS.human}"/></svg>`;
 
-export const ARMY_NAMES = { human: 'Human Host', ork: 'Ork Horde', undead: 'Undead Host', lily: 'Lily Kingdom', dwarf: 'Grudge Hold', tomb: 'Patient Dynasty' };
+export const ARMY_NAMES = { human: 'Human Host', ork: 'Ork Horde', undead: 'Undead Host', lily: 'Lily Kingdom', dwarf: 'Grudge Hold', tomb: 'Patient Dynasty', rat: 'Undercity', sunless: 'Sunless', drowned: 'Drowned Court', grove: 'Walking Wood', noon: 'Long Noon' };
 
 /** Whose face stands for each warlord: one of the soldiers he brings (warlords have no art of their own, but the dwarf king and the Dynasty's three). */
 export const WARLORD_FACE = {
