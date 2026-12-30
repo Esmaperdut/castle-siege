@@ -166,13 +166,21 @@ function mark(ctx, g, c, t) {
   if (c.ring > 0) { ctx.fillStyle = GOLD; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 29, -Math.PI / 2, -Math.PI / 2 + TAU * c.ring); ctx.fill(); }
   ctx.restore();
 }
-/** Over that coin an arrow, and beside the Commander another that shows him the way. */
+// The arrow by the Commander is there to be noticed, not to nag one who won't pay: 3 seconds at normal speed
+// (one to see it, one to read where it points, one to look there), from when he could first pay, and once.
+const SHOWN = 2.1, FADE = 0.35; // game seconds
+const since = new WeakMap(); // the Collector -> when it first showed
+/** Over that coin an arrow, and beside the Commander, for a moment, another that shows him the way. */
 function pointer(ctx, g, c, t) {
   const u = g.commander, p = c.pays, far = Math.hypot(p.x - u.x, p.y - u.y), hop = Math.abs(Math.sin(t * 4)) * 6;
   const arrow = (x, y, a, k) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-1, -11); ctx.lineTo(-1, -5); ctx.lineTo(-13, -5); ctx.lineTo(-13, 5); ctx.lineTo(-1, 5); ctx.lineTo(-1, 11); ctx.closePath(); ctx.fillStyle = GOLD; ctx.strokeStyle = INKY; ctx.lineWidth = 2.6; ctx.lineJoin = 'round'; ctx.fill(); ctx.stroke(); ctx.restore(); };
   if (far > 34) arrow(p.x, p.y - 34 - hop, Math.PI / 2, 1);
-  if (far < 70 || u.dead || g.gold < c.rent) return;
-  const a = Math.atan2(p.y - u.y, p.x - u.x), r = 50 + hop * 0.8;
+  if (!since.has(c)) { if (u.dead || g.gold < c.rent) return; since.set(c, g.time); }
+  const left = since.get(c) + SHOWN - g.time;
+  if (left <= 0 || far < 70 || u.dead) return;
+  const a = Math.atan2(p.y - u.y, p.x - u.x), r = 50 + hop * 0.8; // (beside him, on the way there)
+  ctx.save(); ctx.globalAlpha = Math.min(1, left / FADE);
   arrow(u.x + Math.cos(a) * r, u.y - 16 + Math.sin(a) * r, a, 1.7);
   coin(ctx, u.x + Math.cos(a) * (r - 4), u.y - 16 + Math.sin(a) * (r - 4), 5.5);
+  ctx.restore();
 }
