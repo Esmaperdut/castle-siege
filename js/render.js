@@ -9,7 +9,7 @@
 
 import { drawInnerGateLeaves } from './gorgeTerrain.js';
 import { drawWallBar } from './breachArt.js';
-import { groundZoneBelow, isOnStair, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
+import { groundZoneBelow, getStairCorridorAt, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
 import {
   drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
@@ -137,7 +137,7 @@ function unitOccluders(g) {
       const y = horiz ? r.y : a;
       const w = horiz ? b - a : r.w;
       const h = (horiz ? r.h : b - a) + faceH;
-      list.push({ kind: 'rect', x: x - INK, y: y - INK, w: w + INK * 2, h: h + INK, frontY: y + h, height: WALL_FACE_H });
+      list.push({ kind: 'rect', x: x - INK, y: y - INK, w: w + INK * 2, h: h + INK, frontY: y + h - faceH, height: WALL_FACE_H }); // (nobody stands on its face: below its edge he is before it)
     }
   }
   for (const tw of c.towers) {
@@ -220,8 +220,8 @@ function drawUnitEntity(ctx, g, u, t) {
     return;
   }
   // a ground unit is hidden where the masonry it stands behind or beside is in front of it
-  // (one on a stair is on the masonry, not behind it)
-  if (u.layer === 0 && !u.climbing && !u.scale && !u.bridgeOf && !u.descending && !isOnStair(g.castle, u.x, u.y, 0) && clipUnitBehindMasonry(ctx, g, u)) {
+  // (one on a stair, or on its edge along the wall, is on the masonry, not behind it)
+  if (u.layer === 0 && !u.climbing && !u.scale && !u.bridgeOf && !u.descending && !getStairCorridorAt(g.castle, u.x, u.y) && clipUnitBehindMasonry(ctx, g, u)) {
     try { drawUnitBody(ctx, g, u, t); } finally { ctx.restore(); }
     return;
   }
