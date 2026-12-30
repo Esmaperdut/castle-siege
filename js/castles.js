@@ -853,6 +853,8 @@ export function setClosedGates(castle, segs) {
   if (segs && segs.length) closedGates.set(castle, segs);
   else closedGates.delete(castle);
 }
+/** The inner gates that are shut now. */
+export const closedGatesOf = (castle) => closedGates.get(castle) || [];
 export function inClosedGate(castle, x, y, pad = 0) {
   const segs = closedGates.get(castle);
   if (!segs) return false;
@@ -1636,19 +1638,24 @@ export function isOnCourtyardFloor(castle, x, y, margin = 8) {
   const down = margin * 0.5;
   const diag = margin * 0.72;
   const diagDown = Math.min(diag, down);
-  const probes = margin > 0
-    ? [
-      [0, 0], [margin, 0], [-margin, 0], [0, down], [0, -margin],
-      [diag, diagDown], [-diag, diagDown], [diag, -diag], [-diag, -diag],
-    ]
-    : [[0, 0]];
-  for (let i = 0; i < probes.length; i++) {
-    if (!onFloor(castle, x + probes[i][0], y + probes[i][1])) return false;
-  }
+  if (!onFloor(castle, x, y)) return false;
+  if (margin > 0 && !(onFloor(castle, x + margin, y) && onFloor(castle, x - margin, y) && onFloor(castle, x, y + down) && onFloor(castle, x, y - margin)
+    && onFloor(castle, x + diag, y + diagDown) && onFloor(castle, x - diag, y + diagDown) && onFloor(castle, x + diag, y - diag) && onFloor(castle, x - diag, y - diag))) return false;
   if (castle.gaps && castle.gaps.some((r) => pointInRect(x, y, r, 0))) return true;
   if (pointInAnyKeep(castle, x, y, margin) || besideKeep(castle, x, y) < margin + 4) return false;
   // (where a bastion lies in ruins its foot in the yard is kept clear, like any gap)
   return !inWallFoot(castle, x, y, 1) && !(castle.fallen?.length && !castle.gaps && inDrumFoot(castle, castle.fallen, x, y, 1));
+}
+
+function rawOnRampart(castle, px, py) {
+  for (let i = 0; i < castle.ramparts.length; i++) {
+    if (pointInRect(px, py, castle.ramparts[i], 0)) return true;
+  }
+  for (let i = 0; i < castle.towers.length; i++) {
+    const t = castle.towers[i];
+    if (pointInCircle(px, py, t.x, t.y, t.r - 2)) return true;
+  }
+  return false;
 }
 
 /**
@@ -1662,32 +1669,15 @@ export function isOnRampartSurface(castle, x, y, breachedSet = null, margin = 5)
     if (pointInCircle(x, y, t.x, t.y, t.r - towerMargin)) return true;
   }
 
-  const rawOnRampart = (px, py) => {
-    for (let i = 0; i < castle.ramparts.length; i++) {
-      if (pointInRect(px, py, castle.ramparts[i], 0)) return true;
-    }
-    for (let i = 0; i < castle.towers.length; i++) {
-      const t = castle.towers[i];
-      if (pointInCircle(px, py, t.x, t.y, t.r - 2)) return true;
-    }
-    return false;
-  };
-
+  if (!rawOnRampart(castle, x, y)) return false;
   // the body stands up from the feet, so they may go right to the courtyard-side lip of a
   // wall-walk; only a south wall's bottom edge is a parapet to keep clear of
   const onSouth = castle.ramparts.some((r) => r.side === 'S' && pointInRect(x, y, r, 0));
   const down = onSouth ? margin : Math.min(margin, 1);
   const diag = margin * 0.72;
   const diagDown = Math.min(diag, down);
-  const probes = margin > 0
-    ? [
-      [0, 0], [margin, 0], [-margin, 0], [0, down], [0, -margin],
-      [diag, diagDown], [-diag, diagDown], [diag, -diag], [-diag, -diag],
-    ]
-    : [[0, 0]];
-  for (let i = 0; i < probes.length; i++) {
-    if (!rawOnRampart(x + probes[i][0], y + probes[i][1])) return false;
-  }
+  if (margin > 0 && !(rawOnRampart(castle, x + margin, y) && rawOnRampart(castle, x - margin, y) && rawOnRampart(castle, x, y + down) && rawOnRampart(castle, x, y - margin)
+    && rawOnRampart(castle, x + diag, y + diagDown) && rawOnRampart(castle, x - diag, y + diagDown) && rawOnRampart(castle, x + diag, y - diag) && rawOnRampart(castle, x - diag, y - diag))) return false;
 
   if (breachedSet && breachedSet.size > 0) {
     // a breach cuts the wall-walk across its whole depth (lip included); only the stubs the
@@ -1726,12 +1716,23 @@ export function inBreachCut(seg, x, y, keep = 0) {
   return y >= seg.y + a - keep && y <= seg.y + seg.h - b + keep && x >= seg.x - 4 && x <= seg.x + seg.w + 4;
 }
 
+/** A box round all of a stair and its landings: outside it nobody is on it. */
+function stairReach(s) {
+  const xs = [s.x, s.x + s.w, s.topPt.x, s.botPt.x], ys = [s.y, s.y + s.h, s.topPt.y, s.botPt.y];
+  if (s.fan) { xs.push(s.fan.cx - s.fan.r, s.fan.cx + s.fan.r); ys.push(s.fan.cy - s.fan.r, s.fan.cy + s.fan.r); }
+  const o = { x0: Math.min(...xs) - 20, x1: Math.max(...xs) + 20, y0: Math.min(...ys) - 20, y1: Math.max(...ys) + 20 };
+  Object.defineProperty(s, 'reach', { value: o, enumerable: false });
+  return o;
+}
+
 /**
  * Returns the staircase corridor covering (x, y), including tight top/bottom
  * landing connectors to topPt and botPt so layer transitions have zero seams.
  */
 export function getStairCorridorAt(castle, x, y) {
   for (const s of castle.stairs) {
+    const o = s.reach || stairReach(s);
+    if (x < o.x0 || x > o.x1 || y < o.y0 || y > o.y1) continue; // (nowhere near it, as nearly everybody is)
     if (s.fan) {
       const f = s.fan;
       if (pointInFan(x, y, f, 3)) return s;
