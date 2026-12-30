@@ -161,6 +161,12 @@ function battleCard(b) {
 // ---------------------------------------------------------------- sound by sound
 // [label, what it is for, event name, args]
 const GROUPS = [
+  ['Commanders (newest)', [
+    ['The Lady Marshal\'s ward', 'One soft harp note, at most every 12 seconds', 'marshalWard', [], 'lily'],
+    ['The Maiden\'s blessing, to compare', '', 'blessing', [], 'lily'],
+    ['The Warboss hits one', '', 'commanderHit', [], 'ork'],
+    ['The Warboss hits a second one', 'This chop is added under his blow', 'commanderCleave', [], 'ork'],
+  ]],
   ['The Patient Dynasty: louder, warned and voiced (newest)', [
     ['Louder: not paid', 'The pen, the lid, and horns: they are coming', 'rentRefused', []],
     ['Louder: surge warning', 'The reed pipe now has horns under it', 'surgeWarn', [['N'], 'tomb']],
