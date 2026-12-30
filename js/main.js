@@ -13,7 +13,7 @@ import {
 } from './game.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
 import { engineOnBreach } from './sim/state.js';
-import { VIEW, renderWorld, renderTitleBackdrop } from './render.js';
+import { renderWorld, renderTitleBackdrop } from './render.js';
 import { initHud, setHudVisible, updateHud, paintPortraitCanvas } from './hud.js';
 import { initWarRoom, showCastle, showDiff, showDirector, showGarrison } from './warRoom.js';
 import { LILY_TYPES, DWARF_TYPES, RAT_TYPES, SUNLESS_TYPES, DROWNED_TYPES, GROVE_TYPES, NOON_TYPES, PIT_TYPES, LANTERN_TYPES, TOMB_TYPES } from './config.js';
@@ -90,7 +90,6 @@ const LS_DIRECTOR = 'kr_director';
 const LS_RACE = 'kr_defenders';
 const LS_PACE = 'kr_world_pace_v2'; // v2: 1 = 100% = normal speed
 const LS_RULES = 'kr_battle_rules';
-const LS_VIEW = 'kr_view';
 let battleRules = { ...BATTLE_RULES };
 
 // ---------------------------------------------------------------- canvas sizing
@@ -215,7 +214,7 @@ const ARMIES = {
     types: TOMB_TYPES,
     engines: [
       engineCard('Great Hourglass', 'Nebamun\'s. When its sand has run out it turns over, and all their fallen stand up again, each only once.', `Turns every ${SIEGE.hourglass.sand}s · stops far out: longbows on a tower`, SIEGE.hourglass),
-      { name: 'Great Ramp', badge: 'Cannot be struck', stats: 'Four men side by side · your mason takes it down', desc: 'Senu\'s. A road of mud brick to the top of your wall, built block by block. Nothing breaks it, but with nobody on it your mason takes it away from the top.' },
+      { name: 'Great Ramp', badge: 'Cannot be struck', stats: 'Four men side by side · nobody takes it down', desc: 'Senu\'s. A road of mud brick to the top of your wall, built block by block. Nothing breaks it and nobody takes it down: once it is there, hold the top. With each assault he begins another.' },
       engineCard('Cobra Ladder', 'Two painted staves. The snakes on their ends bite the wall and do not let go.', `2 Mummy carriers · ${TOMB_SIEGE.ladder.capacity} climbers at once`, TOMB_SIEGE.ladder),
       engineCard('Golden Shrine', 'A gilded shrine on a sledge, with a row of cobras for a parapet.', `-${Math.round(TOMB_SIEGE.tower.arrowResist * 100)}% arrow resist · Mummies, and Lidbearers on harder sieges`, TOMB_SIEGE.tower),
       engineCard('Coffin Ram', 'A king\'s coffin on wheels. He knocks at the gate with his own face.', `${TOMB_SIEGE.ram.segDmg} wall dmg`, TOMB_SIEGE.ram),
@@ -672,25 +671,6 @@ function buildRulesToggle() {
     gapSlider.addEventListener('change', () => { gapSlider.blur(); audio.unlock(); audio.uiClick(); });
   }
   for (const k of Object.keys(battleRules)) setBattleRuleUi(k, battleRules[k]);
-}
-
-// ---------------------------------------------------------------- picture (pause menu): looks only, no part of a match
-function setView(key, value) {
-  VIEW[key] = value;
-  for (const b of document.querySelectorAll(`.pace-btn[data-view="${key}"]`)) b.classList.toggle('selected', JSON.parse(b.dataset.val) === value);
-  try { localStorage.setItem(LS_VIEW, JSON.stringify(VIEW)); } catch (e) { /* private mode */ }
-}
-
-function buildViewToggles() {
-  for (const b of document.querySelectorAll('.pace-btn[data-view]')) {
-    b.addEventListener('click', () => {
-      b.blur();
-      setView(b.dataset.view, JSON.parse(b.dataset.val));
-      audio.unlock();
-      audio.uiClick();
-    });
-  }
-  for (const k of Object.keys(VIEW)) setView(k, VIEW[k]);
 }
 
 // ---------------------------------------------------------------- sound (pause menu)
@@ -1437,8 +1417,6 @@ function boot() {
     if (wp !== null) selectedWorldPace = snapWorldPace(wp);
     const br = localStorage.getItem(LS_RULES);
     if (br) battleRules = cleanRules(JSON.parse(br));
-    const vw = JSON.parse(localStorage.getItem(LS_VIEW) || '{}');
-    for (const k of Object.keys(VIEW)) if (typeof vw[k] === 'boolean') VIEW[k] = vw[k];
   } catch (e) { /* private mode or bad JSON */ }
 
   initHud({
@@ -1453,7 +1431,6 @@ function boot() {
   buildPauseTabs();
   buildPaceToggle();
   buildRulesToggle();
-  buildViewToggles();
   buildSoundControls();
   buildLegend(pauseLegend);
   buildCodexModal();

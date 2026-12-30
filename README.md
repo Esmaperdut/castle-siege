@@ -87,7 +87,9 @@ The horde is the weapon: individual invaders are **glass cannons** (raiders 58 H
   battlements and descend the **interior stone staircases** into the courtyard.
 - **Siege towers** roll to a dock, lower their upper-deck drawbridge and disembark knights
   straight onto the rampart.
-- **Battering rams** follow their approach road waypoint-by-waypoint, then wrap
+- Nobody needs a road: every army comes in from any bearing round the castle
+  (`js/sim/freeRoads.js`), and an engine where the way to its wall is short.
+- **Battering rams** wrap
   *around* the castle footprint when their dock is on another face — engines treat
   the whole footprint (walls, courtyard, Keep) as solid, so a ram can never roll
   through masonry or the Keep. They pick a same-side wall or gate to dock against
@@ -151,7 +153,7 @@ Both warlords bark in a speech bubble under the threat bar. Ork logic lives in
 ## Castles & difficulties
 
 - **Stonekeep Bastion** — four-front plains square fortress, 4 corner watchtowers.
-- **Ironcrag Citadel** — highland pass, 5 towers incl. the North Great Bastion (×1.45),
+- **Ironcrag Citadel** — open highland, 5 towers incl. the North Great Bastion (×1.45),
   off-center Eastern Keep.
 - **Skirmish / Siege / Last Stand** — spawn rate, invader toughness and treasury multipliers.
 

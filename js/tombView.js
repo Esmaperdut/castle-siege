@@ -57,6 +57,45 @@ function ramp(ctx, r, k) {
   ctx.restore();
 }
 
+/** What is left of one who waits: the one thing he would not go without, small, flat on the ground. */
+function relic(ctx, f, t) {
+  const r = (f.id * 7919) % 100 / 100, a = (r - 0.5) * 1.5, s = 0.62;
+  ctx.save(); ctx.translate(f.x, f.y); ctx.lineJoin = 'round';
+  ctx.fillStyle = `rgba(150, 112, 220, ${(0.30 + 0.12 * Math.sin(t * 3 + f.id)).toFixed(3)})`;
+  ctx.beginPath(); ctx.ellipse(0, 1, 8, 3.6, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(23, 17, 10, 0.22)'; ctx.beginPath(); ctx.ellipse(1, 1.6, 6, 2.4, 0, 0, TAU); ctx.fill();
+  if (f.type === 'tomb_lidbearer') { ctx.rotate(1.35 + a * 0.5); ctx.scale(0.5, 0.5); aFill(ctx, [-3.4, -14.4, 3.4, -14.4, 6, -11, 7.2, -5, 6, 6.6, 4.2, 12, -4.2, 12, -6, 6.6, -7.2, -5, -6, -11], '#8a76b4', 1.8); aFill(ctx, [-3.4, -12, 3.4, -12, 3.4, -6, -3.4, -6], '#d9b056', 1.2); seg(ctx, 0, -4, 0, 10, 1.6, '#d9b056', 'butt'); }
+  else if (f.type === 'tomb_bowman') { ctx.rotate(1.2 + a); ctx.scale(s, s); for (const [w, c] of [[4.4, A_INK], [2.4, '#6d50a4']]) { ctx.beginPath(); [[-4, -13], [0.4, -11], [4.4, -6], [2, 0], [4.4, 6], [0.4, 11], [-4, 13]].forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y)); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke(); } }
+  else { // a servant: a knot of his linen
+    ctx.rotate(a * 0.6); ctx.scale(s, s);
+    aFill(ctx, [-7, 0, -5, -4, 0, -5.6, 5, -4, 7, 0, 3, 2, -4, 2], '#f3ebd3', 1.6); seg(ctx, -5, -2, 4, -4, 1.2, '#b5a274', 'butt'); seg(ctx, -3.4, 0.6, 6, -1.4, 1.2, '#b5a274', 'butt');
+    aFill(ctx, [6, -0.6, 11, 1.4, 14, 0.2, 13, 3, 8, 3.4, 4, 1.4], '#f3ebd3', 1.3);
+  }
+  ctx.restore();
+}
+
+/** An Embalmer's rite: the ring fills as it goes on, and in every grave round him somebody reaches for the air. */
+function rite(ctx, u, t) {
+  const { k, graves } = u._rite, rx = 88, ry = 64;
+  ctx.save(); ctx.lineCap = 'round';
+  ctx.fillStyle = `rgba(109, 80, 164, ${(0.16 + 0.12 * k + 0.04 * Math.sin(t * 5)).toFixed(3)})`;
+  ctx.beginPath(); ctx.ellipse(u.x, u.y, rx, ry, 0, 0, TAU); ctx.fill();
+  for (const [w, c, to] of [[7, 'rgba(29, 22, 16, 0.55)', 1], [4, 'rgba(109, 80, 164, 0.55)', 1], [4, '#cbb4ff', k]]) {
+    ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.ellipse(u.x, u.y, rx, ry, 0, -TAU / 4, -TAU / 4 + TAU * to); ctx.stroke();
+  }
+  graves.forEach((q, i) => {
+    const up = clamp((k - i / graves.length * 0.6) / 0.4, 0, 1);
+    if (!up) return;
+    ctx.fillStyle = '#2a2013'; ctx.beginPath(); ctx.ellipse(q.x, q.y, 4 + 4 * up, 2 + 1.6 * up, 0, 0, TAU); ctx.fill();
+    for (const s of [-1, 1]) {
+      const h = up * (s > 0 ? 11 : 7), w = Math.sin(t * 6 + i * 2 + s) * 1.6, x = q.x + s * 2.6, y = q.y + 0.6;
+      aLimb(ctx, x, y, x + w, y - h, 2.1, '#b3a2cf');
+      if (up > 0.4) for (const e of [-0.6, 0, 0.6]) seg(ctx, x + w, y - h, x + w + Math.sin(e) * 3.4, y - h - Math.cos(e) * 3.4, 1.4, A_INK);
+    }
+  });
+  ctx.restore();
+}
+
 /** On the ground, under everybody. */
 export function drawTombGround(ctx, g, t) {
   for (const h of g.digs) {
@@ -67,13 +106,11 @@ export function drawTombGround(ctx, g, t) {
     if (h.end !== null) pit(ctx, h.x1, h.y1, 1);
     ctx.restore();
   }
-  if (g.ramp) ramp(ctx, g.ramp, g.ramp.shown);
+  for (const r of g.ramps) ramp(ctx, r, r.shown);
+  for (const u of g.invaders) if (u._rite) rite(ctx, u, t);
   for (const f of g.fallen) {
     if (!ready(g, f)) continue; // (he is still falling)
-    const big = f.type === 'tomb_colossus' ? 2.6 : f.type === 'tomb_chariot' ? 2 : f.type === 'tomb_beetle' ? 1.4 : 1;
-    ctx.fillStyle = `rgba(125, 92, 190, ${(0.26 + 0.1 * Math.sin(t * 3 + f.id)).toFixed(3)})`;
-    ctx.beginPath(); ctx.ellipse(f.x, f.y, 13 * big, 5.4 * big, 0, 0, TAU); ctx.fill();
-    drawAnyUnit(ctx, f.type, f.x, f.y, { state: 'death', phase: 0.86, facing: f.facing, time: 0, seed: f.id, scale: 1 });
+    relic(ctx, f, t);
   }
   if (g.blocks) for (const b of g.blocks) for (let i = 0; i < b.n; i++) block(ctx, b.x + (i % 3) * 13 - (b.n > 1 ? 13 : 0), b.y - (i > 2 ? 8 : 0));
 }

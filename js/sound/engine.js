@@ -246,10 +246,10 @@ export function readGame(g) {
     else if (u.type === 'dwarf_copter' && u.air) copters.push([u.x, u.y]);
   }
   for (const d of g.defenders) if (d.state === 'walk' && /_(tourney|rider|chariot)$/.test(d.type)) (/chariot/.test(d.type) ? chariots : riders).push([d.x, d.y]);
-  // the Great Hourglass where it stands and the seconds of sand in it (none while it turns); the ramp and how much of it is up
+  // the Great Hourglass where it stands and the seconds of sand in it (none while it turns); the ramp they are at and how much of it is up
   const h = g.sieges.find((e) => e.kind === 'hourglass' && e.state === 'attack' && !e.remove);
   const glass = h ? [h.x, h.y, h.turnT > 0 ? null : (1 - h.run) * SIEGE.hourglass.sand] : null;
-  const ramp = g.ramp ? [g.ramp.x, g.ramp.y, g.ramp.state === 'docked' ? 1 : g.ramp.laid / g.ramp.need] : null;
+  const r = g.ramps.find((q) => q.state !== 'docked') || g.ramps[g.ramps.length - 1], ramp = r ? [r.x, r.y, r.state === 'docked' ? 1 : r.laid / r.need] : null;
   // Mother Tallow's funeral: where it is while it walks, how near midnight (after it: whether her lights still burn), how full the ring
   const f = g.funeral;
   const lit = f ? f.candles.reduce((n, c) => n + (c.lit != null), 0) : 0;

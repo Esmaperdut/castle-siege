@@ -596,14 +596,13 @@ export function updateHud(g, uiState = {}) {
   }
 }
 
-/** A panel lets the field show through while enemies are under it (they come from anywhere: a free warlord's). */
+/** A panel lets the field show through while enemies are under it (they come from anywhere). */
 let under = { at: 0, key: '', boxes: [] };
 function seeThrough(g) {
   const now = performance.now();
   if (now - under.at < 200) return;
   under.at = now;
-  const free = g.director.free;
-  const key = `${free}|${innerWidth}x${innerHeight}|${g.castleId}|${refs.race}`;
+  const key = `${innerWidth}x${innerHeight}|${g.castleId}|${refs.race}`;
   if (under.key !== key) {
     const f = document.getElementById('cv').getBoundingClientRect(), k = WORLD_W / f.width;
     under = { at: now, key, boxes: Object.values(refs.panels).map(({ el: e }) => { const r = e.getBoundingClientRect(); return { e, x0: (r.left - f.left) * k, y0: (r.top - f.top) * k, x1: (r.right - f.left) * k, y1: (r.bottom - f.top) * k }; }) };
@@ -611,7 +610,7 @@ function seeThrough(g) {
   const F = g.funeral;
   for (const b of under.boxes) {
     const has = (u) => u.x > b.x0 - 8 && u.x < b.x1 + 8 && u.y > b.y0 && u.y < b.y1 + 40;
-    const on = free && b.x1 > b.x0 && (g.invaders.some((u) => u.state !== 'death' && has(u)) || g.sieges.some((s) => s.state !== 'destroyed' && has(s)) || !!(F && F.on && has(F)));
+    const on = b.x1 > b.x0 && (g.invaders.some((u) => u.state !== 'death' && has(u)) || g.sieges.some((s) => s.state !== 'destroyed' && has(s)) || !!(F && F.on && has(F)));
     if (on !== b.e.hasAttribute('data-under')) b.e.toggleAttribute('data-under', on);
   }
 }

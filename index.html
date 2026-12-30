@@ -43,8 +43,7 @@
           <section class="wr-mid">
             <div class="map-box">
               <canvas id="mapCanvas" width="1280" height="720" aria-hidden="true"></canvas>
-              <svg id="mapWays" viewBox="0 0 1280 720" aria-hidden="true"></svg>
-              <span class="map-key">Enemy approaches</span>
+              <span id="mapKey" class="map-key"></span>
             </div>
             <div class="castle-info">
               <h3 id="castleName"></h3>
@@ -159,13 +158,6 @@
                 <div class="rule-slider">
                   <input id="ruleBodyGap" type="range" min="-10" max="10" step="1" value="3" aria-label="Body spacing in pixels">
                   <span id="ruleBodyGapVal" class="rule-slider-val">3 px</span>
-                </div>
-              </div>
-              <div class="rule-row">
-                <span class="rule-name">Bows follow the arrow<small>Looks only. On: bows, crossbows and guns point the way their shot leaves. Off: they are held level.</small></span>
-                <div class="pace-group">
-                  <button type="button" class="pace-btn" data-view="arrowFlight" data-val="false">Off</button>
-                  <button type="button" class="pace-btn" data-view="arrowFlight" data-val="true">On</button>
                 </div>
               </div>
             </div>

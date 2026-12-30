@@ -49,7 +49,7 @@ const PAL = {
     court: '#665a55', flag: '#7d726e', flagD: '#5f5551',
     stone: '#7a757d', stoneL: '#928d95', stoneD: '#5f5a63', face: '#4b4650',
     roof: '#3a2c2c', roofL: '#523d3a', wood: '#4f3520', woodL: '#6e4c30',
-    leaf: '#3b3438', leafD: '#2a2428', lava: '#e5622a', lavaL: '#f7b545', crust: '#2b201d',
+    leaf: '#3b3438', leafD: '#2a2428',
   },
   frost: {
     ground: '#e4ebf0', ground2: '#d3dee7', ground3: '#f1f5f8', tuft: '#8aa0b2',
@@ -147,76 +147,31 @@ function circlePts(cx, cy, r, n = 28, sy = 1) {
 }
 
 // ------------------------------------------------------------------ terrain features
-function drawWater(ctx, rects, pal, rng) {
-  const inAny = (px, py) => rects.some((w) => px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h);
-  // hatched earth bank just outside the water
-  for (const w of rects) {
-    ctx.fillStyle = pal.ground2;
-    ctx.fillRect(w.x - 7, w.y - 7, w.w + 14, w.h + 14);
-  }
-  for (const w of rects) hatch(ctx, rectPts(w.x - 7, w.y - 7, w.w + 14, w.h + 14), 2.6, 0.3, -1);
-  for (const w of rects) {
-    ctx.fillStyle = pal.water;
-    ctx.fillRect(w.x, w.y, w.w, w.h);
-  }
-  // engraved wave rows
-  ctx.save();
-  ctx.beginPath();
-  for (const w of rects) ctx.rect(w.x, w.y, w.w, w.h);
-  ctx.clip();
-  for (const w of rects) {
-    for (let y = w.y + 10; y < w.y + w.h - 4; y += 12) {
-      const off = (Math.round(y / 12) % 2) * 9;
-      for (let x = w.x + off - 18; x < w.x + w.w; x += 18) {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.quadraticCurveTo(x + 4.5, y - 3.6, x + 9, y);
-        ctx.quadraticCurveTo(x + 13.5, y + 3.6, x + 18, y);
-        ctx.strokeStyle = 'rgba(23, 40, 48, 0.45)';
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
-      }
-      if (rng() < 0.7) {
-        const sx = w.x + rng() * w.w;
-        ctx.beginPath();
-        ctx.moveTo(sx, y - 5);
-        ctx.lineTo(sx + 14 + rng() * 18, y - 5);
-        ctx.strokeStyle = 'rgba(214, 238, 240, 0.55)';
-        ctx.lineWidth = 1.1;
-        ctx.stroke();
-      }
+/** A river that has run dry: a bed of gravel, and a thread of water down the middle of it. */
+function drawBrook(ctx, pts, pal, rng) {
+  // (the points of a smooth line through `pts`, every 6 px or so)
+  const line = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = (k) => pts[Math.max(0, Math.min(pts.length - 1, i + k))], [a, b, c, d] = [p(-1), p(0), p(1), p(2)], n = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 6);
+    for (let k = 0; k < n; k++) {
+      const t = k / n, at = (q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t);
+      line.push([at(0), at(1)]);
     }
   }
-  ctx.restore();
-  // ink bank line only where water meets land
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  const step = 5;
-  for (const c of rects) {
-    for (const [ey, ny] of [[c.y, -2], [c.y + c.h, 2]]) {
-      let on = false;
-      for (let px = c.x; px < c.x + c.w; px += step) {
-        const xe = Math.min(c.x + c.w, px + step);
-        if (!inAny((px + xe) / 2, ey + ny)) { if (!on) { ctx.moveTo(px, ey); on = true; } ctx.lineTo(xe, ey); } else on = false;
-      }
-    }
-    for (const [ex, nx] of [[c.x, -2], [c.x + c.w, 2]]) {
-      let on = false;
-      for (let py = c.y; py < c.y + c.h; py += step) {
-        const ye = Math.min(c.y + c.h, py + step);
-        if (!inAny(ex + nx, (py + ye) / 2)) { if (!on) { ctx.moveTo(ex, py); on = true; } ctx.lineTo(ex, ye); } else on = false;
-      }
-    }
-  }
-  ctx.stroke();
-  // reeds along the banks
-  for (const w of rects) {
-    for (let i = 0; i < w.w / 40; i++) {
-      const x = w.x + 8 + rng() * (w.w - 16);
-      const y = rng() < 0.5 ? w.y + 3 : w.y + w.h - 3;
-      if (!inAny(x, y < w.y + 10 ? y - 8 : y + 8)) reeds(ctx, x, y, rng);
-    }
+  const band = (half, wob, off = 0) => {
+    const up = [], down = [];
+    line.forEach(([x, y], i) => { const w = half * (0.82 + 0.3 * Math.sin(i * 0.11 + off)) + (rng() - 0.5) * wob, m = off * 7 * Math.sin(i * 0.07); up.push(x, y - w + m); down.unshift(x, y + w + m); });
+    return [...up, ...down];
+  };
+  const bed = band(24, 1.5);
+  trace(ctx, bed); ctx.fillStyle = '#c3b793'; ctx.fill();
+  ctx.strokeStyle = 'rgba(23, 17, 10, 0.4)'; ctx.lineWidth = 1.3; ctx.stroke();
+  const water = band(3.4, 0.8, 1);
+  trace(ctx, water); ctx.fillStyle = pal.water; ctx.fill();
+  ctx.strokeStyle = 'rgba(23, 40, 48, 0.6)'; ctx.lineWidth = 1; ctx.stroke();
+  for (const [x, y] of line) {
+    for (let k = 0; k < 2; k++) { const a = (rng() - 0.5) * 40; if (Math.abs(a) > 9) inkPoly(ctx, blob(x, y + a, 1.4 + rng() * 2.6, 6, rng, 0.25, 0.7), rng() < 0.5 ? pal.stoneL : pal.stoneD, 0.8); }
+    if (rng() < 0.05) reeds(ctx, x, y + (rng() < 0.5 ? -23 : 25), rng);
   }
 }
 function reeds(ctx, x, y, rng) {
@@ -233,62 +188,6 @@ function reeds(ctx, x, y, rng) {
   ctx.fillRect(x - 0.8, y - 9, 1.6, 3);
 }
 
-function lavaShape(c, rng) {
-  const pts = [];
-  const steps = Math.max(5, Math.floor(c.w / 40));
-  if (c.edge === 'top') {
-    pts.push(c.x, c.y, c.x + c.w, c.y);
-    for (let i = steps; i >= 0; i--) pts.push(c.x + (i / steps) * c.w, c.y + c.h - 10 + (rng() - 0.5) * 22);
-  } else {
-    pts.push(c.x + c.w, c.y + c.h, c.x, c.y + c.h);
-    for (let i = 0; i <= steps; i++) pts.push(c.x + (i / steps) * c.w, c.y + 10 + (rng() - 0.5) * 22);
-  }
-  return pts;
-}
-function drawLava(ctx, pts, pal, rng, bbox) {
-  // scorched rim, molten fill, then cooled crust plates with glowing seams between them
-  ctx.save();
-  trace(ctx, pts);
-  ctx.strokeStyle = 'rgba(20, 12, 10, 0.55)';
-  ctx.lineWidth = 14;
-  ctx.stroke();
-  ctx.fillStyle = pal.lava;
-  ctx.fill();
-  ctx.clip();
-  const { x, y, w, h } = bbox;
-  for (let i = 0; i < (w * h) / 900; i++) {
-    const px = x + rng() * w, py = y + rng() * h;
-    inkPoly(ctx, blob(px, py, 9 + rng() * 11, 6, rng, 0.3, 0.7), pal.crust, 1.2, '#120c0a');
-  }
-  ctx.strokeStyle = pal.lavaL;
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < (w * h) / 2600; i++) {
-    const px = x + rng() * w, py = y + rng() * h;
-    ctx.beginPath();
-    ctx.moveTo(px - 10, py - 3);
-    ctx.lineTo(px - 2, py + 3);
-    ctx.lineTo(px + 9, py - 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-  trace(ctx, pts);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.6;
-  ctx.stroke();
-}
-
-function cliffShape(c, rng) {
-  const pts = [];
-  const steps = Math.max(5, Math.floor(c.w / 44));
-  if (c.edge === 'top') {
-    pts.push(c.x, c.y, c.x + c.w, c.y);
-    for (let i = steps; i >= 0; i--) pts.push(c.x + (i / steps) * c.w, c.y + c.h - 8 + (rng() - 0.5) * 24);
-  } else {
-    pts.push(c.x + c.w, c.y + c.h, c.x, c.y + c.h);
-    for (let i = 0; i <= steps; i++) pts.push(c.x + (i / steps) * c.w, c.y + 10 + (rng() - 0.5) * 24);
-  }
-  return pts;
-}
 function drawCliff(ctx, pts, pal, rng, bbox, edge) {
   const p = { rock: pal.rock || pal.stoneD, rockL: pal.rockL || pal.stone, rockD: pal.rockD || pal.face };
   // cast shadow on the ground side
@@ -980,9 +879,6 @@ function nearRoad(castle, x, y, pad) {
   }
   return false;
 }
-function inRects(list, x, y, pad = 0) {
-  return list.some((c) => x > c.x - pad && x < c.x + c.w + pad && y > c.y - pad && y < c.y + c.h + pad);
-}
 
 function drawGround(ctx, castle, pal, rng, extraBlocked) {
   ctx.fillStyle = pal.ground;
@@ -996,7 +892,7 @@ function drawGround(ctx, castle, pal, rng, extraBlocked) {
     ctx.fill();
     if (rng() < 0.5) hatch(ctx, p, 7, castle.biome === 'volcanic' ? 0.25 : 0.1, rng() < 0.5 ? 1 : -1, 0.8);
   }
-  const blocked = (x, y, pad) => isInOuterFootprint(castle, x, y, pad + 14) || nearRoad(castle, x, y, pad) || inRects(castle.cliffs || [], x, y, pad + 8) || inRects(castle.bridges || [], x, y, pad) || (extraBlocked && extraBlocked(x, y, pad));
+  const blocked = (x, y, pad) => isInOuterFootprint(castle, x, y, pad + 14) || nearRoad(castle, x, y, pad) || (castle.brook && castle.brook.some((p, i, all) => i && distToSeg(x, y, all[i - 1][0], all[i - 1][1], p[0], p[1]) < 30)) || (extraBlocked && extraBlocked(x, y, pad));
   // grass tufts / ash cracks / snow drifts
   ctx.lineWidth = 0.9;
   for (let i = 0; i < 520; i++) {
@@ -1035,20 +931,6 @@ function drawGround(ctx, castle, pal, rng, extraBlocked) {
   }
 }
 
-function drawBridge(ctx, b, pal) {
-  ctx.fillStyle = 'rgba(23, 17, 10, 0.28)';
-  ctx.fillRect(b.x + 3, b.y + 6, b.w, b.h);
-  inkPoly(ctx, rectPts(b.x, b.y, b.w, b.h), pal.woodL, 2.4);
-  ctx.strokeStyle = 'rgba(23, 17, 10, 0.55)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let px = b.x + 9; px < b.x + b.w; px += 9) { ctx.moveTo(px, b.y + 5); ctx.lineTo(px, b.y + b.h - 5); }
-  ctx.stroke();
-  hatch(ctx, rectPts(b.x, b.y + b.h * 0.6, b.w, b.h * 0.4), 2.6, 0.18, 1);
-  for (const ry of [b.y, b.y + b.h - 5]) inkPoly(ctx, rectPts(b.x - 2, ry, b.w + 4, 5), pal.wood, 1.4);
-  for (let px = b.x; px <= b.x + b.w; px += b.w / 4) for (const ry of [b.y - 1, b.y + b.h - 6]) inkPoly(ctx, rectPts(px - 3, ry, 6, 7), pal.wood, 1.2);
-}
-
 // ------------------------------------------------------------------ main bake
 export function bakeWoodcutBase(castle, scale = 2) {
   const off = document.createElement('canvas');
@@ -1064,15 +946,7 @@ export function bakeWoodcutBase(castle, scale = 2) {
   const land = castle.plan ? { ...castle, outerRects: castle.plan.outerRects, courtyardRects: castle.plan.courtyardRects, stairs: castle.plan.stairs, towers: castle.plan.towers } : castle;
   drawGround(ctx, land, pal, rng, null);
 
-  // water / lava / crags from the real map data
-  const cl = castle.cliffs || [];
-  const water = cl.filter((c) => c.kind === 'water');
-  if (water.length) drawWater(ctx, water, pal, rng);
-  for (const c of cl) {
-    if (c.kind === 'lava') drawLava(ctx, lavaShape(c, rng), pal, rng, c);
-    else if (!c.kind || c.kind === 'cliff') drawCliff(ctx, cliffShape(c, rng), pal, rng, c, c.edge);
-  }
-  if (castle.bridges) for (const b of castle.bridges) drawBridge(ctx, b, pal);
+  if (castle.brook) drawBrook(ctx, castle.brook, pal, rng);
 
   // castle ground shadow (hatched)
   for (const o of getOuterRects(castle).filter((r) => !r.yard)) {

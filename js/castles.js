@@ -20,7 +20,7 @@ export const CASTLES = {
     id: 'stonekeep',
     name: 'Stonekeep Bastion',
     subtitle: 'Open Plains · Four-Front Square Fortress',
-    description: 'Balanced square stone keep on sun-baked plains. Broad 62px ramparts and four corner watchtowers face straight roads from every side. Every wall and tower can fall, and be rebuilt.',
+    description: 'Balanced square stone keep on sun-baked plains. Broad 62px ramparts and four corner watchtowers look out over open ground on every side. Every wall and tower can fall, and be rebuilt.',
     biome: 'plains',
     seed: 20260701,
     hudSafeTop: 46,
@@ -102,8 +102,8 @@ export const CASTLES = {
     id: 'ironcrag',
     whole: true, // every wall and tower can fall (js/wholeCastle.js)
     name: 'Ironcrag Citadel',
-    subtitle: 'Highland Pass · 5-Tower Asymmetric Fortress',
-    description: 'Elongated highland citadel wedged between rocky crags. Thick 60px walls, a North Great Bastion, and an off-center East Keep guard the pass.',
+    subtitle: 'Open Highland · 5-Tower Asymmetric Fortress',
+    description: 'Elongated citadel alone on a bare highland. Thick 60px walls, a North Great Bastion, and an off-center East Keep guard it, and the enemy may come from anywhere.',
     biome: 'highlands',
     seed: 20260819,
     hudSafeTop: 46,
@@ -180,21 +180,15 @@ export const CASTLES = {
       { x: 240, y: 500, count: 2 }, { x: 1120, y: 238, count: 4 }, { x: 1050, y: 280, count: 2 },
       { x: 1125, y: 475, count: 4 }, { x: 1045, y: 512, count: 2 },
     ],
-    // Impassable rocky crags framing the highland pass (clear 72px engine corridors)
-    cliffs: [
-      { x: 0,   y: 42,  w: 390, h: 64, edge: 'top' },
-      { x: 430, y: 42,  w: 420, h: 58, edge: 'top' },
-      { x: 890, y: 42,  w: 390, h: 64, edge: 'top' },
-      { x: 260, y: 614, w: 760, h: 64, edge: 'bottom' },
-    ],
+    cliffs: [],
   },
 
   riverwatch: {
     id: 'riverwatch',
     whole: true, // all of it the enemy can reach can fall (js/wholeCastle.js)
     name: 'Riverwatch Keep',
-    subtitle: 'River Island · T-Shaped Barbican & Enfilade Wings',
-    description: 'T-shaped river citadel. A northern Keep sits safely behind the river while overhanging West/East wings create lethal crossfire pockets around the narrow Southern Barbican.',
+    subtitle: 'Dry River · T-Shaped Barbican & Enfilade Wings',
+    description: 'T-shaped citadel. The river it watched has run dry, so its northern Keep has only a wall before it now, while overhanging West/East wings create lethal crossfire pockets around the narrow Southern Barbican.',
     biome: 'river',
     seed: 20261011,
     hudSafeTop: 46,
@@ -292,25 +286,18 @@ export const CASTLES = {
       { id: 'road_w_bot', side: 'W', spawnPt: { x: -52,  y: 344 }, targetSegment: 'west_gate',  waypoints: [{ x: -52, y: 344 },   { x: 56, y: 344 },   { x: 220, y: 344 },  { x: 306, y: 296 }] },
       { id: 'road_e_top', side: 'E', spawnPt: { x: 1332, y: 270 }, targetSegment: 'east_gate',  waypoints: [{ x: 1332, y: 270 }, { x: 1224, y: 270 }, { x: 1060, y: 270 }, { x: 974, y: 276 }] },
       { id: 'road_e_bot', side: 'E', spawnPt: { x: 1332, y: 344 }, targetSegment: 'east_gate',  waypoints: [{ x: 1332, y: 344 }, { x: 1224, y: 344 }, { x: 1060, y: 344 }, { x: 974, y: 296 }] },
+      { id: 'road_n',     side: 'N', spawnPt: { x: 480,  y: -44 }, targetSegment: 'tower_river', waypoints: [{ x: 480, y: -44 },   { x: 480, y: 54 },   { x: 480, y: 110 }] },
       { id: 'road_sw',    side: 'S', spawnPt: { x: -52,  y: 616 }, targetSegment: 'south_gate', waypoints: [{ x: -52, y: 616 },   { x: 140, y: 616 },  { x: 420, y: 616 },  { x: 604, y: 622 }] },
       { id: 'road_se',    side: 'S', spawnPt: { x: 1332, y: 616 }, targetSegment: 'south_gate', waypoints: [{ x: 1332, y: 616 }, { x: 1140, y: 616 }, { x: 860, y: 616 },  { x: 676, y: 622 }] },
-    ],
-    bridges: [
-      { x: 46,   y: 238, w: 196, h: 134, horiz: true },
-      { x: 1038, y: 238, w: 196, h: 134, horiz: true },
     ],
     scenicTrees: [
       { x: 292, y: 174, count: 2 }, { x: 296, y: 465, count: 3 },
       { x: 984, y: 174, count: 2 }, { x: 984, y: 465, count: 3 },
       { x: 375, y: 545, count: 3 }, { x: 905, y: 545, count: 3 },
     ],
-    cliffs: [
-      { x: 0,    y: 40,  w: 1280, h: 92,  kind: 'water', edge: 'top' },
-      { x: 0,    y: 132, w: 250,  h: 92,  kind: 'water', edge: 'top' },
-      { x: 1030, y: 132, w: 250,  h: 92,  kind: 'water', edge: 'top' },
-      { x: 0,    y: 386, w: 230,  h: 146, kind: 'water', edge: 'bottom' },
-      { x: 1050, y: 386, w: 230,  h: 146, kind: 'water', edge: 'bottom' },
-    ],
+    cliffs: [],
+    // what is left of the river: a bed of gravel and a thread of water, for the eye alone
+    brook: [[-20, 176], [150, 128], [330, 92], [520, 74], [700, 84], [900, 70], [1090, 104], [1300, 158]],
   },
 
   emberhold: {
@@ -426,12 +413,7 @@ export const CASTLES = {
       { x: 280, y: 540, count: 2 }, { x: 1000, y: 540, count: 2 },
       { x: 392, y: 152, count: 2 }, { x: 888, y: 568, count: 2 },
     ],
-    cliffs: [
-      { x: 0,    y: 40,  w: 248, h: 106, kind: 'lava', edge: 'top' },
-      { x: 1032, y: 40,  w: 248, h: 106, kind: 'lava', edge: 'top' },
-      { x: 0,    y: 574, w: 248, h: 106, kind: 'lava', edge: 'bottom' },
-      { x: 1032, y: 574, w: 248, h: 106, kind: 'lava', edge: 'bottom' },
-    ],
+    cliffs: [],
   },
 
   frostmarch: {
@@ -439,7 +421,7 @@ export const CASTLES = {
     whole: true, // (js/wholeCastle.js)
     name: 'Frostmarch Bastion',
     subtitle: 'Frozen Plains · H-Shaped Citadel',
-    description: 'Open snowfields on every side with zero natural cliffs. Twin forward bastion wings carve deep North and South killing pockets where recessed horn-towers crossfire.',
+    description: 'Open snowfields on every side. Twin forward bastion wings carve deep North and South killing pockets where recessed horn-towers crossfire.',
     biome: 'frost',
     seed: 20261214,
     hudSafeTop: 46,

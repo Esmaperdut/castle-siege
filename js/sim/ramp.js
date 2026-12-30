@@ -1,20 +1,20 @@
 // js/sim/ramp.js
-// The Great Ramp of Senu, the Royal Architect. His people carry blocks to one stretch of wall until a
+// The Great Ramps of Senu, the Royal Architect (g.ramps). His people carry blocks to one stretch of wall until a
 // slope lies against it, wide enough for four men side by side; then they all walk up. To those who go
 // up it is an engine like a ladder (sim/invaders.js finds it, waits for it and climbs it as one), only
-// wider, and nothing you strike brings it down: when nobody is on it, a mason takes it away from the top.
+// wider, and what is built stays: nobody takes it down, and if the wall falls it waits there for the next one.
 //   laid / need   blocks in it, and how many it takes;  state 'earth' until it is done, then 'docked'
 // A block whose carrier falls stays where it fell (g.blocks), and the next man with free hands takes it on.
-import { WORLD_W, WORLD_H, isOnRampartSurface } from '../castles.js';
+import { WORLD_W, WORLD_H } from '../castles.js';
 import { bodyRadius } from '../config.js';
 import { clamp, dist, dirVec, lerp } from '../utils.js';
 import { emitBurst, emitRing } from '../particles.js';
-import { getInvader, getSlot, nid, registerSiege, setFacing, sfxAt } from './state.js';
+import { getInvader, getSlot, nid, registerSiege, sfxAt } from './state.js';
 import { invaderSolidAt, invaderNavigateTo, layer1Walkable } from './movement.js';
-import { beginAttack, endAttack, tickAttack, tickLocomotion } from './combat.js';
+import { endAttack, tickLocomotion } from './combat.js';
 import { worthClimbing } from './walkways.js';
 import { lineAt, startClimb } from './invaders.js';
-import { engineWalks, findDefenderPath } from './nav.js';
+import { engineWalks } from './nav.js';
 import { makeFreeRoads } from './freeRoads.js';
 
 const LANES = 4, LANE = 19;      // men side by side on it, and px between them
@@ -51,20 +51,29 @@ export function startRamp(g, slot, need, roadId) {
   const away = engineWalks(g, at.foot), ways = makeFreeRoads(g).map((w) => ({ p: w.waypoints[1], d: away(w.waypoints[1]) })).filter((w) => w.d < Infinity).sort((a, b) => a.d - b.d);
   s.stones = (ways.some((w) => w.d > FETCH) ? ways.filter((w) => w.d > FETCH) : ways.reverse()).slice(0, 5).map((w) => w.p);
   registerSiege(g, s);
-  g.ramp = s;
+  g.ramps.push(s);
   return s;
 }
-export const rampUp = (g) => g.ramp && g.ramp.state === 'docked';
+/** The one they are building, if any. */
+export const rampSiteNow = (g) => g.ramps.find((r) => r.state !== 'docked') || null;
 
 /** A block on the ground, at (x, y). */
 export function layBlock(g, x, y, n) { (g.blocks ||= []).push({ x, y, n, by: null }); }
 
 // ------------------------------------------------------------------ those who build
+/** The unfinished ramp `u` works on: the one he was sent to, or else the nearest. */
+function siteOf(g, u) {
+  let r = u.site;
+  if (r && !r.remove && r.state !== 'docked') return r;
+  r = null; let bd = Infinity;
+  for (const s of g.ramps) { const d = s.state === 'docked' ? Infinity : dist(u.x, u.y, s.foot.x, s.foot.y); if (d < bd) { bd = d; r = s; } }
+  return (u.site = r);
+}
 /** The turn of one with a block in his arms, on his way to one, or keeping the builders covered. False: nothing to do there. */
 export function workOnRamp(g, u, dt) {
-  const r = g.ramp;
   if (!u.entered || u.layer !== 0 || u.inCourt || u.climbing || u.descending || u.ladderId || u.towerId || u.routing) return false;
-  if (!r || r.state === 'docked') { if (u.block) { layBlock(g, u.x, u.y, u.block); u.block = 0; } u._fetch = null; return false; }
+  const r = siteOf(g, u);
+  if (!r) { if (u.block) { layBlock(g, u.x, u.y, u.block); u.block = 0; } u._fetch = null; return false; }
   if (u.role === 'archer' || u.cfg.digs || u.cfg.drive || !(u.crew || u.block || u._fetch)) return false;
   // with one of yours upon him he puts it down and fights
   let near = false;
@@ -111,7 +120,7 @@ function besideRamp(r, u, d) {
 }
 /** The wall next to it still standing. */
 function nextTo(g, r) {
-  const free = g.castle.segments.filter((s) => !s.inner && s.id !== r.segId && !g.breached.has(s.id));
+  const free = g.castle.segments.filter((s) => !s.inner && !g.ramps.some((q) => q.segId === s.id) && !g.breached.has(s.id));
   return free.length ? free.reduce((a, b) => (dist(a.dockPoint.x, a.dockPoint.y, r.foot.x, r.foot.y) <= dist(b.dockPoint.x, b.dockPoint.y, r.foot.x, r.foot.y) ? a : b)).id : null;
 }
 
@@ -138,7 +147,7 @@ function freeLane(g, s) {
   const at = last.map((t, i) => [t, i]).filter(([t]) => t > 0.24).sort((a, b) => b[0] - a[0])[0];
   return at ? at[1] : -1;
 }
-export const rampHasRoom = (g, s) => s.state === 'docked' && freeLane(g, s) >= 0;
+export const rampHasRoom = (g, s) => s.state === 'docked' && !g.breached.has(s.segId) && freeLane(g, s) >= 0;
 /** He steps onto it from where he stands: `_side` is how far that is from his lane, less with every step. */
 export function takeLane(g, s, u) {
   u.lane = Math.max(0, freeLane(g, s));
@@ -148,23 +157,20 @@ export function takeLane(g, s, u) {
 
 export function updateRamp(g, s, dt) {
   s.shown += clamp(s.laid / s.need - s.shown, -dt * 0.4, dt * 0.4); // (what is seen of it: it doesn't grow in jumps)
-  if (g.breached.has(s.segId)) { // the wall it leans on is gone: it slides into the ditch
+  if (g.breached.has(s.segId)) { // the wall it leans on is gone: there is nowhere to go up to, and they go in through the gap
     for (const id of s.climberIds) { const c = getInvader(g, id); if (c) { c.climbing = false; c.ladderId = null; c.layer = 0; } }
-    s.remove = true;
-    if (g.ramp === s) g.ramp = null;
-    emitBurst(g.fx, s.x, s.y, { count: 26, kind: 'dust', color: '#d8b98a', speed: 90, life: 1.1, size: 6, gravity: 30 });
-    return;
+    s.climberIds.length = 0;
   }
-  if (g.tick % 30 === 0) sendForBlocks(g);
+  if (g.tick % 30 === 0 && s === g.ramps[0]) sendForBlocks(g);
   if (s.state === 'earth' && s.laid >= s.need) {
     s.state = 'docked';
     emitRing(g.fx, s.x, s.y, { r0: 10, r1: 90, life: 0.8, color: 'rgba(240, 200, 130, 0.9)', width: 4 });
     sfxAt(g, s, 'rampDone');
     g.events.emit('rampDone', { s });
-  } else if (s.state === 'docked' && s.laid < s.need && !s.climberIds.length) s.state = 'earth';
-  if (!s.climberIds.length && s.state !== 'docked') return;
+  }
+  if (s.state !== 'docked' || g.breached.has(s.segId)) return;
 
-  const slot = getSlot(g, s.slotId), worth = s.state === 'docked' && worthClimbing(g, slot);
+  const slot = getSlot(g, s.slotId), worth = worthClimbing(g, slot);
   const ahead = new Array(LANES).fill(null);
   for (const id of s.climberIds.slice()) {
     const c = getInvader(g, id), drop = () => s.climberIds.splice(s.climberIds.indexOf(id), 1);
@@ -191,39 +197,4 @@ export function updateRamp(g, s, dt) {
     if (u.layer !== 0 || u.climbing || u.descending || u.ladderId || u.insideTower || u.cfg.noClimb || !alive(u) || !rampHasRoom(g, s)) return;
     startClimb(g, u, s);
   });
-}
-
-// ------------------------------------------------------------------ and the one who takes it away
-const BY_THE_TOP = 70; // px: with an enemy this near its top no mason goes there
-/** Mason `d`'s turn if the ramp is what needs him most: up on the wall, one block after another. True: he is at it. */
-export function undoRamp(g, d, dt, hit) {
-  const s = g.ramp;
-  if (!s || s.laid <= 0 || s.climberIds.length) { d._ramp = false; return false; }
-  const top = { x: s.rampartX, y: s.rampartY };
-  if (g._rampFoeT !== g.tick) {
-    g._rampFoeT = g.tick;
-    if (g.invaders.some((u) => alive(u) && u.layer === 1 && dist(u.x, u.y, top.x, top.y) < BY_THE_TOP)) g._rampFoe = g.time;
-  }
-  const there = g.defenders.filter((o) => o !== d && o._ramp && alive(o)).length;
-  if (g.time - (g._rampFoe ?? -9) < 2 || there >= 2 || !isOnRampartSurface(g.castle, top.x, top.y, g.breached, 5)) { d._ramp = false; return false; }
-  const at = { x: top.x + s.side.x * (there ? 20 : -8), y: top.y + s.side.y * (there ? 20 : -8) };
-  if (!isOnRampartSurface(g.castle, at.x, at.y, g.breached, 5)) { at.x = top.x; at.y = top.y; }
-  d._ramp = true;
-  if (d.layer !== 1 || dist(d.x, d.y, at.x, at.y) > 13) {
-    endAttack(d);
-    d.route = findDefenderPath(g, d.x, d.y, d.layer, at.x, at.y, 1);
-    d.routeNavVer = g.nav.version;
-    if (!d.route.length) { d._ramp = false; return false; }
-    return true;
-  }
-  const v = dirVec(s.dir);
-  if (v.x) setFacing(g, d, v.x > 0 ? -1 : 1);
-  beginAttack(d);
-  if (tickAttack(d, dt, hit)) {
-    s.laid = Math.max(0, s.laid - d.cfg.rebuildStep / 34);
-    g.stats.repairs++;
-    emitBurst(g.fx, s.x, s.y, { count: 6, kind: 'debris', color: '#c98a55', speed: 70, life: 0.5, size: 2.4, gravity: 200 });
-    sfxAt(g, d, 'hammerTap');
-  }
-  return true;
 }

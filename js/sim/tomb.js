@@ -1,9 +1,10 @@
 // js/sim/tomb.js
 // What the dead of the Patient Dynasty do that nobody else does. One rule: death costs them time, not men.
-//   As attackers   whoever falls lies where he fell until somebody wakes him, once, at half his health:
-//                  an Embalmer one at a time, a Soul Bird one for each man you lose, the Great Hourglass
-//                  (js/sim/hourglass.js) all of them. Boiling oil and powder burn the fallen for good.
-//                  Gold is paid the first time a man falls, never again.
+//   As attackers   an Embalmer holds one great rite before the wall: a crowd of Mummies gets up, if he lives to end it.
+//                  With Nebamun whoever falls leaves a small mark, and is woken there once, at half his
+//                  health: a Soul Bird wakes one for each man you lose, the Great Hourglass
+//                  (js/sim/hourglass.js) all of them. Boiling oil and powder burn the marks for good.
+//                  Whoever was woken or got up like that pays no gold.
 //   For the player whoever falls goes to the tomb under the Keep, which mends them one at a time (the
 //                  dearer the longer), and walks from its door back to the post he had.
 //   Beetle         digs in before a wall and comes up behind it;  Chariot: drives through a whole line
@@ -14,7 +15,7 @@ import { bodyRadius, DEFENDERS, garrisonOf } from '../config.js';
 import { clamp, dist, dirVec } from '../utils.js';
 import { emitBurst, emitRing } from '../particles.js';
 import { getInvader, getSiege, getSegment, registerDefender, setFacing, sfxAt, nid, nearestLiveKeep } from './state.js';
-import { inCourtyard, invaderSolidAt, layer1Walkable, invaderNavigateTo, layer1FlowTo, layer1Toward, courtSide } from './movement.js';
+import { inCourtyard, invaderSolidAt, layer1Walkable, invaderNavigateTo } from './movement.js';
 import { applyDamage, beginAttack, endAttack, tickAttack, tickLocomotion } from './combat.js';
 import { findPostSpot, musterDoor } from './defenders.js';
 import { findDefenderPath, hasGridLOS } from './nav.js';
@@ -24,18 +25,20 @@ import { isHost } from '../garrisons.js';
 import { layBlock } from './ramp.js';
 
 export const VIOLET = '#b9a3e6';
+const TAU = Math.PI * 2;
 const HALF = 0.5;      // of his health: what a woken one gets up with
 const SETTLED = 1.4;   // s he has lain there before anyone can wake him (his fall is over)
 const alive = (u) => u && !u.remove && !u.dead && u.state !== 'death';
 
 // ------------------------------------------------------------------ those who fell
 export function initTombRules(g) {
-  g.fallen = []; g.souls = []; g.digs = [];
+  g.fallen = []; g.souls = []; g.digs = []; g.ramps = [];
   g.tomb = { line: [], t: 0 };
   if (g.faction !== 'tomb') return;
   g.events.on('invaderDeath', ({ inv, sourceType }) => {
     if (inv.block) layBlock(g, inv.x, inv.y, inv.block);
-    if (inv.woken || !inv.cfg.wakes || sourceType === 'oil') return;
+    if (inv._rite) for (const q of inv._rite.graves) emitBurst(g.fx, q.x, q.y, { count: 3, kind: 'dust', color: '#c9a865', speed: 45, life: 0.6, size: 3.2, gravity: 40 }); // (stopped in time)
+    if (!g.directorMeta.wakes || inv.woken || !inv.cfg.wakes || sourceType === 'oil') return;
     // (one who fell off a ladder lies at the foot of it)
     const s = inv.climbT > 0 && inv.climbT < 1 && inv.ladderId ? getSiege(g, inv.ladderId) : null, at = s && s.foot;
     g.fallen.push({ id: inv.id, type: inv.type, x: at ? at.x : inv.x, y: at ? at.y : inv.y, layer: at ? 0 : inv.layer, facing: inv.facing, roadId: inv.roadId, segId: inv.segId, role: inv.role, at: g.time, by: null });
@@ -71,47 +74,68 @@ export function wake(g, f) {
 }
 
 // ------------------------------------------------------------------ the Embalmer
-/** Can `u` go to (x, y) in a straight line on the floor he is on? */
-const sees = (g, u, x, y) => { g.nav.ensureBuilt(g); return hasGridLOS(u.layer ? g.nav.invL1 : g.nav.invGround, u.x, u.y, x, y); };
-
-/** His whole turn while he has somebody to see to: over to him, the hook, and up he gets. */
-export function tendFallen(g, u, dt) {
-  const c = u.cfg.tends;
-  if (u.climbing || u.descending || u.ladderId || u.towerId || !u.entered) return false;
-  let f = u._tends;
-  if (f && !g.fallen.includes(f)) f = u._tends = null;
-  if (!f) {
-    if (!g.fallen.length || g.time < (u._tendAt || 0)) return false;
-    u._tendAt = g.time + 0.5;
-    let near = false;
-    g.defenderGrid.forEachInRadius(u.x, u.y, 40, (d) => { if (alive(d) && d.layer === u.layer) near = true; });
-    if (near) return false;
-    const side = courtSide(g, u.x, u.y);
-    let bd = c.reach;
-    for (const o of g.fallen) {
-      const d = o.layer === u.layer && ready(g, o) ? dist(u.x, u.y, o.x, o.y) : Infinity;
-      if (d >= bd || (o.by && alive(getInvader(g, o.by))) || courtSide(g, o.x, o.y) !== side || !sees(g, u, o.x, o.y)) continue;
-      bd = d; f = o;
+const FAR = [105, 90, 75, 60]; // px before his wall he stands, as far out as there is ground: any bow, crossbow or gun on that wall reaches him
+const APART = 175; // px between two of them, where there is room
+const ASIDE = [0, 50, -50, 100, -100, 150, -150, 200, -200]; // ... and px to one side, where there is none straight before it
+/** Where he does his work: behind the rest, where only a long shot or a sally reaches him. */
+export function workPlace(g, u) {
+  const s = getSegment(g, u.segId), d = dirVec(s.approachDir), own = ((u.id * 37) % 70) - 35, ax = s.dockPoint.x - d.x * 24, ay = s.dockPoint.y - d.y * 24;
+  const others = g.invaders.filter((o) => o !== u && o._works && !o._riteOver && alive(o));
+  g.nav.ensureBuilt(g);
+  for (const apart of [APART, 120, 60, 0]) for (const r of FAR) for (const a of ASIDE) {
+    const x = s.dockPoint.x - d.x * r - d.y * (own + a), y = s.dockPoint.y - d.y * r + d.x * (own + a);
+    if (x > 36 && y > 44 && x < WORLD_W - 36 && y < WORLD_H - 20 && !invaderSolidAt(g, x, y) && hasGridLOS(g.nav.invGround, x, y, ax, ay) && !others.some((o) => dist(x, y, o._works.x, o._works.y) < apart)) return { x, y };
+  }
+  // (no room before that wall: where he came in)
+  const near = (a) => ({ x: clamp(u.x - d.y * a, 36, WORLD_W - 36), y: clamp(u.y + d.x * a, 36, WORLD_H - 20) });
+  return [0, APART, -APART].map(near).find((p) => !invaderSolidAt(g, p.x, p.y) && !others.some((o) => dist(p.x, p.y, o._works.x, o._works.y) < 120)) || near(0);
+}
+const RINGS = [[30, 8], [52, 13], [74, 18]]; // px round him, and how many get up there
+/** Where they will get up: round him, the nearest first. */
+function graves(g, u, count) {
+  const out = [];
+  for (const [r, n] of RINGS) for (let i = 0; i < n && out.length < count; i++) {
+    const a = u.id + r + i * TAU / n, x = u.x + Math.cos(a) * r, y = u.y + Math.sin(a) * r * 0.72;
+    if (x > 14 && y > 14 && x < WORLD_W - 14 && y < WORLD_H - 14 && !invaderSolidAt(g, x, y)) out.push({ x, y });
+  }
+  return out;
+}
+/**
+ * The Embalmer's one great rite, his whole turn till it is over: out to his place, where the ground opens round
+ * him for all to see; then a crowd of Mummies gets up at once. Killed before that, nobody does. After it he fights
+ * like the others.
+ */
+export function holdRite(g, u, dt) {
+  const c = u.cfg.rite;
+  if (u._riteOver || !u.entered || u.routing) return false;
+  if (!u._rite) {
+    const at = u._works || (u._works = workPlace(g, u));
+    if (dist(u.x, u.y, at.x, at.y) > 12) {
+      u.dbg = 'rite-walk';
+      invaderNavigateTo(g, u, at.x, at.y, u.speed, dt);
+      tickLocomotion(u, dt, true, u.speed);
+      return true;
     }
-    if (!f) return false;
-    f.by = u.id; u._tends = f; u._tendBy = g.time + 8;
-    endAttack(u);
+    u._rite = { k: 0, graves: graves(g, u, c.count) };
+    sfxAt(g, u, 'embalm');
   }
-  if (dist(u.x, u.y, f.x, f.y) > 17) {
-    if (g.time > u._tendBy) { f.by = null; u._tends = null; u._tendAt = g.time + 4; return false; } // (he can't get to him)
-    u.dbg = 'tend-walk';
-    if (u.layer) { if (!layer1FlowTo(g, u, f.x, f.y, u.speed, dt)) layer1Toward(g, u, f.x, f.y, u.speed, dt); } else invaderNavigateTo(g, u, f.x, f.y, u.speed, dt);
-    tickLocomotion(u, dt, true, u.speed);
-    return true;
-  }
-  u.dbg = 'tend';
-  if (Math.abs(f.x - u.x) > 2) setFacing(g, u, f.x < u.x ? -1 : 1);
+  const r = u._rite;
+  u.dbg = 'rite';
   beginAttack(u);
-  if (tickAttack(u, dt, 0.8)) {
-    u._tends = null; u._tendAt = g.time + c.rest;
-    endAttack(u);
-    if (wake(g, f)) { sfxAt(g, u, 'embalm'); emitRing(g.fx, f.x, f.y, { r0: 4, r1: 22, life: 0.5, color: 'rgba(185, 163, 230, 0.9)', width: 2.5 }); }
+  tickAttack(u, dt, 0.8);
+  r.k += dt / c.time;
+  if (r.k < 1) return true;
+  endAttack(u);
+  u._rite = null; u._riteOver = true;
+  for (const q of r.graves) {
+    const m = g.spawnInvader(c.type, u.roadId, 'assault');
+    if (!m) continue;
+    m.x = q.x; m.y = q.y; m.entered = m.woken = true; m.segId = u.segId; // (woken: he pays nothing, and once is all he gets)
+    climbOut(g, m, 0.9, VIOLET);
+    g.events.emit('woken', { u: m });
   }
+  sfxAt(g, u, 'embalm');
+  emitRing(g.fx, u.x, u.y, { r0: 10, r1: 84, life: 0.7, color: 'rgba(185, 163, 230, 0.9)', width: 3.5 });
   return true;
 }
 

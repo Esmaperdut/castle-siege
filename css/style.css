@@ -125,8 +125,6 @@ h3 { font-size: 2rem; }
 
 .map-box { position: relative; flex: none; height: 28.4rem; border: 1px solid var(--line); overflow: hidden; }
 .map-box canvas, .map-box svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.way { fill: none; stroke: var(--army); stroke-width: 5; stroke-dasharray: 3 13; stroke-linecap: round; stroke-opacity: .95; paint-order: stroke; }
-.way-in { fill: var(--army); stroke: #14181d; stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
 .map-key { position: absolute; left: 0; bottom: 0; padding: .3rem 1rem .4rem; font-size: 1.3rem; font-weight: 600; color: var(--army); background: rgba(13, 16, 20, .88); }
 .castle-info { padding: 1.2rem 0 1.4rem; }
 .castle-info h3 { font-size: 2.2rem; }

@@ -1,6 +1,6 @@
 // js/tombDirectors.js
-// The Patient Dynasty's three warlords, plugged into the shared Siege Director like all the others. Their dead
-// lie where they fell until somebody wakes them (js/sim/tomb.js); each of the three has his own way at you:
+// The Patient Dynasty's three warlords, plugged into the shared Siege Director like all the others. Their
+// Embalmers wake a crowd of Mummies at once (js/sim/tomb.js); each of the three has his own way at you:
 //
 //   QUEEN TIARET - "The Rent"
 //     Before each big assault her Collector (js/sim/rent.js) names a sum at one gate. Paid: the chariots and
@@ -11,15 +11,16 @@
 //     fallen get up. Broken, there is no other until his next assault.
 //
 //   SENU, THE ROYAL ARCHITECT - "The Great Ramp"
-//     One stretch of wall, and a road to the top of it, block by block (js/sim/ramp.js).
+//     One stretch of wall, and a road to the top of it, block by block (js/sim/ramp.js). When it is done his
+//     army walks up it. Each assault begins another, on another side, unless the last one is still to be finished.
 import { SIEGE } from './config.js';
 import { WORLD_W, WORLD_H } from './castles.js';
 import { bark, toast, sfx, sfxAt } from './sim/state.js';
-import { clamp } from './utils.js';
+import { clamp, dist } from './utils.js';
 import { emitPopup } from './particles.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
 import { sendCollector } from './sim/rent.js';
-import { rampSite, startRamp, rampUp } from './sim/ramp.js';
+import { rampSite, startRamp, rampSiteNow, RAMP_W } from './sim/ramp.js';
 import { worthClimbing } from './sim/walkways.js';
 import { TURN, glassRoom } from './sim/hourglass.js';
 
@@ -101,7 +102,7 @@ function tiaretPersona(director, g, rand) {
     },
     trickle(t, intel, group) {
       const [w0, w1 = w0] = weak(director, intel), side = rand() < 0.6 ? st.front || w0 : w1;
-      const n = c.send(side, [['tomb_lidbearer', 50], ['tomb_mummy', 24], ['tomb_bowman', 20], ['tomb_embalmer', t > 40 && alive(g, 'tomb_embalmer') < 3 ? 8 : 0]], Math.max(1, Math.round(group * 0.72)));
+      const n = c.send(side, [['tomb_lidbearer', 50], ['tomb_mummy', 24], ['tomb_bowman', 20]], Math.max(1, Math.round(group * 0.72)));
       if (t > 30 && rand() < 0.30 * g.diff.siegeMul) director.scheduleWave({ side, type: rand() < 0.62 ? 'ladder' : 'ram', count: 1 }, 1.2 + rand() * 1.8);
       return n;
     },
@@ -201,7 +202,7 @@ function nebamunPersona(director, g, rand) {
     update(dt) { c.tick(dt, 20, () => {}); },
     trickle(t, intel, group) {
       const [s0, s1, s2] = sides(intel), r = rand(), side = r < 0.45 ? s0 : r < 0.8 ? s1 : s2;
-      const n = c.send(side, [['tomb_mummy', 64], ['tomb_lidbearer', 14], ['tomb_bowman', 13], ['tomb_embalmer', t > 50 && alive(g, 'tomb_embalmer') < 3 ? 6 : 0]], Math.max(1, Math.round(group * 1.05)));
+      const n = c.send(side, [['tomb_mummy', 64], ['tomb_lidbearer', 14], ['tomb_bowman', 13]], Math.max(1, Math.round(group * 1.05)));
       if (t > 60 && alive(g, 'tomb_soulbird') < 2 && rand() < 0.22) director.scheduleWave({ side: s1, type: 'tomb_soulbird', role: 'assault', count: 1 });
       if (t > 26 && rand() < 0.34 * g.diff.siegeMul) director.scheduleWave({ side, type: rand() < 0.8 ? 'ladder' : 'ram', count: 1 }, 1 + rand() * 1.8);
       return n;
@@ -229,17 +230,17 @@ function nebamunPersona(director, g, rand) {
 }
 
 // ================================================================== SENU
+const RUSH = 14; // s they all go up by the same ramp, where there are several
 const BLOCKS = { skirmish: 18, assault: 21, siege: 24, onslaught: 28, laststand: 32 }; // in a finished ramp
 
 function senuPersona(director, g, rand) {
-  const c = court(director, g, rand, 1.5, {
+  const c = court(director, g, rand, 1.9, {
     open: [
       'I have looked at your wall. I have some remarks.',
       'Who drew this? No, do not tell me. I want to sleep tonight.',
     ],
     site: ['That stretch. It is the least offensive one.', 'Here. We begin here. Bring the string.', 'This wall. It already leans. We will help it.'],
     done: ['There. A proper way in. Everybody up, and admire the angle.', 'Finished. On time. Write that down, nobody will believe it.'],
-    lost: ['You took it DOWN? It had not even dried.', 'The wall fell on my ramp. That is how badly it was built.'],
     engine: ['I did not design that one. I want that understood.'],
     breach: ['I would not have put a hole there. But go in.'],
     cmd: ['Do not lie there. That is a walkway.'],
@@ -254,12 +255,21 @@ function senuPersona(director, g, rand) {
   });
   const { st } = c;
   st.next = 5;                       // when he looks for a place (again)
-  st.said = false;
+  st.assault = 1;                    // one ramp for each assault, and none is begun before the last is done
   const need = BLOCKS[g.difficultyId] || BLOCKS.siege;
-  const seg = () => (g.ramp ? g.segmentById.get(g.ramp.segId) : null);
-  const front = (intel) => (seg() ? seg().side : weak(director, intel)[0]);
-  const crew = (u) => { u.crew = true; if (g.ramp) u.segId = g.ramp.segId; };
-  const loaded = (u) => { crew(u); if (g.ramp && g.ramp.state === 'earth') u.block = u.cfg.hauls; };
+  const sideOf = (r) => g.segmentById.get(r.segId).side;
+  /** The finished ramp they all go up by just now: each in turn, for a while. */
+  const open = () => { const up = g.ramps.filter((r) => r.state === 'docked'); return up[Math.floor(director.elapsed / RUSH) % up.length] || null; };
+  const upIt = (r) => (u) => { u.segId = r.segId; };
+  // servants build and the soldiers cover them, till there is one to go up
+  const crew = (u) => { const r = rampSiteNow(g) || open(); u.crew = true; u.site = r; if (r) u.segId = r.segId; };
+  const loaded = (u) => { crew(u); if (u.site && u.site.state !== 'docked') u.block = u.cfg.hauls; };
+  const HANDS = ['tomb_mummy', 'tomb_colossus', 'tomb_embalmer'];
+  /** The side where they build, and what is open: { s0, up }. */
+  function fronts(intel) {
+    const site = rampSiteNow(g), up = open();
+    return { site, up, s0: site ? sideOf(site) : up ? sideOf(up) : weak(director, intel)[0] };
+  }
 
   /** The stretch with the best ground before it, among those the fewest men stand on. */
   function choose() {
@@ -268,17 +278,16 @@ function senuPersona(director, g, rand) {
     for (const slot of g.castle.dockSlots) {
       if (slot.inner || g.breached.has(slot.segmentId) || !worthClimbing(g, slot) || director.slotBusy(slot.id)) continue;
       const s = rampSite(g, slot);
-      if (s.free < 0.85) continue;
-      const score = order.indexOf(slot.side) + (1 - s.free) * 8 + rand() * 0.9;
+      if (s.free < 0.85 || g.ramps.some((r) => dist(r.foot.x, r.foot.y, s.foot.x, s.foot.y) < RAMP_W * 2 + 24)) continue;
+      const score = order.indexOf(slot.side) + (1 - s.free) * 8 + rand() * 0.9 + g.ramps.filter((r) => sideOf(r) === slot.side).length * 5;
       if (score < bs) { bs = score; best = slot; }
     }
     if (!best) return;
     const r = startRamp(g, best, need, null);
     sfxAt(g, r, 'rampPlanned');
-    toast(g, 'A RAMP IS PLANNED', `Against your ${SIDE[best.side]} wall`, SAND);
+    toast(g, g.ramps.length > 1 ? 'ANOTHER RAMP IS PLANNED' : 'A RAMP IS PLANNED', `Against your ${SIDE[best.side]} wall`, SAND);
     emitPopup(g.fx, r.x, r.y - 40, 'HERE', SAND, 13, { priority: true });
     c.say('site', { force: true, dur: 5 });
-    for (const u of g.invaders) if (u.crew) u.segId = r.segId;
   }
   g.events.on('rampDone', () => {
     c.say('done', { force: true, mood: 'glee', dur: 5 });
@@ -295,54 +304,54 @@ function senuPersona(director, g, rand) {
       { id: 'senu_4', name: 'The Opening', at: 190, tier: 4 },
     ],
     meter() {
-      const r = g.ramp;
-      if (!r) return { label: 'RAMP', pct: 0, hot: false };
+      const r = rampSiteNow(g), n = g.ramps.length;
+      if (!r) return { label: n ? `${n === 1 ? 'RAMP' : `${n} RAMPS`} · DONE` : 'RAMP', pct: n ? 1 : 0, hot: n > 0 };
       const k = Math.min(1, r.laid / r.need);
-      return { label: r.state === 'docked' ? 'RAMP · DONE' : `RAMP · ${Math.floor(k * 100)}%`, pct: k, hot: k > 0.8 };
+      return { label: `RAMP ${n} · ${Math.floor(k * 100)}%`, pct: k, hot: k > 0.8 };
     },
     open() { c.say('open', { force: true, dur: 5 }); },
     update(dt) {
-      if (g.ramp) st.had = true;
-      else {
-        if (st.had) { st.had = false; st.next = director.elapsed + 5; c.say('lost', { force: true, mood: 'grumble' }); }
-        if (director.elapsed >= st.next) { st.next = director.elapsed + 4; choose(); }
-      }
+      if (director.elapsed >= st.next && g.ramps.length < st.assault && !rampSiteNow(g)) { st.next = director.elapsed + 4; choose(); }
       c.tick(dt, 20, () => {});
     },
     trickle(t, intel, group) {
-      const s0 = front(intel), s1 = weak(director, intel).find((s) => s !== s0) || s0, n = Math.max(1, Math.round(group * 0.85));
+      const { site, up, s0 } = fronts(intel), s1 = weak(director, intel).find((s) => s !== s0) || s0, n = Math.max(1, Math.round(group * 1.1));
       if (rand() < 0.24) { // (somebody has to look at the other walls)
         c.send(s1, [['tomb_lidbearer', 40], ['tomb_mummy', 40], ['tomb_bowman', 20]], n);
         if (t > 40 && rand() < 0.5 * g.diff.siegeMul) director.scheduleWave({ side: s1, type: rand() < 0.5 ? 'ladder' : 'ram', count: 1 }, 1.2 + rand() * 1.8);
         return n;
       }
-      const hands = rampUp(g) ? 0.35 : 0.62;
+      const hands = site ? 0.62 : 0.35;
       for (let i = 0; i < n; i++) {
         const r = rand();
         if (r < hands) director.scheduleWave({ side: s0, type: 'tomb_mummy', role: 'assault', count: 1, with: loaded });
-        else if (r < 0.86) director.scheduleWave({ side: s0, type: 'tomb_lidbearer', role: 'assault', count: 1, with: crew });
-        else director.scheduleWave({ side: s0, type: 'tomb_bowman', role: 'archer', count: 1, with: crew });
+        else director.scheduleWave({ side: up ? sideOf(up) : s0, ...(r < 0.86 ? { type: 'tomb_lidbearer', role: 'assault' } : { type: 'tomb_bowman', role: 'archer' }), count: 1, with: up ? upIt(up) : crew });
       }
       if (t > 60 && rand() < 0.1) director.scheduleWave({ side: s0, type: 'tomb_beetle', role: 'assault', count: 1, with: crew });
       return n;
     },
     resolveSurge(surge, intel) {
-      const s0 = front(intel), s1 = weak(director, intel).find((s) => s !== s0) || s0;
+      const { up, s0 } = fronts(intel), s1 = weak(director, intel).find((s) => s !== s0) || s0;
       const waves = c.waves({
         1: [[s0, 'tomb_mummy', 9, 0.3], [s0, 'tomb_lidbearer', 5, 0.45], [s0, 'tomb_bowman', 3, 0.7], [s1, 'tomb_lidbearer', 4, 0.5], [s1, 'ladder', 1]],
         2: [[s0, 'tomb_mummy', 11, 0.3], [s0, 'tomb_lidbearer', 6, 0.4], [s0, 'tomb_beetle', 2, 0.9], [s0, 'tomb_bowman', 4, 0.6], [s0, 'tomb_embalmer', 1], [s1, 'ram', 1], [s1, 'tomb_lidbearer', 5]],
         3: [[s0, 'tomb_colossus', 1], [s0, 'tomb_mummy', 12, 0.28], [s0, 'tomb_lidbearer', 8, 0.35], [s0, 'tomb_beetle', 4, 0.8], [s0, 'tomb_bowman', 4, 0.6], [s0, 'tomb_embalmer', 1], [s1, 'ladder', 1], [s1, 'tomb_lidbearer', 6]],
         4: [[s0, 'tomb_colossus', 1], [s0, 'tomb_mummy', 14, 0.25], [s0, 'tomb_lidbearer', 13, 0.3], [s0, 'tomb_beetle', 5, 0.7], [s0, 'tomb_bowman', 5, 0.5], [s0, 'tomb_embalmer', 2, 1], [s1, 'ram', 1], [s1, 'ladder', 1], [s1, 'tomb_lidbearer', 8, 0.35]],
       }[surge.tier]);
-      for (const w of waves) if (w.side === s0 && w.type.startsWith('tomb_')) w.with = w.type === 'tomb_mummy' || w.type === 'tomb_colossus' ? loaded : crew;
+      for (const w of waves) {
+        if (w.side !== s0 || !w.type.startsWith('tomb_')) continue;
+        if (up && !HANDS.includes(w.type)) { w.side = sideOf(up); w.with = upIt(up); }
+        else w.with = w.type === 'tomb_mummy' || w.type === 'tomb_colossus' ? loaded : crew;
+      }
       c.set(surge, waves);
     },
     beforeLaunch(surge) {
+      st.assault = surge.tier;
       bark(g, [
         'One block each, and carry it with your knees.',
         'The angle is good. The pace is not. Bring more.',
         'Now the heavy work. Send for the big one.',
-        rampUp(g) ? 'It is open. Go up and correct them.' : 'It opens tonight, finished or not. MOVE!',
+        g.ramps.some((r) => r.state === 'docked') ? 'It is open. Go up and correct them.' : 'It opens tonight, finished or not. MOVE!',
       ][surge.tier - 1], { force: true, mood: surge.tier === 4 ? 'rage' : 'normal' });
     },
     rollTowerSquad: () => c.squad('tomb_lidbearer', 'tomb_mummy'),
