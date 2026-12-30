@@ -274,7 +274,7 @@ export const RECIPES = {
   barkMere: { n: 4, lvl: -25, make(r, i, c) { const o = buf(3); [[A4, F4, D4], [D4, A4, G4], [F4, A4, D5], [A4, C5, A4]][i].forEach((f, k) => { strum(o, k * 0.2, r, f, 0.5); modal(o, k * 0.2, [[f * 2, 0.12, 0.25]]); }); if (c) choir(o, 0, c, { from: 4 + i, dur: 2.8, gain: 0.35, rate: 1.26 * 1.335, att: 0.5, rel: 1.6 }); return o; } },
   // ------------------------------------------------------------ the Patient Dynasty
   // long reed pipes, a rattle of little cymbals, a slow frame drum: nobody is in a hurry
-  warnTomb: { n: 1, lvl: -15, make(r) { const o = buf(3.4); sistrum(o, 0, r, { n: 9, dur: 1.1, gain: 0.5 }); reed(o, 0.35, r, [[0, D4, 0.9], [0.8, 311.13, 0.3], [1.05, D4, 1.5]], 0.9); beat(o, 0.35, r, { f: 52, gain: 0.8, d: 0.3 }); beat(o, 1.4, r, { f: 52, gain: 0.7, d: 0.3 }); return o; } },
+  warnTomb: { n: 1, lvl: -12, make(r) { const o = buf(3.4); fanfare(o, r, [[0.35, D3, 0.8], [1.4, A3, 1.6]], { bright: 0.55, players: 4, rel: 0.6, formant: 700 }); sistrum(o, 0, r, { n: 9, dur: 1.1, gain: 0.5 }); reed(o, 0.35, r, [[0, D4, 0.9], [0.8, 311.13, 0.3], [1.05, D4, 1.5]], 0.9); beat(o, 0.35, r, { f: 52, gain: 0.8, d: 0.3 }); beat(o, 1.4, r, { f: 52, gain: 0.7, d: 0.3 }); return o; } },
   goTomb: { n: 2, lvl: -11, make(r, i, c) {
     const o = buf(4.6);
     for (const [t, g] of [[0, 1.2], [0.75, 0.6], [1, 0.7], [1.5, 1.1], [2.25, 0.6], [2.5, 1.2]]) beat(o, t, r, { f: 50, gain: g, d: 0.32 });
@@ -286,7 +286,7 @@ export const RECIPES = {
     return o;
   } },
   // paid in full or not, she comes for it herself: trumpets of beaten silver
-  powerTiaret: { n: 1, lvl: -13, make(r, i, c) { const o = buf(4.8); fanfare(o, r, [[0, D4, 0.25], [0.24, D4, 0.25], [0.48, A4, 1], [1.4, 466.16, 0.4], [1.75, A4, 1.8]], { bright: 0.66, players: 3, rel: 0.6, formant: 1150 }); for (const t of [0, 0.48, 1.4, 1.75]) { beat(o, t, r, { f: 54, gain: 0.9, d: 0.3 }); sistrum(o, t, r, { n: 5, dur: 0.3, gain: 0.45 }); } if (c) { choir(o, 0.4, c, { from: 2, dur: 4, gain: 0.55, rate: 1.06, att: 0.7, rel: 1.8 }); gallop(o, 1.2, r, { dur: 2.8, n: 3, from: 0.3, gain: 0.3 }); } return o; } },
+  powerTiaret: { n: 1, lvl: -13, make(r, i, c) { const o = buf(4.8); fanfare(o, r, [[0, D4, 0.25], [0.24, D4, 0.25], [0.48, A4, 1], [1.4, 466.16, 0.4], [1.75, A4, 1.8]], { bright: 0.66, players: 3, rel: 0.6, formant: 1150 }); for (const t of [0, 0.48, 1.4, 1.75]) { beat(o, t, r, { f: 54, gain: 0.9, d: 0.3 }); sistrum(o, t, r, { n: 5, dur: 0.3, gain: 0.45 }); } if (c) { choir(o, 0.4, c, { from: 2, dur: 4, gain: 0.55, rate: 1.06, att: 0.7, rel: 1.8 }); gallop(o, 1.2, r, { dur: 2.8, n: 3, from: 0.3, gain: 0.3 }); woman(o, 1.75, c, 'rally1', 0.82, 0.5); } return o; } },
   // the glass goes over: the sand stops, a great bell, and they all sit up
   powerNebamun: { n: 1, lvl: -13, make(r, i, c) { const o = buf(5.4); creak(o, 0, r, { dur: 0.8, rate: [12, 26], modes: [130, 270, 460], gain: 0.7, d: 0.03 }); sand(o, 0, r, 0.7, 0.5); toll(o, 0.85, D3, 1, 1.8); toll(o, 0.87, D3 * 1.5, 0.35, 1.4); thump(o, 0.85, { f0: 90, f1: 36, dur: 0.7, gain: 1.1, drive: 2.6 }); sand(o, 1.2, r, 3.4, 0.55); for (let k = 0; k < 14; k++) modal(o, r.in(1.3, 3.4), stone(r.in(300, 700), 0.03, r), r.in(0.15, 0.4)); if (c) choir(o, 1, c, { from: 0, dur: 4.2, gain: 0.8, rate: 0.75, att: 1.1, rel: 1.8 }); else voice(o, 1, r, { dur: 3.6, pitch: [[0, 70], [0.6, 98], [1, 74]], formants: [[380, 1, 5], [760, 0.6, 6]], throats: 6, rough: 0.3, breath: 0.5, att: 1, rel: 1.4, gain: 0.6 }); return o; } },
   // the last block is in: horns over a thousand feet
@@ -298,7 +298,7 @@ export const RECIPES = {
   glassBreak: { n: 2, lvl: -14, lp: 8500, make(r, i) { const o = buf(3.6); under(o, 0, 'engineBreak', r, i, 1.6); for (let k = 0; k < 42; k++) { const t = 0.05 + 1.5 * Math.pow(r(), 2); modal(o, t, [[r.in(2100, 5200), 0.5, r.in(0.03, 0.14)], [r.in(5200, 8200), 0.25, 0.04]], r.in(0.15, 0.6)); } sand(o, 0.3, r, 2.8, 0.7); return o; } },
   embalm: { n: 4, lvl: -28, lp: 7000, make(r, i) { const o = buf(1.6); sistrum(o, 0, r, { n: 4, dur: 0.3, gain: 0.4 }); reed(o, 0.1, r, [[0, [D4, F4, A3, D4][i], 0.3], [0.28, [A4, A4, D4, F4][i], 0.7]], 0.5); noise(o, 0.2, r, { dur: 0.9, gain: 0.25, type: 'lp', f0: 500, f1: 1500, att: 0.4 }); return o; } },
   soulHome: { n: 3, lvl: -27, make(r) { const o = buf(1.6); [D5, F4 * 2, A5].forEach((f, k) => modal(o, k * 0.11, [[f, 0.45, 0.4], [f * 2.76, 0.15, 0.14]], 0.6)); flap(o, 0.05, r, 0.4, 0.8); return o; } },
-  soulTaken: { n: 3, lvl: -25, make(r) { const o = buf(1.6); noise(o, 0, r, { dur: 0.9, gain: 0.4, f0: 700, f1: 2600, q: 3, att: 0.4 }); [A5, F4 * 2, D5].forEach((f, k) => modal(o, 0.1 + k * 0.13, [[f, 0.4, 0.35], [f * 1.5, 0.12, 0.2]], 0.5)); for (const t of [0.3, 0.55]) flap(o, t, r, 0.5, 0.9); return o; } },
+  soulTaken: { n: 3, lvl: -20, make(r) { const o = buf(1.6); noise(o, 0, r, { dur: 0.9, gain: 0.4, f0: 700, f1: 2600, q: 3, att: 0.4 }); [A5, F4 * 2, D5].forEach((f, k) => modal(o, 0.1 + k * 0.13, [[f, 0.4, 0.35], [f * 1.5, 0.12, 0.2]], 0.5)); for (const t of [0.3, 0.55]) flap(o, t, r, 0.5, 0.9); return o; } },
   digIn: { n: 3, lvl: -25, lp: 3800, make(r) { const o = buf(1.4); for (let k = 0; k < 7; k++) noise(o, k * 0.13, r, { dur: 0.12, gain: 0.8, type: 'lp', f0: r.in(700, 1100), f1: 260, att: 0.02 }); debris(o, 0.05, r, { dur: 1.1, n: 20, lo: 300, hi: 1200, gain: 0.3 }); return o; } },
   digOut: { n: 3, lvl: -20, lp: 4800, make(r) { const o = buf(1.6); thump(o, 0, { f0: 110, f1: 40, dur: 0.45, gain: 1.2, drive: 2.6 }); debris(o, 0.02, r, { dur: 1, n: 30, lo: 280, hi: 1500, gain: 0.45 }); for (let k = 0; k < 10; k++) modal(o, 0.2 + k * r.in(0.03, 0.05), wood(r.in(800, 1500), 0.01, r), 0.45); return o; } },
   chariotHit: { n: 4, lvl: -20, lp: 5500, make(r, i, c) { const o = buf(1.5); for (const t of [0, 0.08, 0.16, 0.4, 0.48, 0.56]) hoof(o, t, r, 0.8); noise(o, 0, r, { dur: 0.9, gain: 0.5, type: 'lp', f0: 420, f1: 260, att: 0.05 }); thump(o, 0.12, { f0: 150, f1: 58, dur: 0.3, gain: 1.1, drive: 2.4 }); modal(o, 0.12, wood(r.in(170, 210), 0.07, r), 0.8); modal(o, 0.14, metal(r.in(520, 640), 0.07, r), 0.35); if (i % 2) neigh(o, 0.1, r, 0.2, c, 0.86); return o; } },
@@ -306,12 +306,22 @@ export const RECIPES = {
   rampDone: { n: 1, lvl: -20, lp: 4500, make(r) { const o = buf(2); for (const [t, g] of [[0, 1], [0.34, 0.7], [0.6, 1.1]]) { modal(o, t, stone(r.in(180, 230), 0.08, r), g); thump(o, t, { f0: 105, f1: 46, dur: 0.35, gain: g }); } debris(o, 0.62, r, { dur: 1, n: 18, lo: 300, hi: 1300, gain: 0.25 }); return o; } },
   // a little gong and a polite cough of a trumpet; coins into a chest; a pen across papyrus, and the lid shut
   rentCalled: { n: 1, lvl: -16, make(r) { const o = buf(3); modal(o, 0, [[A4, 0.9, 0.9], [A4 * 1.52, 0.5, 0.6], [A4 * 2.7, 0.3, 0.3]], 0.8); fanfare(o, r, [[0.5, A3, 0.2], [0.72, D4, 0.2], [0.94, A3, 0.8]], { bright: 0.55, players: 1, rel: 0.3, formant: 1100 }); sistrum(o, 0.94, r, { n: 6, dur: 0.6, gain: 0.35 }); return o; } },
+  // he is about to go: the gong three times, quicker, and the trumpet no longer polite
+  rentLast: { n: 1, lvl: -14, make(r) { const o = buf(2.6); [0, 0.26, 0.48].forEach((t, k) => modal(o, t, [[D5, 0.9, 0.5], [D5 * 1.52, 0.5, 0.35], [D5 * 2.7, 0.3, 0.2]], 0.6 + k * 0.15)); fanfare(o, r, [[0.7, D4, 0.13], [0.86, D4, 0.13], [1.02, A4, 0.7]], { bright: 0.68, players: 2, rel: 0.3, formant: 1150 }); beat(o, 0.7, r, { f: 58, gain: 0.7, d: 0.2 }); beat(o, 1.02, r, { f: 58, gain: 0.9, d: 0.25 }); return o; } },
   rentPaid: { n: 1, lvl: -17, lp: 9000, make(r) { const o = buf(2.2); for (let k = 0; k < 26; k++) modal(o, 0.02 + k * 0.035 + r.in(0, 0.02), [[r.in(2300, 3600), 0.5, 0.05], [r.in(4200, 6400), 0.3, 0.03]], r.in(0.3, 0.7)); modal(o, 1.05, wood(150, 0.09, r), 1); thump(o, 1.05, { f0: 120, f1: 60, dur: 0.18, gain: 0.8 }); modal(o, 1.2, [[A4, 0.6, 0.6], [A4 * 2.7, 0.2, 0.2]], 0.5); return o; } },
-  rentRefused: { n: 1, lvl: -16, make(r) { const o = buf(2.8); for (const t of [0, 0.16, 0.36]) noise(o, t, r, { dur: 0.13, gain: 0.7, f0: 2400, f1: 3800, q: 1.4, att: 0.03 }); modal(o, 0.72, wood(130, 0.1, r), 1.2); thump(o, 0.72, { f0: 110, f1: 46, dur: 0.35, gain: 1.1 }); fanfare(o, r, [[0.75, D3, 0.5, 0.8], [1.2, 155.56, 1.1]], { bright: 0.4, players: 4, rel: 0.6, formant: 500 }); return o; } },
-  glassSet: { n: 1, lvl: -17, lp: 5500, make(r) { const o = buf(3.4); thump(o, 0, { f0: 95, f1: 36, dur: 0.7, gain: 1.2, drive: 2.6 }); modal(o, 0, wood(120, 0.12, r), 0.8); toll(o, 0.3, A3, 0.5, 1.2); sand(o, 0.4, r, 2.8, 0.7); return o; } },
+  rentRefused: { n: 1, lvl: -12, make(r) { const o = buf(3); for (const t of [0, 0.13, 0.27]) noise(o, t, r, { dur: 0.11, gain: 0.8, f0: 2400, f1: 3800, q: 1.4, att: 0.02 }); modal(o, 0.45, wood(150, 0.1, r), 1.3); thump(o, 0.45, { f0: 120, f1: 50, dur: 0.35, gain: 0.9 }); fanfare(o, r, [[0.5, D4, 0.45, 0.9], [0.5, D3, 0.45, 0.9], [0.95, 311.13, 1.4], [0.95, 155.56, 1.4]], { bright: 0.6, players: 4, rel: 0.6, formant: 800 }); beat(o, 0.95, r, { f: 54, gain: 0.9, d: 0.3 }); return o; } },
+  // a grain on the glass, and a small bell: so many seconds left
+  sandLow: { n: 2, lvl: -15, make(r) { const o = buf(0.9); modal(o, 0, [[A4 * 2, 0.7, 0.16], [A4 * 5.4, 0.25, 0.05]], 0.8); modal(o, 0, wood(r.in(620, 680), 0.03, r), 0.9); noise(o, 0.02, r, { dur: 0.3, gain: 0.25, f0: 3400, f1: 2700, q: 0.7, att: 0.02 }); return o; } },
+  // it turned for nobody: one dull little bell, and a few grains
+  glassEmpty: { n: 1, lvl: -20, lp: 6500, make(r) { const o = buf(2.4); modal(o, 0.95, [[A3 * 2, 0.7, 0.3], [A3 * 5.2, 0.2, 0.08]], 0.8); for (let k = 0; k < 9; k++) modal(o, 1.25 + k * r.in(0.05, 0.11), wood(r.in(1500, 2400), 0.008, r), 0.3 - k * 0.025); reed(o, 1.2, r, [[0, F4, 0.22], [0.22, D4, 0.5]], 0.25); return o; } },
+  // a string is snapped straight, three pegs go in, a horn says where; and later: nearly there, block on block, a call without its last note
+  rampPlanned: { n: 1, lvl: -15, lp: 7000, make(r) { const o = buf(2.8); pluck(o, 0, r, { f: 98, dur: 0.5, gain: 1, damp: 0.99 }); [0.4, 0.62, 0.84].forEach((t, k) => { modal(o, t, wood(r.in(460, 500) * (1 + k * 0.08), 0.04, r), 0.9); modal(o, t, stone(300, 0.03, r), 0.5); }); fanfare(o, r, [[1.05, D3, 0.3], [1.35, A3, 0.9]], { bright: 0.5, players: 3, rel: 0.5, formant: 650 }); return o; } },
+  rampNear: { n: 1, lvl: -13, lp: 7000, make(r) { const o = buf(3.2); [0, 0.32, 0.58, 0.8, 0.98, 1.12].forEach((t, k) => { modal(o, t, stone(r.in(200, 240) * (1 + k * 0.05), 0.06, r), 0.6 + k * 0.08); thump(o, t, { f0: 110, f1: 50, dur: 0.18, gain: 0.5 + k * 0.08 }); }); fanfare(o, r, [[0.35, D3, 0.35], [0.7, F3, 0.35], [1.05, A3, 1.2], [1.05, A4, 1.2, 0.5]], { bright: 0.62, players: 4, rel: 0.5, formant: 750 }); return o; } },
+  glassSet: { n: 1, lvl: -14, lp: 6500, make(r) { const o = buf(3.4); toll(o, 0.02, D4, 0.6, 1.2); thump(o, 0, { f0: 95, f1: 36, dur: 0.7, gain: 1.2, drive: 2.6 }); modal(o, 0, wood(120, 0.12, r), 0.8); toll(o, 0.3, A3, 0.5, 1.2); sand(o, 0.4, r, 2.8, 0.7); return o; } },
   glassTurns: { n: 1, lvl: -22, lp: 5000, make(r) { const o = buf(1.6); creak(o, 0, r, { dur: 1, rate: [16, 30], modes: [150, 310, 520], gain: 0.8, d: 0.03 }); thump(o, 1.05, { f0: 100, f1: 40, dur: 0.4, gain: 1 }); return o; } },
   // the queen speaks through a reed pipe; the Keeper lets some sand run
-  barkReed: { n: 4, lvl: -24, lp: 6500, make(r, i) { const o = buf(1.8); reed(o, 0, r, [[[0, A4, 0.2], [0.2, D5, 0.25], [0.44, A4, 0.6]], [[0, D5, 0.5], [0.5, 466.16, 0.2], [0.7, A4, 0.6]], [[0, A4, 0.16], [0.16, A4, 0.16], [0.36, F4, 0.7]], [[0, F4, 0.25], [0.25, A4, 0.25], [0.5, D5, 0.7]]][i], 1); return o; } },
+  barkReed: { n: 4, lvl: -24, lp: 6500, make(r, i, c) { const o = buf(1.8); reed(o, 0, r, [[[0, A4, 0.2], [0.2, D5, 0.25], [0.44, A4, 0.6]], [[0, D5, 0.5], [0.5, 466.16, 0.2], [0.7, A4, 0.6]], [[0, A4, 0.16], [0.16, A4, 0.16], [0.36, F4, 0.7]], [[0, F4, 0.25], [0.25, A4, 0.25], [0.5, D5, 0.7]]][i], 1); if (c && i !== 1) woman(o, 0.06, c, `strike${i + 1}`, 0.74, 0.3); return o; } },
+  barkReedRage: { n: 2, lvl: -22, lp: 7500, make(r, i, c) { const o = buf(2.4); reed(o, 0, r, [[[0, D5, 0.14], [0.14, D5, 0.14], [0.3, 622.25, 0.5], [0.8, D5, 0.8]], [[0, A4, 0.14], [0.14, D5, 0.3], [0.5, 466.16, 0.3], [0.8, A4, 0.9]]][i], 0.8); sistrum(o, 0.3, r, { n: 5, dur: 0.4, gain: 0.3 }); if (c) woman(o, 0.1, c, `rally${2 - i}`, 0.8, 0.8); return o; } },
   barkSand: { n: 4, lvl: -25, lp: 6500, make(r, i, c) { const o = buf(2.4); sand(o, 0, r, 1.6, 0.7); [[A4, F4], [F4, D4], [D4, D4], [G4, A4]][i].forEach((f, k) => modal(o, 0.1 + k * 0.45, [[f * 2, 0.6, 0.5], [f * 5.4, 0.15, 0.15]], 0.6)); if (c) man(o, 0.15, c, ['sceptical3', 'satisfied2', 'irritated2', 'yes1'][i], 0.6, 0.35); return o; } },
   // Mother Tallow hums: a music box running down, and her bell counts to twelve
   barkLullaby: { n: 4, lvl: -25, make(r, i, c) { const o = buf(3); [[A4, G4, F4, D4], [D4, F4, G4, F4], [F4, F4, D4], [C5, A4, G4, A4]][i].forEach((f, k) => { modal(o, k * (0.24 + k * 0.03), [[f * 2, 0.6, 0.5], [f * 5.4, 0.12, 0.12]]); strum(o, k * (0.24 + k * 0.03), r, f, 0.16); }); if (c) choir(o, 0.1, c, { from: 2 + i, dur: 2.6, gain: 0.2, rate: 1.26, att: 0.6, rel: 1.4 }); return o; } },
@@ -507,6 +517,31 @@ export const LOOPS = {
   bedGallop: { lvl: -24, lp: 2800, sec: 6.4, fill(o, r) {
     for (const n of [14, 15, 15, 16, 17]) { const d = 6.4 / n; const from = r.in(0, d); for (let k = 0; k < n; k++) for (const [b, g] of [[0, 0.7], [0.2, 0.8], [0.4, 1]]) hoof(o, (from + (k + b + r.in(0, 0.02)) * d) % 6.4, r, g * r.in(0.35, 0.6)); }
     for (let k = 0; k < 26; k++) modal(o, r.in(0, 6.3), metal(r.in(1300, 2100), 0.012, r), 0.05);
+  } },
+  // chariots: light wheels fast over hard ground, loose bronze, two horses each
+  bedChariot: { lvl: -24, lp: 4200, sec: 5.7, fill(o, r) {
+    for (let t = 0; t < 5.65; t += r.in(0.045, 0.095)) { modal(o, t, wood(r.in(210, 380), 0.02, r), r.in(0.15, 0.5)); if (r() < 0.3) modal(o, t, stone(r.in(420, 640), 0.01, r), 0.3); }
+    for (let k = 0; k < 40; k++) modal(o, r.in(0, 5.6), metal(r.in(900, 1700), 0.02, r), r.in(0.04, 0.14));
+    for (let t = 0; t < 5.6; t += 0.4) noise(o, t, r, { dur: 0.75, gain: 0.7, type: 'lp', f0: 260, f1: 200, att: 0.25 });
+    for (const n of [13, 14, 14]) { const d = 5.7 / n, from = r.in(0, d); for (let k = 0; k < n; k++) for (const [b, g] of [[0, 0.7], [0.2, 0.8], [0.4, 1]]) hoof(o, (from + (k + b + r.in(0, 0.02)) * d) % 5.7, r, g * r.in(0.25, 0.42)); }
+  } },
+  // the Great Hourglass: sand on sand, and the bigger grains
+  bedSand: { lvl: -24, lp: 7000, sec: 5.3, fill(o, r) {
+    for (let t = 0; t < 5.2; t += 0.3) noise(o, t, r, { dur: 0.6, gain: r.in(0.5, 0.7), f0: r.in(3000, 3700), f1: r.in(2700, 3300), q: 0.6, att: 0.2 });
+    for (let k = 0; k < 90; k++) modal(o, r.in(0, 5.25), [[r.in(2400, 5200), 0.4, 0.006]], r.in(0.05, 0.25));
+  } },
+  // the Dynasty in a fight: nobody shouts. Dry throats, sand over stone, little cymbals
+  bedRoarTomb: { lvl: -24, lp: 4200, sec: 9.7, fill(o, r, c) {
+    const n = Math.round(9.7 * SR);
+    const round = (x, t) => { const s = Math.round(t * SR); for (let i = 0; i < x.length; i++) o[(s + i) % n] += x[i]; }; // (past the end it goes on at the start)
+    for (let k = 0; k < 44; k++) {
+      const x = buf(2.4), p = r.in(62, 105);
+      if (c && k % 4) man(x, 0, c, r.pick(['sceptical3', 'satisfied2', 'irritated2', 'poisoned1', 'poisoned2', 'attack2', 'lightattack3', 'defend1']), r.in(0.46, 0.68), r.in(0.12, 0.5));
+      else voice(x, 0, r, { dur: r.in(0.7, 1.3), pitch: [[0, p], [0.4, p * 1.15], [1, p * 0.85]], formants: [[r.in(380, 560), 1, 4], [r.in(850, 1200), 0.6, 5]], rough: 0.5, breath: 0.9, att: 0.2, rel: 0.4, gain: r.in(0.15, 0.4) });
+      round(x, r.in(0, 9.6));
+    }
+    for (let k = 0; k < 16; k++) { const x = buf(1.6); sand(x, 0, r, 1.5, r.in(0.05, 0.12)); round(x, k * 0.6 + r.in(0, 0.3)); }
+    for (let k = 0; k < 9; k++) { const x = buf(0.7); sistrum(x, 0, r, { n: 4, dur: 0.35, gain: r.in(0.04, 0.09) }); round(x, r.in(0, 9.6)); }
   } },
   // Mother Tallow's funeral on its way round: muffled drum, bearers' feet, the coffin's wood, a hand bell, somebody humming
   bedFuneral: { lvl: -24, lp: 3000, sec: 8.2, fill(o, r, c) {

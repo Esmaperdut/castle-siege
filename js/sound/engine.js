@@ -9,6 +9,7 @@
 
 import { createMusic, motifOf } from './music.js';
 import { lightningAt } from '../stormAmbient.js';
+import { SIEGE } from '../config.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const db = (d) => Math.pow(10, d / 20);
@@ -47,9 +48,9 @@ const loss = (type = '') => (/goblin/.test(type) ? 'fallOursGob' : /troll|giant|
 // each warlord's throat: how far the voice (an ork's, or a man's) is lowered or raised
 const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86, senu: 1.08 };
 const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn', 'senu']);
-const SPEAKS = { ysolde: 'barkMere', brunna: 'barkSteam', tallow: 'barkLullaby', tiaret: 'barkReed', nebamun: 'barkSand' }; // no voice of their own: a harp and a choir, a steam whistle, a reed pipe, running sand
+const SPEAKS = { ysolde: 'barkMere', brunna: 'barkSteam', tallow: 'barkLullaby', tiaret: 'barkReed', tiaretRage: 'barkReedRage', nebamun: 'barkSand' }; // no voice of their own: a harp and a choir, a steam whistle, a reed pipe, running sand
 const MOOD = { rage: 'Rage', glee: 'Glee' };
-const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : SPEAKS[who] ? SPEAKS[who] : !THROAT[who] ? null : MANLY.has(who) ? `barkMan${MOOD[mood] || 'Say'}` : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
+const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : SPEAKS[who] ? SPEAKS[who + (mood === 'grumble' ? 'Rage' : MOOD[mood] || '')] || SPEAKS[who] : !THROAT[who] ? null : MANLY.has(who) ? `barkMan${MOOD[mood] || 'Say'}` : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
 // each trade shouts as it answers when recruited
 const PITCH = { defender_shieldbearer: 0.92, defender_longbowman: 1.08, defender_crossbowman: 1.02, defender_halberdier: 0.86, defender_mason: 0.96 };
 const PITCH_LIKE = [[/goblin|ork_mason/, 1.5], [/ork_black/, 0.84], [/troll|giant|hulk/, 0.68], [/_dwarf_/, 0.78], [/_tomb_/, 0.7], [/peasant|lily_bowman/, 1.12]];
@@ -75,7 +76,8 @@ export const CUES = {
   greenBurst: { s: () => 'burst', k: 'magic', gap: 0.5 },
   shamanChant: { s: () => 'chant', k: 'voices', gap: 6 },
   orkRoar: { s: (big) => (big ? 'roarBig' : 'roar'), k: 'voices', bed: ['roar', 12], far: 2, underCall: true },
-  bark: { s: speak, k: 'voices', gap: 4, far: 0, underCall: true, rate: (mood, who) => THROAT[who] || 1 },
+  bark: { s: speak, k: 'voices', gap: 4, far: 0, underCall: true, rate: (mood, who) => THROAT[who] || 1,
+    late: (mood, who) => (who === 'tiaret' && (mood === 'rage' || mood === 'grumble') ? 2.2 : 0) }, // (a lady waits till the horns are done)
   gobShriek: { s: () => 'shriek', k: 'voices', gap: 0.5 },
   graveMoan: { s: () => 'moan', k: 'voices', gap: 1 },
   boneRattle: { s: () => 'rattle', k: 'voices', gap: 0.4 },
@@ -99,10 +101,10 @@ export const CUES = {
   // the Patient Dynasty: who gets up again, what is carried, dug and built
   embalm: { s: () => 'embalm', k: 'magic', gap: 0.5 },
   soulHome: { s: () => 'soulHome', k: 'magic', gap: 0.5 },
-  soulTaken: { s: () => 'soulTaken', k: 'magic', gap: 0.6 },
+  soulTaken: { s: () => 'soulTaken', k: 'own', gap: 1.2, far: 4 }, // (yours to answer: shoot it down on its way)
   digIn: { s: () => 'digIn', k: 'heavy', gap: 0.6, far: 5 },
   digOut: { s: () => 'digOut', k: 'heavy', gap: 0.4, far: 4 },
-  chariot: { s: () => 'chariotHit', k: 'heavy', gap: 0.4, far: 4 },
+  chariot: { s: () => 'chariotHit', k: 'own', gap: 0.5, far: 5 }, // (a whole line of yours at once, or of theirs)
   blockLaid: { s: () => 'blockLaid', k: 'work', gap: 0.2, far: 4 },
   ladderHook: { s: () => 'ladderHook', k: 'heavy' },
   bridgeDrop: { s: () => 'bridgeDrop', k: 'heavy', far: 3 },
@@ -119,7 +121,7 @@ export const CUES = {
   uiClick: { s: () => 'ui', k: 'own', gap: 0.04, far: 0, ui: true },
   // alarms
   defenderDeath: { s: loss, gap: 0.25, far: 5 },
-  greatFall: { s: (fac, type) => GREAT[type], duck: [-5, 0.9], far: 3 },
+  greatFall: { s: (fac, type) => GREAT[type], db: (fac, type) => (type === 'tomb_colossus' ? 3 : 0), duck: [-8, 1.8], far: 2 },
   // the great moment of a warlord of the later armies: his whole meter, spent at once
   warlordPower: { s: (who) => `power${who[0].toUpperCase()}${who.slice(1)}`, gap: 2, duck: [-7, 1.6], far: 0 },
   // Mother Tallow's bell: eleven strokes to count, a little louder each; the twelfth is midnight
@@ -130,10 +132,17 @@ export const CUES = {
   midnight: { s: () => 'midnight', gap: 5, duck: [-9, 2.4], far: 0, onBeat: true },
   // the Collector: he calls at a gate; what you said to him
   rentCalled: { s: () => 'rentCalled', duck: [-6, 1.4], far: 2 },
-  rentPaid: { s: () => 'rentPaid', duck: [-4, 0.8], far: 0 },
-  rentRefused: { s: () => 'rentRefused', duck: [-5, 1], far: 0 },
+  rentLast: { s: () => 'rentLast', duck: [-7, 1.4], far: 1 }, // his gong again: four seconds left
+  rentPaid: { s: () => 'rentPaid', duck: [-5, 1], far: 0 },
+  rentRefused: { s: () => 'rentRefused', duck: [-10, 1.8], far: 0 },
   // the Great Hourglass is set down (its turning is Nebamun's great moment); the ramp has reached the top
-  glassSet: { s: () => 'glassSet', gap: 3, duck: [-5, 1], far: 3 },
+  glassSet: { s: () => 'glassSet', gap: 3, duck: [-8, 1.5], far: 2 },
+  // its last sand, counted (watch() below); and an hour in which nobody had died
+  sandLow: { s: () => 'sandLow', gap: 0.25, duck: [-6, 0.45], far: 2, db: (n) => (n === 8 ? 2.5 : (7 - n) * 0.5), rate: (n) => Math.pow(2, (n > 4 ? 0 : n > 1 ? 3 : 5) / 12) },
+  glassEmpty: { s: () => 'glassEmpty', gap: 3, duck: [-4, 0.8], far: 0 },
+  // a ramp: where it will be, and that it is nearly up
+  rampPlanned: { s: () => 'rampPlanned', gap: 3, duck: [-6, 1.2], far: 1 },
+  rampNear: { s: () => 'rampNear', gap: 8, duck: [-7, 1.4], far: 1 },
   glassTurns: { s: () => 'glassTurns', gap: 3, far: 2 },
   rampDone: { s: () => 'rampDone', gap: 3, far: 2 },
   giantFall: { s: () => 'giantFall', duck: [-6, 1.2], far: 2 },
@@ -172,8 +181,10 @@ export const CUES = {
 // if the recordings did not load
 const STANDIN = { fallGob: 'fallOrk', fallTroll: 'fallOrk', riseOurs: 'moan' };
 const standIn = (name) => STANDIN[name] || (name.startsWith('fallOurs') ? 'fallOurs' : name.startsWith('recruit_') ? 'recruitShield' : name);
-const BED_OF = { ork: 'roarork', undead: 'roardead', tomb: 'roardead' }; // whose roar is not that of men
+const BED_OF = { ork: 'roarork', undead: 'roardead', tomb: 'roartomb' }; // whose roar is not that of men
 const CHEST = { dwarf: 0.84 }; // the roar of men, lowered to a dwarf's chest
+const ROARS = { roar: [-5, -9], roardead: [-7, -11], roarork: [-5, -9], roartomb: [-6, -10] }; // how loud at most: theirs, yours
+const COUNTED = new Set([8, 6, 4, 3, 2, 1]); // seconds of sand left that are heard
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17]; // coins climb the music's own scale on quick kills: D F G A C
 const COMBO_S = 1.5;
 const MAX_VOICES = 44;
@@ -222,21 +233,27 @@ export function readGame(g) {
     const d = to ? Math.hypot(to.x + to.w / 2 - e.x, to.y + to.h / 2 - e.y) : 400;
     engines.push([e.id, e.kind, e.x, e.y, clamp(1 - (d - 60) / 460, 0, 1)]);
   }
-  // knights at the gallop, theirs and yours, and copters in the air
+  // knights at the gallop and chariots, theirs and yours, and copters in the air
   const riders = [];
+  const chariots = [];
   const copters = [];
   for (const u of g.invaders) {
     if (u.state === 'death' || u.remove || !u.entered) continue;
-    if ((u.type === 'lily_tourney' || u.type === 'tomb_chariot') && u.state === 'walk') riders.push([u.x, u.y]);
+    if (u.type === 'lily_tourney' && u.state === 'walk') riders.push([u.x, u.y]);
+    else if (u.type === 'tomb_chariot' && u.state === 'walk') chariots.push([u.x, u.y]);
     else if (u.type === 'dwarf_copter' && u.air) copters.push([u.x, u.y]);
   }
-  for (const d of g.defenders) if (d.state === 'walk' && /_(tourney|rider|chariot)$/.test(d.type)) riders.push([d.x, d.y]);
+  for (const d of g.defenders) if (d.state === 'walk' && /_(tourney|rider|chariot)$/.test(d.type)) (/chariot/.test(d.type) ? chariots : riders).push([d.x, d.y]);
+  // the Great Hourglass where it stands and the seconds of sand in it (none while it turns); the ramp and how much of it is up
+  const h = g.sieges.find((e) => e.kind === 'hourglass' && e.state === 'attack' && !e.remove);
+  const glass = h ? [h.x, h.y, h.turnT > 0 ? null : (1 - h.run) * SIEGE.hourglass.sand] : null;
+  const ramp = g.ramp ? [g.ramp.x, g.ramp.y, g.ramp.state === 'docked' ? 1 : g.ramp.laid / g.ramp.need] : null;
   // Mother Tallow's funeral: where it is while it walks, how near midnight (after it: whether her lights still burn), how full the ring
   const f = g.funeral;
   const lit = f ? f.candles.reduce((n, c) => n + (c.lit != null), 0) : 0;
   const funeral = f ? { at: f.midnight == null ? [[f.x, f.y]] : null, toll: f.midnight == null ? f.toll : lit ? 1 : 0.3, risen: f.midnight != null && lit > 0 } : null;
   const surge = g.director && g.director.surges ? g.director.surges.find((x) => x.telegraphed && !x.launched) : null;
-  return { cx: c.x, cy: c.y, engines, riders, copters, funeral, surgeIn: surge ? surge.at - g.director.elapsed : null, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
+  return { cx: c.x, cy: c.y, engines, riders, chariots, copters, glass, ramp, funeral, surgeIn: surge ? surge.at - g.director.elapsed : null, time: g.time, keep: g.keepMaxHp ? g.keepHp / g.keepMaxHp : 1, segs, over: g.phase !== 'playing' };
 }
 
 /**
@@ -641,7 +658,9 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   function fire(e, cue) {
     const t = now();
     if (cue.gap && t - (lastAt[e.name] ?? -9) < cue.gap * (cue.k === 'voices' ? 1 + tired : 1)) return false;
-    if (cue.underCall && t - Math.max(lastAt.surgeLaunch ?? -9, lastAt.midnight ?? -9) < 1.5) return false; // the surge call already roars or tolls
+    const late = cue.late ? cue.late(...(e.args || [])) : 0;
+    if (late) e = { ...e, delay: late };
+    else if (cue.underCall && t - Math.max(lastAt.surgeLaunch ?? -9, lastAt.midnight ?? -9) < 1.5) return false; // the surge call already roars or tolls
     if (e.name === 'surgeLaunch' && t - (lastAt.midnight ?? -9) < 1) return false; // her twelfth stroke is the call
     if ((e.name === 'ramImpact' || e.name === 'blast') && t - fellAt < 0.25) return false; // the blow that broke the wall is in the breach's own sound
     const args = e.args || [];
@@ -703,6 +722,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
 
   // ------------------------------------------------------------ once a frame
   const walls = new Map(); // segment id -> 'low' once it has been warned about
+  let sandWas = 99;     // seconds in the Great Hourglass at the last look
+  let rampSaid = false; // that the ramp is nearly up
   let beat = 0;
   let keepWas = 1;
   let keepHitAt = -99;
@@ -737,6 +758,14 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       }
       else if (low && hp > 0.6) { walls.delete(id); fire({ name: 'wallSaved', x, y }, CUES.wallSaved); }
     }
+    // the last of the sand is counted aloud
+    const left = s.glass && s.glass[2] !== null && !s.over ? Math.ceil(s.glass[2]) : null;
+    if (left !== null && left < sandWas && COUNTED.has(left)) fire({ name: 'sandLow', args: [left], x: s.glass[0], y: s.glass[1] }, CUES.sandLow);
+    sandWas = left ?? 99;
+    // the ramp nearly up: said once, and again only after much of it was taken down
+    const up = s.ramp ? s.ramp[2] : 0;
+    if (!rampSaid && up >= 0.75 && up < 1) fire({ name: 'rampNear', x: s.ramp[0], y: s.ramp[1] }, CUES.rampNear);
+    rampSaid = up >= 0.75 || (rampSaid && up > 0.45);
     // the Keep in danger: a heartbeat, only while it is really being hit
     if (s.keep < keepWas - 1e-6) keepHitAt = t;
     keepWas = s.keep;
@@ -764,12 +793,12 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
   }
 
   // the same for a gallop and for copters: how many, how near, where
-  const passing = { gallop: { v: 0, pan: 0, full: 5, top: -6 }, rotor: { v: 0, pan: 0, full: 2, top: -10 }, funeral: { v: 0, pan: 0, full: 1, top: -2 } };
+  const passing = { gallop: { v: 0, pan: 0, full: 5, top: -6 }, chariot: { v: 0, pan: 0, full: 4, top: -8 }, sand: { v: 0, pan: 0, full: 1, top: -5 }, rotor: { v: 0, pan: 0, full: 2, top: -10 }, funeral: { v: 0, pan: 0, full: 1, top: -2 } };
   function pass(key, list, t, dt) {
     const p = passing[key];
     let sum = 0;
     let x = 0;
-    for (const [px, py] of list || []) { const w = 0.2 + 0.8 * nearness({ x: px, y: py }); sum += w; x += w * panOf(px); }
+    for (const [px, py, k = 1] of list || []) { const w = k * (0.2 + 0.8 * nearness({ x: px, y: py })); sum += w; x += w * panOf(px); }
     p.v += (clamp(sum / p.full, 0, 1) - p.v) * (1 - Math.exp(-dt / 0.4));
     if (sum) p.pan += (x / sum - p.pan) * (1 - Math.exp(-dt / 0.3));
   }
@@ -790,6 +819,9 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       activeAt = t;
       engines((s && s.engines) || [], t, dt);
       pass('gallop', s && s.riders, t, dt);
+      pass('chariot', s && s.chariots, t, dt);
+      const g = s && !s.over && s.glass; // it hisses faintly all the time, and aloud at the end
+      pass('sand', g && g[2] !== null ? [[g[0], g[1], g[2] < 8 ? 1.6 - g[2] / 8 : 0.15]] : null, t, dt);
       pass('rotor', s && s.copters, t, dt);
       pass('funeral', s && !s.over && s.funeral && s.funeral.at, t, dt);
       vigil = s ? s.funeral : funeral;
@@ -837,8 +869,8 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       const kind = (who) => (beds[BED_OF[who]] ? BED_OF[who] : 'roar');
       const theirs = kind(army);
       const ours = kind(side);
-      for (const k of ['roar', 'roardead', 'roarork']) {
-        const top = k === theirs ? (k === 'roardead' ? -7 : -5) : k === ours && !(k === 'roar' && theirs === 'roarork') ? (k === 'roardead' ? -11 : -9) : null;
+      for (const k in ROARS) {
+        const top = k === theirs ? ROARS[k][0] : k === ours && !(k === 'roar' && theirs === 'roarork') ? ROARS[k][1] : null;
         bed(k, top === null ? 0 : roar, 20, top ?? -5, t, 'roar');
       }
     }
@@ -876,7 +908,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       surgeAt = warnAt = calledAt = fellAt = failAt = roseAt = -99;
       climbs.clear();
       surgeLeft = null; striking = false; won = false;
-      seen.clear(); wheels = 0; passing.gallop.v = passing.rotor.v = passing.funeral.v = 0; vigil = null;
+      seen.clear(); wheels = 0; for (const k in passing) passing[k].v = 0; vigil = null; sandWas = 99; rampSaid = false;
       for (const k in held) { held[k].gain.setTargetAtTime(0, now(), 0.2); delete held[k]; } // the last fanfare makes way
       composer.begin();
     },
@@ -914,7 +946,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
     recent(sec = 8) {
       return {
         mood, night: cfg.night, speed, tired: +tired.toFixed(2),
-        beds: Object.fromEntries([...Object.entries(level), ['wheels', wheels], ['gallop', passing.gallop.v], ['rotor', passing.rotor.v], ['funeral', passing.funeral.v]].map(([k, v]) => [k, +v.toFixed(2)])),
+        beds: Object.fromEntries([...Object.entries(level), ['wheels', wheels], ...Object.keys(passing).map((k) => [k, passing[k].v])].map(([k, v]) => [k, +v.toFixed(2)])),
         sounds: recent.filter((x) => x.t > activeAt - sec && x.t <= activeAt + 0.1).map(({ t, ...x }) => ({ ago: +(activeAt - t).toFixed(2), ...x })),
       };
     },

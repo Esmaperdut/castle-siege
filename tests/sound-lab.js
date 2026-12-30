@@ -161,6 +161,24 @@ function battleCard(b) {
 // ---------------------------------------------------------------- sound by sound
 // [label, what it is for, event name, args]
 const GROUPS = [
+  ['The Patient Dynasty: louder, warned and voiced (newest)', [
+    ['Louder: not paid', 'The pen, the lid, and horns: they are coming', 'rentRefused', []],
+    ['Louder: surge warning', 'The reed pipe now has horns under it', 'surgeWarn', [['N'], 'tomb']],
+    ['Louder: the Hourglass is set down', 'With a bell', 'glassSet', []],
+    ['Louder: a Colossus falls', 'The battle steps back further', 'unitDeath', ['tomb', 'tomb_colossus']],
+    ['No longer lost: a Chariot drives through', '', 'chariot', []],
+    ['No longer lost: a Soul Bird takes a soul', 'Shoot it down', 'soulTaken', []],
+    ['New: 8 seconds of sand left', 'Counted at 8, 6, 4, 3, 2 and 1', 'sandLow', [8]],
+    ['New: 3 seconds of sand left', 'Higher and louder', 'sandLow', [3]],
+    ['New: 1 second of sand left', '', 'sandLow', [1]],
+    ['New: the glass turned for nobody', 'Instead of the great bell', 'glassEmpty', []],
+    ['New: a ramp is planned', 'A string, three pegs, a horn from that side', 'rampPlanned', []],
+    ['New: the ramp is nearly up', 'At three quarters; a call without its last note', 'rampNear', []],
+    ['New: the Collector is about to go', 'Four seconds left to pay', 'rentLast', []],
+    ['New: Tiaret speaks', 'A woman under the reed pipe', 'bark', ['normal', 'tiaret']],
+    ['New: Tiaret is angry', '', 'bark', ['rage', 'tiaret']],
+    ['New: Tiaret comes herself', 'With her own shout', 'warlordPower', ['tiaret']],
+  ]],
   ['The Patient Dynasty (new army)', [
     ['Surge warning, Patient Dynasty', 'Little cymbals and a reed pipe', 'surgeWarn', [['N'], 'tomb']],
     ['Surge, Patient Dynasty', 'A slow march under low horns', 'surgeLaunch', [['N'], 'tomb']],
@@ -563,6 +581,8 @@ const LOOPS = [
   ]],
   ['Engines on the move', [
     ['The funeral goes by', 'New: drum, feet, the coffin\'s wood and a hand bell, from where it walks', { rolls: 'funeral' }],
+    ['Chariots', 'Newest: wheels, loose bronze and hooves', { rolls: 'chariots' }],
+    ['The last of the sand', 'Newest: faint while it runs, then faster and louder for eight seconds, counted', { rolls: 'glass' }],
     ['Knights at the gallop', 'New army: louder the more there are, and the nearer', { rolls: 'riders' }],
     ['Copters overhead', 'New army', { rolls: 'copters' }],
     ['A tower rolls up from the west', 'New: clearer and fuller the closer it gets to your wall', { rolls: true }],
@@ -639,7 +659,7 @@ function loopRow([label, note, what]) {
         const u = Math.min(1, s / 14);
         const x = 40 + 340 * u;
         const s0 = { cx: 640, cy: 360, keep: 1, segs: [], over: true };
-        engine.frame(what.rolls === 'funeral' ? { ...s0, over: false, funeral: { at: [[40 + 1200 * Math.min(1, s / 20), 620]], toll: 0.3 } } : what.rolls === true ? { ...s0, engines: [[1, 'tower', x, 360, u]] } : { ...s0, [what.rolls]: [0, 1, 2, 3, 4].slice(0, what.rolls === 'copters' ? 2 : 5).map((k) => [x - k * 12, 360 + k * 9]) });
+        engine.frame(what.rolls === 'glass' ? { ...s0, over: false, glass: [500, 200, 16 - s % 17 < 0 ? null : 16 - s % 17] } : what.rolls === 'funeral' ? { ...s0, over: false, funeral: { at: [[40 + 1200 * Math.min(1, s / 20), 620]], toll: 0.3 } } : what.rolls === true ? { ...s0, engines: [[1, 'tower', x, 360, u]] } : { ...s0, [what.rolls]: [0, 1, 2, 3, 4].slice(0, what.rolls === 'copters' ? 2 : 5).map((k) => [x - k * 12, 360 + k * 9]) });
       } else if (what.held) {
         if (!told && s > 10) { told = 1; engine.held(); }
         engine.frame(null, { scene: told ? 'calm' : 'surge' });
