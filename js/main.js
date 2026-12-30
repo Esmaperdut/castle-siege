@@ -22,7 +22,7 @@ import { WARLORD_FACE } from './hudThemes.js';
 import { matchLog } from './matchLog.js';
 import { createResScale, RES_LEVELS } from './resScale.js';
 import {
-  FIXED_DT, MAX_FRAME_DT, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE,
+  FIXED_DT, MAX_FRAME_DT, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, DROWNED_SIEGE,
   DIFFICULTIES, DIRECTORS, FINAL_WAVE_SECONDS, getDifficulty, getDirector, BATTLE_RULES, RANGED_CUTS, BODY_GAP_RANGE, realSeconds,
   GAME_SPEEDS, GARRISONS, garrisonOf,
 } from './config.js';
@@ -172,12 +172,12 @@ const ARMIES = {
   },
   drowned: {
     types: DROWNED_TYPES,
-    note: 'Elves thrown out of their own kingdom for cruelty, and proud of it. Their black ships come at night, for prisoners. They hit first and hard, and they break easily. Prince Nerion has not come ashore yet, so you will not meet them in battle.',
+    note: 'Elves thrown out of their own kingdom for cruelty, and proud of it. Their black ships come at night, for prisoners. They hit first and hard, and they break easily.',
     engines: [
-      engineCard('Great Anchor', 'Throws a ship\'s anchor into the wall and winds the chain, slowly, until that piece of wall comes down.', 'Only the Black Court has one'),
-      engineCard('Boarding Ladder', 'Two ship\'s spars bound in purple rope, with small anchors for hooks.', 'Same size as every other ladder'),
-      engineCard('Stern Tower', 'The back end of a warship on wheels: lit cabin windows, lanterns, and a folded dragon\'s wing at each side.', 'Same size as every other tower'),
-      engineCard('Dragonwing Ram', 'Two dragon\'s wings for a roof. Its log ends in a carved dragon\'s head.', 'Same size as every other ram'),
+      engineCard('Great Anchor', 'Corvane\'s. Throws a ship\'s anchor into the wall and winds the chain until that wall comes down. Cut the chain by hand from the wall, or break the engine with bows.', `Wall down in ${SIEGE.anchor.wind}s · cut, throws again in ${SIEGE.anchor.reload}s · -${Math.round(SIEGE.anchor.arrowResist * 100)}% arrow resist`, SIEGE.anchor),
+      engineCard('Boarding Ladder', 'Two ship\'s spars bound in purple rope, with small anchors for hooks.', `2 Spite Blade carriers · ${DROWNED_SIEGE.ladder.capacity} climbers at once`, DROWNED_SIEGE.ladder),
+      engineCard('Stern Tower', 'The back end of a warship on wheels: lit cabin windows, lanterns, and a folded dragon\'s wing at each side.', `-${Math.round(DROWNED_SIEGE.tower.arrowResist * 100)}% arrow resist · Spite Blades, and Headsmen on harder sieges`, DROWNED_SIEGE.tower),
+      engineCard('Dragonwing Ram', 'Two dragon\'s wings for a roof. Its log ends in a carved dragon\'s head.', `${DROWNED_SIEGE.ram.segDmg} wall dmg`, DROWNED_SIEGE.ram),
     ],
   },
   grove: {
@@ -232,10 +232,10 @@ const CODEX_TABS = [
   { id: 'lily', label: 'Lily Kingdom' },
   { id: 'dwarf', label: 'Grudge Hold' },
   { id: 'tomb', label: 'Patient Dynasty' },
+  { id: 'drowned', label: 'Black Court' },
   { group: 'Not marching yet' },
   { id: 'rat', label: 'Undercity' },
   { id: 'sunless', label: 'Sunless' },
-  { id: 'drowned', label: 'Black Court' },
   { id: 'grove', label: 'Walking Wood' },
   { id: 'noon', label: 'Long Noon' },
   { id: 'pit', label: 'Brimstone Host' },
@@ -539,6 +539,7 @@ const ENGINES_OF = {
   lily: ARMIES.lily.engines.map((e) => e.name),
   dwarf: ARMIES.dwarf.engines.map((e) => e.name),
   tomb: ARMIES.tomb.engines.map((e) => e.name),
+  drowned: ARMIES.drowned.engines.map((e) => e.name),
 };
 
 // a few notes of whoever is picked
@@ -550,6 +551,7 @@ function buildWarRoom() {
   for (const [id, names] of Object.entries(ENGINES_OF)) armies[id] = { ladder: names[0], ram: names[1], tower: names[2], cannon: names[0] };
   armies.dwarf = { cannon: ENGINES_OF.dwarf[0], ladder: ENGINES_OF.dwarf[1], tower: ENGINES_OF.dwarf[2], ram: ENGINES_OF.dwarf[3] };
   armies.tomb = { hourglass: ENGINES_OF.tomb[0], ramp: ENGINES_OF.tomb[1], ladder: ENGINES_OF.tomb[2], tower: ENGINES_OF.tomb[3], ram: ENGINES_OF.tomb[4] };
+  armies.drowned = { anchor: ENGINES_OF.drowned[0], ladder: ENGINES_OF.drowned[1], tower: ENGINES_OF.drowned[2], ram: ENGINES_OF.drowned[3] };
   armies.lily = { ladder: ENGINES_OF.lily[0], tower: ENGINES_OF.lily[1], ram: ENGINES_OF.lily[2] };
   const picked = (select) => (id) => { select(id); audio.unlock(); audio.uiClick(); };
   const heard = (select, who) => (id) => { picked(select)(id); audio.motif(who(id)); };

@@ -53,6 +53,8 @@ const INVADERS = unitShape([
   'rampartRaidUntil', '_keepStairId',
   'air', 'landT', '_flyAt', '_landed', 'land', 'ward', 'blessT',
   'kegSet', '_fleeFrom', 'grudges', '_blows', '_atGun', 'body', '_offX', '_offY',
+  '_bitAt', '_bitten',
+  'scale', '_noScale', '_run', '_ring', '_puffAt', 'poisonT', 'poisonAcc', 'poisonDps',
   'woken', 'dig', '_noDig', 'gripT', 'crew', 'site', '_drive', '_driveAt', 'block', '_fetch', '_back', 'lane', '_side', '_works', '_rite', '_riteOver', 'soul', '_bears', '_lookAt',
 ]);
 

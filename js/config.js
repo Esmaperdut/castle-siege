@@ -135,7 +135,7 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6, drowned_dragon: 2.4, drowned_nerion: 2.4, drowned_drake: 2.6, drowned_headsman: 1.7, drowned_prince: 2.4, drowned_corvane: 2.4, drowned_sisters: 2.6, anchor: 1.8 },
     blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
@@ -289,7 +289,7 @@ export const INVADERS = {
   ...SUNLESS_UNITS,
 
   // ------------------------------------------------------------ THE BLACK COURT (dark elves)
-  // Art and first-guess stats only (js/drownedMeta.js says what is missing).
+  // Led by Prince Nerion (js/drownedDirectors.js); his dragons and drakes: js/sim/nightflight.js.
   ...DROWNED_UNITS,
 
   // ------------------------------------------------------------ THE WALKING WOOD (wood elves)
@@ -370,7 +370,7 @@ export const INVADERS = {
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen', 'drowned_headsman', 'drowned_drake', 'drowned_dragon', 'drowned_nerion', 'drowned_prince', 'drowned_corvane', 'drowned_sisters']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
@@ -446,6 +446,18 @@ export const TOMB_SIEGE = {
   },
 };
 
+// The Black Court's: the Boarding Ladder, the Dragonwing Ram and the Stern Tower. Quick, and not made to last.
+export const DROWNED_SIEGE = {
+  ladder: { hp: 200, bounty: 8, carrySpeed: 64, climbDur: 4.6, capacity: 3, carriers: 2, carrierType: 'drowned_blade' },
+  tower: {
+    hp: 860, bounty: 45, rollSpeed: 38, arrowResist: 0.45,
+    escortType: 'drowned_blade', escortHeavyType: 'drowned_headsman',
+  },
+  ram: {
+    hp: 420, bounty: 26, rollSpeed: 45, segDmg: 41, cycle: 1.85,
+  },
+};
+
 export const ARCHER_IDLE_ASCENT = 15.0; // seconds of outside inactivity before archers seek a ladder/bridge
 
 // ---------------------------------------------------------------- siege engines
@@ -504,11 +516,17 @@ export const SIEGE = {
     id: 'hourglass', hp: 340, bounty: 40, rollSpeed: 36, radius: 28, body: 18, arrowResist: 0,
     range: [190, 175, 160, 145, 130, 115, 100, 85, 70, 55], sand: 45,
   },
+  // Admiral Corvane's Great Anchor (js/sim/anchor.js). wind: seconds to bring a wall down; aim, reload: seconds to the
+  // first throw, and to the next one after its chain is cut (all three in the player's own seconds)
+  anchor: {
+    id: 'anchor', hp: 340, bounty: 40, rollSpeed: 38, radius: 26, body: 17, arrowResist: 0.5,
+    range: [130, 118, 106, 94, 82, 70, 58], wind: 25, aim: 3, reload: 20, chainHp: 190,
+  },
 };
 
 /** Who fills an army's siege towers, and what is shouted when the bridge comes down. */
-export const TOWER_CREW = { human: 'invader_raider', ork: 'ork_savage', undead: 'undead_skeleton', lily: 'lily_footman', dwarf: 'dwarf_warrior', tomb: 'tomb_mummy' };
-export const TOWER_OPENS = { human: 'SIEGE TOWER DOCKED', ork: 'DA JAW DROPS!', undead: 'THE COFFIN-LID FALLS!', lily: 'THE PAVILION OPENS!', dwarf: 'THE HOLD IS OPEN!', tomb: 'THE TOMB IS OPEN!' };
+export const TOWER_CREW = { human: 'invader_raider', ork: 'ork_savage', undead: 'undead_skeleton', lily: 'lily_footman', dwarf: 'dwarf_warrior', tomb: 'tomb_mummy', drowned: 'drowned_blade' };
+export const TOWER_OPENS = { human: 'SIEGE TOWER DOCKED', ork: 'DA JAW DROPS!', undead: 'THE COFFIN-LID FALLS!', lily: 'THE PAVILION OPENS!', dwarf: 'THE HOLD IS OPEN!', tomb: 'THE TOMB IS OPEN!', drowned: 'BOARDERS ON THE WALL!' };
 
 // ---------------------------------------------------------------- enemy warlords (directors)
 export const DIRECTORS = [
@@ -670,7 +688,7 @@ export const DIRECTORS = [
     id: 'nebamun', name: 'Nebamun, Keeper of the Hours', short: 'NEBAMUN', tag: 'Dynasty · The Second Time', faction: 'tomb', wakes: true, // (his fallen wait: js/sim/tomb.js)
     desc: 'He has all the time in the world, and a very big hourglass to keep it in. When the sand has run out it turns over, and everybody you have killed stands up where he lies.',
     lore: [
-      'THE GREAT HOURGLASS stops far out, where only longbows on the nearest tower reach it. Or ride out and break it.',
+      'THE GREAT HOURGLASS stops far out, where only longbows on the nearest tower reach it.',
       'Its SAND runs for 45 seconds, and you can watch it. Then it TURNS, and all the fallen get up at half health, each only once. In your yard too, if that is where they fell.',
       'So burn them where they lie: boiling oil and powder leave nobody to wake.',
       'Break the glass and he has no other until his next assault.',
@@ -688,6 +706,29 @@ export const DIRECTORS = [
       'GRAVE BEETLES dig under that same wall and come up in the yard behind it. The moving earth shows where.',
     ],
   },
+  {
+    id: 'nerion', name: 'Prince Nerion', short: 'NERION', tag: 'Black Court · The Night Flight', faction: 'drowned',
+    desc: 'Thrown out of his own kingdom for cruelty, and he took it as a compliment. He has come for one crown, and his dragons go wherever it goes. So lead them.',
+    lore: [
+      'THE DRAGONS circle outside. Then a violet lane FOLLOWS YOUR COMMANDER for 6 seconds, along the wall he is on. It stops, and 3 seconds later they fly down it and poison everybody in it.',
+      'Lead them to your bowmen: about six on that wall, with the Commander among them, bring a dragon down in one flight. Then step out.',
+      'Or to where nobody stands. Nobody is hurt, but the dragons live, and they are back in half a minute.',
+      'Or over HIS OWN MEN. The poison does not choose.',
+      'DRAKES run up the bare wall FARTHEST from your Commander, without a ladder. Keep a few swords on every wall.',
+      'In the last assault he flies with them himself. Shoot his dragon down, and he comes for your Commander on foot.',
+    ],
+  },
+  {
+    id: 'corvane', name: 'Admiral Corvane', short: 'CORVANE', tag: 'Black Court · Anchors Away', faction: 'drowned',
+    desc: 'He has not set foot on dry land for sixty years. He throws an anchor into your wall and winds it in, wall and all, and by the last assault he has three at it at once.',
+    lore: [
+      'THE GREAT ANCHOR stops before a wall, throws, and winds. That wall is down in 25 seconds, whatever it is made of.',
+      'CUT THE CHAIN where it bites, up on the wall, by hand: your Commander and every swordsman posted there. The next throw takes them 20 seconds.',
+      'BREAK THE ENGINE with bows, from the walls. That ends it. Arrows do half damage to it, bolts far more.',
+      'So post a sword or two on every wall, and keep your bowmen where they reach several.',
+      'If a wall does fall, THE THREE SISTERS walk in through it. Each head bites a different man, and they fall one by one. Hold the gap, and let your Masons close it.',
+    ],
+  },
 ];
 
 export function getDirector(id) {
@@ -698,8 +739,8 @@ export function getDirector(id) {
 // Controls how courtyard infiltrators split between rampart/tower clearing,
 // courtyard garrison combat, and direct Keep rushes by Warlord & insideCount tier:
 //   low (1–10 inside), mid (11–20), flood (20+). Each pair is [rampartShare, keepShare].
-export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton', 'lily_peasant', 'lily_footman', 'dwarf_berserker', 'tomb_mummy']);
-export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman', 'lily_knight', 'dwarf_hammer', 'tomb_lidbearer']);
+export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton', 'lily_peasant', 'lily_footman', 'dwarf_berserker', 'tomb_mummy', 'drowned_blade', 'drowned_dancer']);
+export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman', 'lily_knight', 'dwarf_hammer', 'tomb_lidbearer', 'drowned_headsman']);
 
 export const BREACH_DOCTRINES = {
   vesper: {
@@ -823,6 +864,22 @@ export const BREACH_DOCTRINES = {
     flood: [0.20, 0.40],
     bark: 'Go up and count the towers. I am charging for each.',
   },
+  corvane: {
+    cap: 10,
+    heavyClimbs: true,
+    low: [0.35, 0],
+    mid: [0.35, 0.15],
+    flood: [0.20, 0.30],
+    bark: 'She is holed! In through the gap, the lot of you, before they plug her.',
+  },
+  nerion: {
+    cap: 10,
+    heavyClimbs: true,
+    low: [0.40, 0],
+    mid: [0.40, 0.20],
+    flood: [0.30, 0.35],
+    bark: 'Up those stairs. Whoever brings me the crown may choose his own cabin.',
+  },
   nebamun: {
     cap: 10,
     heavyClimbs: false,
@@ -898,6 +955,7 @@ export const BODY_RADIUS = {
   dwarf_ancestor: 19, dwarf_king: 19,
   tomb_lidbearer: 9.5, tomb_mummy: 7.5, tomb_bowman: 7.5, tomb_beetle: 13, tomb_embalmer: 8, tomb_chariot: 16.5,
   tomb_soulbird: 11, tomb_colossus: 21, tomb_queen: 10, tomb_mason: 8,
+  drowned_corvane: 10, drowned_blade: 9, drowned_spiner: 7.5, drowned_dancer: 8, drowned_headsman: 9.5, drowned_drake: 15, drowned_dragon: 16, drowned_nerion: 16, drowned_prince: 10, drowned_sisters: 21,
   invader_raider: 9.5, invader_archer: 8.5, invader_knight: 11,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,
@@ -920,6 +978,7 @@ export const UNIT_MASS = {
   dwarf_ancestor: 7, dwarf_king: 5,
   tomb_lidbearer: 1.8, tomb_mummy: 1.1, tomb_bowman: 1.2, tomb_beetle: 2.5, tomb_embalmer: 1.3, tomb_chariot: 4,
   tomb_soulbird: 2, tomb_colossus: 8, tomb_queen: 4,
+  drowned_corvane: 4, drowned_blade: 1.4, drowned_spiner: 1.2, drowned_dancer: 1.3, drowned_headsman: 2.3, drowned_drake: 3, drowned_dragon: 4, drowned_nerion: 4, drowned_prince: 4, drowned_sisters: 8,
   invader_raider: 1.5, invader_archer: 1.2, invader_knight: 2.5,
   defender_shieldbearer: 3, defender_halberdier: 2.5, defender_longbowman: 1.5,
   defender_crossbowman: 1.5, defender_mason: 1.5, defender_commander: 4,

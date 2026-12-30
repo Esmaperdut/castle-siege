@@ -98,6 +98,13 @@ export function fightBackReach(g, d, foe) {
 }
 
 /** Does this ladder or siege tower lean on a stretch of wall that has come down? */
+/** The far engines: they stand well back from the wall and work from there. */
+export const standsOff = (kind) => kind === 'cannon' || kind === 'hourglass' || kind === 'anchor';
+/** Something on the wall-walk itself that hand weapons can strike: a hooked ladder, a siege tower's bridge, a Great Anchor's chain. */
+export const onWallTop = (s) => s.kind === 'ladder' || s.kind === 'tower' || s.kind === 'chain';
+/** Every engine, and every chain. */
+export const struckOnes = (g) => (g.chains.length ? g.sieges.concat(g.chains) : g.sieges);
+
 export function engineOnBreach(g, s) {
   if ((s.kind !== 'ladder' && s.kind !== 'tower') || !g.breached.has(s.segId)) return false;
   const dock = getSlot(g, s.slotId);
@@ -366,6 +373,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     defenders: [],
     invaders: [],
     sieges: [],
+    chains: [], // (Great Anchors' chains over a wall: js/sim/anchor.js)
     projectiles: [],
     puddles: [],
     posts: [],

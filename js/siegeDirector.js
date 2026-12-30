@@ -13,6 +13,8 @@ import { UNDEAD_PERSONAS } from './undeadDirectors.js';
 import { LILY_PERSONAS } from './lilyDirectors.js';
 import { DWARF_PERSONAS } from './dwarfDirectors.js';
 import { TOMB_PERSONAS } from './tombDirectors.js';
+import { standsOff } from './sim/state.js';
+import { DROWNED_PERSONAS } from './drownedDirectors.js';
 
 const IRONMAW_SURGES = [
   { id: 'ironmaw_1', name: 'Iron Vanguard',     at: 36,  tier: 1 },
@@ -48,7 +50,7 @@ export function createSiegeDirector(g) {
     ? gateSides[Math.floor(rand() * gateSides.length)]
     : allSides[0];
 
-  const makePersona = ORK_PERSONAS[g.directorId] || UNDEAD_PERSONAS[g.directorId] || LILY_PERSONAS[g.directorId] || DWARF_PERSONAS[g.directorId] || TOMB_PERSONAS[g.directorId] || null;
+  const makePersona = ORK_PERSONAS[g.directorId] || UNDEAD_PERSONAS[g.directorId] || LILY_PERSONAS[g.directorId] || DWARF_PERSONAS[g.directorId] || TOMB_PERSONAS[g.directorId] || DROWNED_PERSONAS[g.directorId] || null;
   let persona = null;
   const surgeTemplates = () => (persona ? persona.surges : isVesper ? VESPER_SURGES : IRONMAW_SURGES);
 
@@ -289,7 +291,7 @@ export function createSiegeDirector(g) {
     scheduleWave(wave, baseDelay = 0) {
       const { road, type, role, count = 1, gap = 0.5, side, land, with: ready } = wave;
       for (let i = 0; i < count; i++) {
-        const siege = type === 'ladder' || type === 'tower' || type === 'ram' || type === 'cannon' || type === 'hourglass';
+        const siege = type === 'ladder' || type === 'tower' || type === 'ram' || standsOff(type);
         const delay = baseDelay + (siege ? i * gap : 0);
         if (siege) {
           const r = road || director.pickRoad(side).id;

@@ -8,7 +8,7 @@
 import { SIEGE } from '../config.js';
 import { dist, dirVec, perpVec, clamp } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
-import { sfxAt, getSegment, getInvader, getRoad } from './state.js';
+import { sfxAt, getSegment, getInvader, getRoad, standsOff } from './state.js';
 import { applyDamage, damageInvader, damageSegment, fireProjectile, tickAttack, tickLocomotion, beginAttack, endAttack } from './combat.js';
 import { engineAdvance, invaderNavigateTo, invaderToward, isInsideNavBounds } from './movement.js';
 import { standOff } from './sieges.js';
@@ -153,7 +153,7 @@ export function nextWall(g, s) {
 
 /** The cannons that stand still, for the ways round them (sim/flow.js). */
 export function noteGuns(g) {
-  const now = g.sieges.filter((s) => (s.kind === 'cannon' || s.kind === 'hourglass') && (s.state === 'attack' || s.state === 'parked') && !s.remove);
+  const now = g.sieges.filter((s) => standsOff(s.kind) && (s.state === 'attack' || s.state === 'parked') && !s.remove);
   const was = g.guns || [];
   if (now.length === was.length && now.every((s, i) => s === was[i])) return;
   g.guns = now;

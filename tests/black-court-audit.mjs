@@ -1,0 +1,270 @@
+// tests/black-court-audit.mjs
+// The Black Court's own rules, on every castle, in plain Node, five processes each:
+//   N1  the lane follows the Commander for 6 seconds and then stays where it is; 3 seconds later they are at its start
+//   N2  one flight poisons whoever is in the lane, theirs and yours, and nobody else. A Longbowman lives, a Spite Blade does not
+//   N3  how near to a post they circle (told, not judged: Ironcrag leaves them little room)
+//   N4  Nerion's dragon shot down, he stands on real floor and fights on
+//   N5  a drake runs up every wall that is worth it, onto floor with room for it; not up a wall that fell
+//   N6  the Headsman finishes whoever is badly hurt, never the Commander
+//   N7  a whole match: nobody is left in the air, half way up a wall or in masonry; those who run get away
+//   C1  a Great Anchor stands off, bites a wall with a wall-walk and winds it down in 25 real seconds, then takes the next
+//   C2  a chain is cut by the Commander or a swordsman beside it, never by bows; the next throw takes 20 real seconds
+//   C3  the engine broken, its chain is gone and the wall stands
+//   C4  three at once have a wall each
+//   C5  the Three Sisters bite as many men in one swing as she has heads up
+//   C6  a whole match of Corvane's: nobody in masonry, every chain has its engine
+//
+//   node tests/black-court-audit.mjs [castle] [flight|walls|anchor|match|sail]
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { G, STEP, CONFIG } from './lab/headless.mjs';
+import { damageInvader, damageSegment } from '../js/sim/combat.js';
+import { invaderSolidAt, layer1Walkable } from '../js/sim/movement.js';
+import { tryStation } from '../js/sim/defenders.js';
+import { worthClimbing } from '../js/sim/walkways.js';
+import { WIND, RELOAD, AIM } from '../js/sim/anchor.js';
+import { damageSiege } from '../js/sim/combat.js';
+import { spawnSiege } from '../js/sim/sieges.js';
+import { dist } from '../js/utils.js';
+import { FOLLOW, LOCKED, LANE, dragonsOf } from '../js/sim/nightflight.js';
+
+const DT = 1 / 60;
+const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'];
+const castle = process.argv[2], part = process.argv[3], does = (p) => !part || p === part;
+if (!castle) {
+  const all = await Promise.all(CASTLE_IDS.flatMap((c) => ['flight', 'walls', 'anchor', 'match', 'sail'].map((part) => new Promise((done) => {
+    const p = spawn(process.execPath, [fileURLToPath(import.meta.url), c, part]);
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { out += d; });
+    p.on('close', (code) => done({ out, code }));
+  }))));
+  for (const r of all) process.stdout.write(r.out);
+  const bad = all.some((r) => r.code);
+  console.log(bad ? 'BLACK COURT AUDIT FAILED' : 'ALL BLACK COURT CHECKS PASSED');
+  process.exit(bad ? 1 : 0);
+}
+const fails = [];
+const check = (id, ok, what) => { if (!ok) fails.push(`${id} ${castle}: ${what}`); };
+const alive = (u) => u && u.state !== 'death' && !u.remove && !u.dead;
+const field = (seed = 5, directorId = 'nerion') => {
+  const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId, seed, garrison: 'ready' });
+  g.director.update = () => {};
+  g.defenders.length = 0;
+  return g;
+};
+const run = (g, secs, until = () => false) => { for (let t = 0; t < secs; t += DT) { STEP.stepGameSeconds(g, DT); if (until(t)) return true; } return false; };
+const come = (g, type, at, more = {}) => Object.assign(g.spawnInvader(type, g.castle.approachRoads[0].id, 'assault'), { x: at.x, y: at.y, layer: 0, entered: true, ...more });
+const spots = (g) => g.castle.zones.flatMap((z) => (z.layer === 1 ? (z.guardPts || []).map((p) => ({ x: p.x, y: p.y })) : [])).filter((p) => layer1Walkable(g, p.x, p.y));
+const put = (g, p) => Object.assign(g.commander, { x: p.x, y: p.y, layer: 1, hp: g.commander.maxHp });
+let flights = 0, climbs = 0;
+const close = [];
+
+if (does('flight')) for (const p of spots(field()).filter((_, i, a) => i % Math.ceil(a.length / 5) === 0)) {
+  const g = field();
+  put(g, p);
+  const d = come(g, 'drowned_dragon', { x: 640, y: 40 });
+  check('N1', run(g, 20, () => g.flight.state === 'follow'), 'no flight starts');
+  const t0 = g.time;
+  check('N1', run(g, 8, () => g.flight.state === 'locked') && Math.abs(g.time - t0 - FOLLOW) < 0.1, `the lane stops after ${(g.time - t0).toFixed(2)}`);
+  const L = JSON.stringify(g.flight.lane), lane = g.flight.lane, t1 = g.time;
+  const side = (u) => Math.abs((u.x - lane.a.x) * lane.uy - (u.y - lane.a.y) * lane.ux), along = (u) => (u.x - lane.a.x) * lane.ux + (u.y - lane.a.y) * lane.uy;
+  check('N1', side(g.commander) < LANE && along(g.commander) > 0 && along(g.commander) < lane.len, 'the lane is not over the Commander');
+  // (yours all along it and beside it; one of theirs in it. They stand still: no turn of their own here)
+  const men = [];
+  for (const q of spots(g).slice(0, 24)) { g.gold = 999; put(g, q); if (tryStation(g, 'defender_longbowman')) men.push(Object.assign(g.defenders[g.defenders.length - 1], { x: q.x, y: q.y, layer: 1 })); } // (a recruit comes out of the Keep: put at his post)
+  put(g, spots(g).reduce((a, b) => (side(b) > side(a) ? b : a)));
+  const at = men.map((m) => [m.x, m.y]);
+  const foe = come(g, 'drowned_blade', { x: lane.a.x + lane.ux * lane.len / 2, y: lane.a.y + lane.uy * lane.len / 2 }, { layer: 1, onRampart: true, dmg: 0 });
+  const fx = foe.x, fy = foe.y, wet = new Set();
+  let early = false, moved = false;
+  const over = run(g, 25, () => {
+    if (g.flight.state === 'locked' && JSON.stringify(g.flight.lane) !== L) moved = true;
+    if (g.flight.state === 'dive' && g.time - t1 < LOCKED - 0.05) early = true;
+    men.forEach((m, i) => { if (alive(m)) { [m.x, m.y] = at[i]; m.fireCd = 9; m.reload = 9; } if (m.poisonT > 0) wet.add(m); });
+    if (alive(foe)) { foe.x = fx; foe.y = fy; }
+    d.hp = d.maxHp;
+    return g.flight.state === 'wait' && g.flight.nextAt > g.time;
+  });
+  run(g, 9, () => { d.hp = d.maxHp; men.forEach((m, i) => { if (alive(m)) [m.x, m.y] = at[i]; }); if (alive(foe)) { foe.x = fx; foe.y = fy; } return false; });
+  flights++;
+  check('N1', over && !early && !moved, `over ${over}, early ${early}, moved ${moved}`);
+  men.forEach((m, i) => {
+    const q = { x: at[i][0], y: at[i][1] }, inside = side(q) < LANE - 3 && along(q) > 12 && along(q) < lane.len - 12, outside = side(q) > LANE + 3 || along(q) < -40 || along(q) > lane.len + 40;
+    if (inside) check('N2', wet.has(m), `a man in the lane at ${q.x | 0},${q.y | 0} is not poisoned`);
+    if (inside) check('N2', alive(m), 'one flight killed a Longbowman');
+    if (outside) check('N2', !wet.has(m), `a man beside the lane at ${q.x | 0},${q.y | 0} is poisoned`);
+  });
+  check('N2', !alive(foe), `the Spite Blade in the lane lives (${foe.hp | 0})`);
+  // N3
+  let near = Infinity;
+  const all = spots(g);
+  run(g, 6, () => { if (g.flight.state === 'wait' && d._ring) for (const q of all) near = Math.min(near, Math.hypot(q.x - d.x, q.y - d.y)); return g.flight.state !== 'wait'; });
+  const reach = CONFIG.DEFENDERS.defender_longbowman.range;
+  if (near < reach) close.push(near | 0);
+}
+
+if (does('walls')) { // N4: over the yard, over a wall, over open ground
+  for (const p of [{ x: 640, y: 360 }, spots(field())[0], { x: 60, y: 60 }, { x: 1240, y: 300 }]) {
+    const g = field(), n = come(g, 'drowned_nerion', p);
+    run(g, 0.3);
+    Object.assign(n, p);
+    damageInvader(g, n, 1e6, 'defender_longbowman');
+    let him = null;
+    run(g, 2, () => (him = g.invaders.find((u) => u.type === 'drowned_prince')));
+    check('N4', him, 'no Prince after his dragon fell');
+    if (him) check('N4', him.layer === 1 ? layer1Walkable(g, him.x, him.y) : !invaderSolidAt(g, him.x, him.y), `the Prince stands in masonry at ${him.x | 0},${him.y | 0}`);
+    run(g, 6);
+    check('N4', him && (alive(him) && g.invaders.filter((u) => u.type === 'drowned_prince').length === 1), 'not one Prince');
+  }
+}
+
+if (does('walls')) { // N5
+  const segs = [...new Set(field().castle.dockSlots.map((s) => s.segmentId))];
+  for (const id of segs) for (const fallen of [false, true]) {
+    const g = field(), s = g.segmentById.get(id), slot = g.castle.dockSlots.find((q) => q.segmentId === id);
+    if (s.inner || s.kind !== 'wall' || !worthClimbing(g, slot)) continue;
+    Object.assign(g.commander, { x: g.castle.keep.x + g.castle.keep.w / 2, y: g.castle.keep.y + g.castle.keep.h + 20, layer: 0 });
+    const v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[s.approachDir];
+    const u = come(g, 'drowned_drake', { x: s.dockPoint.x - v[0] * 40, y: s.dockPoint.y - v[1] * 40 }, { segId: id });
+    const began = run(g, 8, () => u.scale && u.scale.k > 0.3);
+    check('N5', began, `no drake goes up ${id} (${u.dbg} at ${u.x | 0},${u.y | 0})`);
+    if (!began) continue;
+    if (fallen) { damageSegment(g, id, 1e6); run(g, 1); check('N5', !u.scale && !invaderSolidAt(g, u.x, u.y), `left on ${id} after it fell (${!!u.scale} ${u.dbg} ${u.state} ${u.x | 0},${u.y | 0} breached ${g.breached.has(id)})`); continue; }
+    const up = run(g, 6, () => !u.scale);
+    climbs++;
+    check('N5', up && u.layer === 1 && layer1Walkable(g, u.x, u.y), `not on ${id}: layer ${u.layer} at ${u.x | 0},${u.y | 0}`);
+  }
+}
+
+if (does('walls')) { // N6
+  for (const [hurt, dies] of [[0.45, true], [1, false]]) {
+    const g = field(), p = spots(g)[0];
+    put(g, p); g.gold = 999; tryStation(g, 'defender_shieldbearer');
+    const m = Object.assign(g.defenders[0], { x: p.x, y: p.y, layer: 1 });
+    run(g, 2);
+    m.hp = m.maxHp * hurt;
+    const h = come(g, 'drowned_headsman', { x: m.x + 18, y: m.y }, { layer: 1, onRampart: true, rampartRaidUntil: 1e9 });
+    put(g, spots(g).reduce((a, b) => (Math.hypot(b.x - m.x, b.y - m.y) > Math.hypot(a.x - m.x, a.y - m.y) ? b : a)));
+    let blows = 0, was = m.hp;
+    run(g, 6, () => { h.hp = h.maxHp; if (m.hp < was - 1 || !alive(m)) blows++; was = m.hp; return blows; });
+    check('N6', blows && alive(m) !== dies, `after one blow, hurt ${hurt}: alive ${alive(m)}, blows ${blows}, ${h.dbg} ${h.x | 0},${h.y | 0},${h.layer} at ${m.x | 0},${m.y | 0}`);
+  }
+}
+
+if (does('match')) for (const seed of [11]) { // N7
+  const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId: 'nerion', seed, garrison: 'ready' });
+  const born = new Map(), Z = g.castle.zones.filter((z) => (z.guardPts || []).length);
+  let k = 0, bad = 0;
+  for (let t = 0; t < 330 && g.phase === 'playing'; t += DT) {
+    for (const q of g.keeps) q.hp = q.maxHp;
+    g.keepHp = g.keepMaxHp;
+    if (k++ % 45 === 0 && g.gold > 90) { const z = Z[(k / 45 | 0) % Z.length], q = z.guardPts[k % z.guardPts.length]; Object.assign(g.commander, { x: q.x, y: q.y, layer: z.layer }); tryStation(g, ['defender_longbowman', 'defender_shieldbearer', 'defender_halberdier'][k % 3]); }
+    STEP.stepGameSeconds(g, DT);
+    for (const u of [...g.invaders]) {
+      if (!born.has(u.id)) born.set(u.id, g.time);
+      if (alive(u) && g.time - born.get(u.id) > 26) damageInvader(g, u, 1e6, 'defender_longbowman');
+      if (u.scale && u.scale.k > 1) bad++;
+    }
+    if (dragonsOf(g).length > 4) bad++;
+    if (!Number.isFinite(g.gold)) bad++;
+  }
+  check('N7', !bad, `${bad} faults in the match`);
+  check('N7', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}, ${g.invaders.filter(alive).map((u) => `${u.type}@${u.x | 0},${u.y | 0},${u.layer}`).slice(0, 5)}`);
+}
+if (does('match')) { const g = field(), d = come(g, 'drowned_dragon', { x: 640, y: 40 }); run(g, 1); d.routing = true; check('N7', run(g, 25, () => !g.invaders.includes(d)), 'a dragon that runs does not leave'); }
+
+if (does('anchor')) {
+  const cast = (g, n = 1) => { const S = []; for (const r of g.castle.approachRoads) { if (S.length < n) { const s = spawnSiege(g, 'anchor', r.id, { side: r.side }); if (s) S.push(s); } } return S; };
+  const bites = (g, s) => run(g, 90, () => s.chain);
+  const away = (g, s) => put(g, spots(g).reduce((a, b) => (dist(b.x, b.y, s.chain.x, s.chain.y) > dist(a.x, a.y, s.chain.x, s.chain.y) ? b : a)));
+  { // C1
+    const g = field(5, 'corvane'), [s] = cast(g);
+    put(g, spots(g)[0]);
+    let nearest = 1e9;
+    check('C1', run(g, 90, () => { if (s.state === 'attack') { const w = g.segmentById.get(s.segId).dockPoint; nearest = Math.min(nearest, dist(s.x, s.y, w.x, w.y)); } if (s.chain) away(g, s); return s.chain; }), `never bites: ${s.state} ${s.x | 0},${s.y | 0}`);
+    if (s.chain) {
+      const c = s.chain, first = s.segId, t0 = g.time;
+      check('C1', nearest > Math.min(...CONFIG.SIEGE.anchor.range) - 10, `stands ${nearest | 0} px from the wall`);
+      check('C1', layer1Walkable(g, c.x, c.y), `bites off the wall-walk ${c.x | 0},${c.y | 0}`);
+      check('C1', run(g, 40, () => { away(g, { chain: c }); return g.breached.has(first); }) && Math.abs(g.time - t0 - WIND) < 0.7, `down after ${(g.time - t0).toFixed(1)}, not ${WIND}`);
+      run(g, 0.5); // (a wall that falls holds the world for a moment)
+      check('C1', !g.chains.length, 'the chain outlives the wall');
+      if (run(g, 120, () => s.chain || s.state === 'parked') && s.chain) check('C1', s.segId !== first, 'the same wall again');
+      else check('C1', s.state === 'parked', `stands idle in ${s.state}`);
+    }
+  }
+  for (const who of ['commander', 'defender_shieldbearer', 'defender_longbowman', 'defender_crossbowman']) { // C2
+    const g = field(5, 'corvane'), [s] = cast(g);
+    put(g, spots(g)[0]);
+    if (!bites(g, s)) continue;
+    const c = s.chain, hp0 = c.hp;
+    // (the engine is not to be hurt here: this is about the chain)
+    const near = spots(g).reduce((a, b) => (dist(b.x, b.y, c.x, c.y) < dist(a.x, a.y, c.x, c.y) ? b : a));
+    if (who !== 'commander') { g.gold = 999; put(g, near); check('C2', tryStation(g, who), 'no post'); Object.assign(g.defenders[0], { x: near.x, y: near.y, layer: 1 }); away(g, s); } else put(g, { x: c.x, y: c.y });
+    const cut = run(g, WIND, () => { s.hp = s.maxHp; if (who === 'commander') { g.commander.x = c.x; g.commander.y = c.y; } else away(g, { chain: c }); return c.state === 'destroyed'; });
+    const hand = who === 'commander' || who === 'defender_shieldbearer';
+    check('C2', cut === hand, `${who} ${cut ? 'cuts it' : `leaves it at ${c.hp | 0} of ${hp0}`}`);
+    if (!hand) check('C2', c.hp === hp0, `${who} hurts the chain`);
+    if (cut && who === 'commander') {
+      const t0 = g.time;
+      put(g, spots(g).reduce((a, b) => (dist(b.x, b.y, c.x, c.y) > dist(a.x, a.y, c.x, c.y) ? b : a)));
+      check('C2', !g.chains.length && run(g, 30, () => { s.hp = s.maxHp; return s.chain; }) && Math.abs(g.time - t0 - RELOAD) < 1.2, `throws again after ${(g.time - t0).toFixed(1)}, not ${RELOAD}`);
+    }
+  }
+  { // C3
+    const g = field(5, 'corvane'), [s] = cast(g);
+    put(g, spots(g)[0]);
+    if (bites(g, s)) { const w = s.segId; damageSiege(g, s, 1e5, 'defender_crossbowman'); run(g, 0.5); check('C3', !g.chains.length && s.state === 'destroyed', 'the chain stays'); const hp = g.segmentHp[w]; run(g, 5); check('C3', Math.abs(g.segmentHp[w] - hp) < 1, 'the wall still suffers'); }
+  }
+  { // C4
+    const g = field(5, 'corvane'), S = cast(g, 3), had = new Map();
+    put(g, spots(g)[0]);
+    check('C4', S.length === 3, `only ${S.length} find a wall`);
+    let twice = 0;
+    run(g, 70, () => { for (const s of S) if (s.chain) had.set(s.id, 1); const w = S.filter((s) => s.segId && s.state !== 'parked').map((s) => s.segId); if (new Set(w).size < w.length) twice++; return had.size === S.length; });
+    check('C4', !twice && had.size === S.length, `${twice} steps with two on a wall, ${had.size} bite`);
+  }
+  for (const [share, heads] of [[1, 3], [0.6, 2], [0.3, 1]]) { // C5
+    const g = field(5, 'corvane'), p = spots(g).find((q) => [[-14, 0], [14, 0], [0, 12]].every(([a, b]) => layer1Walkable(g, q.x + a, q.y + b))) || spots(g)[0];
+    put(g, spots(g).reduce((a, b) => (dist(b.x, b.y, p.x, p.y) > dist(a.x, a.y, p.x, p.y) ? b : a)));
+    const men = [];
+    for (const [a, b] of [[-14, 0], [14, 0], [0, 12]]) { g.gold = 999; const c = { ...g.commander }; put(g, p); for (const q of spots(g)) { put(g, q); if (tryStation(g, 'defender_mason')) break; } Object.assign(g.commander, { x: c.x, y: c.y }); men.push(Object.assign(g.defenders[g.defenders.length - 1], { x: p.x + a, y: p.y + b, layer: 1, maxHp: 1e6, hp: 1e6 })); }
+    const at = men.map((m) => [m.x, m.y]), u = come(g, 'drowned_sisters', p, { layer: 1, onRampart: true, rampartRaidUntil: 1e9 });
+    let bitten = 0;
+    run(g, 8, () => {
+      u.hp = u.maxHp * share; u.x = p.x; u.y = p.y;
+      men.forEach((m, i) => { [m.x, m.y] = at[i]; });
+      if (u._bitten) bitten = Math.max(bitten, new Set(u._bitten).size);
+      return false;
+    });
+    check('C5', bitten === heads, `${heads} heads up, ${bitten} men bitten in a swing (${men.filter((m) => m.hp < 1e6).length} hurt), ${u.dbg}`);
+  }
+}
+
+if (does('sail')) { // C6
+  const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId: 'corvane', seed: 11, garrison: 'ready' });
+  const Z = g.castle.zones.filter((z) => (z.guardPts || []).length), born = new Map();
+  let k = 0, loose = 0, stone = 0, most = 0;
+  for (let t = 0; t < 330 && g.phase === 'playing'; t += DT) {
+    for (const q of g.keeps) q.hp = q.maxHp;
+    g.keepHp = g.keepMaxHp;
+    if (k++ % 45 === 0 && g.gold > 90) { const z = Z[(k / 45 | 0) % Z.length], q = z.guardPts[k % z.guardPts.length]; Object.assign(g.commander, { x: q.x, y: q.y, layer: z.layer }); tryStation(g, ['defender_longbowman', 'defender_shieldbearer', 'defender_halberdier', 'defender_mason'][(k / 45 | 0) % 4]); }
+    STEP.stepGameSeconds(g, DT);
+    for (const c of g.chains) if (!g.sieges.some((s) => s.chain === c && s.state === 'attack')) loose++;
+    most = Math.max(most, g.sieges.filter((s) => s.kind === 'anchor' && s.state !== 'destroyed').length);
+    for (const u of [...g.invaders]) {
+      if (!born.has(u.id)) born.set(u.id, g.time);
+      if (alive(u) && g.time - born.get(u.id) > 40) damageInvader(g, u, 1e6, 'defender_longbowman');
+      if ((u.type === 'drowned_sisters' || u.type === 'drowned_corvane') && alive(u) && u.entered && u.layer === 0 && !u.climbing && !u.crumb && invaderSolidAt(g, u.x, u.y)) stone++;
+    }
+  }
+  check('C6', !loose, `${loose} steps with a chain without its engine`);
+  check('C6', stone < 30, `${stone} steps with a big one in masonry`);
+  check('C6', most <= 3, `${most} anchors at once`);
+  check('C6', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}`);
+}
+
+for (const f of [...new Set(fails)].slice(0, 12)) console.log(`  FAIL ${f}`);
+console.log(`${castle} ${part || ''}: ${flights} flights, ${climbs} walls climbed, ${fails.length ? `${fails.length} FAILED` : 'ok'}${close.length ? ` (within ${Math.min(...close)} px of a post as they circle)` : ''}`);
+process.exit(fails.length ? 1 : 0);

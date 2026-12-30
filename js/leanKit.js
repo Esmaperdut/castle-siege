@@ -65,3 +65,10 @@ export function steed(ctx, k, { col, dark, hoof = '#3a2f2a', eye = A_INK, push =
   leg(-9, 1, col, false); leg(8, -1, col, true);
   return { bob: bob + f * 11, push: push * 0.5, rear };
 }
+
+/**
+ * How a pair of wings stands: `beat` is the angle of their beat, `held` that of the still wing they glide on, `glide`
+ * 0..1 how much of it. What comes back gives each joint its height, -1..1, `late` behind the shoulder. (It is the two
+ * heights that are blended: blending the angles, one of which grows with the clock, whirled the wings round.)
+ */
+export const wingBeat = (beat, held = 0, glide = 0) => (late = 0) => mix(Math.sin(beat - late), Math.sin(held - late), glide);

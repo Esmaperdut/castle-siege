@@ -5,7 +5,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT, shooter } from './woodcutArt.js';
 import { TOMB_UNIT_TYPES } from './tombMeta.js';
-import { mix, disc, gait, blow, arm, pole, along, crumble } from './leanKit.js';
+import { mix, disc, gait, blow, arm, pole, along, crumble, wingBeat } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aHatch, aLimb, aSlash } = WOODCUT_KIT;
 export const BONE = '#e9d8a6', BONE_D = '#bda670', LINEN = '#f5eeda', LINEN_D = '#cdbf9c', GOLD = '#f0b532', GOLD_L = '#ffe9a6', GOLD_D = '#b27a1f', VIOLET = '#6d50a4', VIOLET_L = '#b9a3e6', VIOLET_D = '#453070', LACQ = '#2c2834', LACQ_L = '#6c6580', SAND = '#dcbc7e', SAND_D = '#ab884b', SAND_L = '#f2dcaa', BRONZE = '#cf8f45';
@@ -133,8 +133,8 @@ function featherWing(ctx, x, y, up, tip, side, s) {
   aFill(ctx, o, near ? VIOLET : VIOLET_D, 1.7); for (const [r, c] of F.slice(1, 8)) seg(ctx, ...P(r - 1, c + 2), ...P(r - 2, c + 12), 1, A_INK, 'butt'); aFill(ctx, [...P(0, 7), ...P(12, 9), ...P(22, 9), ...P(34, 4), ...P(45, -6), ...P(34, -6), ...P(23, -4), ...P(12, -5), ...P(1, -6)], near ? GOLD : GOLD_D, 1.4); for (const r of [8, 16, 24, 32]) seg(ctx, ...P(r, r > 28 ? 3 : 6), ...P(r, -3.6), 1, A_INK, 'butt');
 }
 /** The bird round (0, 0), face to +X. o: { flap, lag, claws (0..1, reaching down), limp } */
-function birdBody(ctx, { flap = 0, lag = 0, claws = 0, limp = 0 }) {
-  const up = Math.sin(flap) * 0.75 + 0.15, tip = Math.sin(flap - 0.9) * 0.9; ctx.save(); ctx.translate(0, Math.sin(flap - 0.5) * 1.8); featherWing(ctx, 1, -3, up, tip, -1, 0.88);
+function birdBody(ctx, { flap = wingBeat(0), lag = 0, claws = 0, limp = 0 }) {
+  const up = flap() * 0.75 + 0.15, tip = flap(0.9) * 0.9; ctx.save(); ctx.translate(0, flap(0.5) * 1.8); featherWing(ctx, 1, -3, up, tip, -1, 0.88);
   aFill(ctx, [-8, -2, -20, -3 + lag, -30, -5 + lag * 1.6, -29, -1 + lag * 1.6, -31, 2 + lag * 1.8, -28, 4 + lag * 1.6, -28, 7 + lag * 1.6, -18, 5 + lag, -7, 4], VIOLET, 1.5); for (const e of [0, 3.6]) seg(ctx, -27, -0.6 + e + lag * 1.5, -12, 0 + e * 0.7, 1.1, A_INK, 'butt'); seg(ctx, -22.4, -3 + lag, -22, 5.4 + lag, 2, GOLD, 'butt');
   for (const e of [-3, 2]) { const X = e + claws * 6, Y = 10 + claws * 5; aLimb(ctx, e, 4, X, Y, 2.2, GOLD_D); for (const q of [-2.6, 0, 2.8]) seg(ctx, X, Y, X + q + claws * 1.4, Y + 4.4, 1.7, A_INK); disc(ctx, X, Y + 0.6, 1.6, GOLD, 1); }
   const b = [-12, 0, -8, -5.6, 2, -7, 10, -6.4, 12.6, -1, 8, 5.6, -3, 6.4]; aFill(ctx, b, GOLD, 1.7); aHatch(ctx, b, -3, 1.6, 0.4); flat(ctx, [0, 2.4, 11, -0.6, 7.4, 4.4, -1.6, 5.2], LINEN); for (const e of [0, 4, 8]) seg(ctx, e, 0.4, e - 1, 4, 0.9, A_INK, 'butt');
@@ -142,7 +142,7 @@ function birdBody(ctx, { flap = 0, lag = 0, claws = 0, limp = 0 }) {
 }
 /** Live drawing of a Soul Bird h px above its ground point; its shadow stays down there. */
 export function drawSoulBird(ctx, x, y, { h = 50, facing = 1, scale = 1, pitch = 0, time = 0, glide = 0, claws = 0 } = {}) {
-  const q = Math.max(0.55, 1 - h / 170), flap = mix(time * 4.6, 0.3 + Math.sin(time * 1.5) * 0.18, glide), sp = 0.8 + Math.cos(flap) * 0.2; ctx.save(); ctx.lineJoin = 'round'; ctx.save(); ctx.translate(x, y); ctx.scale(facing * scale * q, scale * q * 0.5);
+  const q = Math.max(0.55, 1 - h / 170), flap = wingBeat(time * 4.6, 0.3 + Math.sin(time * 1.5) * 0.18, glide), sp = 0.8 + flap(-Math.PI / 2) * 0.2; ctx.save(); ctx.lineJoin = 'round'; ctx.save(); ctx.translate(x, y); ctx.scale(facing * scale * q, scale * q * 0.5);
   flat(ctx, [22, 0, 12, -6, 10, -24 * sp, -6, -48 * sp, -20, -40 * sp, -22, -20 * sp, -14, -8, -30, -6, -30, 6, -14, 8, -22, 20 * sp, -20, 40 * sp, -6, 48 * sp, 10, 24 * sp, 12, 6], `rgba(23, 17, 10, ${(0.36 * q).toFixed(2)})`); ctx.restore();
   ctx.translate(x, y - h); ctx.scale(facing * scale, scale); ctx.rotate(pitch); birdBody(ctx, { flap, lag: Math.sin(time * 3), claws }); ctx.restore();
 }
@@ -151,7 +151,7 @@ export function soul(ctx, x, y, k, time) { if (k <= 0) return; const w = Math.si
 // It has the face of whoever died last. It is looking for the next one.
 function soulbird(ctx, k) {
   const { isAtk, phase, isWalk, time, seed } = k, d = k.state === 'death' ? phase : 0, f = easeInCubic(cl(d / 0.6)), dive = isAtk ? (phase < 0.3 ? -0.2 * easeOutCubic(phase / 0.3) : phase < 0.5 ? mix(-0.2, 1, easeInCubic((phase - 0.3) / 0.2)) : 1 - easeOutCubic((phase - 0.5) / 0.5)) : 0, Y = mix(-44 + Math.sin(time * 1.9 + seed) * 1.8 + dive * 22, -8, f);
-  ctx.save(); ctx.translate(Math.max(0, dive) * 7, Y); ctx.rotate(d ? 0.42 * Math.sin(cl(d / 0.6) * Math.PI) : Math.max(0, dive) * 0.14); birdBody(ctx, { flap: d ? mix(1.5, -0.3, f) : isAtk ? mix(phase * TAU, 1.5, ease(phase, 0.3)) : (isWalk ? phase * TAU : time * 4.2) + seed, claws: Math.max(0, dive), lag: Math.sin(time * 3 + seed), limp: f }); ctx.restore();
+  ctx.save(); ctx.translate(Math.max(0, dive) * 7, Y); ctx.rotate(d ? 0.42 * Math.sin(cl(d / 0.6) * Math.PI) : Math.max(0, dive) * 0.14); birdBody(ctx, { flap: wingBeat(d ? mix(1.5, -0.3, f) : isAtk ? mix(phase * TAU, 1.5, ease(phase, 0.3)) : (isWalk ? phase * TAU : time * 4.2) + seed), claws: Math.max(0, dive), lag: Math.sin(time * 3 + seed), limp: f }); ctx.restore();
 }
 
 // ------------------------------------------------------------------ COLOSSUS

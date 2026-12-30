@@ -23,6 +23,8 @@ import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { LILY_UNIT_TYPES } from './lilyMeta.js';
 import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
 import { TOMB_UNIT_TYPES } from './tombMeta.js';
+import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
+import { drawLane, drawLaneCount } from './nightView.js';
 import { SIEGE, TOWER_CREW } from './config.js';
 import { drawLilyBlessing } from './lilyArt.js';
 import { bomb, keg } from './dwarfArt.js';
@@ -38,6 +40,9 @@ import { dustAt } from './sim/collapse.js';
 import { drawWake, wakeThings } from './tallowArt.js';
 import { drawRent, drawTombGround, tombThings, load } from './tombView.js';
 import { TURN } from './sim/hourglass.js';
+import { headsOf } from './sim/invaders.js';
+import { anchorThings, anchorPose } from './anchorView.js';
+import { standsOff } from './sim/state.js';
 import { isHost, artOf } from './garrisons.js';
 import { ARROW_ARC, siegeStrikePoint } from './sim/combat.js';
 
@@ -210,6 +215,16 @@ function drawUnitEntity(ctx, g, u, t) {
     try { drawUnitBody(ctx, g, u, t); } finally { ctx.restore(); }
     return;
   }
+  if (u.scale) { // a drake on its way up the wall: nose to the top
+    const { dir } = u.scale;
+    ctx.save();
+    ctx.translate(u.x, u.y - 6);
+    ctx.rotate(u.facing * (dir === 'up' ? -1.2 : dir === 'down' ? 0.8 : -0.6));
+    ctx.translate(-u.x, 10 - u.y);
+    drawUnitBody(ctx, g, u, t);
+    ctx.restore();
+    return;
+  }
   drawUnitBody(ctx, g, u, t);
 }
 
@@ -258,10 +273,10 @@ function drawUnitBody(ctx, g, u, t) {
     ctx.restore();
   }
 
-  const orkMeta = ORK_UNIT_TYPES[artOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type] || TOMB_UNIT_TYPES[u.type] || (isHost(u.type) && UNIT_TYPES[u.type]) || undefined; // horde units carry their own bar sizes
+  const orkMeta = ORK_UNIT_TYPES[artOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type] || TOMB_UNIT_TYPES[u.type] || DROWNED_UNIT_TYPES[u.type] || (isHost(u.type) && UNIT_TYPES[u.type]) || undefined; // horde units carry their own bar sizes
   if (u.ward > 0 && u.state !== 'death') drawLilyBlessing(ctx, u.x, u.y, t + u.id, bodyRadius(u) / 9);
   if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
-  else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.woken && u.type === 'tomb_mummy' ? 'tomb_mummy_woken' : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
+  else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.woken && u.type === 'tomb_mummy' ? 'tomb_mummy_woken' : u.type === 'drowned_sisters' && u.state !== 'death' && headsOf(u) < 3 ? `drowned_sisters_${headsOf(u)}` : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
     state: u.animState || u.state, // walk/idle pose from how it actually moves
     phase: u.phase,
     aim: aimOf(g, u),
@@ -297,7 +312,7 @@ function drawUnitBody(ctx, g, u, t) {
   }
   if (u.poisonT > 0) {
     ctx.save();
-    ctx.strokeStyle = `rgba(150, 225, 90, ${(0.45 + 0.25 * Math.sin(t * 8)).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(${g.faction === 'drowned' ? '190, 130, 240' : '150, 225, 90'}, ${(0.45 + 0.25 * Math.sin(t * 8)).toFixed(2)})`;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.ellipse(u.x, u.y + 1, 9, 4.6, 0, 0, Math.PI * 2);
@@ -503,6 +518,8 @@ function drawSiegeEntity(ctx, g, s, t) {
     const k = s.state === 'attack' ? s.atkT / SIEGE.cannon.shot : 1;
     if (s.state !== 'destroyed') opts.state = s.state === 'approach' && s.carrierIds.length ? 'move' : k < 1 ? 'fire' : 'idle';
     opts.phase = Math.min(1, k);
+  } else if (s.kind === 'anchor') {
+    if (s.state !== 'destroyed') Object.assign(opts, anchorPose(s, g.time));
   } else if (s.kind === 'hourglass') {
     const turn = s.turnT > 0 ? 1 - s.turnT / TURN : 0;
     if (s.state !== 'destroyed') opts.state = s.state === 'approach' ? 'move' : 'idle';
@@ -521,7 +538,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
   // towers stand tall (deck, poles, a raised bridge): keep their bar and squad above all that
-  const barY = s.y - (s.kind === 'tower' ? 62 : s.kind === 'hourglass' ? 58 : s.kind === 'ram' ? 38 : 34) * ENGINE_SIZE[s.kind];
+  const barY = s.y - (s.kind === 'tower' ? 62 : s.kind === 'hourglass' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
   if (pct < 0.999) drawBar(ctx, s.x, barY, 30, 4, pct, hpColor(pct), 0.95);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
@@ -536,7 +553,7 @@ function drawSiegeEntity(ctx, g, s, t) {
     ctx.save();
     for (let i = 0; i < total; i++) {
       const isQueued = i < queue.length;
-      const isKnight = isQueued && (queue[i] === 'invader_knight' || queue[i] === 'ork_black' || queue[i] === 'undead_wraith' || queue[i] === 'lily_knight' || queue[i] === 'dwarf_hammer' || queue[i] === 'tomb_lidbearer');
+      const isKnight = isQueued && (queue[i] === 'invader_knight' || queue[i] === 'ork_black' || queue[i] === 'undead_wraith' || queue[i] === 'lily_knight' || queue[i] === 'dwarf_hammer' || queue[i] === 'tomb_lidbearer' || queue[i] === 'drowned_headsman');
       const isGob = isQueued && queue[i] === 'ork_night_goblin';
       const isBone = isQueued && (s.faction === 'undead' || s.faction === 'tomb');
       ctx.fillStyle = isQueued ? (isKnight ? '#f0ca72' : isGob ? '#9bc24a' : isBone ? '#d8d2b8' : '#e05848') : '#fb923c';
@@ -1218,6 +1235,7 @@ export function renderWorld(ctx, g, uiState = null) {
   }
   drawPuddles(ctx, g, t);
   drawTombGround(ctx, g, t);
+  drawLane(ctx, g, t);
   for (const p of g.posts) {
     const occupied = g.defenders.some((d) => d.id === p.ownerId && d.state !== 'death');
     ctx.save();
@@ -1322,15 +1340,17 @@ export function renderWorld(ctx, g, uiState = null) {
   for (const e of upper) all.push(e);
   wakeThings(g, all);
   tombThings(g, all);
+  anchorThings(g, all, (c2, x, y, pct) => drawBar(c2, x, y, 26, 4, pct, hpColor(pct), 0.95));
   all.sort(byRenderY);
   for (const e of all) {
     if (e.paint) e.paint(ctx, t);
-    else if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower' || e.kind === 'cannon' || e.kind === 'hourglass') drawSiegeEntity(ctx, g, e, t);
+    else if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower' || standsOff(e.kind)) drawSiegeEntity(ctx, g, e, t);
     else drawUnitEntity(ctx, g, e, t);
   }
   // those in the air pass over everything
   air.sort(byRenderY);
   for (const e of air) drawUnitEntity(ctx, g, e, t);
+  drawLaneCount(ctx, g);
   drawTowerBadges(ctx, g);
   for (const zh of zoneHighlights) {
     drawZoneBanner(ctx, zh.zone, zh.label, zh.stroke, zh.alpha);

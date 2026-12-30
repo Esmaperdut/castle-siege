@@ -17,6 +17,7 @@ import { initUndeadRules } from './sim/undead.js';
 import { initLilyRules } from './sim/lily.js';
 import { initDwarfRules } from './sim/dwarfs.js';
 import { initTombRules } from './sim/tomb.js';
+import { initNightRules } from './sim/nightflight.js';
 
 /** Change a battle rule mid-siege (pause menu). */
 export function setBattleRule(g, key, value) {
@@ -34,6 +35,7 @@ export function createGame(opts) {
   initLilyRules(g); // peasants who run when their crowd breaks
   initDwarfRules(g); // kegs that go off, and the king's book
   initTombRules(g); // the fallen who wait to be woken, and the tomb under the Keep
+  initNightRules(g); // the Black Court's dragons
   // "battle-ready" start: the castle's opening garrison is already on the walls
   if (opts && opts.garrison === 'ready' && g.castle.garrison) placeGarrison(g);
   return g;

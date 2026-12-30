@@ -1,0 +1,236 @@
+// js/drownedDirectors.js
+// The Black Court's warlords, plugged into the shared Siege Director like all the others.
+//
+//   PRINCE NERION - "The Night Flight"
+//     Everything he does turns on where your Commander stands. His dragons fly at him, so the player leads them
+//     (js/sim/nightflight.js); his drakes run up the wall farthest from him. In the last assault he flies too, and
+//     once his dragon is shot down he comes for the crown on foot.
+//
+//   ADMIRAL CORVANE - "Anchors Away"
+//     Great Anchors (js/sim/anchor.js) wind walls down on several sides at once: the Commander and the swordsmen cut
+//     the chains, bows break the engines. By the gap of a wall they do pull down, the Three Sisters walk in.
+import { WORLD_W, WORLD_H } from './castles.js';
+import { bark, toast, sfx } from './sim/state.js';
+import { emitPopup } from './particles.js';
+import { clamp, dist } from './utils.js';
+import { realSeconds } from './config.js';
+import { court as sharedCourt, SIDE, alive } from './court.js';
+import { AGAIN, dragonsOf } from './sim/nightflight.js';
+import { worthClimbing } from './sim/walkways.js';
+import { engineEntry } from './sim/freeRoads.js';
+
+const court = (director, g, rand, host, lines) => sharedCourt(director, g, rand, host, lines, ['drowned_spiner']);
+const weak = (director, intel) => director.rankedSides('weakest', intel || director.analyzeSides()).map((r) => r.side);
+const VIOLET = '#d9b0ff';
+const MOST = 3; // dragons at a time, Nerion's own apart
+
+function nerionPersona(director, g, rand) {
+  const c = court(director, g, rand, 1.6, {
+    open: [
+      'What a sweet little castle. And somebody in it has a CROWN.',
+      'They threw me out for cruelty. I should like to show you what they meant.',
+    ],
+    flight: ['There. The one with the crown. Follow him.', 'Up, my darlings. He runs so prettily.', 'Look up, little king.'],
+    drakes: ['He is over there. So go up over HERE.', 'That wall is empty. How careless of him.'],
+    shot: ['You SHOT her? She was four hundred years old!', 'I had that one from an egg.'],
+    engine: ['It was only wood. The next one is only wood too.'],
+    breach: ['A door. How thoughtful.', 'In, all of you. Alive, if it is no trouble.'],
+    cmd: ['Down already? Get him up. I was not finished.', 'Do not touch the crown. It is mine.'],
+    chatter: [
+      'My cousins still write to me. Mostly they ask me to stop.',
+      'You keep looking up. Good. Keep doing that.',
+      'I am told I have no heart. I have several. They are in a drawer.',
+      'I would trade this whole fleet for that hat.',
+      'Stay on the wall a moment longer. It is such a nice straight wall.',
+    ],
+    late: ['It will be light soon. I detest that.'],
+    himself: ['Enough. I shall fetch it myself.'],
+    fallen: ['You have made me WALK.', 'My boots. In THIS.'],
+  });
+  g.events.on('invaderDeath', ({ inv }) => { if (inv.type === 'drowned_dragon') c.say('shot', { force: true, mood: 'grumble' }); });
+  g.events.on('unhorsed', ({ u }) => {
+    c.say('fallen', { force: true, mood: 'rage', dur: 5 });
+    emitPopup(g.fx, clamp(u.x, 60, WORLD_W - 60), clamp(u.y - 50, 40, WORLD_H - 40), 'PRINCE NERION', '#ecd6ff', 14, { priority: true });
+    toast(g, 'THE PRINCE IS ON FOOT', 'He is coming for your Commander', VIOLET);
+  });
+  let flew = null;
+
+  /** The stretch of wall farthest from the Commander that a drake can run up, and those beside it on the same side. */
+  function farWalls() {
+    const k = g.commander, all = [];
+    for (const s of g.castle.dockSlots) {
+      const seg = g.segmentById.get(s.segmentId);
+      if (!seg || seg.inner || seg.kind !== 'wall' || g.breached.has(seg.id) || all.some((w) => w.seg === seg) || !worthClimbing(g, s)) continue;
+      all.push({ seg, far: dist(k.x, k.y, s.rampartPt.x, s.rampartPt.y) });
+    }
+    if (!all.length) return null;
+    const { seg: first } = all.reduce((a, b) => (b.far > a.far ? b : a));
+    return all.map((w) => w.seg).filter((s) => s.side === first.side && dist(s.dockPoint.x, s.dockPoint.y, first.dockPoint.x, first.dockPoint.y) < 170);
+  }
+  function drakes(n, delay = 0) {
+    director.at(delay, () => {
+      const walls = farWalls();
+      if (!walls) return;
+      const [{ side, dockPoint: pt }] = walls, { road } = engineEntry(g, director.pickRoad(side), [{ side, pt }]);
+      let i = 0;
+      director.scheduleWave({ side, road: road.id, type: 'drowned_drake', role: 'assault', count: n, gap: 0.5, with: (u) => { u.segId = walls[i++ % walls.length].id; } });
+      c.say('drakes', { mood: 'glee' });
+      if (n > 1) toast(g, 'DRAKES', `They are running for your ${SIDE[side]} wall`, VIOLET);
+    });
+  }
+
+  return {
+    surges: [
+      { id: 'nerion_1', name: 'The First Flight', at: 36, tier: 1 },
+      { id: 'nerion_2', name: 'Sport', at: 88, tier: 2 },
+      { id: 'nerion_3', name: 'The Hunt', at: 140, tier: 3 },
+      { id: 'nerion_4', name: 'For the Crown', at: 190, tier: 4 },
+    ],
+    /** How long till they fly again, and how many. */
+    meter() {
+      const F = g.flight, n = dragonsOf(g).length;
+      if (!n) return { label: 'NO DRAGONS', pct: 0, hot: false };
+      const many = n > 1 ? `${n} DRAGONS` : 'DRAGON';
+      if (F.state === 'follow') return { label: `${many} · THEY FOLLOW HIM`, pct: 1, hot: true };
+      if (F.state !== 'wait') return { label: `${many} · THEY DIVE`, pct: 1, hot: true };
+      const left = Math.max(0, F.nextAt - g.time);
+      return { label: `${many} · ${Math.ceil(realSeconds(left))}s`, pct: 1 - left / AGAIN, hot: false };
+    },
+    open() { c.say('open', { force: true, dur: 5 }); },
+    update(dt) {
+      const s = g.flight.state;
+      if (s === 'follow' && flew !== s) c.say('flight', { force: true, mood: 'glee' });
+      flew = s;
+      c.tick(dt, 20, () => {});
+    },
+    trickle(t, intel, group) {
+      const [w0, w1 = w0] = weak(director, intel), side = rand() < 0.6 ? w0 : w1;
+      const n = c.send(side, [['drowned_blade', 62], ['drowned_spiner', 20], ['drowned_dancer', t > 60 ? 14 : 0], ['drowned_headsman', t > 100 ? 14 : 0]], Math.max(1, Math.round(group * (t < 70 ? 0.72 : t < 130 ? 1 : 1.2))));
+      if (t > 60 && rand() < 0.16 && alive(g, 'drowned_drake') < 3) drakes(1);
+      if (t > 28 && rand() < 0.30 * g.diff.siegeMul) director.scheduleWave({ side, type: rand() < 0.75 ? 'ladder' : 'ram', count: 1 }, 1 + rand() * 1.8);
+      return n;
+    },
+    resolveSurge(surge, intel) {
+      const [s0, s1 = s0, s2 = s1] = weak(director, intel);
+      const waves = c.waves({
+        1: [[s0, 'drowned_dragon', 1], [s0, 'drowned_blade', 5, 0.45], [s0, 'ladder', 1], [s0, 'drowned_spiner', 2, 0.8], [s1, 'drowned_blade', 3, 0.5], [s1, 'ladder', 1]],
+        2: [[s1, 'drowned_dragon', 1], [s0, 'ram', 1], [s0, 'drowned_blade', 8, 0.35], [s0, 'drowned_dancer', 3, 0.6], [s0, 'drowned_spiner', 4, 0.6], [s1, 'ladder', 1], [s1, 'drowned_blade', 6, 0.35]],
+        3: [[s0, 'drowned_dragon', 2, 1.2], [s0, 'tower', 1], [s0, 'ram', 1], [s0, 'drowned_blade', 13, 0.28], [s0, 'drowned_headsman', 5, 0.7], [s0, 'drowned_spiner', 5, 0.6], [s1, 'ladder', 1], [s1, 'drowned_blade', 10, 0.3], [s1, 'drowned_dancer', 5, 0.5], [s2, 'ladder', 1], [s2, 'drowned_blade', 6, 0.4]],
+        4: [[s0, 'drowned_nerion', 1], [s0, 'drowned_dragon', 2, 1.2], [s0, 'tower', 1], [s0, 'ram', 1], [s0, 'drowned_blade', 16, 0.24], [s0, 'drowned_headsman', 7, 0.6], [s0, 'drowned_spiner', 6, 0.5], [s1, 'ladder', 1], [s1, 'ram', 1], [s1, 'drowned_blade', 13, 0.26], [s1, 'drowned_dancer', 7, 0.4], [s2, 'ladder', 1], [s2, 'drowned_blade', 8, 0.35], [s2, 'drowned_headsman', 3, 0.7]],
+      }[surge.tier]);
+      const more = waves.find((w) => w.type === 'drowned_dragon');
+      if (more) more.count = Math.max(0, Math.min(more.count, MOST - dragonsOf(g).length));
+      c.set(surge, waves);
+    },
+    beforeLaunch(surge) {
+      if (surge.tier > 1) drakes([0, 0, 2, 4, 5][surge.tier], 5);
+      if (surge.tier === 4) { sfx(g, 'takeWing', 'drowned_dragon'); director.at(6, () => c.say('himself', { force: true, mood: 'rage', dur: 5 })); }
+      bark(g, [
+        'Just the one dragon to begin with. One does not serve everything at once.',
+        'He knows they follow him. That is what makes it SPORT.',
+        'Two this time. And somebody go and see to the far wall.',
+        'All of them. All of you. And ME.',
+      ][surge.tier - 1], { force: true, dur: 5, mood: surge.tier === 4 ? 'rage' : 'normal' });
+    },
+    rollTowerSquad: () => c.squad('drowned_headsman', 'drowned_blade'),
+  };
+}
+
+function corvanePersona(director, g, rand) {
+  const c = court(director, g, rand, 1.5, {
+    open: [
+      'Land. I had forgotten how badly it is kept.',
+      'Sixty years at sea, and THIS is what you have been building. Bring up the anchors.',
+    ],
+    bites: ['She bites! Wind her in, slowly. I like to watch.', 'Fast in the stones. Heave!', 'A good holding wall. Pity about the wall.'],
+    cut: ['Who cut that? That chain was older than your castle!', 'Another chain. We have a mile of it.', 'Splice it. Load again. I have time.'],
+    down: ['Man overboard. Wall overboard.', 'There. Now it is a harbour.'],
+    sisters: ['Ladies. After you.', 'Let the Sisters in. Mind which one you feed first.'],
+    lost: ['My ANCHOR! Do you know what that weighs?', 'Broken. Bring up the spare.'],
+    engine: ['Timber. I have ships full of it.'],
+    breach: ['She is holed below the line.'],
+    cmd: ['Your captain is down. A captain ought to float.'],
+    chatter: [
+      'The floor does not move. How do you people sleep?',
+      'I had a cabin boy who asked for mercy once. ONCE.',
+      'You could sail this keep, with a few holes in it.',
+      'I am told there are trees. I do not hold with trees.',
+      'Everything comes up in the end, if you wind for long enough.',
+    ],
+    late: ['Tide is turning. Everything you have, on the chains.'],
+    himself: ['Lower the boat. I am going ashore.'],
+  });
+  const anchors = () => g.sieges.filter((s) => s.kind === 'anchor' && s.state !== 'destroyed' && s.state !== 'parked' && !s.remove);
+  const sideOf = (id) => SIDE[(g.segmentById.get(id) || {}).side] || '';
+  let told = false, tier = 1, coming = 0;
+  g.events.on('anchorBites', ({ seg }) => {
+    c.say('bites', { mood: 'glee' });
+    toast(g, `ANCHOR IN YOUR ${SIDE[seg.side].toUpperCase()} WALL`, told ? 'Cut the chain, or shoot the engine' : 'Cut the chain by hand, up there. Bows can break the engine', VIOLET);
+    told = true;
+  });
+  g.events.on('chainCut', () => c.say('cut', { mood: 'grumble' }));
+  g.events.on('engineDestroyed', ({ s }) => { if (s.kind === 'anchor') c.say('lost', { force: true, mood: 'rage' }); });
+  // a wall pulled down: she comes in by that gap. One of her at a time, two in the last assault
+  g.events.on('anchorPulled', ({ seg }) => {
+    c.say('down', { force: true, mood: 'glee' });
+    if (alive(g, 'drowned_sisters') + coming >= (tier > 3 ? 2 : 1)) return;
+    coming++;
+    director.scheduleWave({ side: seg.side, type: 'drowned_sisters', role: 'assault', count: 1, with: (u) => { coming--; u.segId = seg.id; } }, 2);
+    director.at(3, () => { c.say('sisters', { force: true, mood: 'glee' }); toast(g, 'THE THREE SISTERS ARE COMING', `Through the gap in your ${SIDE[seg.side]} wall`, VIOLET); });
+  });
+  /** As many more anchors as make `n` of them, a side each. */
+  const weigh = (sides, n) => { for (let i = anchors().length; i < n; i++) director.scheduleWave({ side: sides[i % sides.length], type: 'anchor', count: 1 }, i * 2); };
+
+  return {
+    surges: [
+      { id: 'corvane_1', name: 'Heave', at: 36, tier: 1 },
+      { id: 'corvane_2', name: 'Both Anchors', at: 88, tier: 2 },
+      { id: 'corvane_3', name: 'The Capstan Turns', at: 140, tier: 3 },
+      { id: 'corvane_4', name: 'All Hands Ashore', at: 190, tier: 4 },
+    ],
+    /** The wall nearest to coming down, or how many anchors are left. */
+    meter() {
+      const all = anchors(), at = all.filter((s) => s.chain);
+      if (!all.length) return { label: 'NO ANCHORS', pct: 0, hot: false };
+      const n = all.length > 1 ? `${all.length} ANCHORS` : 'ANCHOR';
+      if (!at.length) {
+        const s = all.reduce((a, b) => ((b.load || 0) > (a.load || 0) ? b : a)), here = s.state === 'attack';
+        return { label: `${n} ${here ? '· LOADING' : 'COMING'}`, pct: here ? s.load : 0, hot: false };
+      }
+      const left = (s) => g.segmentHp[s.segId] / g.segmentById.get(s.segId).maxHp, s = at.reduce((a, b) => (left(b) < left(a) ? b : a));
+      return { label: `${at.length > 1 ? `${at.length} WALLS` : 'WINDING'} · ${sideOf(s.segId).toUpperCase()}${at.length > 1 ? ' FIRST' : ' WALL'}`, pct: 1 - left(s), hot: true };
+    },
+    open() { c.say('open', { force: true, dur: 5 }); },
+    update(dt) { c.tick(dt, 20, () => {}); },
+    trickle(t, intel, group) {
+      const [w0, w1 = w0] = weak(director, intel), side = rand() < 0.6 ? w0 : w1;
+      const n = c.send(side, [['drowned_blade', 62], ['drowned_spiner', 20], ['drowned_dancer', t > 60 ? 12 : 0], ['drowned_headsman', t > 90 ? 14 : 0]], Math.max(1, Math.round(group * (t < 70 ? 0.75 : t < 130 ? 1.05 : 1.25))));
+      if (t > 28 && rand() < 0.26 * g.diff.siegeMul) director.scheduleWave({ side, type: 'ladder', count: 1 }, 1 + rand() * 1.8);
+      return n;
+    },
+    resolveSurge(surge, intel) {
+      const [s0, s1 = s0, s2 = s1] = weak(director, intel);
+      c.set(surge, c.waves({
+        1: [[s0, 'drowned_blade', 5, 0.45], [s0, 'ladder', 1], [s0, 'drowned_spiner', 2, 0.8], [s1, 'drowned_blade', 3, 0.5]],
+        2: [[s0, 'drowned_blade', 7, 0.35], [s0, 'drowned_headsman', 2, 0.8], [s0, 'drowned_spiner', 4, 0.6], [s1, 'ladder', 1], [s1, 'drowned_blade', 6, 0.35]],
+        3: [[s0, 'tower', 1], [s0, 'drowned_blade', 14, 0.28], [s0, 'drowned_headsman', 6, 0.7], [s0, 'drowned_spiner', 5, 0.6], [s1, 'ladder', 1], [s1, 'drowned_blade', 12, 0.28], [s1, 'drowned_dancer', 5, 0.5], [s2, 'ladder', 1], [s2, 'drowned_blade', 7, 0.4]],
+        4: [[s0, 'drowned_corvane', 1], [s0, 'tower', 1], [s0, 'drowned_blade', 18, 0.24], [s0, 'drowned_headsman', 8, 0.6], [s0, 'drowned_spiner', 6, 0.5], [s1, 'ladder', 1], [s1, 'drowned_blade', 15, 0.26], [s1, 'drowned_dancer', 7, 0.45], [s2, 'ladder', 1], [s2, 'drowned_blade', 10, 0.32], [s2, 'drowned_headsman', 3, 0.7]],
+      }[surge.tier]));
+      surge.anchorSides = [s0, s1, s2];
+    },
+    beforeLaunch(surge) {
+      tier = surge.tier;
+      weigh(surge.anchorSides, [0, 1, 2, 2, 3][tier]);
+      if (tier === 4) director.at(6, () => c.say('himself', { force: true, mood: 'rage', dur: 5 }));
+      bark(g, [
+        'One anchor, to see how your walls hold. Handsomely now.',
+        'Two sides, two anchors. He has only the one pair of legs.',
+        'Keep them winding. And the tower. And the headsmen, they get bored.',
+        'All three, and all hands. I want this castle at the BOTTOM.',
+      ][tier - 1], { force: true, dur: 5, mood: tier === 4 ? 'rage' : 'normal' });
+    },
+    rollTowerSquad: () => c.squad('drowned_headsman', 'drowned_blade'),
+  };
+}
+
+export const DROWNED_PERSONAS = { nerion: nerionPersona, corvane: corvanePersona };

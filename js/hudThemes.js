@@ -436,4 +436,5 @@ export const WARLORD_FACE = {
   valmont: 'lily_tourney', ysolde: 'lily_maiden', perrin: 'lily_pegasus',
   hargrim: 'dwarf_king', brunna: 'dwarf_gunner', skarn: 'dwarf_berserker',
   tiaret: 'tomb_queen', nebamun: 'tomb_keeper', senu: 'tomb_architect',
+  nerion: 'drowned_prince', corvane: 'drowned_corvane',
 };

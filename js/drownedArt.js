@@ -4,7 +4,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
-import { mix, disc, gait, blow, arm, pole, along, taper } from './leanKit.js';
+import { mix, disc, gait, blow, arm, pole, along, taper, wingBeat } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aHatch, aLimb, aSlash, inkCurve, hBoots } = WOODCUT_KIT;
 export const IRON = '#37323f', IRON_L = '#6d6580', IRON_D = '#211d28', WINE = '#8440a8', WINE_L = '#b57bd4', WINE_D = '#55266f', STEEL = '#d3d8e0', STEEL_D = '#8f96a5', BLOOD = '#d8323c', BONE = '#ece4dc', BONE_D = '#b5aaa8', SKIN = '#ddd3dd', HAIR = '#f4f0f4', WOOD = '#2f2932';
@@ -17,7 +17,7 @@ const ease = (phase, a = 0.14) => Math.min(1, phase / a, (1 - phase) / a);
 /** The badge: a four-pointed star with a long lower point, like a dagger. */
 export function badge(ctx, x, y, r, c = STEEL) { aFill(ctx, [0, -1, 0.26, -0.26, 0.9, 0, 0.26, 0.26, 0, 1.5, -0.26, 0.26, -0.9, 0, -0.26, -0.26].map((v, i) => (i % 2 ? y : x) + v * r), c, 0.9); }
 /** Shoulder plate that ends in a spike, up and back. */
-function spike(ctx, x, y, s = 1, c = IRON) { aFill(ctx, [3, 2.2, 2.8, -1.8, -0.6, -3.6, -6.6, -8.4, -4.2, -2, -4, 2].map((v, i) => (i % 2 ? y : x) + v * s), c, 1.4); seg(ctx, x - 3.4 * s, y - 3 * s, x + 2.4 * s, y - 0.6 * s, 1.2, STEEL_D, 'butt'); }
+export function spike(ctx, x, y, s = 1, c = IRON) { aFill(ctx, [3, 2.2, 2.8, -1.8, -0.6, -3.6, -6.6, -8.4, -4.2, -2, -4, 2].map((v, i) => (i % 2 ? y : x) + v * s), c, 1.4); seg(ctx, x - 3.4 * s, y - 3 * s, x + 2.4 * s, y - 0.6 * s, 1.2, STEEL_D, 'butt'); }
 /** Closed black helmet, swept back into one long blade; two pale slits of face. crest: colour of the blade's plume. */
 function helmed(ctx, x, y, { s = 0.94, plume = WINE, lag = 0 } = {}) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
@@ -27,22 +27,22 @@ function helmed(ctx, x, y, { s = 0.94, plume = WINE, lag = 0 } = {}) {
   aFill(ctx, [0, 1.6, -2.4, 2.2, -10.4, -4.6, -2.4, -1.8], STEEL_D, 1.1); ctx.restore(); // a blade where the long ear is
 }
 /** Long bare face with the long ear over the hair. hair(): drawn first, behind. */
-function face(ctx, x, y, hat, back) { ctx.save(); ctx.translate(x, y); if (back) back(); aFill(ctx, [-3.8, -2, -2.4, -5, 3.2, -5, 4.6, -1, 6, 1, 4.8, 1.8, 4, 4, 2.4, 6.4, -1.4, 4.6, -3.8, 2], SKIN, 1.3); aFill(ctx, [1.4, -2.4, 4.8, -0.7, 4.4, 0.4, 1.8, -0.4], A_INK, 0.2); blob(ctx, 3.6, -0.5, 0.75, BLOOD); seg(ctx, 2.6, 3.4, 4.4, 2.9, 0.8, A_INK, 'butt'); hat(); aFill(ctx, [0.6, 1.8, -1.6, 1.6, -9.6, -5.4, -1.6, -2.4, 0.8, -0.6], SKIN, 1.1); ctx.restore(); }
+export function face(ctx, x, y, hat, back) { ctx.save(); ctx.translate(x, y); if (back) back(); aFill(ctx, [-3.8, -2, -2.4, -5, 3.2, -5, 4.6, -1, 6, 1, 4.8, 1.8, 4, 4, 2.4, 6.4, -1.4, 4.6, -3.8, 2], SKIN, 1.3); aFill(ctx, [1.4, -2.4, 4.8, -0.7, 4.4, 0.4, 1.8, -0.4], A_INK, 0.2); blob(ctx, 3.6, -0.5, 0.75, BLOOD); seg(ctx, 2.6, 3.4, 4.4, 2.9, 0.8, A_INK, 'butt'); hat(); aFill(ctx, [0.6, 1.8, -1.6, 1.6, -9.6, -5.4, -1.6, -2.4, 0.8, -0.6], SKIN, 1.1); ctx.restore(); }
 /** Narrow breastplate over a long split robe. Shoulders at y -22: a head taller than the garrison. */
-function body(ctx, stride, lag, cloth = WINE, dark = WINE_D) {
+export function body(ctx, stride, lag, cloth = WINE, dark = WINE_D) {
   const r = [-3.2, -13.4, 3.2, -13.4, 4.4, -7, 6 + stride * 1.2, -1.2, 2.4, -2.6, 0.6, -0.6, -2, -2.6, -6.2 + lag * 0.4 - stride * 0.5, -1, -4.2, -7]; aFill(ctx, r, cloth, 1.6); aFill(ctx, [-1, -12, 1.6, -12, 2.2 + stride * 0.6, -2.6, 0.6, -0.8, -1.4, -2.8], dark, 0.8); aHatch(ctx, r, -2.6, 1.5, 0.4);
   const t = [-4.6, -19.8, -3, -22.6, 3.2, -22.6, 4.8, -19.8, 3.2, -13.6, 0.4, -10.8, -3.2, -13.6]; aFill(ctx, t, IRON, 1.6); flat(ctx, [0.8, -21.4, 3, -21.4, 3.8, -19.6, 3, -16.6, 0.8, -16.4], IRON_L); for (const y of [-16, -13.8]) seg(ctx, -3.6, y, 3.6, y, 1.1, STEEL_D, 'butt');
 }
 const saw = (ctx, L = 22) => { aLimb(ctx, -4, 0, 1, 0, 1.3, WOOD); aFill(ctx, [1.8, -1.4, L * 0.62, -2, L, -4.6, L * 0.8, 0.6, L * 0.66, 0.6, L * 0.6, 2.8, L * 0.5, 0.9, L * 0.4, 0.9, L * 0.34, 3, L * 0.24, 1.2, 1.8, 1.4], STEEL, 1.2); aFill(ctx, [0.8, -4, 2.4, -1.6, 2.4, 1.6, 0.8, 4, -0.2, 0], IRON_L, 1); };
 
-// SPITE BLADE: the line soldier. A shield like a spearhead, a saw-edged sword, and two cuts, not one.
-function blade(ctx, k) {
+// SPITE BLADE: the line soldier. A shield like a spearhead, pale, so that a crowd of them shows on dark ground, and a saw-edged sword.
+export function blade(ctx, k) {
   const { isAtk, phase } = k, { stride, bob, lag } = gait(k), p2 = phase < 0.55 ? phase / 0.55 * 0.92 : 1; hBoots(ctx, stride, IRON_D); ctx.save(); ctx.translate(0, bob);
   let a = 0.55, slash = 0; if (isAtk) { const b = blow(p2, 0.78, 0.55, -2.1, 0.9); a = b.a; slash = b.slash; if (phase >= 0.55) { const t = (phase - 0.55) / 0.2; a = t < 1 ? mix(0.9, -1.5, easeOutCubic(t)) : mix(-1.5, 0.55, easeOutCubic((phase - 0.75) / 0.25)); slash = Math.max(0, 0.8 - t * 0.8); } }
   const o = isAtk ? ease(phase) : 0, hx = mix(-6.6, -1, o), hy = mix(-12.4, -18.4, o); body(ctx, stride, lag); arm(ctx, -3.6, -19.6, mix(-6.4, -4, o), mix(-16, -17, o), hx, hy, 2.2, IRON_L, IRON_D);
   ctx.save(); ctx.translate(hx, hy); ctx.rotate(isAtk ? a : 2.62 + stride * 0.16); if (!isAtk) ctx.scale(1, -1); aSlash(ctx, 23, -1, 0.3, slash); saw(ctx); disc(ctx, 0, 0, 1.6, IRON_D); ctx.restore();
   spike(ctx, -3.6, -20.4); helmed(ctx, 0.4, -27, { lag });
-  ctx.translate(6.8 + (isAtk ? Math.sin(phase * Math.PI) * 1.6 : 0), -13.4 + lag * 0.2); aFill(ctx, [0, -11.6, 1.6, -7, 5.4, -8.6, 4.6, 0, 0, 12, -4.6, 0, -5.4, -8.6, -1.6, -7], IRON, 1.7); flat(ctx, [0.6, -8, 1.8, -5.6, 4.2, -6.6, 3.6, -0.4, 0.6, 8.4], WINE); badge(ctx, 0, -1.4, 3.6); ctx.restore();
+  ctx.translate(6.8 + (isAtk ? Math.sin(phase * Math.PI) * 1.6 : 0), -13.4 + lag * 0.2); aFill(ctx, [0, -11.6, 1.6, -7, 5.4, -8.6, 4.6, 0, 0, 12, -4.6, 0, -5.4, -8.6, -1.6, -7], STEEL, 1.7); flat(ctx, [0.6, -8, 1.8, -5.6, 4.2, -6.6, 3.6, -0.4, 0.6, 8.4], WINE); badge(ctx, 0, -1.4, 3.6); ctx.restore();
 }
 // BARB BOW: a crossbow that loads itself. Three at a time, and every one is poisoned.
 function barb(ctx, k) {
@@ -130,8 +130,8 @@ function drake(ctx, k) {
 }
 
 /** The flying dragon around (0, 0), nose to +X. o: { flap (angle), breath 0..1 (mouth and steam), crew, aim (how far the head looks down) } */
-function dragonBody(ctx, { flap = 0, breath = 0, crew = true, lag = 0, aim = 0, time = 0, len = 26, limp = 0 }) {
-  const up = Math.sin(flap) * 0.85 + 0.12, tip = Math.sin(flap - 0.9) * 0.95, by = -Math.sin(flap - 0.5) * -1.8; ctx.save(); ctx.translate(0, by);
+function dragonBody(ctx, { flap = wingBeat(0), breath = 0, crew = true, lag = 0, aim = 0, time = 0, len = 26, limp = 0 }) {
+  const up = flap() * 0.85 + 0.12, tip = flap(0.9) * 0.95, by = -flap(0.5) * -1.8; ctx.save(); ctx.translate(0, by);
   wing(ctx, 1, -4, up, tip, -1, 0.9, HIDE_D, WINE_D);
   taper(ctx, [-10, 0, -22, 2, -30, -7 + lag, -45, 3 + lag * 2], 8.4, 1.2, HIDE, -1, WINE); aFill(ctx, [-42, 2 + lag * 2, -47, -3 + lag * 2, -52, 4 + lag * 2, -46, 7 + lag * 2], WINE, 1.1);
   const hx = 28 - aim * 1, hy = -13 + aim * 13 + lag * 0.5 + limp * 14, a = 0.1 + aim * 0.75 + limp * 0.4;
@@ -140,26 +140,34 @@ function dragonBody(ctx, { flap = 0, breath = 0, crew = true, lag = 0, aim = 0, 
   for (const e of [-7, -3]) { aLimb(ctx, e, 4, e - 5, 8, 2, HIDE_D); for (const q of [0, 2.2]) seg(ctx, e - 5, 8, e - 8 + q, 10.6, 1.4, BONE_D); } // hind legs tucked back
   const b = [-13, -1, -8, -5.6, 3, -6.6, 11, -5, 13.4, 0, 8, 5.4, -4, 5.6]; aFill(ctx, b, HIDE, 1.8); aHatch(ctx, b, -3, 1.6, 0.4); flat(ctx, [-8, 1.8, 12, 0.6, 7.6, 4.4, -4, 4.6], BELLY);
   dragonHead(ctx, hx + 2, hy, a, Math.max(breath, 0.06), 0.95, HIDE, limp > 0.6);
-  if (crew) { ctx.save(); ctx.translate(6, -6); aFill(ctx, [-5, -0.6, 5, -0.6, 5.4, 4, -5.4, 4], WINE, 1.2); aLimb(ctx, 0, 0, 4.4, 2.4, 2.4, HIDE_D); aLimb(ctx, 4.4, 2.4, 2.4, 6.4, 2, HIDE_D); crewman(ctx, lag); ctx.restore(); }
+  if (crew) { ctx.save(); ctx.translate(6, -6); aFill(ctx, [-5, -0.6, 5, -0.6, 5.4, 4, -5.4, 4], WINE, 1.2); aLimb(ctx, 0, 0, 4.4, 2.4, 2.4, HIDE_D); aLimb(ctx, 4.4, 2.4, 2.4, 6.4, 2, HIDE_D); typeof crew === 'function' ? crew(ctx, lag) : crewman(ctx, lag); ctx.restore(); }
   wing(ctx, -1, -3, up, tip, 1, 1, HIDE, WINE); ctx.restore();
 }
 function crewman(ctx, lag) { ctx.save(); ctx.rotate(0.14); rider(ctx); arm(ctx, -1.4, -8.4, 1.4, -4.6, 5.4, -5.4, 2.1, HIDE_L, SKIN); ctx.restore(); }
 /** Live drawing of a dragon h px above its ground point; its shadow, wings and all, stays down there. */
-export function drawDrownedDragon(ctx, x, y, { h = 48, facing = 1, scale = 1, pitch = 0, time = 0, glide = 0, breath = 0, aim = 0, len = 26 } = {}) {
-  const q = Math.max(0.55, 1 - h / 170), flap = mix(time * 6, 0.45 + Math.sin(time * 1.7) * 0.16, glide), sp = 0.75 + Math.cos(flap) * 0.25; ctx.save(); ctx.lineJoin = 'round'; ctx.save(); ctx.translate(x, y); ctx.scale(facing * scale * q, scale * q * 0.5);
+export function drawDrownedDragon(ctx, x, y, { h = 48, facing = 1, scale = 1, pitch = 0, time = 0, glide = 0, breath = 0, aim = 0, len = 26, crew = true } = {}) {
+  const q = Math.max(0.55, 1 - h / 170), flap = wingBeat(time * 6, 0.45 + Math.sin(time * 1.7) * 0.16, glide), sp = 0.75 + flap(-Math.PI / 2) * 0.25; ctx.save(); ctx.lineJoin = 'round'; ctx.save(); ctx.translate(x, y); ctx.scale(facing * scale * q, scale * q * 0.5);
   flat(ctx, [30, 0, 12, -5, 7, -26 * sp, -8, -38 * sp, -13, -24 * sp, -24, -16 * sp, -14, -4, -42, 0, -14, 4, -24, 16 * sp, -13, 24 * sp, -8, 38 * sp, 7, 26 * sp, 12, 5], `rgba(23, 17, 10, ${(0.36 * q).toFixed(2)})`); ctx.restore();
-  ctx.translate(x, y - h); ctx.scale(facing * scale, scale); ctx.rotate(pitch); dragonBody(ctx, { flap, breath, aim, lag: Math.sin(time * 3), time, len }); ctx.restore();
+  ctx.translate(x, y - h); ctx.scale(facing * scale, scale); ctx.rotate(pitch); dragonBody(ctx, { flap, breath, aim, crew, lag: Math.sin(time * 3), time, len }); ctx.restore();
 }
 // DRAGON RIDER: flies along the rampart and poisons the men on it. What it breathes is not fire.
-function dragon(ctx, k) {
+function dragon(ctx, k, crew = true) {
   const { isAtk, phase, isWalk, time, seed } = k, d = k.state === 'death' ? phase : 0, f = easeInCubic(cl(d / 0.6)), br = isAtk ? cl((phase - 0.3) / 0.16) * (1 - cl((phase - 0.82) / 0.14)) : 0, aim = isAtk ? Math.sin(cl(phase / 0.9) * Math.PI) : 0;
   ctx.save(); ctx.translate(0, mix(-44 + Math.sin(time * 2 + seed) * 1.6 + aim * 3, -8, f)); ctx.rotate(d ? 0.4 * Math.sin(cl(d / 0.6) * Math.PI) : isWalk ? 0.04 : 0);
-  dragonBody(ctx, { flap: d ? mix(1.5, -0.35, f) : (isWalk || isAtk ? phase * TAU : time * 5) + seed, breath: br, aim, crew: !d, lag: Math.sin(time * 3 + seed), time, limp: f }); ctx.restore();
+  dragonBody(ctx, { flap: wingBeat(d ? mix(1.5, -0.35, f) : (isWalk || isAtk ? phase * TAU : time * 5) + seed), breath: br, aim, crew: d ? false : crew, lag: Math.sin(time * 3 + seed), time, limp: f }); ctx.restore();
   if (d) { const o = cl(d / 0.62); ctx.save(); ctx.translate(6 - 32 * o, mix(-50, -4, easeInCubic(o)) - Math.sin(o * Math.PI) * 6); ctx.rotate(-1.5 * easeOutCubic(o)); crewman(ctx, 0); ctx.restore(); }
 }
 
+/** Prince Nerion in the saddle, for dragonBody's `crew`. */
+export function nerionUp(ctx, lag) {
+  ctx.save(); ctx.rotate(0.12); aFill(ctx, [-1, -10.6, -6, -9.6, -14 - lag, -4, -20 - lag, 2.4, -13, 1.6, -9, 5, -3, 0], WINE, 1.6);
+  aFill(ctx, [-4, -8.8, -2.8, -11, 3, -11, 4.4, -8.8, 3.6, 1.4, -4, 1.4], IRON, 1.5); aFill(ctx, [-3.9, -3.2, 3.8, -3.2, 3.8, -1, -4, -1], STEEL, 1); spike(ctx, -3.6, -9.4, 1.1);
+  ctx.save(); ctx.translate(3, -6); ctx.rotate(-0.9); aFill(ctx, [2, -2, 14, -2.4, 21, -2.4, 28, -6, 25, 0.2, 21, 2.6, 15, 4, 8.6, 4, 2, 2], IRON, 1.4); seg(ctx, 4, -0.4, 22, -0.8, 1.8, BLOOD, 'butt'); ctx.restore(); arm(ctx, -1.4, -8.4, 1.4, -4.6, 5, -7, 2.1, HIDE_L, IRON_D);
+  face(ctx, 0.6, -16.4, () => { for (const [x, y, l, a] of [[-3.6, -4.8, 9, -2.5], [-1.6, -5.6, 13, -2.05], [3.8, -5.2, 9, -1.2], [1.2, -5.8, 16, -1.66]]) aFill(ctx, [x - 1.5, y + 0.6, x + Math.cos(a) * l, y + Math.sin(a) * l, x + 1.6, y + 0.4], l > 12 ? STEEL : STEEL_D, 1.2); aFill(ctx, [-4.8, -3.4, 5, -4.4, 5, -6.8, 0.8, -6.2, -4.6, -5.8], IRON, 1.2); }, () => aFill(ctx, [-1, -4, -4.6, -4, -9 - lag, 3, -13 - lag * 1.6, 8, -5, 6, -1, 4], HAIR, 1.4)); ctx.restore();
+}
+
 // THE THREE SISTERS: one dragon, three heads, and they have not agreed on anything in four hundred years.
-function sisters(ctx, k) {
+function sisters(ctx, k, heads = 3) {
   const { isAtk, phase, isWalk, time, seed } = k, { lag } = gait(k), d = k.state === 'death' ? phase : 0, f = easeInCubic(cl((d - 0.12) / 0.5)), w = phase * TAU, c = isWalk ? Math.sin(w) : 0, bob = isWalk ? -Math.abs(Math.cos(w)) * 1.6 : Math.sin(time * 1.5 + seed) * 0.5, lean = isAtk ? Math.sin(cl((phase - 0.2) / 0.7) * Math.PI) * 4 : 0;
   const strike = (at) => { if (!isAtk) return [0, 0.08]; const t = phase - at; return t < -0.26 ? [0, 0.1] : t < 0 ? [-easeOutCubic((t + 0.26) / 0.26) * 0.6, cl((t + 0.26) / 0.2)] : t < 0.09 ? [mix(-0.6, 1, easeInCubic(t / 0.09)), 1 - t * 9] : [1 - easeOutCubic(cl((t - 0.12) / 0.26)), 0.1]; };
   const L = (x, s, col) => dleg(ctx, x + lean * 0.7, -20 + f * 12, x + s * 5 + (x > 0 ? 3 : -3) * f, Math.max(0, s) * 3, 6.4, col, x > 0 ? 3 : -4);
@@ -171,7 +179,8 @@ function sisters(ctx, k) {
   const fold = (x, y, s, skin) => { aFill(ctx, [x + 8, y + 12, x + 3, y - 12 + s, x - 4, y - 21 + s, x - 13, y - 13, x - 19, y - 14, x - 22, y - 5, x - 30, y - 1, x - 25, y + 6, x - 27, y + 14, x - 12, y + 12], skin, 1.7); for (const [a, b] of [[-19, -14], [-30, -1], [-27, 14]]) seg(ctx, x - 3, y - 18 + s, x + a, y + b, 1.3, A_INK, 'butt'); aLimb(ctx, x + 6, y + 10, x - 3, y - 19 + s, 3, HIDE_L); aFill(ctx, [x - 5, y - 18 + s, x, y - 26 + s, x, y - 18 + s], BONE, 1); }; fold(-6, -46, lag, WINE_D);
   // three necks, far to near: high, middle, low. In death they give up one after the other.
   const N = [[5, 26, -80, 0.02, 0.36, 12, 16], [9, 46, -60, 0.1, 0.52, 14, 12], [11, 43, -33, 0.16, 0.68, 13, 5]];
-  const neck = (i) => { const [bx, tx, ty, a0, at, rx, ry] = N[i], [s, o] = strike(at), g = easeInCubic(cl((d - i * 0.12) / 0.42)), X = tx + s * rx + sway(i) * 0.5 + g * (i ? 4 : 18), Y = mix(ty + s * ry + sway(i), -21 + i * 3, g), col = i === 1 ? HIDE_L : HIDE; taper(ctx, [bx, -36 + i * 5, bx + 18, -38 + i * 7 + g * 8, X - 20, Y + 6 + (1 - g) * (i === 2 ? -9 : 3), X, Y], 13, 6.6, col, 1, WINE); dragonHead(ctx, X + 2, Y - 0.4, a0 + s * 0.24 + g * 0.2, d ? 0.4 * (1 - g) + 0.1 : o, 1.16, col, g > 0.8); };
+  // (alive with `heads` of them left, the first ones hang already)
+  const neck = (i) => { const [bx, tx, ty, a0, at, rx, ry] = N[i], gone = i < 3 - heads, [s, o] = gone ? [0, 0.1] : strike(at), g = gone ? 1 : easeInCubic(cl((d - i * 0.12) / 0.42)), X = tx + s * rx + sway(i) * 0.5 + g * (i ? 4 : 18), Y = mix(ty + s * ry + sway(i), -21 + i * 3, g), col = i === 1 ? HIDE_L : HIDE; taper(ctx, [bx, -36 + i * 5, bx + 18, -38 + i * 7 + g * 8, X - 20, Y + 6 + (1 - g) * (i === 2 ? -9 : 3), X, Y], 13, 6.6, col, 1, WINE); dragonHead(ctx, X + 2, Y - 0.4, a0 + s * 0.24 + g * 0.2, d || gone ? 0.4 * (1 - g) + 0.1 : o, 1.16, col, g > 0.8); };
   neck(0);
   const b = [-27, -22, -25, -36, -14, -45, 2, -46, 14, -42, 21, -32, 20, -20, 12, -12, -6, -10, -20, -12]; aFill(ctx, b, HIDE, 2.1); aHatch(ctx, b, -8, 2, 0.35); flat(ctx, [-16, -14.6, 0, -13, 12, -14, 19, -22, 19.4, -28, 9, -20, -6, -17], BELLY); for (const [x, y] of [[-3, -17.4], [5, -18.6], [12.4, -22]]) seg(ctx, x, y, x + 1.6, y + 4.4, 1, A_INK, 'butt');
   neck(1); fold(-10, -41, lag, WINE); neck(2);
@@ -180,7 +189,32 @@ function sisters(ctx, k) {
 }
 const PLATE = IRON_L;
 
-// ------------------------------------------------------------------ the warlord
+// ------------------------------------------------------------------ the warlords
+// ADMIRAL CORVANE: has not set foot on dry land for sixty years, so he is taking some of yours with him. A hat like a
+// dragon's two wings, a long coat, and an anchor where others carry an axe.
+function corvane(ctx, k) {
+  const { isAtk, phase, time, seed } = k, { stride, bob, lag } = gait(k), w = Math.sin(time * 2.4 + seed) * 0.6;
+  const p = pole(isAtk, phase, 0.52, [12.6 + stride * 0.6, -27.4 + (k.isWalk ? -2 : 0) + lag * 0.3, 1.52], [-2, -33, -2], [9, -14, 0.5]), g1 = along(p, isAtk ? 3 : 9), g2 = along(p, 10);
+  const head = () => { // the anchor on its haft
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); aSlash(ctx, 32, -0.9, 0.4, p.slash); aLimb(ctx, -1, 0, 24, 0, 2, STEEL_D); ctx.beginPath(); ctx.arc(-3.4, 0, 3, 0, TAU); ctx.strokeStyle = A_INK; ctx.lineWidth = 3.6; ctx.stroke(); ctx.strokeStyle = STEEL; ctx.lineWidth = 1.6; ctx.stroke();
+    aFill(ctx, [3, -5.4, 5.6, -5.4, 5.6, 5.4, 3, 5.4], WINE, 1.2);
+    aFill(ctx, [19, -2, 25, -2.6, 23.4, -9.6, 18.4, -11, 20, -14.6, 14, -14.4, 16.6, -8.2, 19, -6, 19, 6, 16.6, 8.2, 14, 14.4, 20, 14.6, 18.4, 11, 23.4, 9.6, 25, 2.6, 28.4, 0, 25, -2.6], STEEL, 1.6); ctx.restore();
+  };
+  const c = [-4.4, -22, 4.6, -22, 5.6, -12, 9.4 + stride, -1.4, 3, -3, -2, -0.4, -8, -2.4, -14.6 - lag + w, 0.6, -9.4, -11]; aFill(ctx, c, IRON_D, 1.8);
+  flat(ctx, [1.8, -13, 3.2, -13, 5.8 + stride, -3, 2.6, -3.8, 0, -1.8, -1.2, -3], WINE); hBoots(ctx, stride * 0.8, IRON_D); aFill(ctx, c.slice(8).concat([-2, -12]), IRON, 1.6); aHatch(ctx, c, -6, 1.7, 0.4);
+  seg(ctx, -8, -2.8, -14 - lag + w, -0.2, 1.4, STEEL_D, 'butt'); seg(ctx, 5, -12, 8.6 + stride, -2.4, 1.3, STEEL_D, 'butt');
+  ctx.save(); ctx.translate(0, bob); aFill(ctx, [-5, -20, -3.4, -22.8, 3.6, -22.8, 5.2, -20, 4, -12, -4, -12], IRON, 1.6); aFill(ctx, [-0.2, -22.4, 4.2, -21, 2.8, -12.4, -0.2, -12.4], WINE, 1.1); for (const y of [-19, -16.4, -13.8]) disc(ctx, -1.6, y, 0.8, STEEL, 0.6); aFill(ctx, [-4.4, -12.8, 4.2, -12.8, 4.2, -10.4, -4.4, -10.4], STEEL, 1);
+  for (const [x, s] of [[5, 0.9], [-4.6, 1.1]]) { aFill(ctx, [x - 4.4 * s, -18.6, x - 3.6 * s, -22.8, x + 3 * s, -22.8, x + 4.2 * s, -18.8], WINE, 1.4); for (let i = -1; i < 2; i++) seg(ctx, x + i * 2.4 * s, -18.8, x + i * 2.6 * s, -16.4, 1.5, STEEL, 'butt'); }
+  head();
+  arm(ctx, 4, -20, isAtk ? 8 : 8, isAtk ? -16.6 : -15.4, g1[0], g1[1], 2.3, IRON_L, IRON_D); if (isAtk) arm(ctx, -4, -20, 1, -15, g2[0] - 6, g2[1], 2.3, IRON_L, IRON_D); else { aLimb(ctx, -4.4, -19.8, -7.6, -15, 2.3, IRON_L); aLimb(ctx, -7.6, -15, -3.8, -11.6, 2.1, IRON_L); disc(ctx, -3.6, -11.6, 1.6, IRON_D); }
+  aFill(ctx, [-6.4, -24, -5.4, -28.6, -2, -23.6, 3.4, -23.6, 5.8, -26.6, 5.6, -22, -4, -21.2], WINE, 1.3); // the collar
+  face(ctx, 0.6, -29, () => { // the hat
+    const h = [-19 - lag * 0.4, -8.6, -13.4, -9, -8.6, -12.4, -4.6, -10.2, 0.6, -11.6, 5.8, -10.2, 9.8, -12, 13.6, -8.4, 19, -7.4, 12.4, -4.4, 6, -3, 0.6, -4, -5.6, -3, -12, -4.8]; aFill(ctx, h, IRON, 1.7);
+    flat(ctx, [-15.6, -7.6, -12.8, -7.8, -8.4, -10.8, -5, -8.8, -3.4, -5, -6, -4.2, -11.6, -5.8], WINE); flat(ctx, [15.4, -6.9, 13, -7.2, 9.6, -10.4, 6.2, -8.8, 4.6, -5, 6.4, -4.2, 11.8, -5.4], WINE);
+    for (const [a, b, X, Y] of [[-3.6, -4.8, -8.4, -11], [4.8, -4.8, 9.6, -10.6]]) seg(ctx, a, b, X, Y, 1.1, A_INK, 'butt'); inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(-11.6, -4.6); ctx.quadraticCurveTo(0.6, -2.4, 12, -4.2); }, 1.4, STEEL); badge(ctx, 0.6, -7.4, 3.4);
+  }, () => aFill(ctx, [-2, -3, -5.4, -1, -8.6 - lag * 0.6, 7, -11 - lag, 13, -6.4, 9.4, -3, 4], HAIR, 1.3)); ctx.restore();
+}
+
 // PRINCE NERION: exiled for cruelty, by elves who are not squeamish. A crown of blades, a cloak like a wing, and a sword that has never been cleaned.
 function prince(ctx, k) {
   const { isAtk, phase, time, seed } = k, { stride, bob, lag } = gait(k), w = Math.sin(time * 3 + phase * 6) * 0.8, b = isAtk ? blow(phase, 0.5, 2.1 - TAU, -2.3, 0.35) : { a: 2.1 + stride * 0.1, slash: 0 };
@@ -201,5 +235,9 @@ reg('drowned_dancer', { paint: dancer, reach: [22, -18], box: { w: 116, h: 106, 
 reg('drowned_headsman', { paint: headsman, reach: [34, -10], box: { w: 140, h: 128, ax: 62, ay: 100 } });
 reg('drowned_drake', { paint: drake, shadow: [22, 5.2], reach: [46, -20], customDeath: true, box: { w: 146, h: 108, ax: 68, ay: 90 } });
 reg('drowned_dragon', { paint: dragon, shadow: [22, 5.8], reach: [44, -8], customDeath: true, box: { w: 150, h: 164, ax: 72, ay: 124 } });
-reg('drowned_sisters', { paint: sisters, heavy: true, shadow: [30, 7.6], reach: [58, -40], customDeath: true, box: { w: 176, h: 136, ax: 84, ay: 116 } });
+reg('drowned_nerion', { paint: (ctx, k) => dragon(ctx, k, nerionUp), shadow: [22, 5.8], reach: [44, -8], customDeath: true, box: { w: 150, h: 180, ax: 72, ay: 140 } });
+const SISTERS = { heavy: true, shadow: [30, 7.6], reach: [58, -40], customDeath: true, box: { w: 176, h: 136, ax: 84, ay: 116 } };
+for (const n of [2, 1]) reg(`drowned_sisters_${n}`, { ...SISTERS, meta: DROWNED_UNIT_TYPES.drowned_sisters, paint: (ctx, k) => sisters(ctx, k, n) }); // (with that many heads still up)
+reg('drowned_corvane', { paint: corvane, reach: [32, -14], box: { w: 140, h: 128, ax: 66, ay: 102 } });
+reg('drowned_sisters', { ...SISTERS, paint: sisters });
 reg('drowned_prince', { paint: prince, reach: [32, -14], box: { w: 130, h: 124, ax: 60, ay: 98 } });
