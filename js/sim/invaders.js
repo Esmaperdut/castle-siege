@@ -39,7 +39,7 @@ import {
   giantRampartTarget, orkMeleeRange,
 } from './orks.js';
 import { updateBonePile } from './undead.js';
-import { driveThrough, startDig, stepDig, tendFallen } from './tomb.js';
+import { driveThrough, startDig, stepDig, holdRite } from './tomb.js';
 import { rampHasRoom, takeLane, workOnRamp } from './ramp.js';
 import { TOMB_UNIT_TYPES } from '../tombMeta.js';
 import { mourn } from './funeral.js';
@@ -1328,9 +1328,9 @@ function takeTurn(g, inv, dt) {
   if (isHorde(inv) && updateOrkTraits(g, inv, dt)) return;
   if (inv.cfg.bless && updateLilyTraits(g, inv, dt)) return;
   if (inv.rite && mourn(g, inv, dt)) return;
-  if (inv.cfg.tends && tendFallen(g, inv, dt)) return;
+  if (inv.cfg.rite && holdRite(g, inv, dt)) return;
   if (inv.cfg.drive && driveThrough(g, inv, dt)) return;
-  if (inv.cfg.faction === 'tomb' && (g.ramp || inv.block) && workOnRamp(g, inv, dt)) return;
+  if (inv.cfg.faction === 'tomb' && (g.ramps.length || inv.block) && workOnRamp(g, inv, dt)) return;
 
   if (inv.ladderId) {
     const ladder = getSiege(g, inv.ladderId);

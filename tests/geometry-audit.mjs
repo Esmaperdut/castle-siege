@@ -474,8 +474,9 @@ try {
     const gi = A.createGame({ castleId: 'ironcrag', difficultyId: 'siege', seed: 42 });
     const nInv = A.spawnInvader(gi, 'invader_raider', 'road_n', 'assault');
     const sInv = A.spawnInvader(gi, 'invader_raider', 'road_s', 'assault');
-    const nOk = !!(nInv && (nInv.roadId === 'road_nw' || nInv.roadId === 'road_ne'));
-    const sOk = !!(sInv && (sInv.roadId === 'road_sw' || sInv.roadId === 'road_se'));
+    const sideOfRoad = (g, id) => g.roadById.get(id)?.side;
+    const nOk = !!(nInv && sideOfRoad(gi, nInv.roadId) === 'N');
+    const sOk = !!(sInv && sideOfRoad(gi, sInv.roadId) === 'S');
 
     // 2. Siege maxHp scales with difficulty (Last Stand 1.15x)
     const gl = A.createGame({ castleId: 'stonekeep', difficultyId: 'laststand', seed: 42 });
@@ -514,8 +515,11 @@ try {
     for (let t = 0; t < 15; t += DT) A.stepGameSeconds(gm, DT);
     const masonRepaired = gm.segmentHp.north_gate > ngHp0;
 
-    // 5. Ironcrag cliffs are solid for invaders and siege engines
-    const cliffSolid = A.solidAt(gi, 100, 70) && A.engineSolidAt(gi, 100, 70) && !A.solidAt(gi, 100, 160);
+    // 5. Greyhorn's mountains are solid for invaders and siege engines; round every other castle the land is open
+    const gGrey = A.createGame({ castleId: 'greyhorn', difficultyId: 'siege', seed: 1 }), rock = gGrey.castle.cliffs[0];
+    const cliffSolid = A.solidAt(gGrey, rock.x + rock.w / 2, rock.y + rock.h / 2) && A.engineSolidAt(gGrey, rock.x + rock.w / 2, rock.y + rock.h / 2)
+      && [[100, 70], [640, 70], [640, 650]].every(([x, y]) => !A.solidAt(gi, x, y) && !A.engineSolidAt(gi, x, y))
+      && ['ironcrag', 'riverwatch', 'emberhold'].every((castleId) => A.createGame({ castleId, difficultyId: 'siege', seed: 1 }).castle.cliffs.length === 0);
 
     // 6. Seeded determinism: two identical seeds yield identical state after 25s
     const gd1 = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 7777 });
@@ -527,11 +531,11 @@ try {
       && JSON.stringify(gd1.segmentHp) === JSON.stringify(gd2.segmentHp);
 
     out.P1 = { nOk, sOk, maxHpOk, halbNoRamFromWall, masonRepaired, cliffSolid, detOk };
-    if (!nOk || !sOk) out.P1_FAIL = 'Ironcrag road_n/road_s failed to resolve to N/S roads';
+    if (!nOk || !sOk) out.P1_FAIL = 'Ironcrag road_n/road_s failed to resolve to a way in from the N/S';
     else if (!maxHpOk) out.P1_FAIL = 'Siege maxHp did not scale with difficulty';
     else if (!halbNoRamFromWall) out.P1_FAIL = 'Halberdier on rampart melee-struck a ram below the wall';
     else if (!masonRepaired) out.P1_FAIL = 'Layer-1 Mason failed to descend stairs and repair wall';
-    else if (!cliffSolid) out.P1_FAIL = 'Ironcrag cliff solidity check failed';
+    else if (!cliffSolid) out.P1_FAIL = 'Greyhorn rock is not solid, or a castle\'s open land is';
     else if (!detOk) out.P1_FAIL = 'Seeded simulation was non-deterministic';
   }
 
@@ -550,7 +554,7 @@ try {
       return false;
     };
 
-    // 1. Ironcrag ram reroutes cleanly around walls + cliffs via A*
+    // 1. Ironcrag ram reroutes cleanly around the walls via A*
     let ironcragRamWrap = false;
     const viol1 = [];
     {
@@ -690,7 +694,7 @@ try {
     }
 
     out.P2 = { ironcragRamWrap, rampartPathing, keepFlank, crowdSpread, ironcragMasonCrossKeep };
-    if (!ironcragRamWrap) out.P2_FAIL = 'Ironcrag ram failed A* cliff/wall wrap: ' + JSON.stringify(viol1.slice(0, 3));
+    if (!ironcragRamWrap) out.P2_FAIL = 'Ironcrag ram failed A* wall wrap: ' + JSON.stringify(viol1.slice(0, 3));
     else if (!rampartPathing) out.P2_FAIL = 'Rampart pathing failed: ' + JSON.stringify(viol2.slice(0, 3));
     else if (!keepFlank) out.P2_FAIL = 'Keep flank A* failed: ' + JSON.stringify(viol3.slice(0, 3));
     else if (!crowdSpread) out.P2_FAIL = 'Crowd spread failed: ' + JSON.stringify(viol4.slice(0, 3));
@@ -1638,10 +1642,10 @@ try {
     let newMapsFullSim = false;
     const violRw = [], violEh = [];
     {
-      // Riverwatch Keep: Northern river blocks ground entry on N, 0 N dock slots, a ram whose gate is down goes on to other wall
+      // Riverwatch Keep: the river has run dry, so its north wall can be reached and climbed; a ram whose gate is down goes on to other wall
       const gRw = A.createGame({ castleId: 'riverwatch', difficultyId: 'siege', seed: 702 });
-      const northRiverSolid = A.solidAt(gRw, 640, 80) && A.engineSolidAt(gRw, 640, 80);
-      const noNorthDocks = gRw.castle.dockSlots.filter((sl) => sl.side === 'N').length === 0;
+      const northOpen = !A.solidAt(gRw, 640, 80) && !A.engineSolidAt(gRw, 640, 80);
+      const northDocks = gRw.castle.dockSlots.some((sl) => sl.side === 'N');
       gRw.gold = 500;
       gRw.commander.x = 640; gRw.commander.y = 186; gRw.commander.layer = 1; // North River Gallery
       A.station(gRw, 'defender_longbowman');
@@ -1660,9 +1664,9 @@ try {
         if (gRw.phase !== 'playing') break;
       }
 
-      // Emberhold Caldera: 6 towers, corner lava solid, 110s siege with defenders yields zero violations/ejects
+      // Emberhold Caldera: 6 towers, open ground at the corners, 110s siege with defenders yields zero violations/ejects
       const gEh = A.createGame({ castleId: 'emberhold', difficultyId: 'siege', seed: 703 });
-      const sixTowersAndLava = gEh.castle.towers.length === 6 && A.solidAt(gEh, 120, 110) && A.engineSolidAt(gEh, 120, 110);
+      const sixTowersInTheOpen = gEh.castle.towers.length === 6 && !A.solidAt(gEh, 120, 110) && !A.engineSolidAt(gEh, 120, 110);
       gEh.gold = 600;
       gEh.commander.x = 348; gEh.commander.y = 360; gEh.commander.layer = 1;
       A.station(gEh, 'defender_crossbowman');
@@ -1676,9 +1680,9 @@ try {
         if (gEh.phase !== 'playing') break;
       }
 
-      newMapsFullSim = northRiverSolid && noNorthDocks && rwRamPressedOn
+      newMapsFullSim = northOpen && northDocks && rwRamPressedOn
         && violRw.length === 0 && gRw.ejectCount === 0
-        && sixTowersAndLava && violEh.length === 0 && gEh.ejectCount === 0;
+        && sixTowersInTheOpen && violEh.length === 0 && gEh.ejectCount === 0;
     }
 
     // 3. Ladder close-melee fix: Shieldbearer must walk right up to parapet hooks (dist <= 22)
@@ -2454,6 +2458,7 @@ try {
     let cmdBonusDiag = null;
     {
       const gPop = A.createGame({ castleId: 'stonekeep', difficultyId: 'siege', seed: 903 });
+      gPop.director.nextTrickle = 1e9; gPop.director.pending.length = 0;
       gPop.gold = 2000;
       const ng = gPop.castle.segments.find((s) => s.id === 'north_gate');
       gPop.commander.x = 640; gPop.commander.y = 420; gPop.commander.layer = 0;
@@ -2808,7 +2813,7 @@ try {
       wideGateDiag = { wide };
     }
 
-    // 19. Siege-engine pathing & direction hysteresis: Ironcrag cliff/tower pinch repro + combo1 road bypass
+    // 19. Siege-engine pathing & direction hysteresis: past a tower docked at Ironcrag + combo1 road bypass
     let enginePathingNoStuckOrFlickerOk = false, enginePathDiag = null;
     {
       const dockAtSlot = (gg, kind, roadId, slotId) => {
@@ -2888,7 +2893,7 @@ try {
         if (ladB.state === 'docked' && ramB.state === 'attack') break;
       }
 
-      // Case C: Solo Ladder spawned on road_sw while Tower is docked at the wall's west end, by the cliff (they pass 29 px apart)
+      // Case C: Solo Ladder spawned on road_sw while Tower is docked at the wall's west end
       const gC = window.__KR_AUDIT_API__.createGame({ castleId: 'ironcrag', difficultyId: 'siege', faction: 'ork', directorId: 'gorgrak', seed: 1332 });
       gC.director.nextTrickle = 1e9; gC.director.pending.length = 0;
       gC.commander.dead = true; gC.commander.respawnT = 9999;

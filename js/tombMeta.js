@@ -3,7 +3,7 @@
 // js/tombArt.js, engines by js/tombSiegeArt.js, warlords in js/tombDirectors.js). Kept art-free so the simulation
 // can import it. What they do that nobody else does is in js/sim/tomb.js:
 //   wakes   whoever has it lies where he fell until somebody wakes him, once, at half health
-//   tends   { reach, rest } an Embalmer: goes to one of the fallen within reach and wakes him, then rests
+//   rite    { type, count, time } an Embalmer: stops before the wall, and after so many s so many get up round him, once
 //   fly     { carries } a Soul Bird: brings the soul of each man of yours who dies to one of the fallen
 //   digs    goes under a wall and comes up behind it
 //   drive   { from, to, len, wide, speed, dmg, push, cd } a chariot: with a foe that far off it drives
@@ -32,12 +32,12 @@ export const TOMB_UNITS = {
     id: 'tomb_lidbearer', name: 'Lidbearer', faction: F, hp: 66, dmg: 11, range: 30, atkDur: 1.15,
     speed: 45, bounty: 9, chip: 5, wakes: true,
     armor: { arrow: 0.4, melee: 0.1 },
-    blurb: 'He was buried with everything he would need, and he has brought the lid: 40% less from arrows, 10% less from blades. Bolts go through it. FALLEN he lies there until somebody wakes him, once.',
+    blurb: 'He was buried with everything he would need, and he has brought the lid: 40% less from arrows, 10% less from blades. Bolts go through it.',
   },
   tomb_mummy: {
     id: 'tomb_mummy', name: 'Mummy', faction: F, hp: 38, dmg: 7, range: 22, atkDur: 1.3,
     speed: 36, bounty: 3, chip: 3, wakes: true, hauls: 1,
-    blurb: 'Cooks, clerks and servants, all buried with their king. Nobody counted them. They come in very big numbers, and those who fall get up again if somebody comes for them. Oil and powder burn them for good.',
+    blurb: 'Cooks, clerks and servants, all buried with their king. Nobody counted them. They come in very big numbers, and an Embalmer wakes a whole crowd of them. The dark ones he woke pay no gold.',
   },
   tomb_bowman: {
     id: 'tomb_bowman', name: 'Tomb Bowman', faction: F, hp: 42, dmg: 11, range: 185, atkDur: 2.2,
@@ -51,9 +51,9 @@ export const TOMB_UNITS = {
     blurb: 'What your wall is built on does not interest it: it DIGS IN before the wall and comes up in the yard behind it. The moving earth shows where. Have somebody waiting.',
   },
   tomb_embalmer: {
-    id: 'tomb_embalmer', name: 'Embalmer', faction: F, hp: 78, dmg: 10, range: 30, atkDur: 1.5,
-    speed: 42, bounty: 22, chip: 3, tends: { reach: 170, rest: 3 }, wakes: true,
-    blurb: 'Bends over one of the fallen with his hook, and that one stands up again at half health. Then he looks for the next. Longbows shoot him first.',
+    id: 'tomb_embalmer', name: 'Embalmer', faction: F, hp: 140, dmg: 10, range: 30, atkDur: 1.5,
+    speed: 42, bounty: 22, chip: 3, rite: { type: 'tomb_mummy', count: 20, time: 8 }, noClimb: true, wakes: true,
+    blurb: 'He stops before your wall and the ground opens round him. When his RITE is done TWENTY MUMMIES get up at once, and they pay no gold. Kill him before that and nobody does: all who shoot go for him, or ride out.',
   },
   tomb_chariot: {
     id: 'tomb_chariot', name: 'Chariot', faction: F, hp: 190, dmg: 17, range: 36, atkDur: 1.3,

@@ -522,6 +522,7 @@ export const DIRECTORS = [
   },
   {
     id: 'vesper', name: 'Lady Vesper', tag: 'Swarm',
+    spread: 50, // (degrees: hers come in wide apart: sim/freeRoads.js)
     desc: 'Multi-front encirclement: probes weak flanks with ladders, raiders, and covering archers.',
   },
   {
@@ -537,6 +538,7 @@ export const DIRECTORS = [
   },
   {
     id: 'skabnatch', name: 'Skabnatch Moonsneer', short: 'SKABNATCH', tag: 'Goblin · Dirty Tricks', faction: 'ork',
+    spread: 50, // (they sneak up from all over that side)
     desc: 'Paranoid night-goblin schemer. His war-horns LIE, he sneaks around your Commander, and floods quiet walls with goblin ladders.',
     lore: [
       'FEINTS: the warning arrows of his 1st and 3rd surges (and maybe the 4th) point at the WRONG walls. The real attack lands elsewhere.',
@@ -567,11 +569,11 @@ export const DIRECTORS = [
     ],
   },
   {
-    id: 'vaelith', name: 'Vaelith, the Hollow King', short: 'VAELITH', tag: 'Undead · Endless Dead', faction: 'undead', free: true, // (needs no road: js/sim/freeRoads.js)
+    id: 'vaelith', name: 'Vaelith, the Hollow King', short: 'VAELITH', tag: 'Undead · Endless Dead', faction: 'undead',
     desc: 'A crowned lich who wins by attrition. His dead get back up, his zombies turn your fallen against you, and every death on the field feeds his SOULS.',
     lore: [
       'Grinds the WEAKEST wall (the most damaged, the least defended) and never lets go of it.',
-      'THE CLOSING RING: he needs no road. His dead claw up out of the open field, two or three at a time, where the earth is churned; riders, bowmen and engines come from any direction.',
+      'THE CLOSING RING: his dead claw up out of the open field, two or three at a time, where the earth is churned, nearer than anybody who has to walk in.',
       'REASSEMBLE: skeletons shot down by arrows or bolts rise again after 4s. Finish them with melee or oil, or walk the Commander over the bone pile.',
       'SOULS meter fills with every death on the field, his and yours. At 100%: GRAVE TIDE, the ground churns green below a wall (3s warning) and skeletons claw their way out.',
       'Zombie INFECTION: defenders slain by zombies join him. Charnel Hulks burst into zombies when they fall.',
@@ -579,7 +581,7 @@ export const DIRECTORS = [
     ],
   },
   {
-    id: 'tallow', name: 'Mother Tallow, the Candle Widow', short: 'TALLOW', tag: 'Undead · The Long Procession', faction: 'undead', free: true,
+    id: 'tallow', name: 'Mother Tallow, the Candle Widow', short: 'TALLOW', tag: 'Undead · The Long Procession', faction: 'undead',
     desc: 'A gentle old widow burying her husband. The funeral walks once round your castle, her dead come from wherever it is, and it leaves a ring of candles behind. At midnight, they all rise.',
     lore: [
       'THE FUNERAL walks round the castle like the hand of a clock. Her dead come from wherever it is: get your men to the next wall before it does.',
@@ -601,6 +603,7 @@ export const DIRECTORS = [
   },
   {
     id: 'ysolde', name: 'Ysolde of the Mere', short: 'YSOLDE', tag: 'Lily · Blessed Crusade', faction: 'lily',
+    spread: 50, // (a crusade of peasants has no column)
     desc: 'A gentle, terrible prophetess. Crowds of peasants climb your weakest walls while her Maidens bless them from behind. Every Maiden you leave alive brings a miracle closer.',
     lore: [
       'Attacks the two or three WEAKEST walls at once, with many ladders and more peasants.',
@@ -653,18 +656,18 @@ export const DIRECTORS = [
     ],
   },
   {
-    id: 'tiaret', name: 'Queen Tiaret', short: 'TIARET', tag: 'Dynasty · The Rent', faction: 'tomb', free: true,
+    id: 'tiaret', name: 'Queen Tiaret', short: 'TIARET', tag: 'Dynasty · The Rent', faction: 'tomb',
     desc: 'Your castle stands on her land. Before each big assault her Collector drives up under a white flag and names the rent. Pay, and the worst of it stays at home. Refuse, and it is written down.',
     lore: [
       'THE COLLECTOR stops before one gate and waits 12 seconds. To pay, stand your Commander ON THAT GATE until the ring is full. Nobody shoots at a white flag.',
       'PAID: her chariots and her Colossus stay at home for that assault. The rest still comes.',
       'REFUSED: everything comes, and the bill stays open. ARREARS shows what you owe.',
       'In the last assault QUEEN TIARET comes for any bill still open, a third stronger for each one more. With all of them paid she does not come at all.',
-      'HER DEAD LIE WHERE THEY FALL. An Embalmer gets them up again one by one, each only once, at half health. Boiling oil and powder burn them for good.',
+      'HER EMBALMERS stop before your wall, and the ground opens round them. Kill them before the rite is done, or twenty Mummies get up at once.',
     ],
   },
   {
-    id: 'nebamun', name: 'Nebamun, Keeper of the Hours', short: 'NEBAMUN', tag: 'Dynasty · The Second Time', faction: 'tomb', free: true,
+    id: 'nebamun', name: 'Nebamun, Keeper of the Hours', short: 'NEBAMUN', tag: 'Dynasty · The Second Time', faction: 'tomb', wakes: true, // (his fallen wait: js/sim/tomb.js)
     desc: 'He has all the time in the world, and a very big hourglass to keep it in. When the sand has run out it turns over, and everybody you have killed stands up where he lies.',
     lore: [
       'THE GREAT HOURGLASS stops far out, where only longbows on the nearest tower reach it. Or ride out and break it.',
@@ -675,13 +678,13 @@ export const DIRECTORS = [
     ],
   },
   {
-    id: 'senu', name: 'Senu, the Royal Architect', short: 'SENU', tag: 'Dynasty · The Great Ramp', faction: 'tomb', free: true,
-    desc: 'He has looked at your wall and he has remarks. He picks one stretch of it and builds a road to the top, block by block. When it is done, his whole army walks up.',
+    id: 'senu', name: 'Senu, the Royal Architect', short: 'SENU', tag: 'Dynasty · The Great Ramp', faction: 'tomb',
+    desc: 'He has looked at your wall and he has remarks. He picks one stretch of it and builds a road to the top, block by block. When it is done his whole army walks up, and with the next assault he picks another wall.',
     lore: [
       'THE RAMP goes up against one stretch of wall. Every servant with a block brings it nearer; a Colossus brings five at once.',
       'Kill them on the way, best with boiling oil from that very wall. A dropped block stays there, and the next one picks it up.',
       'Finished, four men walk up side by side. There is no ladder to cut and no gate to hold: hold the top.',
-      'With nobody on it, YOUR MASON takes it down again from the top.',
+      'WHAT HE HAS BUILT STAYS. With each assault he begins ANOTHER, at another wall, but never before the last one is finished: the more carriers you stop, the fewer ramps there are at the end.',
       'GRAVE BEETLES dig under that same wall and come up in the yard behind it. The moving earth shows where.',
     ],
   },
@@ -945,65 +948,7 @@ export const MOVE = {
 // Optional readability add-on: faction-tinted footprint under every unit.
 export const FOOT_MARKERS = false;
 
-// ---------------------------------------------------------------- the 4 assault surges
-// Times are seconds of elapsed siege time. Each is telegraphed 4s early.
-// Waves are deliberately large: the horde is the threat, individual invaders are not.
-export const SURGES = [
-  {
-    id: 'surge_raiders', name: 'Raider Rush', at: 36,
-    desc: 'Warbands pour from every front.',
-    sides: ['N', 'S', 'W', 'E'],
-    waves: [
-      { road: 'road_n', type: 'invader_raider', role: 'assault', count: 6, gap: 0.4 },
-      { road: 'road_s', type: 'invader_raider', role: 'assault', count: 6, gap: 0.4 },
-      { road: 'road_w', type: 'invader_raider', role: 'assault', count: 3, gap: 0.5 },
-      { road: 'road_e', type: 'invader_raider', role: 'assault', count: 3, gap: 0.5 },
-      { road: 'road_n', type: 'invader_archer', role: 'archer', count: 2, gap: 0.8 },
-    ],
-  },
-  {
-    id: 'surge_ladders', name: 'Ladder Storm', at: 88,
-    desc: 'Climbers hook every battlement at once.',
-    sides: ['N', 'W', 'E'],
-    waves: [
-      { road: 'road_n', type: 'ladder', count: 1, gap: 0 },
-      { road: 'road_w', type: 'ladder', count: 1, gap: 1.5 },
-      { road: 'road_e', type: 'ladder', count: 1, gap: 3 },
-      { road: 'road_w', type: 'invader_raider', role: 'assault', count: 4, gap: 0.45 },
-      { road: 'road_e', type: 'invader_raider', role: 'assault', count: 4, gap: 0.45 },
-      { road: 'road_n', type: 'invader_archer', role: 'archer', count: 3, gap: 0.7 },
-    ],
-  },
-  {
-    id: 'surge_rams', name: 'Ram Column', at: 140,
-    desc: 'Covered rams and a siege tower roll to the walls.',
-    sides: ['S', 'E', 'N'],
-    waves: [
-      { road: 'road_s', type: 'ram', count: 1, gap: 0 },
-      { road: 'road_e', type: 'ram', count: 1, gap: 2 },
-      { road: 'road_n', type: 'tower', count: 1, gap: 5 },
-      { road: 'road_s', type: 'invader_knight', role: 'assault', count: 4, gap: 0.7 },
-      { road: 'road_s', type: 'invader_raider', role: 'assault', count: 4, gap: 0.5 },
-      { road: 'road_e', type: 'invader_archer', role: 'archer', count: 3, gap: 0.8 },
-    ],
-  },
-  {
-    id: 'surge_knights', name: 'Knight Onslaught', at: 190,
-    desc: 'The final hammer blows from every road.',
-    sides: ['N', 'S', 'E', 'W'],
-    waves: [
-      { road: 'road_n', type: 'invader_knight', role: 'assault', count: 4, gap: 0.6 },
-      { road: 'road_s', type: 'invader_knight', role: 'assault', count: 4, gap: 0.6 },
-      { road: 'road_e', type: 'invader_knight', role: 'assault', count: 3, gap: 0.7 },
-      { road: 'road_w', type: 'invader_knight', role: 'assault', count: 3, gap: 0.7 },
-      { road: 'road_n', type: 'invader_raider', role: 'assault', count: 5, gap: 0.4 },
-      { road: 'road_s', type: 'invader_raider', role: 'assault', count: 5, gap: 0.4 },
-      { road: 'road_e', type: 'invader_archer', role: 'archer', count: 3, gap: 0.8 },
-      { road: 'road_w', type: 'invader_archer', role: 'archer', count: 3, gap: 0.8 },
-    ],
-  },
-];
-
+// ---------------------------------------------------------------- the assaults (each warlord has his own: the directors)
 export const SURGE_TELEGRAPH = 4.0;   // seconds of warning before a surge lands
 export const SURGE_BADGE_TIME = 9.0;  // seconds the "ACTIVE SURGE" badge stays lit
 

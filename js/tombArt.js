@@ -61,7 +61,7 @@ function bowman(ctx, k) {
 }
 // MUMMY: the crowd. Servants, cooks and clerks, all buried with their king; nobody counted them. Three kinds, so that a
 // hundred of them do not march in step: reaching, one arm lost, jaw hanging.
-const WRAP = '#f3ebd3', WRAP_D = '#b5a274';
+let WRAP = '#f3ebd3', WRAP_D = '#b5a274';
 function mummy(ctx, k) {
   const { isAtk, isWalk, phase, time, seed } = k, v = ((Math.floor(seed) % 3) + 3) % 3, w = phase * TAU, st = isWalk ? Math.sin(w) : 0, sway = isWalk ? Math.sin(w) * 0.07 : Math.sin(time * 1.3 + seed * 2) * 0.05, fl = Math.sin(time * 2.2 + seed) * 1.2 - st;
   const up = isAtk ? (phase < 0.34 ? easeOutCubic(phase / 0.34) : phase < 0.54 ? mix(1, -0.7, easeInCubic((phase - 0.34) / 0.2)) : -0.7 * (1 - easeOutCubic((phase - 0.54) / 0.46))) : 0, band = (...p) => seg(ctx, ...p, 1.1, WRAP_D, 'butt');
@@ -218,6 +218,8 @@ const reg = (id, def) => registerWoodcutUnit(id, { meta: TOMB_UNIT_TYPES[id], wi
 reg('tomb_lidbearer', { paint: lidbearer, reach: [22, -12], customDeath: true });
 reg('tomb_bowman', { paint: bowman, ranged: true, aim: -16.4, over: true, customDeath: true });
 reg('tomb_mummy', { paint: mummy, shadow: [8.4, 4], reach: [16, -12], customDeath: true, variants: 3 });
+// (the same, woken by a rite or an hourglass: in the violet dusk of the tomb. He pays nothing)
+reg('tomb_mummy_woken', { meta: TOMB_UNIT_TYPES.tomb_mummy, paint: (ctx, k) => { const was = [WRAP, WRAP_D]; WRAP = '#b3a2cf'; WRAP_D = '#725e96'; mummy(ctx, k); [WRAP, WRAP_D] = was; }, shadow: [8.4, 4], reach: [16, -12], customDeath: true, variants: 3 });
 reg('tomb_beetle', { paint: beetle, shadow: [14, 4.4], reach: [24, -6], customDeath: true });
 reg('tomb_embalmer', { paint: embalmer, reach: [24, -10], box: { w: 108, h: 100, ax: 50, ay: 66 } });
 reg('tomb_chariot', { paint: chariot, shadow: [30, 5.6], reach: [40, -18], customDeath: true, box: { w: 176, h: 124, ax: 94, ay: 86 } });

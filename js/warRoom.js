@@ -4,7 +4,6 @@
 // the warlords by army and what is known of the chosen one. It only shows and reports picks; what is
 // chosen, and kept, is js/main.js's business.
 
-import { WORLD_W, WORLD_H } from './castles.js';
 import { bakeAnyCastleBase } from './artStyle.js';
 import { paintPortraitCanvas, paintFigureCanvas } from './hud.js';
 import { ARMY_NAMES, WARLORD_FACE, emblemSvg } from './hudThemes.js';
@@ -139,16 +138,9 @@ export function showCastle(id) {
     }, 180);
   }
 
-  const edge = 20;
-  $('mapWays').innerHTML = c.approachRoads.map((r) => {
-    const w = r.waypoints, x = Math.min(WORLD_W - edge, Math.max(edge, w[0].x)), y = Math.min(WORLD_H - edge, Math.max(edge, w[0].y));
-    const a = Math.atan2(w[1].y - y, w[1].x - x) * 180 / Math.PI;
-    const path = [`${x},${y}`, ...w.slice(1).map((p) => `${p.x},${p.y}`)].join(' ');
-    return `<polyline class="way" points="${path}"/><path class="way-in" transform="translate(${x} ${y}) rotate(${a.toFixed(0)})" d="M-14-19L20 0L-14 19L-6 0Z"/>`;
-  }).join('');
-
   const sides = ['N', 'E', 'S', 'W'].filter((s) => c.approachRoads.some((r) => r.side === s));
   const keepHp = (c.keeps || [c.keep]).filter(Boolean).reduce((a, k) => a + (k.maxHp || 0), 0);
+  $('mapKey').textContent = sides.length === 4 ? 'The enemy comes from anywhere' : `The enemy comes from anywhere in the ${sides.map((s) => SIDES[s]).join(' and ').toLowerCase()}`;
   $('castleName').textContent = c.name;
   $('castleDesc').textContent = c.description;
   const facts = [
@@ -189,10 +181,6 @@ export function showDiff(id) {
 
 // ---------------------------------------------------------------- the warlord
 export function showDirector(id) {
-  // (one who needs no road comes from wherever the land lets him: no arrows on the map)
-  const free = !!(data.directors.find((d) => d.id === id) || {}).free;
-  $('mapWays').classList.toggle('hidden', free);
-  document.querySelector('.map-key').textContent = free ? 'Enemy approaches: from anywhere' : 'Enemy approaches';
   const w = data.directors.find((x) => x.id === id), army = armyOf(w);
   mark($('directorRow').querySelectorAll('.warlord-tile'), id);
   $('titleScreen').dataset.army = army;

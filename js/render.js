@@ -213,9 +213,6 @@ function drawUnitEntity(ctx, g, u, t) {
   drawUnitBody(ctx, g, u, t);
 }
 
-/** What the pause menu says of the picture alone (js/main.js); nothing in a match depends on it. */
-export const VIEW = { arrowFlight: true };
-
 const AIM_UP = Math.PI / 4, AIM_DOWN = 0.2; // the highest and lowest a weapon is held (radians)
 const AIM_TURN = 12;                        // how fast it is brought round (share of the way per second)
 const held = new WeakMap();                 // shooter -> { a: angle shown, want, t }
@@ -233,7 +230,7 @@ export function launchAngle(dx, dy, arc) {
 
 /** How shooter `u` holds its weapon now; undefined = as painted. */
 function aimOf(g, u) {
-  if (!VIEW.arrowFlight || !u.cfg || !canAim(u.type)) return undefined;
+  if (!u.cfg || !canAim(u.type)) return undefined;
   let h = held.get(u);
   if (u.state !== 'attack') { if (h) h.a = h.want = 0; return undefined; }
   if (!h) held.set(u, h = { a: 0, want: 0, t: g.time });
@@ -264,7 +261,7 @@ function drawUnitBody(ctx, g, u, t) {
   const orkMeta = ORK_UNIT_TYPES[artOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type] || TOMB_UNIT_TYPES[u.type] || (isHost(u.type) && UNIT_TYPES[u.type]) || undefined; // horde units carry their own bar sizes
   if (u.ward > 0 && u.state !== 'death') drawLilyBlessing(ctx, u.x, u.y, t + u.id, bodyRadius(u) / 9);
   if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
-  else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
+  else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.woken && u.type === 'tomb_mummy' ? 'tomb_mummy_woken' : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
     state: u.animState || u.state, // walk/idle pose from how it actually moves
     phase: u.phase,
     aim: aimOf(g, u),
@@ -1347,7 +1344,7 @@ export function renderWorld(ctx, g, uiState = null) {
     else if (p.kind === 'keg') keg(ctx, p.x, p.y + 10, 1, 1, t);
     else if (p.kind === 'powder') keg(ctx, p.x, p.y + 10 - p.z, 1, 1, t);
     else if (p.kind === 'ball' || p.kind === 'shot') drawBall(ctx, p);
-    else drawProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { faction: p.faction, rise: VIEW.arrowFlight ? p.arc * Math.PI * Math.cos(Math.PI * clamp(p.t / p.dur, 0, 1)) : 0 });
+    else drawProjectile(ctx, p.kind, p.x, p.y, p.ex - p.sx, p.ey - p.sy, p.z, { faction: p.faction, rise: p.arc * Math.PI * Math.cos(Math.PI * clamp(p.t / p.dur, 0, 1)) });
   }
   drawParticles(ctx, g.fx);
   drawPopups(ctx, g.fx);

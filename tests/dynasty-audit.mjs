@@ -1,10 +1,13 @@
 // tests/dynasty-audit.mjs
 // The Patient Dynasty's own rules, on every castle, in plain Node, a process each:
-//   T1  who falls lies there until somebody wakes him: once, at half health, on floor he can stand on; paid for once
+//   T1  who falls lies there until he is woken: once, at half health, on floor he can stand on; paid for once. With Nebamun only
+//   T9  an Embalmer stops before the wall, in reach of it, and holds one rite: his Mummies get up at once, pay nothing and leave
+//       nothing; killed before it is done, nobody gets up
+//   T10 no bow, crossbow or gun shoots a ladder; whoever carries it and climbs it, yes
 //   T2  burnt with oil he stays where he is, and oil on the ground burns those who lie in it
 //   T3  the Great Hourglass stops where its wall's bowmen can't reach it, turns, and all who lie get up; broken, none do
 //   T4  the Collector gets to his gate, waits, and leaves; the Commander on that gate pays, once, if he can
-//   T5  the ramp gets built, four go up it side by side, and with nobody on it a mason takes it down again
+//   T5  the ramp gets built, four go up it side by side, and it stays: no mason takes it down, and it outlasts its wall
 //   T6  a Grave Beetle comes up in the yard, on open ground
 //   T7  a Soul Bird brings the soul of a man of yours to one who lies there; shot down it does not
 //   T8  nobody is left in the air, in masonry or without a turn when a match is over
@@ -13,12 +16,13 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { G, STEP, CONFIG, CASTLES } from './lab/headless.mjs';
-import { damageInvader, damageDefender } from '../js/sim/combat.js';
+import { damageInvader, damageDefender, damageSegment } from '../js/sim/combat.js';
 import { invaderSolidAt, layer1Walkable } from '../js/sim/movement.js';
 import { sendCollector, WAITS, payPoint } from '../js/sim/rent.js';
 import { glassRoom } from '../js/sim/hourglass.js';
-import { rampSite, startRamp, rampUp } from '../js/sim/ramp.js';
-import { burnFallen } from '../js/sim/tomb.js';
+import { rampSite, startRamp } from '../js/sim/ramp.js';
+import { burnFallen, wake } from '../js/sim/tomb.js';
+import { tryStation } from '../js/sim/defenders.js';
 import { hasGridLOS } from '../js/sim/nav.js';
 
 const DT = 1 / 60;
@@ -60,8 +64,7 @@ const walls = (g) => g.castle.segments.filter((s) => !s.inner && !s.corner && s.
   const paid = g.gold - n0;
   run(g, 3);
   check('T1', g.fallen.length === 1 && !g.invaders.some(alive), `${g.fallen.length} lie there`);
-  come(g, 'tomb_embalmer', { x: at.x + 30, y: at.y });
-  check('T1', run(g, 12, () => g.invaders.some((u) => u.woken)), 'the Embalmer woke nobody');
+  check('T1', g.fallen[0] && wake(g, g.fallen[0]) && run(g, 2, () => g.invaders.some((u) => u.woken && alive(u))), 'he did not get up');
   const w = g.invaders.find((u) => u.woken);
   if (w) {
     check('T1', w.hp === Math.round(w.maxHp / 2) && !g.fallen.length && !invaderSolidAt(g, w.x, w.y), `${w.hp} of ${w.maxHp}, at ${w.x | 0},${w.y | 0}`);
@@ -71,6 +74,35 @@ const walls = (g) => g.castle.segments.filter((s) => !s.inner && !s.corner && s.
   }
   damageInvader(g, come(g, 'tomb_mummy', at), 1e6, 'oil'); run(g, 3); check('T2', !g.fallen.length, 'burnt with oil, and still there');
   damageInvader(g, come(g, 'tomb_mummy', at), 1e6, 'defender_longbowman'); run(g, 2); const f = g.fallen[0]; if (f) burnFallen(g, f.x + 10, f.y, 30); check('T2', f && !g.fallen.length, 'oil did not burn him');
+}
+for (const seg of walls(field())) for (const stopped of [false, true]) { // T9
+  const g = field('tiaret'), s = g.castle.segments.find((q) => q.id === seg.id), at = [100, 70, 50].map((d) => before(g, s, d)).find((p) => p.x > 20 && p.y > 20 && p.x < 1260 && p.y < 700);
+  if (!at || invaderSolidAt(g, at.x, at.y)) continue;
+  const c = CONFIG.INVADERS.tomb_embalmer.rite, e = come(g, 'tomb_embalmer', at, { segId: s.id }), who = `before ${s.id}${stopped ? ', stopped' : ''}`;
+  const began = run(g, 20, () => !!e._rite), d = dist(e, s.dockPoint), n = began ? e._rite.graves.length : 0, near = Math.hypot(e.x - s.rampartPoint.x, e.y - s.rampartPoint.y);
+  check('T9', began && d > 40 && n >= c.count - 2 && e._rite.graves.every((q) => !invaderSolidAt(g, q.x, q.y)), `${who}: ${began ? 'began' : 'never began'}, ${d | 0} px out, ${n} graves`);
+  if (d < 112) check('T9', near < 190, `${who}: ${near | 0} px from the middle of the wall-walk`);
+  if (stopped) { run(g, c.time * 0.8); damageInvader(g, e, 1e6, 'defender_longbowman'); }
+  run(g, c.time + 2);
+  const up = g.invaders.filter((u) => u.woken && alive(u)), n0 = g.gold;
+  check('T9', up.length === (stopped ? 0 : n), `${who}: ${up.length} of ${n} got up`);
+  for (const u of up) damageInvader(g, u, 1e6, 'defender_longbowman');
+  check('T9', g.gold === n0 && !g.fallen.length, `${who}: paid ${g.gold - n0}, ${g.fallen.length} lie there`);
+  run(g, c.time + 8); check('T9', !g.invaders.some((u) => u.woken && alive(u)), `${who}: a second rite`);
+}
+{ // T9: two at the same wall don't hold their rites on top of each other (the causeway up to Greyhorn's citadel has room for one)
+  const close = walls(field()).filter((w) => { const g = field('tiaret'), s = g.castle.segments.find((q) => q.id === w.id), two = [0, 1].map(() => come(g, 'tomb_embalmer', before(g, s, 60), { segId: s.id })); run(g, 0.1); return dist(two[0]._works, two[1]._works) < 58; });
+  check('T9', close.every((w) => w.id === 'citadel_gate'), `two rites in one place before ${close.map((w) => w.id)}`);
+}
+{ // T10
+  const g = field('tiaret'), slot = g.castle.dockSlots.find((q) => !q.inner), seg = g.castle.segments.find((q) => q.id === slot.segmentId), home = { x: g.commander.x, y: g.commander.y, layer: 0 };
+  Object.assign(g.commander, { x: seg.rampartPoint.x, y: seg.rampartPoint.y, layer: 1 }); g.gold = 5000;
+  for (const k of ['longbowman', 'crossbowman', 'longbowman']) { tryStation(g, `defender_${k}`); run(g, 1); }
+  Object.assign(g.commander, home);
+  const n = g.defenders.length, road = g.castle.approachRoads.find((r) => r.side === slot.side) || g.castle.approachRoads[0], lad = g.spawnSiege('ladder', road.id, { slotId: slot.id });
+  let shot = 0, hurt = 0; const hp = lad && lad.hp;
+  run(g, 45, () => { if (g.defenders.some((d) => d.targetId === lad.id)) shot++; if (lad.state !== 'destroyed') hurt = Math.max(hurt, (lad.state === 'docked' ? hp * CONFIG.SIEGE.ladder.dockedHpMul : hp) - lad.hp); return false; });
+  check('T10', n === 3 && lad && !shot && !hurt, `${n} shooters: aimed at the ladder ${shot} times, ${hurt} of its ${hp} health gone`);
 }
 { // T3
   const g = field(), room = Math.max(...['N', 'S', 'W', 'E'].map((s) => glassRoom(g, s))); check('T3', room >= CONFIG.DEFENDERS.defender_crossbowman.range, `no side has room for the glass (${room})`);
@@ -117,14 +149,16 @@ for (const side of ['N', 'S', 'W', 'E']) { // T4
     const r = startRamp(g, slot, 12, null), who = `the ramp at ${id}`;
     check('T5', r.stones.length > 0, `${who}: no blocks to be had`);
     for (let i = 0; i < 14; i++) { const q = r.stones[i % r.stones.length], u = come(g, 'tomb_mummy', { x: q.x + (i % 4) * 14 - 21, y: q.y + (i >> 2) * 12 }); u.crew = true; u.segId = r.segId; u.block = u.cfg.hauls; u.maxHp = u.hp = 1e5; }
-    const built = run(g, 70, () => rampUp(g)); check('T5', built, `${who}: ${r.laid} of ${r.need} blocks after 70 s`);
+    const built = run(g, 70, () => r.state === 'docked'); check('T5', built, `${who}: ${r.laid} of ${r.need} blocks after 70 s`);
     if (!built) continue;
     let most = 0; const tops = new Set(); run(g, 25, () => { most = Math.max(most, r.climberIds.length); g.invaders.forEach((u) => { if (u.layer === 1 && !u.climbing) { tops.add(u.id); check('T5', layer1Walkable(g, u.x, u.y), `${who}: ${u.type} off the wall-walk`); } }); });
     check('T5', most >= 4 && tops.size >= 8, `${who}: ${tops.size} got up, ${most} at once`);
     for (const u of g.invaders) u.remove = true;
     run(g, 1); g.gold = 999; Object.assign(g.commander, { x: r.rampartX, y: r.rampartY, layer: 1, zoneId: CASTLES.getZoneAt(g.castle, r.rampartX, r.rampartY, 1)?.id });
-    G.tryStation(g, 'defender_mason'); const l0 = r.laid; run(g, 50, () => r.laid <= 0);
-    check('T5', r.laid < l0 / 2 && r.state === 'earth', `${who}: the mason left ${r.laid.toFixed(1)} of ${l0}`);
+    G.tryStation(g, 'defender_mason'); run(g, 15);
+    check('T5', r.laid === r.need && r.state === 'docked', `${who}: a mason took it down to ${r.laid.toFixed(1)}`);
+    damageSegment(g, r.segId, 1e6); const u = come(g, 'tomb_lidbearer', r.foot); run(g, 1);
+    check('T5', g.ramps.includes(r) && !u.climbing, `${who}: ${g.ramps.includes(r) ? 'climbed with its wall down' : 'gone with its wall'}`);
     done.push(id);
   }
 }

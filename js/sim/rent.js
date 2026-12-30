@@ -8,6 +8,7 @@ import { emitBurst, emitPopup, emitRing } from '../particles.js';
 import { sfx, sfxAt } from './state.js';
 import { getSegmentFlow, sampleFlow, CELL } from './nav.js';
 import { makeFreeRoads } from './freeRoads.js';
+import { invaderSolidAt } from './movement.js';
 
 const SPEED = 92, BACK = 40;     // px/s; px before the gate he stops
 export const WAITS = 12, PAY_S = 1.4; // s he waits; s the Commander stands there to pay
@@ -47,13 +48,15 @@ export function tickCollector(g, dt) {
   if (c.state === 'comes') {
     const d = dirVec(c.seg.approachDir), to = { x: c.seg.dockPoint.x - d.x * BACK, y: c.seg.dockPoint.y - d.y * BACK };
     const f = sampleFlow(g.nav.invGround, getSegmentFlow(g, c.seg.id), c.x, c.y), far = dist(c.x, c.y, to.x, to.y);
-    if (far < 6 || (f.ok && f.dist * CELL < BACK) || c.t > 16) {
+    // (near enough to the gate, but to one side of it: over to its middle, if nothing stands in between)
+    const by = f.ok && f.dist * CELL < BACK, shut = by && invaderSolidAt(g, c.x + (to.x - c.x) / far * 14, c.y + (to.y - c.y) / far * 14);
+    if (far < 6 || shut || c.t > 16) {
       c.state = 'waits'; c.t = 0;
       if (d.x) c.facing = d.x;
       sfxAt(g, c, 'rentCalled');
       return;
     }
-    const v = far > 60 && f.ok && (f.vx || f.vy) ? { x: c.x + f.vx * 20, y: c.y + f.vy * 20 } : far > 60 && c.trail.length < 2 ? { x: c.seg.dockPoint.x, y: c.seg.dockPoint.y } : to;
+    const v = by ? to : far > 60 && f.ok && (f.vx || f.vy) ? { x: c.x + f.vx * 20, y: c.y + f.vy * 20 } : far > 60 && c.trail.length < 2 ? { x: c.seg.dockPoint.x, y: c.seg.dockPoint.y } : to;
     moveTo(g, c, v.x, v.y, SPEED * dt);
     const last = c.trail[c.trail.length - 1];
     if (dist(last.x, last.y, c.x, c.y) > 24) c.trail.push({ x: c.x, y: c.y });

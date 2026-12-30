@@ -53,7 +53,6 @@ export function createSiegeDirector(g) {
   const surgeTemplates = () => (persona ? persona.surges : isVesper ? VESPER_SURGES : IRONMAW_SURGES);
 
   const director = {
-    free: !!(g.directorMeta && g.directorMeta.free), // (needs no road: sim/freeRoads.js)
     elapsed: 0,
     nextTrickle: TRICKLE.firstAt,
     pending: [],
@@ -61,7 +60,6 @@ export function createSiegeDirector(g) {
     allSides,
     launchedCount: 0,
     trickleCount: 0,
-    lastRoadIdx: -1,
     focusSide: initialFocus,
     roadNextSiegeAt: {},
 
@@ -207,27 +205,11 @@ export function createSiegeDirector(g) {
 
     prey: null, // the tower a warlord wants all his cannons on (its id): sim/dwarfs.js nextWall
 
-    pickRoad(preferSide) {
-      const roads = castle.approachRoads;
-      let pool = roads;
-      if (preferSide) {
-        const filtered = roads.filter((r) => r.side === preferSide);
-        if (filtered.length) pool = filtered;
-      }
-      for (let tries = 0; tries < 6; tries++) {
-        const idx = Math.floor(rand() * pool.length);
-        const road = pool[idx];
-        if (pool.length > 1 && roads.indexOf(road) === director.lastRoadIdx) continue;
-        director.lastRoadIdx = roads.indexOf(road);
-        return road;
-      }
-      const road = pool[Math.floor(rand() * pool.length)];
-      director.lastRoadIdx = roads.indexOf(road);
-      return road;
-    },
+    /** Where the next ones come in: nobody needs a road (sim/freeRoads.js). */
+    pickRoad: null,
 
-    /** How far a point is from `from`: as the crow flies; for a free warlord, as an engine rolls. */
-    away(from) { return director.free ? engineWalks(g, from) : (p) => Math.hypot(p.x - from.x, p.y - from.y); },
+    /** How far a point is from `from`, as an engine rolls. */
+    away(from) { return engineWalks(g, from); },
 
     freeSlots(types) {
       // ladders take a slot's ladder spots, towers the whole slot
@@ -259,9 +241,9 @@ export function createSiegeDirector(g) {
       return director.freeSlots(['ladder']).filter((s) => s.parentId === slot.parentId).reduce((a, s) => (d(s) > d(a) ? s : a), slot);
     },
 
-    /** Where an engine comes in and what it goes for, for a free warlord; null for one with roads. */
+    /** Where an engine comes in and what it goes for; null if it is sent down a road of the plan (the tests' are). */
     entry(kind, road) {
-      if (!director.free || !road.free) return null;
+      if (!road.free) return null;
       return engineEntry(g, road, kind === 'ram' ? director.freeWalls().map((s) => ({ side: s.side, pt: s.dockPoint, seg: s }))
         : director.freeSlots([kind]).map((s) => ({ side: s.side, pt: s.groundPt, slot: s })));
     },
@@ -597,9 +579,9 @@ export function createSiegeDirector(g) {
   if (makePersona) {
     persona = makePersona(director, g, rand);
     director.persona = persona;
-    if (director.free) director.pickRoad = persona.pickRoad || freePick(g, rand); // (he needs no road)
     if (persona.rollTowerSquad) director.rollTowerSquad = persona.rollTowerSquad;
   }
+  director.pickRoad = (persona && persona.pickRoad) || freePick(g, rand, (g.directorMeta && g.directorMeta.spread) || undefined);
   director.surges = surgeTemplates().map((s) => ({ ...s, sides: [], waves: [], telegraphed: false, launched: false }));
 
   return director;

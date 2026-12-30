@@ -1,10 +1,10 @@
-// js/sim/freeRoads.js: armies that come from anywhere (a warlord who is `free`)
+// js/sim/freeRoads.js: armies come from anywhere
 //
 // A road is only used to come in by: from its first point, off the map, to its second, just inside.
 // From there on everyone finds his own way (sim/flow.js). So an army that comes from anywhere needs
 // no new rules, only more roads: one every STEP degrees round the castle, wherever the land lets
-// somebody through to a wall. They are not in the castle's plan; a match makes them for a warlord
-// who is `free`, and the director picks among them as it picks among the others.
+// somebody through to a wall. They are not in the castle's plan: a match makes them, and the
+// director picks among them.
 import { WORLD_W, WORLD_H } from '../castles.js';
 import { clamp } from '../utils.js';
 import { invaderSolidAt } from './movement.js';
@@ -13,7 +13,7 @@ import { getSegmentFlow, sampleFlow, engineWalks, CELL } from './nav.js';
 const STEP = 5;         // degrees
 const OFF = 48, IN = 34; // px off the map it starts, and inside it where the way is its own
 const CORNER = 72;      // px it keeps from the corners of the map: those who come in side by side need the room
-const SPREAD = 14;      // degrees either side of the one before, for those who come together
+const SPREAD = 14;      // degrees either side of the one before, for those who come together (a warlord's own: `spread` in DIRECTORS)
 
 /** Where the ray from the castle's middle at `deg` (0 = east, 90 = south) leaves the map. */
 function edgeAt(g, deg) {
@@ -26,7 +26,9 @@ function edgeAt(g, deg) {
 export function makeFreeRoads(g) {
   if (g.freeRoads) return g.freeRoads;
   g.nav.ensureBuilt(g);
-  const walls = g.castle.segments.filter((s) => !s.inner);
+  // (whoever comes in goes for the nearest wall or gate. A tower stands out at every corner, and takes two or
+  // three times as long: most of an army would stand before those four)
+  const walls = g.castle.segments.filter((s) => !s.inner && s.kind !== 'tower');
   g.freeRoads = [];
   for (let deg = 0; deg < 360; deg += STEP) {
     const e = edgeAt(g, deg);
@@ -48,15 +50,15 @@ export function makeFreeRoads(g) {
   return g.freeRoads;
 }
 
-/** The director's own pick, for a free warlord: any bearing on that side, near the last for a while. */
-export function freePick(g, rand) {
+/** The director's own pick: any bearing on that side, near the last for a while. */
+export function freePick(g, rand, spread = SPREAD) {
   const last = new Map(); // side -> { deg, until }
   return (side) => {
     const all = makeFreeRoads(g), pool = side ? all.filter((r) => r.side === side) : all;
     const from = pool.length ? pool : all;
     let L = last.get(side);
     if (!L || g.time > L.until) last.set(side, L = { deg: from[Math.floor(rand() * from.length)].deg, until: g.time + 7 + rand() * 6 });
-    const near = from.filter((r) => Math.abs(((r.deg - L.deg + 540) % 360) - 180) <= SPREAD);
+    const near = from.filter((r) => Math.abs(((r.deg - L.deg + 540) % 360) - 180) <= spread);
     return near[Math.floor(rand() * near.length)] || from[0];
   };
 }

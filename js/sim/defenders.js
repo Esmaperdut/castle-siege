@@ -17,7 +17,6 @@ import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, blowOf, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf } from './state.js';
 import { bodyGap } from './bodies.js';
 import { driveThrough } from './tomb.js';
-import { undoRamp } from './ramp.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
 import { STAND_IN, isHost } from '../garrisons.js';
 import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
@@ -997,8 +996,8 @@ function finishMarch(g, d) {
     tickLocomotion(d, 0, false, 0);
     return;
   }
-  if (d.repairRoute || d._ramp) { // (at the ramp: js/sim/ramp.js)
-    d.repairRoute = d._ramp = false;
+  if (d.repairRoute) {
+    d.repairRoute = false;
     if (d.repairSegId) d.activeRepairId = d.repairSegId;
     d.routeT = 0;
     d.state = 'idle';
@@ -1265,7 +1264,6 @@ function acquireTarget(g, d, range) {
     } else if (partOf(d) === 'defender_longbowman') {
       if (inv.role === 'archer') bonus += inv.type === 'lily_maiden' ? 125 : inv.type === 'ork_shaman' ? 120 : 95;
       if (inv.role === 'carrier') bonus += 85;
-      if (inv.cfg.tends) bonus += 95; // (an Embalmer: whoever he gets to stands up again)
       if (inv.type === 'dwarf_miner' && !inv.kegSet) bonus += 130; // (his keg goes off where he falls: better out there than at the wall)
       if (inv.rite) bonus += 160; // (a Mourner at his lights comes before all but those upon him)
       if (inv.layer === 2) bonus += 95; // (only arrows and bolts reach it up there)
@@ -1278,6 +1276,7 @@ function acquireTarget(g, d, range) {
     if (cfg.ranged && inv.cfg && inv.cfg.ethereal && (cfg.proj === 'arrow' || cfg.proj === 'gravearrow' || cfg.proj === 'bolt')) {
       bonus -= 140; // (they pass through a Shroud Reaper: anybody else first)
     }
+    if (cfg.ranged && inv._rite) bonus += 130; // (an Embalmer at his rite: there is no undoing it once it is done)
     if (cfg.pierce && cfg.pierce[inv.type]) bonus += 30;
     if (inv.climbing) bonus += 14;
     consider(inv, 'unit', inv.x, inv.y, bonus, null, unitHigh(inv));
@@ -1286,6 +1285,7 @@ function acquireTarget(g, d, range) {
   for (const s of g.sieges) {
     if (s.state === 'destroyed' || s.remove || s.earth) continue;
     if (!isOnBattlefield(s.x, s.y, 4)) continue;
+    if (cfg.ranged && s.kind === 'ladder') continue; // (nobody shoots a ladder to pieces: they shoot who carries it and who climbs it)
     const p = siegeStrikePoint(s);
     let customMaxDist = null;
     if (!cfg.ranged) {
@@ -1306,8 +1306,6 @@ function acquireTarget(g, d, range) {
     } else if (partOf(d) === 'defender_shieldbearer') {
       if (s.kind === 'ladder' && s.state === 'docked') bonus += 75;
       else if (s.kind === 'tower' && s.state === 'docked') bonus += 55;
-    } else if (partOf(d) === 'defender_longbowman') {
-      if (s.kind === 'ladder') bonus += 40;
     }
     if (cfg.pierce && cfg.pierce[s.kind]) bonus += 70;
     if (cfg.antiSiege && (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower')) bonus += 52;
@@ -1815,7 +1813,7 @@ export function updateDefender(g, d, dt) {
       // (it walks back to its guard spot once the zone is clear).
       let engage = false;
       if (d.cfg.repair && ((g.tick + d.id) % 4 === 0)) {
-        if (!d._ramp && (findRepairTarget(g, d) || (anyKeepDamaged(g, d) && d.cfg.keepRepairAmount))) engage = true;
+        if (findRepairTarget(g, d) || (anyKeepDamaged(g, d) && d.cfg.keepRepairAmount)) engage = true;
       } else if (marchingInOwnZone(g, d) || (d.zoneTarget && d.route.target && cutOffYard(g, d))) {
         const zt0 = d.zoneTarget;
         engage = !!(zt0 && zt0.ref && !zt0.ref.remove && zt0.ref.state !== 'death' && zt0.ref.state !== 'destroyed')
@@ -1853,11 +1851,8 @@ export function updateDefender(g, d, dt) {
   if (cfg.repair) {
     const prevRepairId = d.activeRepairId || (d.repairRoute ? d.repairSegId : null);
     const seg = findRepairTarget(g, d, prevRepairId);
-    // (a ramp is a way in, as a breach is: it comes before a wall that still stands)
-    if (g.ramp && !(seg && g.breached.has(seg.id)) && undoRamp(g, d, dt, UNIT_TYPES[d.type].hitPhase)) { d.activeRepairId = null; d.repairWalk = d.repairRoute = false; d.repairSegId = null; return; }
     if (seg) {
       d._guard = null;
-      d._ramp = false;
       d.activeRepairId = seg.id;
       const ap = repairStandPoint(g, seg, d);
       // its spot moved (another mason joined or left the work): walk over, even if within reach
