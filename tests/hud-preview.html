@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keep &amp; Rampart - every army's HUD</title>
+<style>
+  body { margin: 0; background: #14181d; color: #e8e4d8; font: 15px/1.45 "Barlow Condensed", "Arial Narrow", sans-serif; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; }
+  .bar b { margin-right: 10px; font-size: 18px; }
+  .bar button, .bar select { padding: 5px 12px; font: inherit; color: inherit; background: #29313a; border: 1px solid #59616b; cursor: pointer; }
+  .bar button.on { background: #f0ca72; color: #14181d; }
+  .bar span { color: #aeb4ba; }
+  iframe { display: block; width: 100vw; height: 56.25vw; max-height: calc(100vh - 52px); border: 0; }
+</style>
+</head>
+<body>
+<div class="bar"><b>HUD by army</b><span id="armies"></span><select id="castle" aria-label="Castle"></select><span id="note"></span></div>
+<iframe id="game" src="../index.html" title="The game"></iframe>
+<script type="module" src="hud-preview.js"></script>
+</body>
+</html>

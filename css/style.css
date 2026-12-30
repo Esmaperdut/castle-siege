@@ -263,6 +263,7 @@ h3 { font-size: 2rem; }
 /* all the attackers come from the north (Greyhorn Deep): the top stays empty */
 .north-only .hud-foe { left: 49rem; top: auto; bottom: .6rem; }
 .north-only .hud-keep { top: auto; bottom: 7.4rem; }
+.north-only .hud-keep[data-host] { bottom: 8rem; } /* (their ornaments reach out towards one another) */
 .plate-box, .plate { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .plate-box { z-index: -1; }
 .hud-panel { isolation: isolate; }
@@ -411,15 +412,15 @@ h3 { font-size: 2rem; }
 [data-race='ork'] .vital-row { height: 1.45rem; }
 
 /* seven to nine to recruit (every army but the castle's own): narrow cards, the face over the name */
-#hud .hud-muster:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) { width: 47.4rem; height: 7.4rem; gap: .25rem; padding-left: .5rem; padding-right: .7rem; }
-:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .purse { width: 4.8rem; }
-:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .recruit-card { height: 6rem; }
-:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .recruit-portrait { left: 50%; top: 1rem; width: 3.6rem; height: 3.6rem; margin-left: -1.8rem; }
-:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .recruit-side { left: .3rem; right: .4rem; top: .2rem; display: flex; justify-content: space-between; align-items: center; }
-:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .recruit-key { min-width: 1.2rem; padding: 0 .2rem; font-size: 1.1rem; line-height: 1.2rem; }
-:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .recruit-cost { font-size: 1.4rem; }
-:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .recruit-name { font-size: 1.15rem; line-height: 1.1rem; }
-.hud-tooltip:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']), .hud-refusal:is([data-race='ork'], [data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) { bottom: 8.4rem; }
+#hud .hud-muster[data-host] { width: 47.4rem; height: 7.4rem; gap: .25rem; padding-left: .5rem; padding-right: .7rem; }
+[data-host] .purse { width: 4.8rem; }
+[data-host] .recruit-card { height: 6rem; }
+[data-host] .recruit-portrait { left: 50%; top: 1rem; width: 3.6rem; height: 3.6rem; margin-left: -1.8rem; }
+[data-host] .recruit-side { left: .3rem; right: .4rem; top: .2rem; display: flex; justify-content: space-between; align-items: center; }
+[data-host] .recruit-key { min-width: 1.2rem; padding: 0 .2rem; font-size: 1.1rem; line-height: 1.2rem; }
+[data-host] .recruit-cost { font-size: 1.4rem; }
+[data-host] .recruit-name { font-size: 1.15rem; line-height: 1.1rem; }
+.hud-tooltip[data-host], .hud-refusal[data-host] { bottom: 8.4rem; }
 
 /* ---------------------------------------------------------------- the castle's garrison: banner and battlement, azure and gold */
 #hud [data-race='human'] { --hud-accent: #f0c765; --groove: #0f1a2c; --card: #243a5c; --card-ready: #34558a; --card-hover: #4470b2; --bark-bg: #1f3558; --soft: #c3cee0; --good: #7cc76a; --bad: #ff6a4a; }
@@ -511,15 +512,15 @@ h3 { font-size: 2rem; }
 [data-race='lily'] .timeline-track { margin-top: .3rem; }
 [data-race='lily'] .timeline-node { border-color: #3d0d16; background: #f3e8cf; }
 [data-race='lily'] .timeline-node.launched { background: #a56a68; }
-[data-race='undead'] .timeline-node.telegraphed, [data-race='dwarf'] .timeline-node.telegraphed, [data-race='lily'] .timeline-node.telegraphed, [data-race='tomb'] .timeline-node.telegraphed { background: var(--bad); }
+[data-host] .timeline-node.telegraphed { background: var(--bad); }
 [data-race='lily'] .persona-row { margin-top: .3rem; }
-:is([data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) :is(.tool-btn, .spd-val) { height: 1.9rem; }
-:is([data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .tool-btn .ico { width: 1.4rem; height: 1.4rem; }
-:is([data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .hud-tools { width: 9rem; gap: .25rem; }
-:is([data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .castle-plan { width: 7.8rem; height: 4.8rem; }
-:is([data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .vital-row { height: 1.4rem; }
-:is([data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .lord-face { width: 4.2rem; height: 4.2rem; border-radius: 0; }
-:is([data-race='undead'], [data-race='dwarf'], [data-race='lily'], [data-race='tomb']) .lord-main { gap: .4rem; }
+[data-host]:where(:not([data-race='ork'])) :is(.tool-btn, .spd-val) { height: 1.9rem; }
+[data-host]:where(:not([data-race='ork'])) .tool-btn .ico { width: 1.4rem; height: 1.4rem; }
+[data-host]:where(:not([data-race='ork'])) .hud-tools { width: 9rem; gap: .25rem; }
+[data-host]:where(:not([data-race='ork'])) .castle-plan { width: 7.8rem; height: 4.8rem; }
+[data-host]:where(:not([data-race='ork'])) .vital-row { height: 1.4rem; }
+[data-host]:where(:not([data-race='ork'])) .lord-face { width: 4.2rem; height: 4.2rem; border-radius: 0; }
+[data-host]:where(:not([data-race='ork'])) .lord-main { gap: .4rem; }
 [data-race='undead'] .lord-face { clip-path: polygon(28% 0, 72% 0, 100% 28%, 80% 100%, 20% 100%, 0 28%); }
 [data-race='undead'] .recruit-card { clip-path: polygon(8% 0, 92% 0, 100% 9%, 100% 100%, 0 100%, 0 9%); }
 [data-race='dwarf'] .lord-face, [data-race='dwarf'] .tool-btn { clip-path: polygon(12% 0, 88% 0, 88% 12%, 100% 12%, 100% 88%, 88% 88%, 88% 100%, 12% 100%, 12% 88%, 0 88%, 0 12%, 12% 12%); }
@@ -529,37 +530,149 @@ h3 { font-size: 2rem; }
 [data-race='lily'] .recruit-card { height: 5.2rem; border-bottom: 2px solid #d9a441; }
 [data-race='lily'] .recruit-portrait { top: .8rem; width: 3.3rem; height: 3.3rem; margin-left: -1.65rem; }
 
-/* the Patient Dynasty: lacquer and gold under a painted cornice */
-#hud [data-race='tomb'] { --hud-accent: #ffe08a; --groove: #110d1b; --bark-bg: #231d33; --soft: #cfc4e4; --bad: #ff6a4a; --card: #342a4e; --card-ready: #54428a; --card-hover: #6d57ac; --good: #8fd0a0; }
-.hud-keep[data-race='tomb'] { padding: .8rem 1.2rem 1.8rem 3.2rem; }
-#hud .hud-muster[data-race='tomb'] { padding: 1.7rem 3rem .5rem .9rem; }
-.hud-lord[data-race='tomb'] { padding: 1.7rem 1.1rem .5rem 3.1rem; }
-.hud-foe[data-race='tomb'] { padding: .5rem 3.2rem 1.9rem 1.2rem; }
-[data-race='tomb'] .foe-face { width: 4rem; height: 4.8rem; padding: .3rem; border-radius: 1.6rem; }
+/* the Patient Dynasty: a temple gate under a winged sun; the enemy's violet, the garrison's lapis */
+#hud [data-race='tomb'] { --hud-accent: #ffe08a; --groove: #0c1322; --bark-bg: #17233a; --soft: #c0cde4; --bad: #ff6a4a; --card: #1f3152; --card-ready: #2c4f87; --card-hover: #3b68ae; --good: #8fd0a0; }
+#hud .hud-foe[data-race='tomb'] { --groove: #110d1b; --bark-bg: #231d33; --soft: #cfc4e4; }
+.hud-foe[data-race='tomb'] { padding: 1.3rem 3rem .7rem 1.5rem; gap: 1.1rem; }
+.hud-keep[data-race='tomb'] { padding: 1.4rem 1.6rem .4rem 3.2rem; }
+#hud .hud-muster[data-race='tomb'] { padding: 1.4rem 3rem .6rem .8rem; }
+.hud-lord[data-race='tomb'] { padding: 1.4rem 1.2rem .4rem 3.1rem; }
+/* his face in a cartouche: the ring, and the bar it is tied to */
+[data-race='tomb'] .foe-face { width: 3.8rem; height: 4.6rem; margin-bottom: .3rem; padding: .3rem; border-radius: 1.6rem; }
 [data-race='tomb'] .foe-face canvas { height: 100%; object-fit: cover; border-radius: 1.3rem; background: #d8b46a; }
-[data-race='tomb'] .foe-head { height: 1.6rem; }
+[data-race='tomb'] .foe-face::after { content: ''; position: absolute; left: .2rem; right: .2rem; bottom: -.3rem; height: .25rem; background: #f0b532; }
+[data-race='tomb'] .foe-head { height: 1.7rem; }
 [data-race='tomb'] .clock { font-size: 2rem; }
 [data-race='tomb'] .timeline-fill, [data-race='tomb'] .persona-fill { background: linear-gradient(#ffe9a6, #e2a126); }
 [data-race='tomb'] .persona-fill.hot { background: #c9b0ff; box-shadow: 0 0 .6rem #a884ff; }
-[data-race='tomb'] .timeline-next { line-height: 1.3rem; }
-[data-race='tomb'] .timeline-track { margin-top: .3rem; }
-[data-race='tomb'] .timeline-node { width: 1.1rem; height: 1rem; margin: -.5rem 0 0 -.55rem; transform: none; border: 0; background: #ffe9a6; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+[data-race='tomb'] .timeline-next { line-height: 1.35rem; }
+[data-race='tomb'] .timeline-track { margin-top: .35rem; }
+[data-race='tomb'] .timeline-node { width: 1.1rem; height: 1rem; margin: -.6rem 0 0 -.55rem; transform: none; border: 0; background: #ffe9a6; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 [data-race='tomb'] .timeline-node.launched { background: #7a6c98; }
-[data-race='tomb'] .persona-row { height: 1rem; margin-top: .2rem; }
-[data-race='tomb'] .persona-label { font-size: 1.1rem; }
-[data-race='tomb'] .castle-plan { height: 4.5rem; }
+[data-race='tomb'] .persona-row { height: 1.1rem; margin-top: .25rem; }
+[data-race='tomb'] .persona-label { font-size: 1.15rem; }
+[data-race='tomb'] .castle-plan { height: 4.7rem; }
+[data-race='tomb'] .plan-wall { fill: #35496d; }
+[data-race='tomb'] .plan-tower { fill: #4a6290; }
 [data-race='tomb'] .plan-keep { fill: #f0b532; }
-[data-race='tomb'] .vital-row { height: 1.35rem; }
 #hud [data-race='tomb'] .lord-face { width: 3.5rem; height: 4.1rem; border-radius: 1.4rem; box-shadow: 0 0 0 .2rem #f0b532; background: #33558c; }
 [data-race='tomb'] .lord-face canvas { height: 100%; object-fit: cover; }
-[data-race='tomb'] .recruit-card { height: 5rem; border-top: 2px solid #f0b532; }
-[data-race='tomb'] .recruit-portrait { top: .8rem; width: 3.1rem; height: 3.1rem; margin-left: -1.55rem; }
+[data-race='tomb'] .recruit-card { height: 5.3rem; border-bottom: 2px solid #f0b532; }
+[data-race='tomb'] .recruit-portrait { top: .9rem; width: 3.1rem; height: 3.1rem; margin-left: -1.55rem; }
+
+/* (what follows gives its lower edge to an ornament: the enemy's four lines stand closer) */
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .foe-head { height: 1.7rem; }
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .clock { font-size: 2rem; }
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .timeline-next { line-height: 1.35rem; }
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .timeline-track { margin-top: .4rem; }
+:is([data-race='rat'], [data-race='sunless'], [data-race='drowned'], [data-race='grove'], [data-race='noon']) .persona-row { height: 1rem; margin-top: .3rem; }
+
+/* the Undercity: patched plum cloth; everything is sewn on */
+#hud [data-race='rat'] { --hud-accent: #ffe257; --groove: #1d1022; --bark-bg: #3f2846; --soft: #d6c3cf; --bad: #ff6a4a; --card: #37243d; --card-ready: #6a4476; --card-hover: #855893; --good: #a5cf5d; }
+.hud-foe[data-race='rat'] { padding: .9rem 3.7rem 1.2rem 1.1rem; }
+.hud-keep[data-race='rat'] { padding: .9rem 1.3rem 1.1rem 3.8rem; }
+#hud .hud-muster[data-race='rat'] { padding: 1rem 3.8rem 1rem .8rem; }
+.hud-lord[data-race='rat'] { padding: .9rem 1.1rem .9rem 3.8rem; }
+[data-race='rat'] .foe-face { width: 4.7rem; height: 4.7rem; padding: .35rem; border-radius: 46% 54% 50% 50% / 56% 50% 50% 44%; outline: .15rem dashed #cdb98c; outline-offset: .05rem; }
+[data-race='rat'] .foe-face canvas { border-radius: inherit; background: #8f7a52; }
+[data-race='rat'] .timeline-fill, [data-race='rat'] .persona-fill { background: #ffdf3d; }
+[data-race='rat'] .persona-fill.hot { background: #fffbc9; box-shadow: 0 0 .6rem #ffdf3d; }
+[data-race='rat'] .timeline-node { width: 1.2rem; height: .9rem; margin: -.6rem 0 0 -.6rem; transform: none; border: 0; border-radius: 50% 50% 20% 20% / 90% 90% 10% 10%; background: #ffdf3d; } /* (mushrooms) */
+[data-race='rat'] .timeline-node.launched { background: #85708b; }
+[data-race='rat'] .recruit-card { height: 5.4rem; border-radius: .4rem .7rem .3rem .6rem; outline: 1px dashed #cdb98c80; outline-offset: -3px; }
+[data-race='rat'] .recruit-portrait { top: .9rem; width: 3.3rem; height: 3.3rem; margin-left: -1.65rem; }
+#hud [data-race='rat'] .lord-face { width: 4rem; height: 4rem; border-radius: 46% 54% 50% 50% / 56% 50% 50% 44%; }
+[data-race='rat'] .tool-btn { border-radius: .5rem .3rem .6rem .3rem; }
+
+/* the Sunless: black ice and hot pink */
+#hud [data-race='sunless'] { --hud-accent: #ffb3d3; --groove: #0b0b10; --bark-bg: #20222c; --soft: #b9c1d0; --bad: #ff5a4a; --card: #2b2e3a; --card-ready: #454a5e; --card-hover: #5c6380; --good: #8fc7d6; --worn: #f0c060; }
+.hud-foe[data-race='sunless'] { padding: .5rem 4.9rem 1.3rem 1.1rem; }
+.hud-keep[data-race='sunless'] { padding: .5rem 1.2rem 1.2rem 4.7rem; gap: .8rem; }
+#hud .hud-muster[data-race='sunless'] { padding: 1.3rem 4.5rem .6rem .7rem; }
+.hud-lord[data-race='sunless'] { padding: 1.2rem 1.1rem .6rem 4.5rem; gap: .7rem; }
+[data-race='sunless'] :is(.foe-face, .lord-face) { border-radius: 0; clip-path: polygon(50% 0, 88% 14%, 100% 52%, 76% 100%, 24% 100%, 0 52%, 12% 14%); }
+[data-race='sunless'] .foe-face { width: 4.7rem; height: 5rem; padding: .35rem; }
+[data-race='sunless'] .foe-face canvas { height: 100%; object-fit: cover; border-radius: 0; background: #8a93a8; clip-path: inherit; }
+[data-race='sunless'] .timeline-fill, [data-race='sunless'] .persona-fill { background: #ee4b93; }
+[data-race='sunless'] .persona-fill.hot { background: #ffd0e4; box-shadow: 0 0 .6rem #ee4b93; }
+[data-race='sunless'] .timeline-node { width: 1rem; height: 1rem; margin: -.5rem 0 0 -.5rem; border-radius: 50%; background: #08080c; border: .25rem solid #ffb3d3; }
+[data-race='sunless'] .timeline-node.launched { background: #20222c; border-color: #6a6e7d; }
+[data-race='sunless'] .timeline-node.telegraphed { background: #08080c; border-color: var(--bad); }
+[data-race='sunless'] .recruit-card { height: 5.3rem; clip-path: polygon(0 0, 90% 0, 100% 10%, 100% 100%, 10% 100%, 0 90%); }
+[data-race='sunless'] .recruit-portrait { top: .9rem; width: 3.2rem; height: 3.2rem; margin-left: -1.6rem; }
+[data-race='sunless'] .tool-btn { clip-path: polygon(0 0, 84% 0, 100% 16%, 100% 100%, 16% 100%, 0 84%); }
+
+/* the Drowned Court: a dragon's wing in deep water, coral and pearl */
+#hud [data-race='drowned'] { --hud-accent: #ffc49a; --groove: #071a1d; --bark-bg: #14363b; --soft: #b4d2cf; --bad: #ff5f4a; --card: #1b4449; --card-ready: #2b676a; --card-hover: #3d8583; --good: #79cfa8; }
+.hud-foe[data-race='drowned'] { padding: .8rem 2.8rem 1.2rem 1rem; }
+.hud-keep[data-race='drowned'] { padding: 1rem 1.2rem 1rem 3rem; }
+#hud .hud-muster[data-race='drowned'] { padding: 1.3rem 2.6rem 1rem .8rem; }
+.hud-lord[data-race='drowned'] { padding: 1.1rem 1.1rem .9rem 3rem; }
+[data-race='drowned'] .foe-face { width: 4.8rem; height: 4.8rem; padding: .35rem; }
+[data-race='drowned'] :is(.foe-face, .foe-face canvas, .lord-face) { border-radius: 50% 8% 50% 50%; }
+[data-race='drowned'] .foe-face canvas { background: #5f8f90; }
+[data-race='drowned'] .timeline-fill, [data-race='drowned'] .persona-fill { background: #f27a48; }
+[data-race='drowned'] .persona-fill.hot { background: #ffd2a8; box-shadow: 0 0 .6rem #f27a48; }
+[data-race='drowned'] .timeline-node { width: 1rem; height: 1rem; margin: -.5rem 0 0 -.5rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 20%, #d9d2de 60%); }
+[data-race='drowned'] .timeline-node.launched { background: #54787a; }
+[data-race='drowned'] .recruit-card { height: 5.1rem; border-radius: 0 0 1rem 0; border-top: 2px solid #f27a48; }
+[data-race='drowned'] .recruit-portrait { top: .8rem; width: 3.1rem; height: 3.1rem; margin-left: -1.55rem; }
+#hud [data-race='drowned'] .lord-face { width: 4rem; height: 4rem; }
+[data-race='drowned'] .tool-btn { border-radius: 0 .7rem 0 .7rem; }
+
+/* the Walking Wood: deep green in a frame of birch bark */
+#hud [data-race='grove'] { --hud-accent: #ffd76e; --groove: #131c0b; --bark-bg: #26351a; --soft: #ccd8b2; --bad: #ff6440; --card: #324623; --card-ready: #4b6a2e; --card-hover: #648b3c; --good: #a8d05c; }
+.hud-foe[data-race='grove'] { padding: .8rem 3.3rem .9rem 1.2rem; }
+.hud-keep[data-race='grove'] { padding: .8rem 1.4rem .9rem 3.5rem; }
+#hud .hud-muster[data-race='grove'] { padding: .9rem 3.2rem .8rem 1rem; }
+.hud-lord[data-race='grove'] { padding: .9rem 1.2rem .8rem 3.5rem; }
+[data-race='grove'] .foe-face { width: 4.6rem; height: 4.9rem; padding: .35rem; }
+[data-race='grove'] :is(.foe-face, .foe-face canvas, .lord-face) { border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%; } /* (an acorn) */
+[data-race='grove'] .foe-face canvas { height: 100%; object-fit: cover; background: #a9b77c; }
+[data-race='grove'] .timeline-fill, [data-race='grove'] .persona-fill { background: #ebb63a; }
+[data-race='grove'] .persona-fill.hot { background: #ffe391; box-shadow: 0 0 .6rem #ebb63a; }
+[data-race='grove'] .timeline-node { width: .9rem; height: .9rem; margin: -.45rem 0 0 -.45rem; border: 0; border-radius: 0 80% 0 80%; background: #f2ecde; }
+[data-race='grove'] .timeline-node.launched { background: #6d8050; }
+[data-race='grove'] .recruit-card { height: 5.5rem; border-radius: 1rem 0 1rem 0; }
+[data-race='grove'] .recruit-portrait { top: .9rem; width: 3.4rem; height: 3.4rem; margin-left: -1.7rem; }
+[data-race='grove'] .recruit-side { left: .5rem; }
+[data-race='grove'] .recruit-key { background: #f2ecde; }
+#hud [data-race='grove'] .lord-face { width: 3.9rem; height: 4.2rem; background: #54708a; }
+[data-race='grove'] .lord-face canvas { height: 100%; object-fit: cover; }
+[data-race='grove'] .tool-btn { border-radius: .7rem 0 .7rem 0; }
+
+/* the Long Noon: pale warm stone, so dark letters on it; what covers it for a moment, and the cards, are dark */
+#hud [data-race='noon'] { --hud-accent: #a02f18; --groove: #6b5338; --bark-bg: #5b2116; --soft: #5a4630; --bad: #c8321a; --card: #6f5136; --card-ready: #9c3f28; --card-hover: #bb5236; --good: #2f8f5f; --worn: #d18a12; color: #24170d; }
+.hud-foe[data-race='noon'] { padding: .5rem 3.6rem 1.4rem 1.1rem; }
+.hud-keep[data-race='noon'] { padding: .5rem 1.2rem 1.4rem 3.8rem; }
+#hud .hud-muster[data-race='noon'] { padding: 1.5rem 3.6rem .5rem .8rem; }
+.hud-lord[data-race='noon'] { padding: 1.4rem 1rem .5rem 3.7rem; }
+[data-race='noon'] .foe-face { width: 4.8rem; height: 4.8rem; padding: .4rem; }
+[data-race='noon'] .foe-face canvas { background: #f2cf7a; }
+[data-race='noon'] .clock.urgent, .hud-foe[data-race='noon']:is(.alarm, .surging) .warlord-label, .hud-foe[data-race='noon'].alarm .timeline-next { color: #c8321a; }
+[data-race='noon'] .timeline-fill, [data-race='noon'] .persona-fill { background: #f2bb3f; }
+[data-race='noon'] .persona-fill.hot { background: #ff7a3c; }
+[data-race='noon'] .timeline-node { width: 1.1rem; height: 1.1rem; margin: -.55rem 0 0 -.55rem; border-radius: 50%; border: .2rem solid #24170d; background: #37b0a3; }
+[data-race='noon'] .timeline-node.launched { background: #b3a27c; }
+[data-race='noon'] .plan-wall { fill: #b19c72; }
+[data-race='noon'] .plan-tower { fill: #8f7a54; }
+[data-race='noon'] .plan-keep { fill: #a02f18; }
+[data-race='noon'] :is(.hud-toast, .recruit-card, .tool-btn, .spd-val, .cmdr-down) { color: #fff6df; }
+[data-race='noon'] .bar-fill.lordly { background: #37b0a3; }
+[data-race='noon'] .aura-bar .bar-fill, [data-race='noon'] .morale-fill { background: #f2bb3f; }
+[data-race='noon'] .purse { color: #7a3a08; }
+[data-race='noon'] .purse.short { color: #c8321a; }
+[data-race='noon'] .recruit-card { height: 5.2rem; border-bottom: 2px solid #37b0a3; }
+[data-race='noon'] .recruit-card.unaffordable .recruit-name { color: #dccbaa; }
+[data-race='noon'] .recruit-portrait { top: .8rem; width: 3.2rem; height: 3.2rem; margin-left: -1.6rem; }
+#hud [data-race='noon'] .lord-face { width: 4.1rem; height: 4.1rem; border-radius: 50%; }
+[data-race='noon'] .tool-btn.active { color: #24170d; background: #f2bb3f; }
 /* ... and the tomb under the Keep: who is in it, and how long till all are out */
-.tomb-strip { position: absolute; right: .6rem; bottom: 7rem; display: flex; align-items: center; gap: .5rem; height: 3.6rem; padding: 0 1rem 0 .8rem; background: #231d33; border: 1px solid #0c0d0b; border-top: .25rem solid #f0b532; box-shadow: inset 0 0 0 1px #54428a; }
-.north-only .tomb-strip { bottom: 15rem; }
+.tomb-strip { position: absolute; right: .6rem; bottom: 7.2rem; display: flex; align-items: center; gap: .5rem; height: 3.6rem; padding: 0 1rem 0 .8rem; background: #17233a; border: 1px solid #0c0d0b; border-top: .25rem solid #f0b532; box-shadow: inset 0 0 0 1px #2c4f87; }
+.north-only .tomb-strip { bottom: 15.6rem; }
 .tomb-strip .tomb-name { font-size: 1.3rem; font-weight: 700; color: #ffe08a; line-height: 1; }
 .tomb-strip .tomb-men { display: flex; gap: .2rem; }
-.tomb-strip .tomb-man { position: relative; width: 2.6rem; height: 2.8rem; overflow: hidden; background: #110d1b; }
+.tomb-strip .tomb-man { position: relative; width: 2.6rem; height: 2.8rem; overflow: hidden; background: #0c1322; }
 .tomb-strip .tomb-man canvas { width: 2.6rem; height: 2.6rem; opacity: .5; filter: grayscale(.6); }
 .tomb-strip .tomb-man:first-child canvas { opacity: 1; filter: none; }
 .tomb-strip .tomb-bar { position: absolute; left: 0; right: 0; bottom: 0; height: .35rem; background: #c9b0ff; transform-origin: left; }

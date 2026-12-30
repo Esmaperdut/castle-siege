@@ -11,6 +11,8 @@
 //   - BODY_RADIUS, UNIT_MASS and HEAVY_INVADERS entries;
 //   - the abilities in `plan` below. The Black Sun, the harpoon and the raven's catch are played out in
 //     tests/sunless-preview.js (drawBlackSun, nightfall, drawSunlessHarpooner, drawSunlessRaven).
+// Its HUD is ready (js/hudThemes.js, [data-race='sunless'] in css/style.css, seen on tests/hud-preview.html): a warlord of this
+// faction wears it at once; he needs a face in WARLORD_FACE.
 // The numbers are first guesses, never tried in a battle.
 
 const F = 'sunless';

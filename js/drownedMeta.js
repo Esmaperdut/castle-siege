@@ -13,6 +13,8 @@
 //   - BODY_RADIUS, UNIT_MASS and HEAVY_INVADERS entries;
 //   - the abilities in `plan` below. The anchor at work, the dragon's pass over the rampart and the drake's climb are
 //     played out in tests/drowned-preview.js (drawDrownedDragon).
+// Its HUD is ready (js/hudThemes.js, [data-race='drowned'] in css/style.css, seen on tests/hud-preview.html): a warlord of this
+// faction wears it at once; he needs a face in WARLORD_FACE.
 // The numbers are first guesses, never tried in a battle.
 
 const F = 'drowned';
