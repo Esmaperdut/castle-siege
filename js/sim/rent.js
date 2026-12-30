@@ -60,7 +60,7 @@ export function tickCollector(g, dt) {
     return;
   }
   if (c.state === 'waits') {
-    if (!c.rung && c.t > WAITS - LAST) { c.rung = true; sfxAt(g, c, 'rentCalled'); }
+    if (!c.rung && c.t > WAITS - LAST) { c.rung = true; sfxAt(g, c, 'rentLast'); }
     if (c.t < WAITS) return;
     sfx(g, 'rentRefused');
     leave(c, false);

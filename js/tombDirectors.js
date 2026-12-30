@@ -14,7 +14,7 @@
 //     One stretch of wall, and a road to the top of it, block by block (js/sim/ramp.js).
 import { SIEGE } from './config.js';
 import { WORLD_W, WORLD_H } from './castles.js';
-import { bark, toast, sfx } from './sim/state.js';
+import { bark, toast, sfx, sfxAt } from './sim/state.js';
 import { clamp } from './utils.js';
 import { emitPopup } from './particles.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
@@ -178,7 +178,7 @@ function nebamunPersona(director, g, rand) {
   g.events.on('engineDestroyed', ({ s }) => { if (s.kind === 'hourglass') { c.say('lost', { force: true, mood: 'grumble', dur: 5 }); toast(g, 'THE HOUR IS BROKEN', 'No glass until his next assault', '#ffe9a6'); } });
   g.events.on('glassTurned', ({ n }) => {
     c.say(n ? 'turns' : 'none', { force: true, mood: n ? 'rage' : 'grumble', dur: 5 });
-    sfx(g, 'warlordPower', 'nebamun');
+    sfx(g, n ? 'warlordPower' : 'glassEmpty', 'nebamun');
     toast(g, 'THE GLASS TURNS', n ? `${n} of his fallen get up where they lie` : 'Nobody lies there to get up', '#d5b8ff');
   });
 
@@ -274,6 +274,7 @@ function senuPersona(director, g, rand) {
     }
     if (!best) return;
     const r = startRamp(g, best, need, null);
+    sfxAt(g, r, 'rampPlanned');
     toast(g, 'A RAMP IS PLANNED', `Against your ${SIDE[best.side]} wall`, SAND);
     emitPopup(g.fx, r.x, r.y - 40, 'HERE', SAND, 13, { priority: true });
     c.say('site', { force: true, dur: 5 });

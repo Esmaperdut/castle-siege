@@ -40,7 +40,7 @@ export function oldCalls(e) {
     default: return [[e.name, ...a]];
   }
 }
-export const ALARMS = new Set(['surgeWarn', 'surgeLaunch', 'finalAssault', 'caveInStart', 'breach', 'keepFallen', 'commanderDown', 'warlordPower', 'rout', 'defeat', 'victory']);
+export const ALARMS = new Set(['surgeWarn', 'surgeLaunch', 'finalAssault', 'caveInStart', 'breach', 'keepFallen', 'commanderDown', 'warlordPower', 'rout', 'defeat', 'victory', 'rentCalled', 'rentLast', 'rentRefused', 'glassSet', 'sandLow', 'rampPlanned', 'rampNear']);
 
 // same luck every time, so a clip sounds the same on every load
 function luck() { let s = 12345; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
