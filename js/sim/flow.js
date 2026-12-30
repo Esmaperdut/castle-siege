@@ -14,6 +14,7 @@
 import { WORLD_W, WORLD_H, inCausewayWall, besideKeep, isOnCourtyardFloor, isOnRampartSurface, inClosedGate } from '../castles.js';
 import { bodyRadius, MOVE } from '../config.js';
 import { invaderSolidAt, layer1Walkable } from './movement.js';
+import { shapesOf, cellsToAsk } from './footprint.js';
 
 export const FCELL = 8;
 export const FCOLS = Math.ceil(WORLD_W / FCELL);
@@ -68,8 +69,12 @@ export function fineGrid(g, surf = 'inv0') {
   const S = SURFACES[surf];
   const k0 = S.corner > 0 ? 5 : 1;
   const d = new Float32Array(FN);
+  // (only the ground near what has changed is asked again: sim/footprint.js)
+  const shapes = shapesOf(g);
+  const ask = cellsToAsk(have && have.shapes, shapes, FCELL, FCOLS, FROWS);
   for (let cy = 0; cy < FROWS; cy++) {
     for (let cx = 0; cx < FCOLS; cx++) {
+      if (ask && !ask[cy * FCOLS + cx]) { d[cy * FCOLS + cx] = have.clear[cy * FCOLS + cx] === -1 ? 0 : INF; continue; }
       const x = cx * FCELL + FCELL * 0.5;
       const y = cy * FCELL + FCELL * 0.5;
       // any masonry in the cell (centre or a corner) makes it solid: an open cell is then
@@ -110,7 +115,7 @@ export function fineGrid(g, surf = 'inv0') {
     const s = besideKeep(g.castle, (i % FCOLS + 0.5) * FCELL, (((i / FCOLS) | 0) + 0.5) * FCELL);
     for (let c = 2; c >= 0; c--) if (s < BESIDE[c]) clear[i] = Math.min(clear[i], MOVE.classClear[c] - 0.1);
   }
-  nav.fineS[surf] = { ver: nav.version, g, surf, solid: S.solid, clear, room: [null, null, null], points: new Map(), builds: 0, buildTick: -1 };
+  nav.fineS[surf] = { ver: nav.version, shapes, g, surf, solid: S.solid, clear, room: [null, null, null], points: new Map(), builds: 0, buildTick: -1 };
   return nav.fineS[surf];
 }
 

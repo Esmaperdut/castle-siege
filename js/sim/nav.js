@@ -12,6 +12,7 @@ import {
 } from './movement.js';
 import { getSegment } from './state.js';
 import { makeFamily, sampleFamily } from './flow.js';
+import { shapesOf, cellsToAsk } from './footprint.js';
 
 export const CELL = 16;
 export const COLS = Math.ceil(WORLD_W / CELL); // 80
@@ -367,9 +368,15 @@ export function createNav(g) {
       // fine-grained masonry test for lookups that start inside a blocked cell
       nav.invGround.solidAt = (x, y) => invaderSolidAt(game, x, y);
 
+      // (only the ground near what has changed is asked again: sim/footprint.js)
+      const shapes = shapesOf(game);
+      const ask = cellsToAsk(nav.shapes, shapes, CELL, COLS, ROWS);
+      nav.shapes = shapes;
+      const raw = nav.raw || (nav.raw = { defL0: new Uint8Array(GRID_N), defL1: new Uint8Array(GRID_N), invL1: new Uint8Array(GRID_N) });
       for (let cy = 0; cy < ROWS; cy++) {
         for (let cx = 0; cx < COLS; cx++) {
           const i = cy * COLS + cx;
+          if (ask && !ask[i]) continue;
           const x = cx * CELL + CELL * 0.5;
           const y = cy * CELL + CELL * 0.5;
 
@@ -398,11 +405,11 @@ export function createNav(g) {
           ) ? 1 : 0;
 
           // 3. Layer 0 & Layer 1 defenders (strict surface separation; stairs act as explicit portals)
-          nav.defL0[i] = isOnCourtyardFloor(castle, x, y, 8) && !inClosedGate(castle, x, y, 2) ? 1 : 0;
-          nav.defL1[i] = isOnRampartSurface(castle, x, y, game.breached, 5) ? 1 : 0;
+          raw.defL0[i] = isOnCourtyardFloor(castle, x, y, 8) && !inClosedGate(castle, x, y, 2) ? 1 : 0;
+          raw.defL1[i] = isOnRampartSurface(castle, x, y, game.breached, 5) ? 1 : 0;
 
           // 4. Layer 1 invaders (ramparts, towers, stairs, excluding breached gaps)
-          nav.invL1[i] = layer1Walkable(game, x, y) ? 1 : 0;
+          raw.invL1[i] = layer1Walkable(game, x, y) ? 1 : 0;
 
           // 5. Perf-4 clearance lookup (8 radial probes at 24px around cell center)
           let freeL0 = 0;
@@ -417,6 +424,10 @@ export function createNav(g) {
           nav.roomGridL1[i] = clamp((freeL1 / 8 - 0.5) / 0.5, 0, 1);
         }
       }
+
+      nav.defL0.set(raw.defL0);
+      nav.defL1.set(raw.defL1);
+      nav.invL1.set(raw.invL1);
 
       // Two neighbouring wall-walk cells only link when a unit can walk straight between their
       // centres: a sliver of open air thinner than a cell (a stair fan set against a wall's
