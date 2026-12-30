@@ -2,11 +2,11 @@
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
 import { SIEGE_TYPES } from '../siegeArt.js';
-import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
+import { SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
 
 /** The engine overrides of the enemy faction (null = the human defaults). */
 function factionSiege(g) {
-  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE, dwarf: DWARF_SIEGE }[g.faction] || null;
+  return { ork: ORK_SIEGE, undead: UNDEAD_SIEGE, lily: LILY_SIEGE, dwarf: DWARF_SIEGE, tomb: TOMB_SIEGE }[g.faction] || null;
 }
 import { clamp, lerp, dist, dirVec, perpVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -23,6 +23,8 @@ import { lineAt, roomOn, spawnInvader, startClimb } from './invaders.js';
 import { findInvaderPath } from './nav.js';
 import { worthClimbing } from './walkways.js';
 import { updateCannon, addCrew, nextWall } from './dwarfs.js';
+import { updateHourglass } from './hourglass.js';
+import { updateRamp } from './ramp.js';
 import { deckSpot, LADDER_FOOT } from '../towerDeck.js';
 
 // a siege tower's stair, as shares of the whole climb: hidden on it, then (the last third of a
@@ -244,10 +246,11 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   const startWpIdx = Math.min(1, road.waypoints.length - 1);
   const startedIn = isInsideNavBounds(startPt.x, startPt.y, 18);
 
-  if (kind === 'ram' || kind === 'cannon') {
-    const seg = kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : way ? way.place.seg : g.director.pickRamTarget(road.side, startPt);
+  const far = kind === 'cannon' || kind === 'hourglass'; // (it stops well back from the wall)
+  if (kind === 'ram' || far) {
+    const seg = kind === 'cannon' ? nextWall(g, { roadId: road.id, ...startPt }) : far ? g.director.pickRamTarget(road.side, startPt, true) : way ? way.place.seg : g.director.pickRamTarget(road.side, startPt);
     if (!seg) return null;
-    const fr = kind === 'cannon' ? SIEGE.cannon : factionSiege(g) ? factionSiege(g).ram : null;
+    const fr = far ? SIEGE[kind] : factionSiege(g) ? factionSiege(g).ram : null;
     const maxHp = Math.round((fr ? fr.hp : SIEGE.ram.hp) * g.diff.hpMul);
     const s = {
       id: nid(g), kind, segId: seg.id, slotId: null, roadId: road.id,
@@ -494,6 +497,8 @@ export function updateSiege(g, s, dt) {
   }
 
   if (s.kind === 'cannon') { updateCannon(g, s, dt); return; }
+  if (s.kind === 'hourglass') { updateHourglass(g, s, dt); return; }
+  if (s.kind === 'ramp') { updateRamp(g, s, dt); return; }
 
   const slot = getSlot(g, s.slotId);
 

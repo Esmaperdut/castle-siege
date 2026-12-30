@@ -17,6 +17,8 @@ import { updateInvader } from './invaders.js';
 import { applyCrowdPressure } from './pressure.js';
 import { updateSiege } from './sieges.js';
 import { tickUndead } from './undead.js';
+import { tickTomb } from './tomb.js';
+import { tickCollector } from './rent.js';
 
 /**
  * The walk/idle pose follows how a unit actually moves (smoothed speed with
@@ -167,6 +169,8 @@ export function stepGame(g, dt) {
   tickPoison(g, g.commander, simDt, true);
   if (g.defenderRace !== 'human') for (const u of g.invaders) if (u.poisonT > 0 || u.chillT > 0) tickPoison(g, u, simDt, false, true);
   tickUndead(g, simDt);
+  tickTomb(g, simDt);
+  if (g.collector) tickCollector(g, simDt);
 
   // Hard-rule safety post-pass for ground invaders.
   for (const inv of g.invaders) {
@@ -185,7 +189,7 @@ export function stepGame(g, dt) {
 
   // Hard-rule safety post-pass for siege engines.
   for (const s of g.sieges) {
-    if (s.remove || s.state === 'destroyed') continue;
+    if (s.remove || s.state === 'destroyed' || s.earth) continue;
     if (!engineSolidAt(g, s.x, s.y, s)) continue;
     if (isInTowerFootprint(g.castle, s.x, s.y, 6, 16)) {
       let bestT = null;

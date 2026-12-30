@@ -12,6 +12,7 @@ import { DEFENDERS, garrisonOf, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOL
 import { fmtClock, fmtGold, clamp } from './utils.js';
 import { WORLD_W } from './castles.js';
 import { plateSvg, foeSkin, WARLORD_FACE } from './hudThemes.js';
+import { tombWait } from './sim/tomb.js';
 
 const ROLE = {
   defender_shieldbearer: 'Holds the line',
@@ -262,11 +263,16 @@ export function initHud(callbacks = {}) {
   const ttDesc = el('div', 'tt-desc');
   tooltip.append(ttHead, ttStats, ttDesc);
   const refusal = el('div', 'hud-refusal hidden');
+  // (the Patient Dynasty's) over the Commander: the fallen being mended under the Keep
+  const tomb = el('div', 'tomb-strip hidden');
+  tomb.title = 'The tomb under the Keep mends your fallen one at a time, the dearer the longer. Then each walks back to his post';
+  const tombMen = el('div', 'tomb-men'), tombWaitVal = el('span', 'tomb-wait');
+  tomb.append(el('span', 'tomb-name', 'TOMB'), tombMen, tombWaitVal);
 
   const debugEl = el('div', 'hud-debug hidden');
   debugEl.id = 'hudDebug';
 
-  rootEl.append(foe, keep, muster, lord, tooltip, refusal, debugEl);
+  rootEl.append(foe, keep, muster, lord, tooltip, refusal, tomb, debugEl);
 
   refs = {
     panels, face, faceCv, lordCv, warlordLabel, clockVal, clockSub, timelineFill, timelineNodes, timelineNext,
@@ -276,6 +282,7 @@ export function initHud(callbacks = {}) {
     moraleRow: moraleBox, moraleBar, moraleFill, moraleSegs, moraleVal,
     speedVal, slower, faster, showSpeed: (v) => { speed = v; }, muteBtn, pauseBtn, cards, buildCards,
     tooltip, ttName, ttRole, ttStats, ttDesc, refusal, toastEl, toastTitle, toastSub, debugEl,
+    tomb, tombMen, tombWaitVal,
   };
 }
 
@@ -339,6 +346,28 @@ function updateMorale(g) {
   setText('moraleVal', refs.moraleVal, dmgUp ? `+${dmgUp}% hurt` : `${target}/${max}`);
 }
 
+const IN_TOMB = 6; // faces shown: the rest is a number
+function updateTomb(g) {
+  const line = g.tomb.line;
+  setHidden('tombOff', refs.tomb, !line.length);
+  if (!line.length) return;
+  const key = line.slice(0, IN_TOMB).map((e) => e.type).join();
+  if (prev.tombMen !== key) {
+    prev.tombMen = key;
+    refs.tombMen.textContent = '';
+    line.slice(0, IN_TOMB).forEach((e, i) => {
+      const man = el('div', 'tomb-man'), cv = el('canvas');
+      paintPortraitCanvas(cv, e.type, 26);
+      man.appendChild(cv);
+      if (!i) man.appendChild(refs.tombBar = el('div', 'tomb-bar'));
+      refs.tombMen.appendChild(man);
+    });
+    prev.tombBar = null;
+  }
+  setStyle('tombBar', refs.tombBar, 'transform', `scaleX(${clamp(g.tomb.t / line[0].need, 0, 1).toFixed(2)})`);
+  setText('tombWait', refs.tombWaitVal, `${line.length > IN_TOMB ? `+${line.length - IN_TOMB} · ` : ''}${Math.ceil(realSeconds(tombWait(g)))}s`);
+}
+
 function setText(key, node, val) {
   if (prev[key] !== val) {
     prev[key] = val;
@@ -377,6 +406,7 @@ export function updateHud(g, uiState = {}) {
   if (shownGame !== g) { dress(g); under.key = ''; }
   seeThrough(g);
   updateMorale(g);
+  updateTomb(g);
 
   // ---- the enemy: his name, or the surge about to land
   const warn = g.surgeWarn;

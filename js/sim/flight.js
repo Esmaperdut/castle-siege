@@ -16,6 +16,7 @@
 //   slam    { r, dmg, push } what its landing does to those around it (any landing throws aside those
 //           right under it: sim/knock.js)
 //   bombs   { n, r, dmg, load } it never lands: a bomb over each of n of them, then home to load
+//   carries it neither lands nor fights: a Soul Bird (js/sim/tomb.js)
 // and its warlord may say where it first comes down (`u.land`: sim/landing.js).
 // So: a Pegasus is { floor: 0 }, a Griffin's leap { floor: 1, reach }, a Steam-Copter { bombs }.
 import { WORLD_W, WORLD_H, besideDrop } from '../castles.js';
@@ -28,6 +29,7 @@ import { applyDamage, endAttack, fireProjectile } from './combat.js';
 import { knockBack, throwAside, under } from './knock.js';
 import { orderedGoal } from './landing.js';
 import { FCELL, FCOLS, fineGrid, sizeClass } from './flow.js';
+import { carrySouls } from './tomb.js';
 
 export const AIR = 2;
 const CROUCH = 0.45;  // s it gathers itself on the ground before it takes wing
@@ -161,6 +163,7 @@ function foeNear(g, u) {
 export function updateFlight(g, u, dt) {
   const fly = u.cfg.fly;
   if (!fly) return false;
+  if (fly.carries) { carrySouls(g, u, dt); return true; }
   if (!u.air) {
     if (folding(g, u)) { u.state = 'idle'; return true; }
     if (u.climbing || u.descending || u.ladderId || u.towerId) return false;

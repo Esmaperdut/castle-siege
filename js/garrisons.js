@@ -1,7 +1,7 @@
 // js/garrisons.js
 // The armies the player can defend with, besides the castle's own men: the same soldiers as among
 // the attackers (INVADERS, js/config.js), on the walls instead of at them. The orks' numbers are in
-// js/orkGarrison.js, the other three armies' here. Attackers are glass cannons; these have a
+// js/orkGarrison.js, the other armies' here. Attackers are glass cannons; these have a
 // garrison's health, and prices set by what they do in a match (tests/garrison-value.mjs).
 //
 //   like: whose part he plays among the defenders: what he aims at first, how he holds a mouth
@@ -151,7 +151,51 @@ const LILY = {
   },
 };
 
-const HOSTS = { ork: ORK_DEFENDERS, undead: UNDEAD, dwarf: DWARF, lily: LILY };
+// (whoever falls is not lost: the tomb under the Keep mends him, js/sim/tomb.js; so each is dear, and the dearer the longer it takes)
+const TOMB = {
+  defender_tomb_mummy: {
+    name: 'Mummy', short: 'Mummy', role: 'Holds whoever it grips', cost: 20, like: SHIELD, weight: 0.6,
+    hp: 105, dmg: 8, range: 25, atkDur: 1.3, ranged: false, cleave: 1, marchSpeed: 60, chaseSpeed: 56, grip: 1.7,
+    blurb: 'Weak, but whoever it grips cannot walk on: he has to stay and fight. The great ones tear themselves loose. Out of the tomb again in 3 seconds.',
+  },
+  defender_tomb_lidbearer: {
+    name: 'Lidbearer', short: 'Lid', role: 'Hold the line', cost: 60, like: SHIELD, weight: 1.3,
+    hp: 235, dmg: 16, range: 30, atkDur: 1.1, ranged: false, cleave: 1,
+    armor: { arrow: 0.45, melee: 0.1 },
+    blurb: 'Your line. The lid of his coffin stops 45% of arrow damage and 10% of a blade\'s.',
+  },
+  defender_tomb_bowman: {
+    name: 'Tomb Bowman', short: 'Bow', role: 'Arrows no shield stops', cost: 60, like: BOW, weight: 1.1,
+    hp: 105, dmg: 27, range: 205, atkDur: 2.0, ranged: true, proj: 'tombarrow', arrowArc: 0.3,
+    rangeDecay: { fullFrac: 0.25, minMul: 0.82 },
+    blurb: 'Slow, heavy arrows that turn in the air: no shield and no armour stops them. Nearly the reach of a Longbowman.',
+  },
+  defender_tomb_embalmer: {
+    name: 'Embalmer', short: 'Embalmer', role: 'The tomb works faster, yard only', cost: 90, like: SHIELD, weight: 0.9, yard: true,
+    hp: 190, dmg: 15, range: 31, atkDur: 1.5, ranged: false, cleave: 1, mends: true,
+    blurb: 'While he stands in the yard the tomb mends your fallen half as fast again. A second one adds nothing.',
+  },
+  defender_tomb_chariot: {
+    name: 'Chariot', short: 'Chariot', role: 'Drives through a line, yard only', cost: 190, like: HALBERD, weight: 2.4, yard: true,
+    hp: 340, dmg: 26, range: 38, atkDur: 1.3, ranged: false, cleave: 1, antiSiege: 1.3, marchSpeed: 100, chaseSpeed: 112,
+    armor: { arrow: 0.25, melee: 0.1 }, drive: { from: 40, to: 110, len: 150, wide: 15, speed: 170, dmg: 42, push: 20, cd: 4.5 },
+    blurb: 'With room before it, it drives through everybody on its way and out on the other side: 42 to each. Then it needs a while to turn. Always stands in the yard.',
+  },
+  defender_tomb_colossus: {
+    name: 'Colossus', short: 'Colossus', role: 'Living stone, yard only', cost: 440, like: HALBERD, weight: 5, yard: true,
+    hp: 1150, dmg: 66, range: 48, atkDur: 2.3, ranged: false, cleave: 3, antiSiege: 2, marchSpeed: 42, chaseSpeed: 40,
+    armor: { arrow: 0.65, melee: 0 },
+    blurb: 'Arrows only chip him (65% less), and his obelisk takes three at once. If he falls the tomb needs 55 seconds for him, and everybody else waits. Always stands in the yard.',
+  },
+  defender_tomb_mason: {
+    name: 'Pyramid Mason', short: 'Mason', role: 'Slow and thorough', cost: 170, like: MASON, weight: 0.5,
+    hp: 190, dmg: 8, range: 26, atkDur: 1.5, ranged: false, cleave: 1,
+    marchSpeed: 76, repair: true, repairRange: 130, repairAmount: 20, rebuildStep: 41, keepRepairAmount: 12,
+    blurb: 'Works wherever no enemy is near. Fewer blows than any other builder, and each of them counts for more. His last job took twenty years and is still standing.',
+  },
+};
+
+const HOSTS = { ork: ORK_DEFENDERS, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB };
 /** The recruits of each army, in the order of the number keys. */
 export const HOST_ORDER = {};
 /** Every one of them, by id. */
@@ -172,4 +216,5 @@ export const STAND_IN = {
   undead: { [SHIELD]: 'defender_undead_swordsman', [BOW]: 'defender_undead_archer', [XBOW]: 'defender_undead_archer', [HALBERD]: 'defender_undead_wraith', [MASON]: 'defender_undead_gravedigger' },
   dwarf: { [SHIELD]: 'defender_dwarf_warrior', [BOW]: 'defender_dwarf_gunner', [XBOW]: 'defender_dwarf_gunner', [HALBERD]: 'defender_dwarf_miner', [MASON]: 'defender_dwarf_mason' },
   lily: { [SHIELD]: 'defender_lily_footman', [BOW]: 'defender_lily_bowman', [XBOW]: 'defender_lily_bowman', [HALBERD]: 'defender_lily_knight', [MASON]: 'defender_lily_mason' },
+  tomb: { [SHIELD]: 'defender_tomb_lidbearer', [BOW]: 'defender_tomb_bowman', [XBOW]: 'defender_tomb_bowman', [HALBERD]: 'defender_tomb_mummy', [MASON]: 'defender_tomb_mason' },
 };

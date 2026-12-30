@@ -4,6 +4,7 @@
 // draws the creature. Its shadow stays on the ground below: that is where it is, and where it lands.
 import { drawLilyFlyer, beat, poseMix, GLIDE, FLARE, RAISED, FOLDED } from './lilyArt.js';
 import { drawDwarfCopter } from './dwarfArt.js';
+import { drawSoulBird, soul } from './tombArt.js';
 
 const LAND_S = 0.4;                                    // s it takes to fold its wings (LANDED in sim/flight.js)
 const BEATS = { lily_griffin: 6.4 };                   // wing beats, rad/s (a heavier body: slower)
@@ -21,7 +22,7 @@ const WARN_S = 2.2; // s before it comes down that its mark shows
 /** Where it is about to come down: a shadow that closes in; as wide as its landing hits, if it does. */
 export function drawLandingMark(ctx, u, time) {
   const a = u.air, fly = u.cfg.fly;
-  if (!a || a.home || a.t < 0 || fly.bombs || u.state === 'death') return;
+  if (!a || a.home || a.t < 0 || fly.bombs || fly.carries || u.state === 'death') return;
   const left = Math.hypot(a.to.x - u.x, a.to.y - u.y) / (fly.speed * 0.8);
   if (left > WARN_S) return;
   const k = sm(1 - left / WARN_S), r = fly.slam ? fly.slam.r : 24;
@@ -41,6 +42,12 @@ export function drawLandingMark(ctx, u, time) {
 export function drawFlight(ctx, u, now, time) {
   const a = u.air, fly = u.cfg.fly;
   const o = { h: heightOf(u), facing: u.facing, time, seed: u.id };
+  if (fly.carries) { // (her own picture: a bird with the face of whoever died last)
+    const dead = u.state === 'death';
+    if (u.soul && !dead) soul(ctx, u.x + u.facing * 6, u.y - o.h + 22, 1, time);
+    drawSoulBird(ctx, u.x, u.y, { h: o.h + (dead ? 0 : Math.sin(time * 2 + u.id) * 3), facing: u.facing, scale: 1.06, time: time + u.id, pitch: dead ? 0.8 * cl(u.deathT * 3) : (u.flash || 0) * -0.12, claws: u.soul ? 1 : 0, glide: sm(Math.sin((a ? a.t : 0) * 0.8 + u.id) * 2 - 0.4) });
+    return;
+  }
   if (fly.bombs) { // (a machine: its rotor turns, and it leans the way it goes)
     if (u.state === 'death') Object.assign(o, { spin: 0.2, pitch: 0.5 * cl(u.deathT * 3) });
     drawDwarfCopter(ctx, u.x, u.y, { ...o, h: o.h + Math.sin(time * 3 + u.id) * 2, pitch: o.pitch ?? 0.1, bombs: a && !a.home ? a.left : 0 });

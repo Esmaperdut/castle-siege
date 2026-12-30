@@ -19,7 +19,7 @@ if (!isMainThread) {
     g.keepHp = g.keepMaxHp;
     STEP.stepGameSeconds(g, DT);
     for (const u of [...g.invaders]) {
-      if (!born.has(u.id)) { born.set(u.id, g.time); n[u.type] = (n[u.type] || 0) + 1; }
+      if (!born.has(u.id)) { born.set(u.id, g.time); if (!u.woken) n[u.type] = (n[u.type] || 0) + 1; }
       else if (g.time - born.get(u.id) > 16 && u.state !== 'death') G.damageInvader(g, u, 1e6, u.id % 2 ? 'defender_shieldbearer' : 'defender_longbowman');
     }
     for (const s of g.sieges) if (!seen.has(s.id)) { seen.add(s.id); engines[s.kind] = (engines[s.kind] || 0) + 1; }

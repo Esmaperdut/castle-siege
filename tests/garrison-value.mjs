@@ -10,7 +10,7 @@ import { cpus } from 'node:os';
 if (!isMainThread) {
   const { G, STEP, DEF, CONFIG, DT } = await import('./lab/headless.mjs');
   const job = workerData;
-  const race = (/^defender_(ork|undead|dwarf|lily)_/.exec(job.plan[0]) || [0, 'human'])[1];
+  const race = (/^defender_(ork|undead|dwarf|lily|tomb)_/.exec(job.plan[0]) || [0, 'human'])[1];
   for (const p of job.price.split(',').filter(Boolean)) { const [k, v] = p.split('='); CONFIG.DEFENDERS[`defender_${k}`].cost = +v; }
   const g = G.createGame({ castleId: job.castle, difficultyId: job.diff, directorId: job.dir, seed: job.seed, defenderRace: race });
   const fights = job.king !== null, raises = CONFIG.GARRISONS.undead.raises;
@@ -49,7 +49,7 @@ if (!isMainThread) {
 } else {
   const a = process.argv, opt = (k, d) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
   const H = (x) => `defender_${x}`, O = (x) => `defender_ork_${x}`, of = (r) => (x) => `defender_${r}_${x}`;
-  const LINE = { ork: 'boyz', undead: 'swordsman', dwarf: 'warrior', lily: 'footman' }; // (who stands before the shooters)
+  const LINE = { ork: 'boyz', undead: 'swordsman', dwarf: 'warrior', lily: 'footman', tomb: 'lidbearer' }; // (who stands before the shooters)
   const ALL = a.includes('--mixed') ? {
     'human mix': ['shieldbearer', 'longbowman', 'longbowman', 'shieldbearer', 'halberdier', 'crossbowman'].map(H),
     'human mix + mason': ['shieldbearer', 'longbowman', 'longbowman', 'mason', 'halberdier', 'shieldbearer', 'crossbowman', 'longbowman'].map(H),
@@ -61,6 +61,8 @@ if (!isMainThread) {
     'dwarf mix + mason': ['warrior', 'gunner', 'gunner', 'mason', 'miner', 'berserker', 'hammer', 'gunner', 'ancestor'].map(of('dwarf')),
     'lily mix': ['footman', 'bowman', 'bowman', 'peasant', 'peasant', 'knight', 'maiden'].map(of('lily')),
     'lily mix + mason': ['footman', 'bowman', 'bowman', 'mason', 'knight', 'maiden', 'footman', 'bowman', 'tourney'].map(of('lily')),
+    'tomb mix': ['lidbearer', 'bowman', 'bowman', 'mummy', 'mummy', 'lidbearer', 'embalmer'].map(of('tomb')),
+    'tomb mix + mason': ['lidbearer', 'bowman', 'bowman', 'mason', 'mummy', 'embalmer', 'lidbearer', 'chariot', 'mummy', 'colossus'].map(of('tomb')),
     'ork heavy mix': ['boyz', 'forest_goblin', 'troll', 'forest_goblin', 'black', 'giant'].map(O),
   } : Object.fromEntries([
     ...['shieldbearer', 'longbowman', 'crossbowman', 'halberdier'].map((x) => [x, H(x)]),
@@ -68,6 +70,7 @@ if (!isMainThread) {
     ...['zombie', 'skeleton', 'archer', 'swordsman', 'wraith', 'rider', 'hulk'].map((x) => [`undead ${x}`, of('undead')(x)]),
     ...['warrior', 'berserker', 'gunner', 'miner', 'hammer', 'ancestor'].map((x) => [`dwarf ${x}`, of('dwarf')(x)]),
     ...['peasant', 'footman', 'bowman', 'knight', 'maiden', 'tourney'].map((x) => [`lily ${x}`, of('lily')(x)]),
+    ...['mummy', 'lidbearer', 'bowman', 'embalmer', 'chariot', 'colossus'].map((x) => [`tomb ${x}`, of('tomb')(x)]),
   ].map(([n, t]) => [n, /bow|forest|shaman|archer|gunner|maiden/.test(n) ? [LINE[t.split('_')[1]] ? of(t.split('_')[1])(LINE[t.split('_')[1]]) : H('shieldbearer'), t, t, t] : [t]]));
   const only = opt('--race', '').split(',').filter(Boolean);
   const PLANS = only.length ? Object.fromEntries(Object.entries(ALL).filter(([, p]) => only.some((r) => p[0].startsWith(`defender_${r}_`) || (r === 'human' && !LINE[p[0].split('_')[1]])))) : ALL;

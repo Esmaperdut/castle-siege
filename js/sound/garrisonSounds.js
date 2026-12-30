@@ -7,7 +7,7 @@
 import { buf, modal, noise, thump, pluck, debris, voice, creak, clip } from './dsp.js';
 import { blow, toll, beat, anvil, useRecordings } from './orchestra.js';
 import { CLIP_RATE } from './clips.js';
-import { RECIPES, D2, A2, D3, F3, A3, Cs4, D4, F4, Fs4, G4, A4, D5, A5, metal, wood, stone, strum, neigh, hoof, under, real, choir, mob, cheer, body, woman, jobsOf } from './recipes.js';
+import { RECIPES, D2, A2, D3, F3, A3, Cs4, D4, F4, Fs4, G4, A4, D5, A5, metal, wood, stone, strum, neigh, hoof, under, real, choir, mob, cheer, body, woman, sistrum, reed, sand, jobsOf } from './recipes.js';
 
 /** A voice: the recording at that pitch, or a short generated cry where there are none. */
 function cry(o, t, r, c, name, rate, gain = 0.5, dur) {
@@ -47,6 +47,12 @@ const SOUND_OF = {
     play(o, t, r, f, dur, g, low) { blow(o, t, r, { f, dur, gain: g * (low ? 0.28 : 0.5), bright: 0.58, players: 2, formant: 950, rel: 0.5 }); if (!low) { strum(o, t, r, f * 2, 0.35 * g); strum(o, t + 0.05, r, f, 0.3 * g); } },
     also() {},
     glad(o, t, r, c, n, dur, g) { if (c) cheer(o, t, r, c, { n, dur, gain: g, lo: 0.98, hi: 1.24 }); },
+  },
+  Tomb: { // reed pipes over low horns, and little cymbals for hands
+    slow: 1.12, drum: 0.84,
+    play(o, t, r, f, dur, g, low) { blow(o, t, r, { f: low ? f : f / 2, dur, gain: g * (low ? 0.32 : 0.45), bright: 0.4, players: 4, formant: 520, rel: 0.5 }); if (!low) reed(o, t + 0.02, r, [[0, f, dur]], g * 0.5); },
+    also(o, t, r, g) { sistrum(o, t, r, { n: 3, dur: 0.18, gain: g * 0.4 }); },
+    glad(o, t, r, c, n, dur, g) { sistrum(o, t, r, { n: Math.round(dur * 14), dur: dur * 1.2, gain: g * 2.4 }); if (c) choir(o, t, c, { from: 1, dur: Math.min(5.5, dur + 1.5), gain: g * 3, rate: 0.9, att: 0.6, rel: 1.4 }); },
   },
 };
 // the calls of the player's side: [when, note, how long, how loud]; the same tunes the human horns play
@@ -170,7 +176,31 @@ const LILY = {
   commanderDownLily: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.2); under(o, 0.1, 'commanderDown', r, i, 1.1); if (c) woman(o, 0, c, 'fall', 0.92, 0.8); let t = 0.25; for (let k = 0; k < 7; k++) { modal(o, t, metal(r.in(900, 960), 0.16, r), 0.6 / (1 + k * 0.6)); t += 0.24 / (1 + k * 0.4); } blow(o, 0, r, { f: A4, to: A4 * 0.9, dur: 0.7, gain: 0.5, bright: 0.5, players: 2, formant: 950, rel: 0.4 }); [A4, F4, D4, A3].forEach((f, k) => strum(o, 0.5 + k * 0.22, r, f, 0.5)); return o; } }, // (a call that breaks off, and her sword on the stones)
 };
 
-const SIDES = { ork: ORK, undead: UNDEAD, dwarf: DWARF, lily: LILY };
+const TOMB = {
+  ...tunes('Tomb'),
+  recruit_tomb_mummy: recruit(1.5, (o, r, i, c) => { noise(o, 0, r, { dur: 0.5, gain: 0.5, type: 'lp', f0: 1500, f1: 400, att: 0.12 }); modal(o, 0.42, wood(r.in(300, 360), 0.03, r), 0.6); cry(o, 0.2, r, c, `man/${['satisfied2', 'yes1', 'irritated2', 'hup1'][i]}`, 0.58, 0.4, 1.1); }),
+  recruit_tomb_lidbearer: recruit(1.6, (o, r, i, c) => { creak(o, 0, r, { dur: 0.3, rate: [24, 50], modes: [240, 520], gain: 0.35, d: 0.014 }); modal(o, 0.32, wood(120, 0.09, r), 1.1); hits(o, r, 0.32); sistrum(o, 0.36, r, { n: 3, dur: 0.2, gain: 0.25 }); cry(o, 0.44, r, c, `man/${['hup2', 'yesconfirm1', 'hup1', 'yes2'][i]}`, 0.64, 0.4, 1); }),
+  recruit_tomb_bowman: recruit(1.5, (o, r) => { creak(o, 0, r, { dur: 0.2, rate: [40, 90], modes: [480, 1000], gain: 0.25, d: 0.007 }); pluck(o, 0.22, r, { f: 110, dur: 0.2, gain: 0.8, damp: 0.95 }); reed(o, 0.3, r, [[0, D4, 0.16], [0.16, A4, 0.5]], 0.4); }),
+  recruit_tomb_embalmer: recruit(1.9, (o, r, i) => { sistrum(o, 0, r, { n: 6, dur: 0.5, gain: 0.4 }); reed(o, 0.25, r, [[0, [A4, F4, D4, A4][i], 0.35], [0.35, [F4, D4, A4, D5][i], 0.8]], 0.55); modal(o, 0.6, stone(620, 0.05, r), 0.35); }),
+  recruit_tomb_chariot: recruit(2, (o, r, i, c) => { for (const t of [0, 0.09, 0.18, 0.44, 0.53, 0.62]) hoof(o, t, r, 0.6); noise(o, 0, r, { dur: 1, gain: 0.35, type: 'lp', f0: 380, f1: 240, att: 0.1 }); neigh(o, 0.5, r, 0.2, c, 0.84); modal(o, 0.7, metal(r.in(700, 800), 0.09, r), 0.3); }, { lvl: -22 }),
+  recruit_tomb_colossus: recruit(2.6, (o, r) => { creak(o, 0, r, { dur: 0.6, rate: [12, 30], modes: [100, 210, 370], gain: 0.7, d: 0.03 }); for (const t of [0.6, 1.15]) { thump(o, t, { f0: 90, f1: 35, dur: 0.6, gain: 1.2, drive: 2.6 }); modal(o, t, stone(160, 0.08, r), 0.6); } sand(o, 0.65, r, 1.4, 0.3); toll(o, 0.6, D3, 0.3, 1.2); }, { lvl: -20, lp: 5200 }),
+  recruit_tomb_mason: recruit(1.6, (o, r, i, c) => { for (const t of [0, 0.2, 0.4]) { modal(o, t, stone(r.in(420, 480), 0.03, r), 0.7); modal(o, t, wood(r.in(500, 560), 0.02, r), 0.5); } cry(o, 0.55, r, c, `man/${['satisfied2', 'yes1', 'sceptical3', 'yesconfirm1'][i]}`, 0.7, 0.4, 1); }),
+  callHereTomb: call(['man/here1', 'man/here2', 'man/here4'], 0.64),
+  callNoTomb: call(['man/no1', 'man/no2', 'man/no4'], 0.62),
+  callWhoaTomb: call(['man/whoa1', 'man/whoa2', 'man/whoa3'], 0.62),
+  callGladTomb: call(['man/laugh4', 'man/laugh1', 'man/satisfied2'], 0.6, -22),
+  // he is not lost, and it sounds so: linen, sand, and a small bell under the Keep
+  fallOursTomb: loss(6, 1.7, (o, r, i, c) => { cry(o, 0, r, c, `man/${['hit4', 'poisoned1', 'hit1', 'irritated2', 'hit5', 'poisoned2'][i]}`, 0.6, 0.35, 0.9); sand(o, 0.15, r, 0.9, 0.35); body(o, r, 0.12, 0.8); }),
+  fallOursHorseTomb: loss(3, 1.8, (o, r, i, c) => { neigh(o, 0, r, 0.3, c, 0.84); body(o, r, 0.3, 1.4); modal(o, 0.35, wood(170, 0.08, r), 0.8); sand(o, 0.3, r, 1, 0.3); }, { lvl: -21 }),
+  fallOursStoneTomb: loss(2, 3.2, (o, r, i, c) => { const b = RECIPES.fallStone.make(r, i, c); for (let k = 0; k < b.length && k < o.length; k++) o[k] += b[k]; sand(o, 0.9, r, 2, 0.3); }, { lvl: -16, lp: 4800 }),
+  riseOursTomb: { n: 4, lvl: -22, lp: 6500, make(r, i) { const o = buf(1.9); modal(o, 0, stone(230, 0.07, r), 0.6); noise(o, 0.05, r, { dur: 0.5, gain: 0.4, type: 'lp', f0: 500, f1: 1200, att: 0.2 }); toll(o, 0.3, [D4, A3, F4, D4][i], 0.3, 0.8); sistrum(o, 0.32, r, { n: 4, dur: 0.3, gain: 0.25 }); return o; } },
+  // the Unsealed King: bronze, and a voice that has not been used for a while
+  clangHeroTomb: { n: 8, lvl: -25, lp: 6500, make(r, i, c) { const o = buf(1); under(o, 0, 'clangHero', r, i, 0.75); modal(o, 0, [[D4 * 1.5, 0.4, 0.22], [D4 * 3.1, 0.35, 0.16], [A4 * 3.4, 0.2, 0.1]], 0.5); if (c) real(o, 0, c, `sword${[2, 5, 7, 8, 4, 6, 9, 12][i]}`, r.in(0.66, 0.76), 0.28); if (i < 2) cry(o, 0, r, c, `man/${['attack2', 'lightattack3'][i]}`, 0.62, 0.35); return o; } },
+  commanderHurtTomb: { n: 6, lvl: -20, lp: 7000, make(r, i, c) { const o = buf(1.1); under(o, 0, 'commanderHurt', r, i, 1); sand(o, 0.03, r, 0.5, 0.3); if (i < 3) cry(o, 0.02, r, c, `man/${['hit1', 'defend1', 'hit4'][i]}`, 0.62, 0.45); return o; } },
+  commanderDownTomb: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.6); cry(o, 0, r, c, 'man/death4', 0.6, 0.8); under(o, 0.1, 'commanderDown', r, i, 1.1); sistrum(o, 0.7, r, { n: 12, dur: 1.1, gain: 0.4 }); sand(o, 0.8, r, 2.6, 0.4); toll(o, 1.4, D3, 0.45, 1.5); return o; } },
+};
+
+const SIDES = { ork: ORK, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB };
 /** Jobs that render what one side has of its own; as bankJobs(). */
 export function sideJobs(side, clips = null) {
   useRecordings(clips);
