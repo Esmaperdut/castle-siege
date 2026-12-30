@@ -2,7 +2,7 @@
 // Attack-cycle animation sync, projectiles, splash damage, and entity/structure damage.
 
 import { collapse } from './collapse.js';
-import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut } from '../castles.js';
+import { isOnRampartSurface, getZoneAt, getOuterRects, inBreachCut, getStairCorridorAt, onKeepPlatform, isOnCourtyardFloor } from '../castles.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, BUFF_GOLD_BONUS, TOWER_RANGED_COVER, SIEGE, TOWER_CREW, INVADERS, DEFENDERS, MORALE, UNIT_WALL_DMG_MUL, wallDmgMul, garrisonOf } from '../config.js';
 import { clamp, lerp, dist, pointInRectPad, dirVec } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -23,7 +23,7 @@ import {
   addGold, creditGold, toast, endMatch,
   keepStateOf, liveKeeps, syncKeepTotals, noteShot,
 } from './state.js';
-import { dropIntoBreach } from './movement.js';
+import { dropIntoBreach, layer1Walkable } from './movement.js';
 
 const PROJ_SPEED = { bomb: 95, shot: 820, ball: 460, arrow: 430, bolt: 540, oil: 250, powder: 230, greenbolt: 300, gravearrow: 400, tombarrow: 340 };
 export const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, powder: 0.55, greenbolt: 0.42, gravearrow: 0.28, tombarrow: 0.3 };
@@ -649,6 +649,28 @@ function safeBreachEvacPt(g, seg, x, y) {
   return { x: ep.x, y: ep.y, layer: 0 };
 }
 
+/** Does anything still stand under this spot up there: wall-walk, a tower, steps, a hold's platform? */
+const heldUp = (g, x, y) => layer1Walkable(g, x, y) || !!getStairCorridorAt(g.castle, x, y) || onKeepPlatform(g.castle, x, y, 12);
+
+/** Where one lands whose steps (or a tower's rim over the yard) went down under him: the nearest floor, as a rule right below. */
+function floorBelow(g, seg, x, y) {
+  for (let r = 0; r <= 72; r += 4) {
+    for (let k = 0; k < (r ? 24 : 1); k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (isOnCourtyardFloor(g.castle, px, py, 8)) return { x: px, y: py, layer: 0 };
+    }
+  }
+  return safeBreachEvacPt(g, seg, x, y);
+}
+
+/** Where one on that spot goes now that `seg` is down, or null if he still stands on something. */
+function landing(g, seg, x, y, keep) {
+  if (inBreachCut(seg, x, y, keep)) return safeBreachEvacPt(g, seg, x, y);
+  return heldUp(g, x, y) ? null : floorBelow(g, seg, x, y);
+}
+
 function evacuateBreachedRampart(g, seg) {
   const c = g.commander;
   // (where they stood: the picture shows them thrown clear from there, render.js)
@@ -660,23 +682,14 @@ function evacuateBreachedRampart(g, seg) {
 
 function moveOffRampart(g, seg) {
   const c = g.commander;
-  if (!c.dead && c.layer === 1 && inBreachCut(seg, c.x, c.y, 4)) {
-    const pt = safeBreachEvacPt(g, seg, c.x, c.y);
-    c.x = pt.x;
-    c.y = pt.y;
-    c.layer = pt.layer;
-  }
+  const to = !c.dead && c.layer === 1 && landing(g, seg, c.x, c.y, 4);
+  if (to) Object.assign(c, to);
 
   for (const d of g.defenders) {
     if (d.state === 'death' || d.remove) continue;
-    if (d.layer === 1 && inBreachCut(seg, d.x, d.y, 4)) {
-      const pt = safeBreachEvacPt(g, seg, d.x, d.y);
-      d.x = pt.x;
-      d.y = pt.y;
-      d.layer = pt.layer;
-      d.attacking = false;
-    }
-    if (d.postLayer === 1 && inBreachCut(seg, d.postX, d.postY, 4)) {
+    const pt = d.layer === 1 && landing(g, seg, d.x, d.y, 4);
+    if (pt) Object.assign(d, pt, { attacking: false });
+    if (d.postLayer === 1 && (inBreachCut(seg, d.postX, d.postY, 4) || !heldUp(g, d.postX, d.postY))) {
       let pt = safeBreachEvacPt(g, seg, d.postX, d.postY);
       // every post of the breached run lands on the same point beside the gap: give each
       // its own free spot there, or neighbours share a post and shove each other forever
@@ -703,7 +716,14 @@ function moveOffRampart(g, seg) {
   }
 
   for (const inv of g.invaders) {
-    if (inv.state === 'death' || inv.remove || inv.climbing || inv.descending) continue;
+    if (inv.state === 'death' || inv.remove || inv.climbing) continue;
+    // (halfway up steps that lead nowhere now: he goes down with them)
+    const up = inv.descending && inv.descending.dir === 'up' && !heldUp(g, inv.descending.top.x, inv.descending.top.y);
+    if (inv.descending && !up) continue;
+    if (up || (inv.layer === 1 && !inBreachCut(seg, inv.x, inv.y, 2) && !heldUp(g, inv.x, inv.y))) {
+      Object.assign(inv, floorBelow(g, seg, inv.x, inv.y), { descending: null, stairAssaultId: null, onRampart: false, viaStair: true, mouthDone: false });
+      continue;
+    }
     // (the stretch the breach took: the same the wall-walk loses, so no one is left standing on air)
     if (inv.layer === 1 && inBreachCut(seg, inv.x, inv.y, 2)) {
       if (dropIntoBreach(g, inv)) continue;
