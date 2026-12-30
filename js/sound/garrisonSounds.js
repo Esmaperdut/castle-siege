@@ -54,6 +54,12 @@ const SOUND_OF = {
     also(o, t, r, g) { sistrum(o, t, r, { n: 3, dur: 0.18, gain: g * 0.4 }); },
     glad(o, t, r, c, n, dur, g) { sistrum(o, t, r, { n: Math.round(dur * 14), dur: dur * 1.2, gain: g * 2.4 }); if (c) choir(o, t, c, { from: 1, dur: Math.min(5.5, dur + 1.5), gain: g * 3, rate: 0.9, att: 0.6, rel: 1.4 }); },
   },
+  Drowned: { // one low horn, thin bells over it, and nobody cheers: blades on shields, and a cold choir
+    slow: 1.05, drum: 0.9,
+    play(o, t, r, f, dur, g, low) { blow(o, t, r, { f: low ? f : f / 2, dur, gain: g * (low ? 0.34 : 0.42), bright: 0.5, players: 2, formant: 620, rel: 0.6 }); if (!low) modal(o, t, [[f * 2, 0.5, 0.5], [f * 4.02, 0.3, 0.26], [f * 5.4, 0.14, 0.14]], g * 0.55); },
+    also(o, t, r, g) { modal(o, t, metal(r.in(900, 1000), 0.12, r), g * 0.3); },
+    glad(o, t, r, c, n, dur, g) { for (let k = 0; k < n; k++) modal(o, t + dur * (k + r() * 0.6) / n, metal(r.in(700, 1200), 0.06, r), g * 1.5); if (c) choir(o, t, c, { from: 2, dur: Math.min(5.5, dur + 1.5), gain: g * 2.6, att: 0.5, rel: 1.4 }); },
+  },
 };
 // the calls of the player's side: [when, note, how long, how loud]; the same tunes the human horns play
 const TUNES = {
@@ -200,7 +206,29 @@ const TOMB = {
   commanderDownTomb: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.6); cry(o, 0, r, c, 'man/death4', 0.6, 0.8); under(o, 0.1, 'commanderDown', r, i, 1.1); sistrum(o, 0.7, r, { n: 12, dur: 1.1, gain: 0.4 }); sand(o, 0.8, r, 2.6, 0.4); toll(o, 1.4, D3, 0.45, 1.5); return o; } },
 };
 
-const SIDES = { ork: ORK, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB };
+const blade = (o, t, r, f = 1500, g = 0.3) => { noise(o, t, r, { dur: 0.2, gain: g, f0: f * 1.6, f1: f * 3, q: 2, att: 0.07 }); modal(o, t + 0.17, metal(f * r.in(0.8, 0.9), 0.16, r), g); };
+/** A dragon's answer: low, from the throat. big: how large it is. */
+const dragonVoice = (o, t, r, big, g = 0.8) => voice(o, t, r, { dur: 0.5 + big * 0.7, pitch: [[0, 150 - big * 60], [0.25, 215 - big * 90], [1, 95 - big * 40]], formants: [[620 - big * 160, 1, 4], [1350 - big * 350, 0.7, 5], [2700, 0.25, 7]], throats: 3, rough: 0.75, breath: 0.45, att: 0.05, rel: 0.25, gain: g });
+const DROWNED = {
+  ...tunes('Drowned'),
+  recruit_drowned_blade: recruit(1.4, (o, r, i, c) => { blade(o, 0, r, 1300, 0.4); modal(o, 0.2, wood(210, 0.05, r), 0.5); cry(o, 0.26, r, c, `man/${['hup2', 'yes2', 'yesconfirm1', 'hup1'][i]}`, 1.06, 0.36); }),
+  recruit_drowned_spiner: recruit(1.4, (o, r, i, c) => { for (const t of [0, 0.07, 0.14]) modal(o, t, metal(r.in(1500, 1900), 0.02, r), 0.35); pluck(o, 0.24, r, { f: 128, dur: 0.17, gain: 0.75, damp: 0.95 }); cry(o, 0.34, r, c, `man/${['yes1', 'yesconfirm2', 'hup3', 'yes2'][i]}`, 1.12, 0.3); }),
+  recruit_drowned_dancer: recruit(1.4, (o, r, i, c) => { blade(o, 0, r, 1800, 0.3); blade(o, 0.13, r, 2100, 0.3); if (c) woman(o, 0.3, c, `strike${1 + i % 4}`, 1.06, 0.3); }),
+  recruit_drowned_headsman: recruit(1.7, (o, r, i, c) => { blade(o, 0, r, 640, 0.5); hits(o, r, 0.3); modal(o, 0.3, stone(300, 0.05, r), 0.6); toll(o, 0.34, D3, 0.2, 0.9); cry(o, 0.5, r, c, `man/${['hup1', 'yes1', 'yesconfirm1', 'satisfied2'][i]}`, 0.8, 0.38, 1); }, { lvl: -22 }),
+  recruit_drowned_drake: recruit(1.7, (o, r) => { dragonVoice(o, 0, r, 0.2, 0.6); for (let k = 0; k < 4; k++) modal(o, 0.6 + k * 0.09, stone(r.in(700, 900), 0.02, r), 0.45); }),
+  recruit_drowned_wyrm: recruit(2.6, (o, r) => { dragonVoice(o, 0, r, 1, 1.2); thump(o, 1.1, { f0: 90, f1: 36, dur: 0.5, gain: 1.1, drive: 2.4 }); noise(o, 1.15, r, { dur: 1.1, gain: 0.3, type: 'lp', f0: 1600, f1: 500, att: 0.3 }); }, { lvl: -20, lp: 6000 }),
+  recruit_drowned_wright: recruit(1.6, (o, r, i, c) => { for (const t of [0, 0.16, 0.32]) { modal(o, t, metal(r.in(980, 1120), 0.07, r), 0.45); modal(o, t, wood(r.in(300, 340), 0.03, r), 0.6); } cry(o, 0.48, r, c, `man/${['yes2', 'yesconfirm2', 'satisfied2', 'yes1'][i]}`, 1.02, 0.34); }),
+  fallOursDrowned: loss(6, 1.6, (o, r, i, c) => { cry(o, 0, r, c, `man/${['hit4', 'hit1', 'crit1', 'hit5', 'surprised1', 'death3'][i]}`, r.in(1.02, 1.1), 0.46, 0.9); body(o, r, 0.12, 0.9); }),
+  fallOursMaidenDrowned: loss(3, 1.6, (o, r, i, c) => { if (c) woman(o, 0, c, ['hurt3', 'hurt4', 'hurt1'][i], 1.0, 0.42); body(o, r, 0.14, 0.8); blade(o, 0.3, r, 1700, 0.2); }),
+  fallOursHorseDrowned: loss(3, 1.8, (o, r) => { dragonVoice(o, 0, r, 0.3, 0.7); body(o, r, 0.4, 1.5); }, { lvl: -21 }),
+  fallOursBigDrowned: loss(2, 3, (o, r) => { dragonVoice(o, 0, r, 1, 1.4); body(o, r, 0.9, 2.2); thump(o, 0.9, { f0: 96, f1: 34, dur: 0.8, gain: 1.2, drive: 2.6 }); }, { lvl: -17, lp: 5200 }),
+  // the Merciful Queen: thin steel, and a voice that is never raised
+  clangHeroDrowned: { n: 8, lvl: -25, lp: 7500, make(r, i, c) { const o = buf(0.9); under(o, 0, 'clangHero', r, i, 0.7); modal(o, 0, [[D5 * 2.02, 0.35, 0.24], [A5 * 2.7, 0.25, 0.16]], 0.4); if (c) real(o, 0, c, `sword${[3, 6, 9, 11, 13, 15, 17, 16][i]}`, r.in(1, 1.12), 0.28); noise(o, 0, r, { dur: 0.12, gain: 0.3, f0: 1800, f1: 4200, q: 1.4 }); return o; } },
+  commanderHurtDrowned: { n: 4, lvl: -20, lp: 7500, make(r, i, c) { const o = buf(0.9); under(o, 0, 'commanderHurt', r, i, 1); if (c) woman(o, 0.02, c, `hurt${i + 1}`, 0.88, 0.4); return o; } },
+  commanderDownDrowned: { n: 1, lvl: -12, make(r, i, c) { const o = buf(4.4); under(o, 0.1, 'commanderDown', r, i, 1.1); if (c) woman(o, 0, c, 'fall', 0.86, 0.75); for (const [k, f] of [D5, A4, F4, D4].entries()) toll(o, 0.6 + k * 0.3, f, 0.16, 0.9); return o; } },
+};
+
+const SIDES = { ork: ORK, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB, drowned: DROWNED };
 /** Jobs that render what one side has of its own; as bankJobs(). */
 export function sideJobs(side, clips = null) {
   useRecordings(clips);

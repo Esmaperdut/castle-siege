@@ -1,6 +1,8 @@
-// What the Undead, dwarf, Lily and Dynasty garrisons can do, one check each, headless:  node tests/garrison-hosts.mjs
+// What the Undead, dwarf, Lily, Dynasty and Black Court garrisons can do, one check each, headless:  node tests/garrison-hosts.mjs
 import { G, STEP, DEF, CONFIG, DT } from './lab/headless.mjs';
 import { damageDefender, damageInvader, damageSegment, fireProjectile } from '../js/sim/combat.js';
+import { pricked } from '../js/sim/courtGuard.js';
+import { groundZoneBelow } from '../js/castles.js';
 let bad = 0;
 const ok = (name, yes, note = '') => { if (!yes) bad++; console.log(`${yes ? 'ok  ' : 'FAIL'} ${name}${note !== '' ? `  (${note})` : ''}`); };
 const war = (race, castleId = 'stonekeep', seed = 5) => {
@@ -19,9 +21,10 @@ const foe = (g, d, type = 'invader_knight', dx = 24) => {
 /** The Commander goes off to the far wall, so that every blow is the one under test. */
 const alone = (g, d) => { const z = g.castle.zones.filter((q) => q.layer === 1), p = z.flatMap((q) => q.guardPts.map((r) => ({ ...r, z: q.id }))).sort((a, b) => Math.hypot(b.x - d.x, b.y - d.y) - Math.hypot(a.x - d.x, a.y - d.y))[0]; Object.assign(g.commander, { x: p.x, y: p.y, layer: 1, zoneId: p.z }); };
 const wall = (g) => { const z = g.castle.zones.find((q) => q.layer === 1), p = z.guardPts[0]; Object.assign(g.commander, { x: p.x, y: p.y, layer: 1, zoneId: z.id }); };
+const by = (g, d, dx = 0) => Object.assign(g.commander, { x: d.x + dx, y: d.y, layer: d.layer, zoneId: d.zoneId });
 const CASTLES = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'];
 
-for (const race of ['undead', 'dwarf', 'lily', 'tomb']) {
+for (const race of ['undead', 'dwarf', 'lily', 'tomb', 'drowned']) {
   const order = CONFIG.GARRISONS[race].order;
   for (const type of order.filter((t) => CONFIG.DEFENDERS[t].yard)) {
     const off = CASTLES.filter((c) => { const g = war(race, c); wall(g); const d = post(g, type.split('_').pop()); run(g, 12); return !(d && d.postLayer === 0 && d.layer === 0 && !d.route.length); });
@@ -31,6 +34,55 @@ for (const race of ['undead', 'dwarf', 'lily', 'tomb']) {
   { const g = G.createGame({ castleId: 'greyhorn', difficultyId: 'siege', directorId: 'ironmaw', seed: 1, garrison: 'ready', defenderRace: race }); ok(`Greyhorn opens with ${race} on the walls`, g.defenders.length > 15 && g.defenders.every((d) => d.type.includes(`_${race}_`)), g.defenders.length); }
   const play = () => { const g = G.createGame({ castleId: 'emberhold', difficultyId: 'siege', directorId: 'gorgrak', seed: 9, defenderRace: race }); let i = 0; run(g, 60, () => { if (g.tick % 200 === 0) { g.gold += 200; DEF.tryStation(g, order[i++ % order.length]); } }); return JSON.stringify([...g.defenders, ...g.invaders].map((u) => [u.id, u.x, u.y, u.hp])); };
   ok(`${race}: the same match plays out the same twice`, play() === play());
+}
+
+// the Black Court
+{
+  const near = (hp, max = 60, type = 'invader_raider', dx = 50) => { const g = war('drowned'); run(g, 0.5); const u = foe(g, g.commander, type, dx); u.maxHp = max; u.hp = hp; run(g, 0.1); return u.state === 'death'; };
+  ok('Mercy: under a third of his health near the Queen, an enemy dies', near(19) && !near(21));
+  ok('... not outside her circle, nor one of the great ones', !near(19, 60, 'invader_raider', 130) && !near(80, 300, 'ork_giant'));
+  { const g = war('drowned'), c = g.commander; run(g, 0.5); const u = foe(g, c, 'invader_raider', 50); u.hp = 5; c.dead = true; c.respawnT = 5; run(g, 0.1); ok('... nor while she has fallen', u.state !== 'death'); }
+  { const g = war('drowned'), d = post(g, 'blade'); run(g, 5); by(g, d, 20); run(g, 0.3); ok('nobody strikes faster for her', d.buffed && d.buffRate === 1, d.buffRate); }
+  const chop = (hp, max) => { const g = war('drowned'), d = post(g, 'headsman'); run(g, 6); alone(g, d); const u = foe(g, d, 'invader_knight', 26); u.maxHp = max; u.hp = hp; let least = hp; run(g, 1.5, () => { least = Math.min(least, u.state === 'death' ? 0 : u.hp); }); return least; };
+  ok('a Headsman finishes whoever he leaves under a third', chop(70, 120) === 0 && chop(100, 120) > 0 && chop(120, 400) > 0);
+  { const g = war('drowned'); wall(g); const d = post(g, 'spiner'); run(g, 8); alone(g, d); const u = foe(g, d, 'ork_giant', 70); let p = 0; run(g, 3, () => { p = Math.max(p, u.poisonT || 0); }); ok('a Barb Bow poisons', p > 3 && u.poisonDps === 6, p.toFixed(1)); }
+  { const g = war('drowned'), d = post(g, 'wright'), s = g.castle.segments.find((q) => !q.inner); G.devDamageSegment(g, s.id, 1e6); run(g, 50); const t = g.patched[s.id]; ok('what the Thorn Wright closes has thorns', !g.breached.has(s.id) && t && t.thorns === 6);
+    d.remove = true; run(g, 0.1); const e = g.spawnInvader('ork_giant', g.castle.approachRoads[0].id, 'assault'), h = e.hp, a = s.anchor || { x: s.x + s.w / 2, y: s.y + s.h / 2 }; pricked(g, e, s); ok('... and they hurt', h - e.hp > 4, h - e.hp); e.remove = true; g.segmentHp[s.id] = s.maxHp * 0.9; const w = post(g, 'wright'); run(g, 45); ok('... until it is stone again', !g.patched[s.id]?.thorns, Math.round(g.segmentHp[s.id])); }
+
+  // the drake: up every wall of every castle, and home again
+  const lost = [];
+  for (const c of CASTLES) {
+    const g = war('drowned', c);
+    for (const z of g.castle.zones.filter((q) => q.layer === 1)) {
+      const g2 = war('drowned', c), Z = g2.castle.zones.find((q) => q.id === z.id), yard = groundZoneBelow(g2.castle, Z), y = yard.guardPts[0];
+      Object.assign(g2.commander, { x: y.x, y: y.y, layer: 0, zoneId: yard.id });
+      const d = post(g2, 'drake'); run(g2, 12); const home = [d.postX, d.postY], p = Z.guardPts[Math.floor(Z.guardPts.length / 2)], u = foe(g2, { x: p.x, y: p.y, layer: 1 }, 'ork_giant', 0);
+      u.cfg = { ...u.cfg, dmg: 0, stomp: 0, speed: 0, chip: 0 }; u.onRampart = true; let up = 0, stair = 0;
+      run(g2, 16, () => { Object.assign(u, { x: p.x, y: p.y, layer: 1, attacking: false }); if (d.layer === 1 && !up) up = g2.time; if (d.route && d.route.length && d.route[0].stair) stair++; });
+      const hit = u.hp < u.maxHp; u.remove = true; run(g2, 20);
+      if (!up || !hit || stair || d.layer !== 0 || Math.hypot(d.x - home[0], d.y - home[1]) > 40) lost.push(`${c} ${z.id}: up ${up ? 'yes' : 'NO'}, struck ${hit}, stairs ${stair}, back ${d.layer === 0 && Math.round(Math.hypot(d.x - home[0], d.y - home[1]))}`);
+    }
+  }
+  ok('the Drake runs up every wall of every castle, fights there, and comes home', !lost.length, lost.join('; '));
+  const drake = (set) => { const g = war('drowned'), y = g.castle.zones.find((q) => q.layer === 0).guardPts[0], z = g.castle.zones.find((q) => q.id === 'wall_n'), p = z.guardPts[2]; Object.assign(g.commander, { x: y.x, y: y.y, layer: 0 }); const d = post(g, 'drake'); run(g, 10); const u = foe(g, { x: p.x, y: p.y, layer: 1 }, 'ork_giant', 0); u.hp = u.maxHp = 9000; u.cfg = { ...u.cfg, dmg: 0, stomp: 0, speed: 0 }; let up = false; set(g, d, u, z); run(g, 12, () => { Object.assign(u, { x: p.x, y: p.y, layer: 1 }); if (d.layer === 1) up = true; }); return { g, d, u, up }; };
+  ok('... not to the wall the Commander is on', !drake((g, d, u, z) => Object.assign(g.commander, { x: z.guardPts[0].x, y: z.guardPts[0].y, layer: 1, zoneId: z.id })).up);
+  ok('... nor while there are more enemies in the yard', !drake((g, d) => { for (let i = 0; i < 9; i++) { const e = foe(g, d, 'invader_knight', 60 + i); e.hp = e.maxHp = 1e5; e.cfg = { ...e.cfg, dmg: 0 }; } }).up);
+  { const { g, d, up } = drake(() => {}); for (const s of g.castle.segments.filter((q) => q.side === 'N')) G.devDamageSegment(g, s.id, 1e6); g.invaders.length = 0; run(g, 25); ok('... and finds his way when that wall comes down under him', up && d.state !== 'death' && d.layer === 0 && !d.face && !d.scale, `layer ${d.layer}`); }
+
+  // the dragon: along every wall of every castle, inside it all the way
+  const bad = [];
+  for (const c of CASTLES) for (const z of war('drowned', c).castle.zones.filter((q) => q.layer === 1)) {
+    const g = war('drowned', c), Z = g.castle.zones.find((q) => q.id === z.id), yard = groundZoneBelow(g.castle, Z), y = yard.guardPts[0], cm = g.commander;
+    Object.assign(cm, { x: y.x, y: y.y, layer: 0, zoneId: yard.id }); const d = post(g, 'wyrm'); run(g, 14);
+    const p = Z.guardPts[Math.floor(Z.guardPts.length / 2)]; Object.assign(cm, { x: p.x, y: p.y, layer: 1, zoneId: Z.id });
+    const r = g.castle.ramparts.filter((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h).sort((a, b) => (b.side === z.side) - (a.side === z.side))[0], flat = r.side === 'N' || r.side === 'S', o = r.side === 'N' || r.side === 'W' ? -1 : 1;
+    const us = [-20, 0, 20].map((k) => { const e = foe(g, { x: 0, y: 0, layer: 0 }, 'ork_giant', 0); Object.assign(e, { inCourt: false, hp: 9000, maxHp: 9000, cfg: { ...e.cfg, dmg: 0, speed: 0, chip: 0, reachUp: 0 }, px: flat ? p.x + k : (o < 0 ? r.x : r.x + r.w) + 40 * o, py: flat ? (o < 0 ? r.y : r.y + r.h) + 40 * o : p.y + k }); return e; });
+    let flew = 0, out = 0; const O = g.castle.outerRects || [g.castle.outerRect];
+    run(g, 14, () => { for (const e of us) Object.assign(e, { x: e.px, y: e.py }); if (d.layer === 2) { flew++; if (!O.some((q) => d.x > q.x - 2 && d.x < q.x + q.w + 2 && d.y > q.y - 2 && d.y < q.y + q.h + 2)) out++; } });
+    const ill = us.filter((e) => e.poisonBy === d.type).length;
+    if (!flew || out || ill < 3 || d.layer !== 0) bad.push(`${c} ${z.id}: flew ${flew}, outside ${out}, poisoned ${ill}/3, layer ${d.layer}`);
+  }
+  ok('the Dragon flies along every wall of every castle, inside it, and poisons its foot', !bad.length, bad.join('; '));
 }
 
 // the Undead
@@ -76,7 +128,6 @@ for (const type of ['invader_raider', 'ork_giant', 'undead_zombie']) {
 { const g = war('tomb'), d = post(g, 'colossus'); run(g, 10); const h = d.hp; damageDefender(g, d, 100, 'invader_archer'); ok('arrows only chip a Colossus', Math.abs(h - d.hp - 35) < 0.01, h - d.hp); }
 { const g = war('tomb'), d = post(g, 'lidbearer'); run(g, 6); const s = g.castle.segments.find((q) => Math.hypot(q.x + q.w / 2 - d.postX, q.y + q.h / 2 - d.postY) < 120) || g.castle.segments[0]; alone(g, d); G.devDamageSegment(g, s.id, 1e6); if (d.state !== 'death') damageDefender(g, d, 9999, 'invader_knight'); run(g, 22); const b = g.defenders[0]; ok('his wall gone, he still finds a place', !!b && !b.route.length, b && `${Math.round(b.x)},${Math.round(b.y)} L${b.layer}`); }
 // what each army's own Commander does besides
-const by = (g, d, dx = 0) => Object.assign(g.commander, { x: d.x + dx, y: d.y, layer: d.layer, zoneId: d.zoneId });
 { const g = war('ork'), b = post(g, 'boyz'), f = post(g, 'forest_goblin'); run(g, 6); by(g, b); f.x = b.x + 20; f.y = b.y; run(g, 0.05); ok('the Warboss drives on brawlers, not bows', b.buffed && b.buffRate === 1.3 && !f.buffed);
   const us = [-26, 26].map((x) => foe(g, b, 'invader_raider', x)); us.forEach((u) => { u.hp = u.maxHp = 9000; u.cfg = { ...u.cfg, dmg: 0 }; }); g.defenders.length = 0; let two = false; run(g, 3, () => { two = two || us.every((u) => u.hp < 9000); }); ok('... and hits two at once', two); }
 { const g = war('dwarf'), s = g.castle.segments.find((q) => q.kind !== 'tower' && !q.corner), hit = () => { const h = g.segmentHp[s.id]; damageSegment(g, s.id, 100); return h - g.segmentHp[s.id]; };

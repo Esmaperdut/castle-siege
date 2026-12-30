@@ -160,7 +160,7 @@ export function drawTimberSteps(ctx, castle, s, steps) {
  * A tower the masons raise again: first in timber, `k` 0..1 of it, then in stone, `stone` 0..1 of it:
  * from both walls towards the outer corner, as in any mended stretch from its ends to the middle.
  */
-export function drawTimberTower(ctx, castle, s, k, stone = 0) {
+export function drawTimberTower(ctx, castle, s, k, stone = 0, thorns = false) {
   if (k <= 0) return;
   const { inkPoly, hatch } = RUBBLE_KIT, { circlePts } = TERRAIN_KIT, pal = breachPalette(castle.biome);
   const beside = s.corner && !s.corner.joint; // (a joint is mended as a bastion is)
@@ -178,7 +178,7 @@ export function drawTimberTower(ctx, castle, s, k, stone = 0) {
   if (k >= 1 && s.ruin) ctx.drawImage(s.ruin, b.x, b.y, b.w, b.h);
   // steps of planks in the corner of the yard
   drawTimberSteps(ctx, castle, s, part(0.7, 1));
-  for (const a of arms(castle, s)) drawTimberPatch(ctx, castle, a, part(0.1, 0.75));
+  for (const a of arms(castle, s)) drawTimberPatch(ctx, castle, a, part(0.1, 0.75), 0, thorns);
   if (t.bare) { ctx.restore(); return; }
   // the frame: posts set in the old drum, braced crosswise, open to look through
   const up = part(0, 0.35), N = 14, P = (i, rr, dy = 0) => [cx + Math.cos(i / N * Math.PI * 2) * rr, cy + Math.sin(i / N * Math.PI * 2) * rr + dy];
@@ -210,6 +210,11 @@ export function drawTimberTower(ctx, castle, s, k, stone = 0) {
     if (beside ? c * (w ? 1 : -1) > 0.62 || z * (n ? 1 : -1) > 0.62 || inn(c, z) > 0.7 : inn(c, z) > -0.2) continue;
     const x = cx + c * (r - 2.5), y = cy + z * (r - 2.5), L = 10 + (i * 7 % 3);
     inkPoly(ctx, [x - 3.2, y + 4, x - 3.2, y - L + 5, x, y - L, x + 3.2, y - L + 5, x + 3.2, y + 4], i % 2 ? pal.wood : pal.woodL, 1.3);
+    if (thorns && i % 2) { // (the Thorn Wright's iron, leaning out)
+      const X = x + c * 12, Y = y + z * 10 - 8;
+      inkPoly(ctx, [x - z * 3.4, y + c * 3.4, X, Y, x + z * 3.4, y - c * 3.4], '#37323f', 1.3);
+      ctx.strokeStyle = '#c9ced8'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(X - c * 1.4, Y - z * 1.4 + 0.8); ctx.lineTo(x + (X - x) * 0.45, y + (Y - y) * 0.45); ctx.stroke();
+    }
   }
   ctx.restore();
 }

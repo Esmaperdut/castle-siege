@@ -7,7 +7,7 @@ import { bakeAnyCastleBase } from '../artStyle.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS, SIEGE,
   BUFF_ATK_SPEED, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
-  getDifficulty, getDirector, DIRECTORS, INVADERS, DEFENDERS, BATTLE_RULES, GARRISONS, bodyRadius,
+  getDifficulty, getDirector, DIRECTORS, INVADERS, DEFENDERS, BATTLE_RULES, GARRISONS, garrisonOf, bodyRadius,
 } from '../config.js';
 import { makeFx } from '../particles.js';
 import { createSiegeDirector } from '../siegeDirector.js';
@@ -211,11 +211,11 @@ export function addGold(g, amt) {
 }
 
 // what kills in another's name: a pot of oil, poison on an arrow
-const brewer = (what) => Object.keys(DEFENDERS).find((k) => DEFENDERS[k][what]);
+const brewer = (g, what) => garrisonOf(g).order.find((k) => DEFENDERS[k][what]);
 
 /** Gold a defender's kill is worth, to his kind's account (without what the Commander's aura adds to it). */
 export function creditGold(g, sourceType, amt) {
-  const by = sourceType === 'oil' || sourceType === 'poison' ? brewer(sourceType) : sourceType;
+  const by = sourceType === 'oil' || sourceType === 'poison' || sourceType === 'thorns' ? brewer(g, sourceType) : sourceType;
   if (!by || !by.startsWith('defender_')) return;
   if (g.rules && g.rules.bountyMul != null) amt *= g.rules.bountyMul;
   g.stats.goldBy[by] = (g.stats.goldBy[by] || 0) + amt;
@@ -348,6 +348,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     segmentHp,
     rebuildProgress,
     repairBuckets: {},
+    mercies: [], // where the Merciful Queen or a Headsman has just finished somebody (js/sim/courtGuard.js)
     patched: {}, // breaches the masons shut with timber, until mended whole
     segDmg,
     breached: new Set(),

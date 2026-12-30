@@ -279,7 +279,7 @@ export function drawBreachRubble(ctx, castle, seg) {
  * behind them, laid from both broken ends to the middle. `k` 0..1 = how much is laid.
  * `stone` 0..1 = how much of it masonry has replaced since, again from the ends.
  */
-export function drawTimberPatch(ctx, castle, seg, k, stone = 0) {
+export function drawTimberPatch(ctx, castle, seg, k, stone = 0, thorns = false) {
   if (k <= 0) return;
   const pal = PAL[castle.biome] || PAL.plains;
   const { L, T, face, m } = frameFor(seg);
@@ -304,6 +304,13 @@ export function drawTimberPatch(ctx, castle, seg, k, stone = 0) {
     // pointed stake on the outer face
     const y0 = -5 - j[3] * 3, y1 = v0 + 3;
     inkPoly(ctx, [u + 0.8, y1, u + 0.8, y0 + 5, u + w / 2, y0, u + w - 0.8, y0 + 5, u + w - 0.8, y1], j[2] < 0.5 ? pal.wood : pal.woodL, 1.3);
+  }
+  // iron thorns between the stakes, every other one long, hooked towards the middle (the Thorn Wright's: js/sim/courtGuard.js)
+  if (thorns) for (let i = 0; i <= n; i++) {
+    if (Math.min(i, n - i) < gone || Math.min(i, n - i) > laid) continue;
+    const u = u0 + i * w, l = i % 2 ? 21 : 14, b = i * 2 < n ? 5 : -5;
+    inkPoly(ctx, [u - 3.2, v0 + 5, u - 2 - b * 0.35, -l * 0.45, u + b, -l, u + 2 + b * 0.15, -l * 0.4, u + 3.2, v0 + 5], '#37323f', 1.3);
+    ctx.fillStyle = '#c9ced8'; ctx.beginPath(); ctx.moveTo(u + b, -l + 0.6); ctx.lineTo(u + b * 0.2 - 1.4, -l * 0.5); ctx.lineTo(u + b * 0.2 + 1.2, -l * 0.46); ctx.fill();
   }
   // cross beams, spiked down
   const beams = (a, b) => {

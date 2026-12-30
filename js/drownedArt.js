@@ -151,11 +151,11 @@ export function drawDrownedDragon(ctx, x, y, { h = 48, facing = 1, scale = 1, pi
   ctx.translate(x, y - h); ctx.scale(facing * scale, scale); ctx.rotate(pitch); dragonBody(ctx, { flap, breath, aim, crew, lag: Math.sin(time * 3), time, len }); ctx.restore();
 }
 // DRAGON RIDER: flies along the rampart and poisons the men on it. What it breathes is not fire.
-function dragon(ctx, k, crew = true) {
+export function dragon(ctx, k, crew = true) {
   const { isAtk, phase, isWalk, time, seed } = k, d = k.state === 'death' ? phase : 0, f = easeInCubic(cl(d / 0.6)), br = isAtk ? cl((phase - 0.3) / 0.16) * (1 - cl((phase - 0.82) / 0.14)) : 0, aim = isAtk ? Math.sin(cl(phase / 0.9) * Math.PI) : 0;
   ctx.save(); ctx.translate(0, mix(-44 + Math.sin(time * 2 + seed) * 1.6 + aim * 3, -8, f)); ctx.rotate(d ? 0.4 * Math.sin(cl(d / 0.6) * Math.PI) : isWalk ? 0.04 : 0);
   dragonBody(ctx, { flap: wingBeat(d ? mix(1.5, -0.35, f) : (isWalk || isAtk ? phase * TAU : time * 5) + seed), breath: br, aim, crew: d ? false : crew, lag: Math.sin(time * 3 + seed), time, limp: f }); ctx.restore();
-  if (d) { const o = cl(d / 0.62); ctx.save(); ctx.translate(6 - 32 * o, mix(-50, -4, easeInCubic(o)) - Math.sin(o * Math.PI) * 6); ctx.rotate(-1.5 * easeOutCubic(o)); crewman(ctx, 0); ctx.restore(); }
+  if (d) { const o = cl(d / 0.62); ctx.save(); ctx.translate(6 - 32 * o, mix(-50, -4, easeInCubic(o)) - Math.sin(o * Math.PI) * 6); ctx.rotate(-1.5 * easeOutCubic(o)); if (crew) crewman(ctx, 0); ctx.restore(); }
 }
 
 /** Prince Nerion in the saddle, for dragonBody's `crew`. */

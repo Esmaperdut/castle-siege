@@ -174,6 +174,10 @@ export const GARRISONS = {
   tomb: { id: 'tomb', name: 'Patient Dynasty', commander: 'defender_unsealed', order: HOST_ORDER.tomb,
     tomb: true, // (whoever falls is mended under the Keep and comes back: js/sim/tomb.js)
     desc: 'The dearest soldiers there are, and you buy each only once. Whoever falls goes to the TOMB under the Keep, which mends them one at a time, the dearer the longer. Then he walks back to his post.' },
+  drowned: { id: 'drowned', name: 'Black Court', commander: 'defender_queen', order: HOST_ORDER.drowned,
+    mercy: 1 / 3, auraRate: 1, // (whoever near her has less than this left of his health dies: js/sim/courtGuard.js; and nobody strikes faster for her)
+    aura: 'MERCY: an enemy inside your circle with less than a third of his health left dies at once (not the great ones). Your soldiers do not strike faster in it, but earn 20% more gold',
+    desc: 'Quick, deadly, and easily killed. They wound a crowd, and the Merciful Queen finishes it: near her, whoever is under a third of his health dies. Walk her to where the wounded are.' },
 };
 export const garrisonOf = (g) => GARRISONS[(g && g.defenderRace) || 'human'] || GARRISONS.human;
 /** Whose part a defender plays (what he aims at first): his own, or that of the human he is like. */
@@ -975,6 +979,7 @@ export const BODY_RADIUS = {
   dwarf_ancestor: 19, dwarf_king: 19,
   tomb_lidbearer: 9.5, tomb_mummy: 7.5, tomb_bowman: 7.5, tomb_beetle: 13, tomb_embalmer: 8, tomb_chariot: 16.5,
   tomb_soulbird: 11, tomb_colossus: 21, tomb_queen: 10, tomb_mason: 8,
+  drowned_wright: 8, drowned_wyrm: 19,
   drowned_velka: 10, drowned_corvane: 10, drowned_blade: 9, drowned_spiner: 7.5, drowned_dancer: 8, drowned_headsman: 9.5, drowned_drake: 15, drowned_dragon: 16, drowned_nerion: 16, drowned_prince: 10, drowned_sisters: 21,
   invader_raider: 9.5, invader_archer: 8.5, invader_knight: 11,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
@@ -997,7 +1002,7 @@ export const UNIT_MASS = {
   dwarf_warrior: 2, dwarf_gunner: 1.5, dwarf_hammer: 3, dwarf_berserker: 2, dwarf_miner: 2, dwarf_crew: 1.5,
   dwarf_ancestor: 7, dwarf_king: 5,
   tomb_lidbearer: 1.8, tomb_mummy: 1.1, tomb_bowman: 1.2, tomb_beetle: 2.5, tomb_embalmer: 1.3, tomb_chariot: 4,
-  tomb_soulbird: 2, tomb_colossus: 8, tomb_queen: 4,
+  tomb_soulbird: 2, tomb_colossus: 8, tomb_queen: 4, drowned_wyrm: 6,
   drowned_velka: 4, drowned_corvane: 4, drowned_blade: 1.4, drowned_spiner: 1.2, drowned_dancer: 1.3, drowned_headsman: 2.3, drowned_drake: 3, drowned_dragon: 4, drowned_nerion: 4, drowned_prince: 4, drowned_sisters: 8,
   invader_raider: 1.5, invader_archer: 1.2, invader_knight: 2.5,
   defender_shieldbearer: 3, defender_halberdier: 2.5, defender_longbowman: 1.5,

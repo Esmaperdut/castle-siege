@@ -54,6 +54,7 @@ import { knockBack } from './knock.js';
 import { updateLilyTraits } from './lily.js';
 import { updateFlight, fallFromAir } from './flight.js';
 import { startScale, stepScale } from './nightflight.js';
+import { pricked } from './courtGuard.js';
 import { DROWNED_UNIT_TYPES } from '../drownedMeta.js';
 import { shapeInvader } from './unitShape.js';
 
@@ -1960,6 +1961,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
       }
       const big = chipDmg >= 20;
       damageSegment(g, seg.id, chipDmg);
+      pricked(g, inv, seg);
       if (inv.cfg.sapper) g.events.emit('sapperDig', { inv, seg, amount: chipDmg });
       emitBurst(g.fx, np.x, np.y, { count: big || pounceGate ? 10 : 4, kind: 'debris', color: seg.kind === 'gate' ? '#8c6137' : '#8b8678', speed: big ? 120 : 65, life: 0.5, size: big ? 2.8 : 1.8, gravity: 190 });
       if (big) {

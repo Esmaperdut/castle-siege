@@ -147,7 +147,7 @@ function firmBody(of, type) {
 export function solveDefenders(g, dt) {
   const us = [];
   for (const d of g.defenders) {
-    if (d.state !== 'death' && !d.remove && d.cfg && !(d.route && d.route.length && d.route[0].stair) && !d._drive) us.push(d); else d._held = false;
+    if (d.state !== 'death' && !d.remove && d.cfg && !(d.route && d.route.length && d.route[0].stair) && !d._drive && !d.scale && d.layer !== 2) us.push(d); else d._held = false;
   }
   if (us.length) settleSide(g, us, defendersSide(g), dt, false);
 }

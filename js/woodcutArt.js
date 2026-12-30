@@ -641,12 +641,12 @@ function spriteSeedVariant(type, seed) {
  * apart when an army fights itself.
  */
 export function wearBlue(cx, canvas, type) { // (brighter reds are eyes and gums)
-  const green = /^(undead|dwarf)_/.test(artOf(type)), violet = /^tomb_/.test(artOf(type));
+  const green = /^(undead|dwarf)_/.test(artOf(type)), violet = /^tomb_/.test(artOf(type)) ? 1.35 : /^drowned_/.test(artOf(type)) ? 1.5 : 0; // (the pale violet of a dragon's breath stays)
   const img = cx.getImageData(0, 0, canvas.width, canvas.height), p = img.data;
   for (let i = 0; i < p.length; i += 4) {
     const r = p[i], g = p[i + 1], b = p[i + 2];
     if (green && p[i + 3] >= 40 && g < 150 && g > 30 && g > r * 1.42 && g > b) { p[i] = r * 0.9; p[i + 1] = g * 0.8; p[i + 2] = Math.min(255, g * 1.42); continue; }
-    if (violet && p[i + 3] >= 40 && b > g * 1.35 && r > g * 1.08) { p[i] = g * 0.66; p[i + 1] = g * 1.04; p[i + 2] = b * 0.87; continue; }
+    if (violet && p[i + 3] >= 40 && b > g * violet && r > g * 1.08) { p[i] = g * 0.66; p[i + 1] = g * 1.04; p[i + 2] = b * 0.87; continue; }
     if (p[i + 3] < 40 || r < 70 || r > 205 || r < g * 2 || r < b * 2) continue;
     p[i] = g + (r - g) * 0.1;
     p[i + 1] = g + (r - g) * 0.34;
@@ -655,7 +655,7 @@ export function wearBlue(cx, canvas, type) { // (brighter reds are eyes and gums
   cx.putImageData(img, 0, 0);
 }
 
-const LEADERS = new Set(['defender_commander', 'defender_warboss', 'defender_lateking', 'defender_keywarden', 'defender_ladymarshal', 'defender_unsealed']);
+const LEADERS = new Set(['defender_commander', 'defender_warboss', 'defender_lateking', 'defender_keywarden', 'defender_ladymarshal', 'defender_unsealed', 'defender_queen']);
 // a fall is drawn in this many frames (death is cached like every other pose)
 const DEATH_FRAMES = 16;
 
@@ -863,6 +863,9 @@ const PORTRAIT_FRAME = {
   defender_warboss: { s: 0.66, dx: 0.06, dy: 0.04 },
   defender_lateking: { s: 0.62, dx: 0, dy: 0.08 },
   defender_unsealed: { s: 0.6, dx: 0, dy: 0.06 },
+  defender_queen: { s: 0.62, dx: 0, dy: 0.18 },
+  drowned_wright: { s: 0.74, dx: 0.04, dy: 0.1 },
+  drowned_wyrm: { s: 0.42, dx: 0.34, dy: 0.02 },
   tomb_mason: { s: 0.8, dx: 0, dy: 0.1 },
   defender_keywarden: { s: 0.66, dx: 0.02, dy: -0.04 },
   defender_ladymarshal: { s: 0.68, dx: 0.02, dy: 0.05 },
