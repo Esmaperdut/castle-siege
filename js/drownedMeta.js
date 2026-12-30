@@ -1,5 +1,6 @@
 // js/drownedMeta.js
-// The Drowned Court: elves whose city sank, and the dragons they found below it (units painted by
+// The Black Court: dark elves, thrown out of their own kingdom for cruelty. They raid by night, from black ships, for
+// prisoners, and they ride dragons. ('drowned' in the code is their old name; nothing of theirs ever sank.) (Units painted by
 // js/drownedArt.js, engines by js/drownedSiegeArt.js). Kept art-free so the simulation can import it.
 // Dragons are the only animals in this army.
 //
@@ -19,20 +20,20 @@
 
 const F = 'drowned';
 export const DROWNED_UNIT_TYPES = {
-  drowned_blade: { id: 'drowned_blade', name: 'Tide Blade', faction: F, hitPhase: 0.45, baseScale: 1.02, barY: -42, barW: 16 },
-  drowned_spiner: { id: 'drowned_spiner', name: 'Barb Bow', faction: F, hitPhase: 0.50, baseScale: 1.0, barY: -38, barW: 16 },
-  drowned_dancer: { id: 'drowned_dancer', name: 'Knife Dancer', faction: F, hitPhase: 0.45, baseScale: 1.0, barY: -38, barW: 16 },
-  drowned_netter: { id: 'drowned_netter', name: 'Netman', faction: F, hitPhase: 0.55, baseScale: 1.06, barY: -40, barW: 17 },
+  drowned_blade: { id: 'drowned_blade', name: 'Spite Blade', faction: F, hitPhase: 0.45, baseScale: 1.02, barY: -48, barW: 16 },
+  drowned_spiner: { id: 'drowned_spiner', name: 'Barb Bow', faction: F, hitPhase: 0.50, baseScale: 1.0, barY: -44, barW: 16 },
+  drowned_dancer: { id: 'drowned_dancer', name: 'Knife Dancer', faction: F, hitPhase: 0.45, baseScale: 1.0, barY: -44, barW: 16 },
+  drowned_headsman: { id: 'drowned_headsman', name: 'Headsman', faction: F, hitPhase: 0.52, baseScale: 1.06, barY: -50, barW: 18 },
   drowned_drake: { id: 'drowned_drake', name: 'Drake Rider', faction: F, hitPhase: 0.50, baseScale: 1.04, barY: -56, barW: 28 },
   drowned_dragon: { id: 'drowned_dragon', name: 'Dragon Rider', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -84, barW: 30 },
   drowned_sisters: { id: 'drowned_sisters', name: 'The Three Sisters', faction: F, hitPhase: 0.54, baseScale: 1.1, barY: -92, barW: 44 },
-  drowned_prince: { id: 'drowned_prince', name: 'Prince Nerion', faction: F, hitPhase: 0.50, baseScale: 1.28, barY: -46, barW: 30 },
+  drowned_prince: { id: 'drowned_prince', name: 'Prince Nerion', faction: F, hitPhase: 0.50, baseScale: 1.2, barY: -58, barW: 30 },
 };
 
 /** Stats, merged into INVADERS (js/config.js). plan: the ability each one is meant to get. */
 export const DROWNED_UNITS = {
   drowned_blade: {
-    id: 'drowned_blade', name: 'Tide Blade', faction: F, hp: 58, dmg: 13, range: 26, atkDur: 0.9,
+    id: 'drowned_blade', name: 'Spite Blade', faction: F, hp: 58, dmg: 13, range: 26, atkDur: 0.9,
     speed: 66, bounty: 9, chip: 5,
     plan: 'The line soldier: carries ladders, fills towers. Two cuts in every attack; the art shows both.',
     blurb: 'Tall, thin and quick. He cuts twice where your man cuts once.',
@@ -47,13 +48,13 @@ export const DROWNED_UNITS = {
     id: 'drowned_dancer', name: 'Knife Dancer', faction: F, hp: 62, dmg: 16, range: 26, atkDur: 1.0,
     speed: 78, bounty: 16, chip: 0,
     plan: 'The spin cuts everyone around her. Half the arrows miss.',
-    blurb: 'Two hooked knives and no armour. Half the arrows only find her ribbons.',
+    blurb: 'Two saw-edged knives and no armour. Half the arrows only find her hair.',
   },
-  drowned_netter: {
-    id: 'drowned_netter', name: 'Netman', faction: F, hp: 72, dmg: 9, range: 62, atkDur: 2.2,
-    speed: 56, bounty: 17, chip: 3,
-    plan: 'The net holds one man: he can do nothing until a friend cuts him free.',
-    blurb: 'He throws the net. The others do the rest.',
+  drowned_headsman: {
+    id: 'drowned_headsman', name: 'Headsman', faction: F, hp: 96, dmg: 30, range: 34, atkDur: 2.0,
+    speed: 54, bounty: 19, chip: 6,
+    plan: 'Kills outright any man who is already badly hurt.',
+    blurb: 'A silver skull for a face, and one very long sword. He only has to be asked once.',
   },
   drowned_drake: {
     id: 'drowned_drake', name: 'Drake Rider', faction: F, hp: 170, dmg: 24, range: 46, atkDur: 1.2,
@@ -64,8 +65,8 @@ export const DROWNED_UNITS = {
   drowned_dragon: {
     id: 'drowned_dragon', name: 'Dragon Rider', faction: F, hp: 230, dmg: 20, range: 70, atkDur: 1.8,
     speed: 84, bounty: 42, chip: 0, noClimb: true,
-    plan: 'Flies along the rampart; the steam hits everyone under it and shields do not stop it. Only arrows and bolts can hit it.',
-    blurb: 'It does not breathe fire. It breathes scalding steam.',
+    plan: 'Flies along the rampart; the poison hits everyone under it and shields do not stop it. Only arrows and bolts can hit it.',
+    blurb: 'It does not breathe fire. It breathes poison.',
   },
   drowned_sisters: {
     id: 'drowned_sisters', name: 'The Three Sisters', faction: F, hp: 900, dmg: 34, range: 60, atkDur: 2.2,

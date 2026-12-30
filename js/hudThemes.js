@@ -259,8 +259,8 @@ function nightPlate(w, h, id) {
   return s + `<circle cx="${cx}" cy="${cy}" r="9" fill="#08080c" stroke="${HOT}" stroke-width="2.200"/>`;
 }
 
-// ---------------------------------------------------------------- the Drowned Court: a dragon's wing, folded out
-const TIDE = '#14363b', TIDE_L = '#1c484c', CORAL = '#f27a48', PEARL = '#f0ebf0';
+// ---------------------------------------------------------------- the Black Court (dark elves): a dragon's wing, folded out
+const NIGHTSKIN = '#251f2d', NIGHTSKIN_L = '#3a3147', PURPLE = '#8440a8', TOOTH = '#ece4dc';
 function wingPlate(w, h, id) {
   const uid = `wing-${id}`, top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord';
   // the skin hangs in bows between the fingers
@@ -268,17 +268,17 @@ function wingPlate(w, h, id) {
   let low = '';
   for (let i = 0; i < n; i++) { const x = w - 18 - i * dw, q = x - dw; low += `Q${(x - dw / 2).toFixed(1)} ${h - 9} ${q.toFixed(1)} ${h - (i === n - 1 ? 3 : 1)}`; tips.push([q, h - (i === n - 1 ? 3 : 1)]); }
   const edge = `M3 4H${w - 10}L${w - 2} 16L${w - 18} ${h - 1}${low}Z`;
-  let s = `<defs><clipPath id="${uid}"><path d="${edge}"/></clipPath></defs><path d="${edge}" fill="${TIDE}"/><g clip-path="url(#${uid})">`;
+  let s = `<defs><clipPath id="${uid}"><path d="${edge}"/></clipPath></defs><path d="${edge}" fill="${NIGHTSKIN}"/><g clip-path="url(#${uid})">`;
   // scales, more of them towards the shoulder
-  for (let j = 0; j < 5; j++) for (let i = 0; i < 7 - j; i++) s += `<path d="M${w - 12 - i * 13 - (j % 2) * 6.5} ${8 + j * 9}a6.500 6.500 0 0 1-13 0" fill="none" stroke="${TIDE_L}" stroke-width="2"/>`;
-  for (const [x, y] of tips) s += line(`M${w - 12} 9Q${(x + w) / 2 - 6} 12 ${x} ${y}`, TIDE_L, 3); // the fingers, seen through it
-  s += `<path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${INK}" stroke-width="10"/><path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${CORAL}" stroke-width="6.500"/></g>`;
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 7 - j; i++) s += `<path d="M${w - 12 - i * 13 - (j % 2) * 6.5} ${8 + j * 9}a6.500 6.500 0 0 1-13 0" fill="none" stroke="${NIGHTSKIN_L}" stroke-width="2"/>`;
+  for (const [x, y] of tips) s += line(`M${w - 12} 9Q${(x + w) / 2 - 6} 12 ${x} ${y}`, NIGHTSKIN_L, 3); // the fingers, seen through it
+  s += `<path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${INK}" stroke-width="10"/><path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${PURPLE}" stroke-width="6.500"/></g>`;
   s += `<path d="${edge}" fill="none" stroke="${INK}" stroke-width="3.200" stroke-linejoin="round"/>`;
-  for (const [x, y] of [...tips, [w - 18, h - 1]]) s += `<path d="M${x - 3.5} ${y - 5}H${x + 3.5}L${x - 0.5} ${y + 4.5}Z" fill="${PEARL}" stroke="${INK}" stroke-width="1.700" stroke-linejoin="round"/>`;
-  // the arm above, its claw at the wrist, a string of pearls
-  s += line(`M4 4.500H${w - 12}`, INK, 8) + line(`M4 4.500H${w - 12}`, '#4a8f8c', 4.4) + line(`M6 3.400H${w - 14}`, '#8cc4bd', 1.1);
-  s += `<path d="M${w - 17}-1.500C${w - 4}-3.500 ${w + 9} 3 ${w + 12} 15C${w + 5} 10 ${w - 2} 10.500 ${w - 9} 14Z" fill="${PEARL}" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"/>` + line(`M${w - 6} 3C${w} 3.500 ${w + 5} 6.500 ${w + 8} 10`, '#b9b2c0', 1.6);
-  for (let i = 0; i < 5; i++) s += `<circle cx="${(w - 10 - i * 1.7).toFixed(1)}" cy="${21 + i * (h - 34) / 4.6}" r="${3.6 - i * 0.35}" fill="${PEARL}" stroke="${INK}" stroke-width="1.400"/>`;
+  for (const [x, y] of [...tips, [w - 18, h - 1]]) s += `<path d="M${x - 3.5} ${y - 5}H${x + 3.5}L${x - 0.5} ${y + 4.5}Z" fill="${TOOTH}" stroke="${INK}" stroke-width="1.700" stroke-linejoin="round"/>`;
+  // the arm above, its claw at the wrist, a row of silver stars
+  s += line(`M4 4.500H${w - 12}`, INK, 8) + line(`M4 4.500H${w - 12}`, '#6d6580', 4.4) + line(`M6 3.400H${w - 14}`, '#a9a1bd', 1.1);
+  s += `<path d="M${w - 17}-1.500C${w - 4}-3.500 ${w + 9} 3 ${w + 12} 15C${w + 5} 10 ${w - 2} 10.500 ${w - 9} 14Z" fill="${TOOTH}" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"/>` + line(`M${w - 6} 3C${w} 3.500 ${w + 5} 6.500 ${w + 8} 10`, '#b9b2c0', 1.6);
+  for (let i = 0; i < 3; i++) { const x = w - 12 - i * 2, y = 25 + (i * (h - 38)) / 2.6, k = 7 - i; s += `<path d="M${x} ${(y - k).toFixed(1)}l1.800 ${k - 1.8} ${k - 2.6} 1.800-${k - 2.6} 1.800-1.800 ${k + 1.4}-1.800-${k + 1.4}-${k - 2.6}-1.800 ${k - 2.6}-1.800Z" fill="#d3d8e0" stroke="${INK}" stroke-width="1.400" stroke-linejoin="round"/>`; }
   return flipped(s, w, h, left, !top);
 }
 
@@ -426,7 +426,7 @@ const EMBLEMS = {
 };
 export const emblemSvg = (army, cls = 'emblem') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${EMBLEMS[army] || EMBLEMS.human}"/></svg>`;
 
-export const ARMY_NAMES = { human: 'Human Host', ork: 'Ork Horde', undead: 'Undead Host', lily: 'Lily Kingdom', dwarf: 'Grudge Hold', tomb: 'Patient Dynasty', rat: 'Undercity', sunless: 'Sunless', drowned: 'Drowned Court', grove: 'Walking Wood', noon: 'Long Noon', pit: 'Brimstone Host', lantern: 'Thousand Lanterns' };
+export const ARMY_NAMES = { human: 'Human Host', ork: 'Ork Horde', undead: 'Undead Host', lily: 'Lily Kingdom', dwarf: 'Grudge Hold', tomb: 'Patient Dynasty', rat: 'Undercity', sunless: 'Sunless', drowned: 'Black Court', grove: 'Walking Wood', noon: 'Long Noon', pit: 'Brimstone Host', lantern: 'Thousand Lanterns' };
 
 /** Whose face stands for each warlord: one of the soldiers he brings (warlords have no art of their own, but the dwarf king and the Dynasty's three). */
 export const WARLORD_FACE = {

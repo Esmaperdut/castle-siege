@@ -15,7 +15,7 @@ import './dwarfArt.js'; // registers the Grudge Hold (dwarfs)
 import './hostCommanders.js'; // registers the Commanders and builders of the Undead, dwarf and Lily garrisons
 import './ratArt.js'; // registers the Undercity (rats)
 import './sunlessArt.js'; // registers the Sunless (northern raiders)
-import './drownedArt.js'; // registers the Drowned Court (dark elves)
+import './drownedArt.js'; // registers the Black Court (dark elves)
 import './groveArt.js'; // registers the Walking Wood (wood elves)
 import './noonArt.js'; // registers the Long Noon (lizards)
 import './pitArt.js'; // registers the Brimstone Host (demons)
