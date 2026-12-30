@@ -4,7 +4,8 @@
 // up it is an engine like a ladder (sim/invaders.js finds it, waits for it and climbs it as one), only
 // wider, and what is built stays: nobody takes it down, and if the wall falls it waits there for the next one.
 //   laid / need   blocks in it, and how many it takes;  state 'earth' until it is done, then 'docked'
-// A block whose carrier falls stays where it fell (g.blocks), and the next man with free hands takes it on.
+// A block whose carrier falls lies where it fell (g.blocks) till the next man with free hands takes it on. It is only mud
+// brick: one that nobody comes for crumbles.
 import { WORLD_W, WORLD_H } from '../castles.js';
 import { bodyRadius } from '../config.js';
 import { clamp, dist, dirVec, lerp } from '../utils.js';
@@ -21,6 +22,7 @@ const LANES = 4, LANE = 19;      // men side by side on it, and px between them
 const OUT = 84;                  // px from the wall's outer edge to its foot
 const UP = 44;                   // px/s they walk up it
 const LAY = 30, CREW = 230, UPON = 26, FETCH = 260, ESCORT = 150; // px from it a block is laid; px a man with free hands goes for one that lies about; px a foe is from him when he drops it; px he walks for a block at least; px from it those turn who only cover him
+const LIES = 14;                 // s it lies there at most (20 as the player counts them)
 export const RAMP_W = LANES * LANE / 2 + 6; // half its width
 const alive = (u) => u && !u.remove && u.state !== 'death';
 
@@ -58,7 +60,7 @@ export function startRamp(g, slot, need, roadId) {
 export const rampSiteNow = (g) => g.ramps.find((r) => r.state !== 'docked') || null;
 
 /** A block on the ground, at (x, y). */
-export function layBlock(g, x, y, n) { (g.blocks ||= []).push({ x, y, n, by: null }); }
+export function layBlock(g, x, y, n) { (g.blocks ||= []).push({ x, y, n, by: null, at: g.time }); }
 
 // ------------------------------------------------------------------ those who build
 /** The unfinished ramp `u` works on: the one he was sent to, or else the nearest. */
@@ -124,9 +126,9 @@ function nextTo(g, r) {
   return free.length ? free.reduce((a, b) => (dist(a.dockPoint.x, a.dockPoint.y, r.foot.x, r.foot.y) <= dist(b.dockPoint.x, b.dockPoint.y, r.foot.x, r.foot.y) ? a : b)).id : null;
 }
 
-/** Twice a second: every block that lies about gets a man with free hands. */
+/** Twice a second: every block that lies about gets a man with free hands, or in the end goes to dust. */
 function sendForBlocks(g) {
-  for (const b of g.blocks || []) {
+  for (const b of [...(g.blocks || [])]) {
     if (b.by) { const u = getInvader(g, b.by); if (alive(u) && u._fetch === b) continue; b.by = null; }
     let best = null, bd = CREW;
     for (const u of g.invaders) {
@@ -134,7 +136,10 @@ function sendForBlocks(g) {
       const q = dist(u.x, u.y, b.x, b.y);
       if (q < bd) { bd = q; best = u; }
     }
-    if (best) { b.by = best.id; best._fetch = b; }
+    if (best) { b.by = best.id; best._fetch = b; } else if (g.time - b.at > LIES) {
+      g.blocks.splice(g.blocks.indexOf(b), 1);
+      emitBurst(g.fx, b.x, b.y - 3, { count: 4 + b.n, kind: 'dust', color: '#d8b98a', speed: 38, life: 0.7, size: 3.8, gravity: 30 });
+    }
   }
 }
 
