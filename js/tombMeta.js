@@ -1,19 +1,14 @@
 // js/tombMeta.js
 // The Patient Dynasty: a queen who has ruled for four thousand years, thirty-one of them alive (units painted by
-// js/tombArt.js, engines by js/tombSiegeArt.js). Kept art-free so the simulation can import it.
-//
-// ART ONLY FOR NOW. No warlord leads this faction and no wave spawns it. What is still to do:
-//   - Queen Tiaret as a warlord (DIRECTORS in config.js, with faction: 'tomb'), her persona and waves
-//     (her art is ready: tomb_queen); the Mummies are drawn in three kinds so that waves can be very big;
-//   - the Great Hourglass as a siege engine of its own: drawSiegeEngine(ctx, 'hourglass', …, { faction: 'tomb', run, turn, lit })
-//     draws it, nothing in the simulation knows it yet; it needs its place out of bowshot, its sand (run), the moment it turns
-//     over (turn, lit) and the fallen who then stand up (their death played backwards);
-//   - the Grave Beetle's way under the wall (burrow, pit in js/tombSiegeArt.js) and the souls the Soul Bird carries (soul);
-//   - its own engine overrides (like UNDEAD_SIEGE) if it should not use the human numbers;
-//   - BODY_RADIUS, UNIT_MASS and HEAVY_INVADERS entries;
-//   - the abilities in `plan` below. The hourglass, the beetle and the bird (drawSoulBird) are played out in
-//     tests/tomb-preview.js.
-// The numbers are first guesses, never tried in a battle.
+// js/tombArt.js, engines by js/tombSiegeArt.js, warlords in js/tombDirectors.js). Kept art-free so the simulation
+// can import it. What they do that nobody else does is in js/sim/tomb.js:
+//   wakes   whoever has it lies where he fell until somebody wakes him, once, at half health
+//   tends   { reach, rest } an Embalmer: goes to one of the fallen within reach and wakes him, then rests
+//   fly     { carries } a Soul Bird: brings the soul of each man of yours who dies to one of the fallen
+//   digs    goes under a wall and comes up behind it
+//   drive   { from, to, len, wide, speed, dmg, push, cd } a chariot: with a foe that far off it drives
+//           through everybody on its way and out on the other side
+//   hauls   blocks of the Great Ramp in his arms at once (js/sim/ramp.js)
 
 const F = 'tomb';
 export const TOMB_UNIT_TYPES = {
@@ -26,56 +21,62 @@ export const TOMB_UNIT_TYPES = {
   tomb_soulbird: { id: 'tomb_soulbird', name: 'Soul Bird', faction: F, hitPhase: 0.50, baseScale: 1.06, barY: -82, barW: 28 },
   tomb_colossus: { id: 'tomb_colossus', name: 'Colossus', faction: F, hitPhase: 0.56, baseScale: 1.16, barY: -90, barW: 44 },
   tomb_queen: { id: 'tomb_queen', name: 'Queen Tiaret', faction: F, hitPhase: 0.50, baseScale: 1.24, barY: -50, barW: 32 },
+  tomb_keeper: { id: 'tomb_keeper', name: 'Nebamun', faction: F, hitPhase: 0.48, baseScale: 1.16, barY: -50, barW: 32 }, // (their faces only)
+  tomb_architect: { id: 'tomb_architect', name: 'Senu', faction: F, hitPhase: 0.48, baseScale: 1.14, barY: -50, barW: 32 },
+  tomb_mason: { id: 'tomb_mason', name: 'Pyramid Mason', faction: F, hitPhase: 0.48, baseScale: 1.0, barY: -46, barW: 16 }, // (garrison only)
 };
 
-/** Stats, merged into INVADERS (js/config.js). plan: the ability each one is meant to get. */
+/** Stats, merged into INVADERS (js/config.js). */
 export const TOMB_UNITS = {
   tomb_lidbearer: {
-    id: 'tomb_lidbearer', name: 'Lidbearer', faction: F, hp: 58, dmg: 13, range: 30, atkDur: 1.2,
-    speed: 50, bounty: 9, chip: 5,
-    plan: 'The line soldier: carries ladders, fills towers. The coffin lid stops most of what comes from the front; behind it he is only bones.',
-    blurb: 'He was buried with everything he would need, and he has brought the lid.',
+    id: 'tomb_lidbearer', name: 'Lidbearer', faction: F, hp: 66, dmg: 11, range: 30, atkDur: 1.15,
+    speed: 45, bounty: 9, chip: 5, wakes: true,
+    armor: { arrow: 0.4, melee: 0.1 },
+    blurb: 'He was buried with everything he would need, and he has brought the lid: 40% less from arrows, 10% less from blades. Bolts go through it. FALLEN he lies there until somebody wakes him, once.',
   },
   tomb_mummy: {
-    id: 'tomb_mummy', name: 'Mummy', faction: F, hp: 34, dmg: 7, range: 22, atkDur: 1.4,
-    speed: 34, bounty: 3, chip: 2,
-    plan: 'The crowd: comes in very big numbers. Whoever it holds cannot walk away. Fire and boiling oil do far more to it.',
-    blurb: 'Cooks, clerks and servants, all buried with their king. Nobody counted them.',
+    id: 'tomb_mummy', name: 'Mummy', faction: F, hp: 38, dmg: 7, range: 22, atkDur: 1.3,
+    speed: 36, bounty: 3, chip: 3, wakes: true, hauls: 1,
+    blurb: 'Cooks, clerks and servants, all buried with their king. Nobody counted them. They come in very big numbers, and those who fall get up again if somebody comes for them. Oil and powder burn them for good.',
   },
   tomb_bowman: {
-    id: 'tomb_bowman', name: 'Tomb Bowman', faction: F, hp: 40, dmg: 14, range: 200, atkDur: 2.3,
-    speed: 46, bounty: 13, chip: 0, arrowArc: 0.3, proj: 'arrow',
-    plan: 'His arrow turns in the air: shields do not stop it.',
-    blurb: 'He takes his time. His arrow finds the man behind the shield.',
+    id: 'tomb_bowman', name: 'Tomb Bowman', faction: F, hp: 42, dmg: 11, range: 185, atkDur: 2.2,
+    speed: 43, bounty: 12, chip: 0, arrowArc: 0.3, proj: 'tombarrow', wakes: true,
+    blurb: 'He takes his time. His arrow finds the man behind the shield: no shield or armour stops it.',
   },
   tomb_beetle: {
-    id: 'tomb_beetle', name: 'Grave Beetle', faction: F, hp: 84, dmg: 15, range: 26, atkDur: 1.0,
-    speed: 58, bounty: 18, chip: 6, noClimb: true,
-    plan: 'Digs in before the wall and comes up behind it. The moving earth shows where it is going.',
-    blurb: 'What your wall is built on does not interest it.',
+    id: 'tomb_beetle', name: 'Grave Beetle', faction: F, hp: 96, dmg: 14, range: 27, atkDur: 1.0,
+    speed: 56, bounty: 18, chip: 6, noClimb: true, digs: true, aggroR: 180, wakes: true,
+    armor: { arrow: 0.3, melee: 0 },
+    blurb: 'What your wall is built on does not interest it: it DIGS IN before the wall and comes up in the yard behind it. The moving earth shows where. Have somebody waiting.',
   },
   tomb_embalmer: {
-    id: 'tomb_embalmer', name: 'Embalmer', faction: F, hp: 70, dmg: 12, range: 32, atkDur: 1.5,
-    speed: 46, bounty: 22, chip: 3,
-    plan: 'Bends over a fallen soldier of his army and that soldier stands up again.',
-    blurb: 'A hook, a jar, and a face that nobody has seen under the mask.',
+    id: 'tomb_embalmer', name: 'Embalmer', faction: F, hp: 78, dmg: 10, range: 30, atkDur: 1.5,
+    speed: 42, bounty: 22, chip: 3, tends: { reach: 170, rest: 3 }, wakes: true,
+    blurb: 'Bends over one of the fallen with his hook, and that one stands up again at half health. Then he looks for the next. Longbows shoot him first.',
   },
   tomb_chariot: {
-    id: 'tomb_chariot', name: 'Chariot', faction: F, hp: 190, dmg: 26, range: 48, atkDur: 1.2,
-    speed: 104, bounty: 28, chip: 5, noClimb: true,
-    plan: 'Drives through a line of men and out on the other side, then needs a lot of room to turn.',
-    blurb: 'It was the fastest thing in the world when it was built.',
+    id: 'tomb_chariot', name: 'Chariot', faction: F, hp: 190, dmg: 17, range: 36, atkDur: 1.3,
+    speed: 84, bounty: 28, chip: 8, noClimb: true, aggroR: 200, wakes: true,
+    armor: { arrow: 0.25, melee: 0 },
+    drive: { from: 44, to: 105, len: 150, wide: 15, speed: 165, dmg: 26, push: 20, cd: 5 },
+    blurb: 'It was the fastest thing in the world when it was built. DRIVES THROUGH a whole line of men and out on the other side, then needs a while to turn. Useless without room.',
   },
   tomb_soulbird: {
-    id: 'tomb_soulbird', name: 'Soul Bird', faction: F, hp: 140, dmg: 18, range: 34, atkDur: 1.6,
-    speed: 80, bounty: 34, chip: 0, noClimb: true,
-    plan: 'Takes the soul of a man who dies on the wall and carries it over the field, where one of the fallen stands up. Only arrows and bolts can hit it.',
-    blurb: 'It has the face of somebody you knew.',
+    id: 'tomb_soulbird', name: 'Soul Bird', faction: F, hp: 120, dmg: 0, range: 30, atkDur: 1.6,
+    speed: 80, bounty: 30, chip: 0, noClimb: true, fly: { carries: true, high: 62, speed: 84 },
+    blurb: 'It never lands. When one of your men dies it takes his SOUL across the field, and one of the fallen stands up. Only arrows and bolts reach it; shoot it down on the way and the soul is lost.',
   },
   tomb_colossus: {
-    id: 'tomb_colossus', name: 'Colossus', faction: F, hp: 1150, dmg: 54, range: 56, atkDur: 2.3,
-    speed: 20, bounty: 95, chip: 60, noClimb: true,
-    plan: 'Living stone: arrows only chip him, bombs and catapults break him. One per siege, two in the last wave.',
-    blurb: 'He sat at the door of the tomb for four thousand years, until somebody knocked.',
+    id: 'tomb_colossus', name: 'Colossus', faction: F, hp: 860, dmg: 44, range: 50, atkDur: 2.3,
+    speed: 21, bounty: 80, chip: 52, wallBreaker: true, towering: true, noClimb: true, stone: true, cleave: 2, hauls: 5, wakes: true,
+    armor: { arrow: 0.65, melee: 0 },
+    blurb: 'He sat at the door of the tomb for four thousand years, until somebody knocked. Arrows only chip him (-65%) and he breaks walls (52 per blow). Bolts (2.6x), oil and halberds.',
+  },
+  tomb_queen: {
+    id: 'tomb_queen', name: 'Queen Tiaret', faction: F, hp: 620, dmg: 32, range: 38, atkDur: 1.4,
+    speed: 32, bounty: 100, chip: 24, cleave: 2, aggroR: 160,
+    armor: { arrow: 0.3, melee: 0.1 },
+    blurb: 'Comes in person for a rent that was not paid, a third stronger for every other bill still open. Pay all three and you will never meet her.',
   },
 };

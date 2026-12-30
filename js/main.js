@@ -22,7 +22,7 @@ import { WARLORD_FACE } from './hudThemes.js';
 import { matchLog } from './matchLog.js';
 import { createResScale, RES_LEVELS } from './resScale.js';
 import {
-  FIXED_DT, MAX_FRAME_DT, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE, DWARF_SIEGE,
+  FIXED_DT, MAX_FRAME_DT, DEFENDERS, INVADERS, SIEGE, ORK_SIEGE, ORK_TYPES, UNDEAD_SIEGE, UNDEAD_TYPES, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE,
   DIFFICULTIES, DIRECTORS, FINAL_WAVE_SECONDS, getDifficulty, getDirector, BATTLE_RULES, RANGED_CUTS, BODY_GAP_RANGE, realSeconds,
   GAME_SPEEDS, GARRISONS, garrisonOf,
 } from './config.js';
@@ -203,12 +203,12 @@ const ARMIES = {
   },
   tomb: {
     types: TOMB_TYPES,
-    note: 'Their queen owned this hill four thousand years ago, and nobody has told her that she stopped. You are behind with the rent. Queen Tiaret has not come for you yet, so you will not meet them in battle.',
     engines: [
-      engineCard('Great Hourglass', 'When its sand has run out it turns over, and all their fallen stand up again.', 'Only the Patient Dynasty has one'),
-      engineCard('Cobra Ladder', 'Two painted staves. The snakes on their ends bite the wall and do not let go.', 'Same size as every other ladder'),
-      engineCard('Golden Shrine', 'A gilded shrine on a sledge, with a row of cobras for a parapet.', 'Same size as every other tower'),
-      engineCard('Coffin Ram', 'A king\'s coffin on wheels. He knocks at the gate with his own face.', 'Same size as every other ram'),
+      engineCard('Great Hourglass', 'Nebamun\'s. When its sand has run out it turns over, and all their fallen stand up again, each only once.', `Turns every ${SIEGE.hourglass.sand}s · stops far out: longbows on a tower`, SIEGE.hourglass),
+      { name: 'Great Ramp', badge: 'Cannot be struck', stats: 'Four men side by side · your mason takes it down', desc: 'Senu\'s. A road of mud brick to the top of your wall, built block by block. Nothing breaks it, but with nobody on it your mason takes it away from the top.' },
+      engineCard('Cobra Ladder', 'Two painted staves. The snakes on their ends bite the wall and do not let go.', `2 Mummy carriers · ${TOMB_SIEGE.ladder.capacity} climbers at once`, TOMB_SIEGE.ladder),
+      engineCard('Golden Shrine', 'A gilded shrine on a sledge, with a row of cobras for a parapet.', `-${Math.round(TOMB_SIEGE.tower.arrowResist * 100)}% arrow resist · Mummies, and Lidbearers on harder sieges`, TOMB_SIEGE.tower),
+      engineCard('Coffin Ram', 'A king\'s coffin on wheels. He knocks at the gate with his own face.', `${TOMB_SIEGE.ram.segDmg} wall dmg`, TOMB_SIEGE.ram),
     ],
   },
 };
@@ -222,13 +222,13 @@ const CODEX_TABS = [
   { id: 'undead', label: 'Undead Host' },
   { id: 'lily', label: 'Lily Kingdom' },
   { id: 'dwarf', label: 'Grudge Hold' },
+  { id: 'tomb', label: 'Patient Dynasty' },
   { group: 'Not marching yet' },
   { id: 'rat', label: 'Undercity' },
   { id: 'sunless', label: 'Sunless' },
   { id: 'drowned', label: 'Drowned Court' },
   { id: 'grove', label: 'Walking Wood' },
   { id: 'noon', label: 'Long Noon' },
-  { id: 'tomb', label: 'Patient Dynasty' },
 ];
 
 /** 'HP 54 · DMG 9' as separate figures. */
@@ -527,6 +527,7 @@ const ENGINES_OF = {
   undead: ['Bone Ladder', 'Ossuary Ram', 'Charnel Spire'],
   lily: ARMIES.lily.engines.map((e) => e.name),
   dwarf: ARMIES.dwarf.engines.map((e) => e.name),
+  tomb: ARMIES.tomb.engines.map((e) => e.name),
 };
 
 // a few notes of whoever is picked
@@ -537,6 +538,7 @@ function buildWarRoom() {
   const armies = {};
   for (const [id, names] of Object.entries(ENGINES_OF)) armies[id] = { ladder: names[0], ram: names[1], tower: names[2], cannon: names[0] };
   armies.dwarf = { cannon: ENGINES_OF.dwarf[0], ladder: ENGINES_OF.dwarf[1], tower: ENGINES_OF.dwarf[2], ram: ENGINES_OF.dwarf[3] };
+  armies.tomb = { hourglass: ENGINES_OF.tomb[0], ramp: ENGINES_OF.tomb[1], ladder: ENGINES_OF.tomb[2], tower: ENGINES_OF.tomb[3], ram: ENGINES_OF.tomb[4] };
   armies.lily = { ladder: ENGINES_OF.lily[0], tower: ENGINES_OF.lily[1], ram: ENGINES_OF.lily[2] };
   const picked = (select) => (id) => { select(id); audio.unlock(); audio.uiClick(); };
   const heard = (select, who) => (id) => { picked(select)(id); audio.motif(who(id)); };
@@ -877,7 +879,7 @@ function describeSiege(g) {
     statCell(fmtClock(realSeconds(g.time)), 'time held'),
     statCell(left > 0 ? fmtClock(realSeconds(left)) : 'now', next ? `until ${next.name}` : left > 0 ? 'until the final wave' : 'final wave'),
     statCell(`${g.stats.slain}`, 'enemies slain'),
-    statCell(`${g.stats.defendersLost || 0}`, 'defenders lost'),
+    statCell(`${g.stats.mended || g.stats.defendersLost || 0}`, g.stats.mended ? 'mended in the tomb' : 'defenders lost'),
   );
   const title = document.createElement('h3');
   title.className = 'warlord-title';
@@ -988,7 +990,7 @@ function onMatchEnd(result) {
     statCell(`${Math.round((g.keepHp / g.keepMaxHp) * 100)}%`, 'of the keep standing'),
     statCell(`${g.stats.breaches} / ${g.stats.repairs}`, 'breaches / repairs'),
     statCell(`${g.stats.engines}`, 'engines destroyed'),
-    statCell(`${g.stats.stationed}`, 'defenders posted', `${g.stats.defendersLost || 0} lost`),
+    statCell(`${g.stats.stationed}`, 'defenders posted', g.stats.mended ? `${g.stats.mended} mended` : `${g.stats.defendersLost || 0} lost`),
     statCell(fmtGold(g.stats.damageDealt), 'damage dealt'),
     statCell(fmtGold(g.stats.goldEarned), 'gold earned'),
   );
@@ -1013,7 +1015,7 @@ function onMatchEnd(result) {
 
   // who fell, and how many of each
   const bt = g.stats.slainByType || {};
-  endSlainTitle.textContent = `${g.stats.slain} ${{ ork: 'greenskins slain', undead: 'dead laid to rest' }[g.faction] || 'invaders slain'}`;
+  endSlainTitle.textContent = `${g.stats.slain} ${{ ork: 'greenskins slain', undead: 'dead laid to rest', tomb: 'dead laid to rest' }[g.faction] || 'invaders slain'}`;
   endSlain.replaceChildren(...Object.keys(bt).filter((k) => bt[k] && INVADERS[k]).sort((a, b) => bt[b] - bt[a]).map((k) => {
     const d = document.createElement('div');
     d.className = 'troop';

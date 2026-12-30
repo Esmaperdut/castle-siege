@@ -152,8 +152,8 @@ export function nextWall(g, s) {
 }
 
 /** The cannons that stand still, for the ways round them (sim/flow.js). */
-function noteGuns(g) {
-  const now = g.sieges.filter((s) => s.kind === 'cannon' && (s.state === 'attack' || s.state === 'parked') && !s.remove);
+export function noteGuns(g) {
+  const now = g.sieges.filter((s) => (s.kind === 'cannon' || s.kind === 'hourglass') && (s.state === 'attack' || s.state === 'parked') && !s.remove);
   const was = g.guns || [];
   if (now.length === was.length && now.every((s, i) => s === was[i])) return;
   g.guns = now;

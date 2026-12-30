@@ -3,7 +3,7 @@
 // Badge: a golden eye. Unlike the Undead Host they are dressed for eternity: masks, headcloths, painted lids.
 // Meta: js/tombMeta.js.
 
-import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
+import { registerWoodcutUnit, WOODCUT_KIT, shooter } from './woodcutArt.js';
 import { TOMB_UNIT_TYPES } from './tombMeta.js';
 import { mix, disc, gait, blow, arm, pole, along, crumble } from './leanKit.js';
 
@@ -57,7 +57,7 @@ function bowman(ctx, k) {
   const legs = () => boneLegs(ctx, k), ribs = () => { aFill(ctx, [-7.6, -20.6, -4.4, -22, -2.4, -11, -5.6, -10], LACQ, 1.3); for (const e of [0, 1.8]) seg(ctx, -7 + e * 1.4, -21 - e * 0.3, -8 + e * 1.4, -25 - e * 0.3, 1.6, GOLD, 'butt'); trunk(ctx, stride, { sash: GOLD }); }, head = () => skullHead(ctx, 0.8, -25, { s: 1.04, cloth: VIOLET, stripe: LINEN, rot: isAtk ? 0 : Math.sin(k.time * 1.4 + k.seed) * 0.05 });
   const arms = () => { arm(ctx, 3, -16.4, (3 + hx) / 2 + 0.6, mix(-11.6, -15.4, up), hx, hy, 1.8, BONE, BONE); ctx.save(); ctx.translate(hx - 2 * Math.cos(a), hy); ctx.rotate(a); ctx.scale(0.88, 0.88); bow(ctx, pull); if (pull > 0) { seg(ctx, -4 - pull * 9, 0, 9, 0, 1.5, A_INK); aFill(ctx, [8, -1.8, 12.6, 0, 8, 1.8], BRONZE, 0.8); } ctx.restore(); const rx = pull > 0 ? hx - 6 - pull * 9 : mix(-2.4 - stride * 2, hx - 8, up), ry = mix(-10, hy + 0.4, up); arm(ctx, -3, -16.4, mix(-5, -5.4, up), mix(-12.6, -13.6, up), rx, ry, 1.8, BONE, BONE); };
   if (k.state === 'death') { crumble(ctx, phase, [[0, -6, 1, 4.6, -1.4, 0.12, legs], [0, -14, -3, 9.6, -1.5, 0.16, ribs], [9, -12, 6, 9.4, 1.3, 0.04, arms], [1, -23, 11, 19.6, 4.2, 0.2, head]]); return; }
-  ctx.save(); ctx.translate(0, bob * 0.6); legs(); ribs(); head(); arms(); if (isAtk && phase > 0.55 && phase < 0.7) { const q = 18 + (phase - 0.55) * 130; seg(ctx, q, -17.6, q + 9, -18, 1.4, A_INK); } ctx.restore();
+  ctx.save(); ctx.translate(0, bob * 0.6); shooter(k, () => { legs(); ribs(); head(); }, arms); ctx.restore();
 }
 // MUMMY: the crowd. Servants, cooks and clerks, all buried with their king; nobody counted them. Three kinds, so that a
 // hundred of them do not march in step: reaching, one arm lost, jaw hanging.
@@ -185,13 +185,44 @@ function queen(ctx, k) {
   ctx.save(); ctx.translate(-3.4, -18); ctx.rotate(b.a); aSlash(ctx, 30, -1, 0.3, b.slash); aLimb(ctx, 0, 0, 7.6, 0, 2, BONE); disc(ctx, 4.6, 0, 2, GOLD, 1); ctx.translate(7.6, 0); ctx.rotate(isAtk ? mix(-2.1, 0.1, o) : -2.1); flail(ctx, isAtk ? cl((phase - 0.3) / 0.15) * (1 - cl((phase - 0.7) / 0.3)) : 0, time); disc(ctx, 0, 0, 1.8, BONE, 1); ctx.restore(); ctx.restore();
 }
 
+// The two who stay behind the lines: seen on the panel and in the codex only.
+// SENU, THE ROYAL ARCHITECT: he has looked at your wall. He has remarks.
+function architect(ctx, k) {
+  const { isAtk, phase } = k, { stride, bob, lag } = gait(k), q = isAtk ? Math.sin(phase * Math.PI) : 0; ctx.save(); ctx.translate(0, bob * 0.6);
+  for (const s of [-1, 1]) { const fx = s * 2.2 + s * stride * 3.4; aFill(ctx, [fx - 1.8, -3, fx + 1.6, -3, fx + 4.4, -0.8, fx + 4.4, 0.4, fx - 1.8, 0.4], s < 0 ? BONE_D : BONE, 1.1); }
+  const t = [-4.6, -23, 3.8, -23.8, 5.2, -18, 4.8, -10, 6.6 + stride, -2.6, -6 + stride, -2.6, -5, -12]; aFill(ctx, t, LINEN, 1.7); for (const [a, b, c, d] of [[-3.4, -13, -4.4 + stride, -4], [0.6, -13, 1 + stride, -4]]) seg(ctx, a, b, c, d, 0.9, LINEN_D, 'butt'); aHatch(ctx, t, -3, 1.5, 0.3); aFill(ctx, [-5, -14.4, 5.1, -15, 5, -12.4, -5, -12], VIOLET, 1.1);
+  aFill(ctx, [-5.6, -20.6, -4.4, -24.6, 3.6, -25, 5.6, -21.6, 2.6, -19, -2.4, -18.6], GOLD, 1.4); for (const x of [-2.4, 0.4, 3]) seg(ctx, x, -24, x, -20.4, 0.9, A_INK, 'butt');
+  ctx.save(); ctx.translate(1, -30); aFill(ctx, [-2.4, -5, 4, -6, 6.4, -2.4, 5.6, 0.4, 7.2, 2.6, 5.4, 4, 4.2, 8, 1.4, 8, 0, 4], BONE, 1.4); aFill(ctx, [1, -3, 4.6, -3.2, 4.6, 0, 1.8, 0.4], A_INK, 0.4); disc(ctx, 3.2, -1.4, 0.9, GOLD_L, 0.2); aFill(ctx, [2.4, 7.4, 5, 7.2, 5.6, 13, 3.4, 13.4], LACQ, 1.1);
+  aFill(ctx, [-6.6, 7.6, -7.2, -4, -4.4, -9, 3.4, -9, 6.4, -5, 1, -4.4, 0.4, 7.6], LACQ, 1.6); for (const x of [-4.8, -2.4]) seg(ctx, x, -4, x, 7, 1, '#6c6580', 'butt'); seg(ctx, -6.8, -3.6, 5.6, -4.8, 1.7, GOLD, 'butt'); ctx.restore();
+  // plan under one arm, measuring rod with its plumb line in the other hand
+  ctx.save(); ctx.translate(-6, -15); ctx.rotate(-0.5); aFill(ctx, [-2.2, -9, 2.2, -9, 2.2, 8, -2.2, 8], '#efe0b4', 1.4); for (const y of [-6, 5]) seg(ctx, -2.2, y, 2.2, y, 1.4, VIOLET, 'butt'); ctx.restore(); arm(ctx, -3.6, -21, -7.4, -16.4, -3, -13.4, 2.1, LINEN, BONE);
+  const hx = 11 + q * 3, hy = -17 - q * 6, r = -q * 0.5; arm(ctx, 3.6, -21.4, 7.6, -17.6 - q * 3, hx, hy, 2.1, LINEN, BONE); ctx.save(); ctx.translate(hx, hy); ctx.rotate(r); aLimb(ctx, 0, 16, 0, -19, 1.5, GOLD); for (const y of [-15, -9, -3, 3, 9]) seg(ctx, -1.6, y, 1.6, y, 1.4, A_INK, 'butt'); aLimb(ctx, 0, -18, 8, -18, 1.4, GOLD); disc(ctx, 0, 0, 1.7, BONE, 1); ctx.translate(8, -18); ctx.rotate(-r); const s = lag * 1.2; seg(ctx, 0, 1, s, 11, 1, A_INK, 'butt'); aFill(ctx, [s - 2, 10.6, s + 2, 10.6, s, 16.6], VIOLET, 1.1); ctx.restore();
+  ctx.restore();
+}
+
+// NEBAMUN, KEEPER OF THE HOURS: he knows exactly how long you have left.
+function keeper(ctx, k) {
+  const { isAtk, phase, time } = k, { stride, bob, lag } = gait(k), q = isAtk ? Math.sin(phase * Math.PI) : 0; ctx.save(); ctx.translate(0, bob * 0.6);
+  ctx.save(); ctx.translate(0.6, -27.4); ctx.beginPath(); ctx.arc(0, 0, 13, 0, TAU); ctx.strokeStyle = A_INK; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.stroke(); for (let i = 0; i < 12; i++) { const a = -Math.PI / 2 + (i / 12) * TAU, on = Math.floor(time * 1.2) % 13 > i; disc(ctx, Math.cos(a) * 13, Math.sin(a) * 13, i % 3 ? 1.7 : 2.4, on ? VIOLET_L : LINEN, 1); } ctx.restore(); // the twelve hours
+  aFill(ctx, [-3.4, -21, -9, -14, -11.4 - lag, -1.4, 8 + stride, -1.4, 5.4, -14, 4, -21.4], VIOLET_D, 1.8); aFill(ctx, [-1.6, -20, -3 + stride * 0.6, -1.6, 5.4 + stride, -1.6, 4.4, -20], VIOLET, 1.2); seg(ctx, -11 - lag, -3, 7.6 + stride, -3, 1.8, GOLD, 'butt');
+  aFill(ctx, [0, -17, 3.4, -17, 4.4 + stride * 0.6, -2.6, 0.6 + stride * 0.6, -2.6], LINEN, 1.1); for (let i = 0; i < 4; i++) disc(ctx, 2 + stride * 0.15 * i, -14.6 + i * 3.4, 0.9, VIOLET, 0.6);
+  aFill(ctx, [-6.4, -17.4, -4.6, -21.8, 3.8, -22.2, 6.2, -18.6, 2.8, -15.4, -2.6, -15.2], GOLD, 1.4);
+  ctx.save(); ctx.translate(0.8, -26.4); ctx.rotate(0.1); aFill(ctx, [-5, 2, -6, -3.4, -3, -8, 2.4, -8.4, 5.6, -5, 6, -1.4, 7.6, 1.4, 5.4, 3.4, 4.4, 7, 0.8, 7, -1.4, 4], BONE, 1.6); aHatch(ctx, [-5, 2, -6, -3.4, -3, -8, 0, -6, -1.4, 4], -3, 1.4, 0.4); aFill(ctx, [0.8, -3.4, 4.8, -3.6, 4.8, 0, 1.4, 0.4], A_INK, 0.4); disc(ctx, 3, -1.6, 1.2, VIOLET_L, 0.3); seg(ctx, 1.4, 4.4, 5.2, 4, 1, A_INK, 'butt');
+  ctx.restore();
+  // his own small hourglass, on a stick
+  const hx = 15 + q * 2, hy = -11 - q * 5; arm(ctx, 3.8, -19, 8, -15.6 - q * 2, hx, hy, 2.1, VIOLET, BONE); aLimb(ctx, hx, hy + 10 + q * 5, hx, hy - 7, 1.5, LACQ); ctx.save(); ctx.translate(hx, hy - 13); ctx.rotate(q * Math.PI); ctx.scale(0.9, 0.9); aFill(ctx, [-4.6, -6, 4.6, -6, 0.8, 0, 4.6, 6, -4.6, 6, -0.8, 0], '#efe6ff', 1.4); flat(ctx, [-3, 5, 3, 5, 0, 1.6], GOLD); flat(ctx, [-2, -3.4, 2, -3.4, 0, -0.6], GOLD); for (const y of [-6.6, 6.6]) seg(ctx, -5.4, y, 5.4, y, 2.4, GOLD_D, 'butt'); ctx.restore(); disc(ctx, hx, hy, 1.7, BONE, 1);
+  arm(ctx, -4, -19, -7.4, -14.6, -3.4 + q, -12.4, 2.1, VIOLET, BONE); ctx.restore();
+}
+
 const reg = (id, def) => registerWoodcutUnit(id, { meta: TOMB_UNIT_TYPES[id], wide: true, shadow: [9, 4.2], ...def });
 reg('tomb_lidbearer', { paint: lidbearer, reach: [22, -12], customDeath: true });
-reg('tomb_bowman', { paint: bowman, ranged: true, customDeath: true });
+reg('tomb_bowman', { paint: bowman, ranged: true, aim: -16.4, over: true, customDeath: true });
 reg('tomb_mummy', { paint: mummy, shadow: [8.4, 4], reach: [16, -12], customDeath: true, variants: 3 });
 reg('tomb_beetle', { paint: beetle, shadow: [14, 4.4], reach: [24, -6], customDeath: true });
 reg('tomb_embalmer', { paint: embalmer, reach: [24, -10], box: { w: 108, h: 100, ax: 50, ay: 66 } });
 reg('tomb_chariot', { paint: chariot, shadow: [30, 5.6], reach: [40, -18], customDeath: true, box: { w: 176, h: 124, ax: 94, ay: 86 } });
 reg('tomb_soulbird', { paint: soulbird, shadow: [21, 5.6], reach: [20, -10], customDeath: true, box: { w: 136, h: 160, ax: 68, ay: 120 } });
 reg('tomb_colossus', { paint: colossus, heavy: true, shadow: [25, 7.4], reach: [50, -14], customDeath: true, box: { w: 170, h: 150, ax: 78, ay: 126 } });
+reg('tomb_architect', { paint: architect, box: { w: 150, h: 134, ax: 70, ay: 108 } });
+reg('tomb_keeper', { paint: keeper, box: { w: 150, h: 134, ax: 70, ay: 108 } });
 reg('tomb_queen', { paint: queen, reach: [30, -10], box: { w: 116, h: 116, ax: 56, ay: 84 } });

@@ -1,19 +1,21 @@
 // js/hostCommanders.js
 // Who leads each of the other armies when it defends for the player, and the builder each has: the Undead,
-// the dwarfs and the Lily (the orks': js/warbossArt.js, js/orkWarriorArt.js). A Commander differs from the
+// the dwarfs, the Lily and the Dynasty (the orks': js/warbossArt.js, js/orkWarriorArt.js). A Commander differs from the
 // king in looks only (sim/commander.js), but for the Late King, who raises those he kills. The designs they were chosen from: tests/commander-proposals.html.
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { UNIT_TYPES } from './unitArt.js';
 import { UNDEAD_UNIT_TYPES } from './undeadMeta.js';
 import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
 import { LILY_UNIT_TYPES } from './lilyMeta.js';
+import { TOMB_UNIT_TYPES } from './tombMeta.js';
 import { mix, disc, gait, blow, arm, pole, along } from './leanKit.js';
 import { boneLegs, ribs, skull } from './undeadArt.js';
 import { coat, head, dome, PINE, COPPER, COPPER_L, BRASS } from './dwarfArt.js';
 import { lily } from './lilyArt.js';
+import { maskHead, BONE as OLD_BONE, BONE_D as OLD_BONE_D, LINEN, LINEN_D, GOLD as SUN, GOLD_L as SUN_L, LACQ, SAND, SAND_D, BRONZE } from './tombArt.js';
 
 const { TAU, A_INK, trace, seg, aFill, aHatch, aLimb, aSlash, hBoots, SKIN, STEEL, STEEL_L } = WOODCUT_KIT;
-const AZ = '#33558c', AZ_OLD = '#4a6079', GOLD = '#e0b13c', OLD_GOLD = '#b98f3a', BONE = '#f4efde', GLOW = '#7dffb4', SABLE = '#30313b';
+const AZ = '#33558c', AZ_OLD = '#4a6079', AZ_SKY = '#7f9fd0', GOLD = '#e0b13c', OLD_GOLD = '#b98f3a', BONE = '#f4efde', GLOW = '#7dffb4', SABLE = '#30313b';
 const IRON = '#a3a8ad', WOOD = '#6d4c2c', CREAM = '#f5eedb', HAIR = '#e2b552', WHITE = '#f6f1e4', LEATHER = '#6b4a2a', STONE = '#aca897';
 const flat = (ctx, pts, c) => { trace(ctx, pts); ctx.fillStyle = c; ctx.fill(); };
 const lowSwing = (phase, low, down = 0.3) => (phase < 0.56 ? blow(phase, 0.48, low, -2.2 + TAU, down + TAU) : blow(phase, 0.48, low, -2.2, down));
@@ -130,11 +132,59 @@ function cathedralMason(ctx, k) {
   ctx.restore();
 }
 
+// ------------------------------------------------------------------ the Patient Dynasty
+/** Two thin legs, wrapped or bare. */
+function thinLegs(ctx, k, c, cd, w = 2.2, shoe = c) {
+  const { stride } = gait(k);
+  for (const s of [-1, 1]) {
+    const fx = s * 2.8 + s * stride * 5, up = k.isWalk ? Math.max(0, Math.cos(k.phase * TAU) * s) * 2.6 : 0, kx = (s * 1.6 + fx) / 2 + 1.2, ky = -6 - up * 0.6, col = s < 0 ? cd : c;
+    aLimb(ctx, s * 1.6, -11, kx, ky, w, col); aLimb(ctx, kx, ky, fx, -1.4 - up, w, col);
+    aFill(ctx, [fx - 1.9, -2 - up, fx + 1.4, -2.2 - up, fx + 4.6, -0.6 - up, fx + 4.6, 0.4 - up, fx - 1.9, 0.4 - up], s < 0 ? cd : shoe, 1.1);
+  }
+}
+const collar = (ctx, col = AZ) => { aFill(ctx, [-6.4, -17, -4.6, -21, 3.8, -21.4, 6.2, -17.8, 3.2, -14.6, -2.6, -14.4], SUN, 1.4); aFill(ctx, [-4.2, -17.4, -3, -19.4, 2.8, -19.8, 4.2, -17.8, 2, -16.2, -1.8, -16], col, 0.9); };
+/** Sickle sword, longer than a soldier's; grip at (0, 0). */
+function khopesh(ctx) { aLimb(ctx, -3, 0, 6, 0, 1.5, AZ); disc(ctx, -3.4, 0, 1.6, SUN, 1); aFill(ctx, [6, -1.8, 10, -2.2, 13.4, -6.8, 20, -7.6, 25, -2, 23.6, 2.8, 19, -2.6, 15.4, -2.2, 12, 2.1, 6, 1.8], SUN, 1.5); seg(ctx, 14.8, -5, 20.6, -4.9, 1.1, SUN_L, 'butt'); }
+
+// THE UNSEALED KING: he got up, and took the coffin with him.
+function unsealed(ctx, k) {
+  const { isAtk, phase, time } = k, { stride, bob, lag } = gait(k);
+  ctx.save(); ctx.translate(-2.4, bob * 0.5 - 1.5); ctx.rotate(-0.07 - lag * 0.02); ctx.scale(0.94, 0.95);
+  aFill(ctx, [-7.6, -1.6, -10.6, -12, -13.4, -27, -11.4, -33.6, -8.4, -36.4, -7.8, -42, -3.4, -46.6, 3.4, -46.6, 7.6, -42, 8.4, -36, 10.4, -33, 11.4, -27, 8.4, -12, 5.6, -1.6], SUN, 1.9);
+  aFill(ctx, [-5.8, -4, -8.4, -13, -10.8, -27, -9, -31.8, -5.8, -35.4, -5.2, -41, -2.4, -43.8, 2.6, -43.8, 5.2, -41, 5.8, -35, 8, -31.6, 8.8, -27, 6.2, -13, 4, -4], AZ, 1.3);
+  for (const [x, y] of [[-7.8, -28], [-6.8, -20], [-5.4, -12], [-3.2, -40]]) aFill(ctx, [x - 1.5, y, x, y - 1.5, x + 1.5, y, x, y + 1.5], SUN_L, 0.4); // the night sky, inside the lid
+  ctx.restore();
+  thinLegs(ctx, k, LINEN, LINEN_D, 2.6); ctx.save(); ctx.translate(0, bob * 0.6);
+  const t = [-4.8, -8.4, -5.6, -14.6, -3.4, -20.4, 3.4, -21, 5.6, -16, 4.4, -8.4]; aFill(ctx, t, LINEN, 1.6); for (const [a, b, c, d] of [[-5.2, -13.4, 4.8, -11.6], [-4.8, -10, 4.8, -12.8]]) seg(ctx, a, b, c, d, 1.1, LINEN_D, 'butt');
+  aFill(ctx, [-5.2, -11, 5, -11, 5, -8.6, -5.2, -8.6], SUN, 1.1); aFill(ctx, [0, -9, 3.6, -9, 5 + stride, -2.4, 1.4 + stride, -2], AZ, 1.2);
+  collar(ctx);
+  // the crook, held to his breast as he lay
+  { const q = isAtk ? Math.sin(phase * Math.PI) : 0, hx = 9 + q * 3, hy = -10.4; aLimb(ctx, hx + 2.4, hy + 8, hx + 0.6, hy - 9, 1.5, SUN); ctx.beginPath(); ctx.arc(hx + 3.8, hy - 9.6, 3.1, Math.PI, TAU + 0.9); ctx.strokeStyle = A_INK; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = AZ_SKY; ctx.lineWidth = 1.9; ctx.stroke(); arm(ctx, 3.6, -18, 7.6 + q, -13.4, hx + 1.6, hy, 2.2, LINEN, LINEN); }
+  maskHead(ctx, 0.8, -26.6, { s: 1.16, cloth: AZ });
+  const b = isAtk ? lowSwing(phase, 1.95) : { a: 1.95 + stride * 0.18, slash: 0 };
+  ctx.save(); ctx.translate(-4.4, -17.6); ctx.rotate(b.a); aSlash(ctx, 29, -1, 0.2, b.slash); aLimb(ctx, 0, 0, 7.4, 0, 2.5, LINEN); disc(ctx, 4.6, 0, 2.5, SUN, 1); ctx.translate(7.4, 0); ctx.rotate(isAtk ? mix(0.5, 0, phase / 0.3) : 0.5); khopesh(ctx); disc(ctx, 0, 0, 1.9, LINEN, 1.1); ctx.restore();
+  { const w = Math.sin(time * 2.2 + k.seed) * 1.2; aFill(ctx, [-4.4, -8.6, -9 - lag, -4.6, -12.4 - lag * 2, -1 + w, -10 - lag * 2, 0.2 + w, -6.4 - lag, -3.4, -3.6, -6.4], LINEN, 1); }
+  ctx.restore();
+}
+
+// PYRAMID MASON: his last job took twenty years, and it is still standing.
+function pyramidMason(ctx, k) {
+  const { isAtk, phase } = k, { stride, bob } = gait(k); thinLegs(ctx, k, OLD_BONE, OLD_BONE_D); ctx.save(); ctx.translate(0, bob * 0.6);
+  aFill(ctx, [-4.6, -17.6, 4, -18.4, 4.8, -15.4, 3.6, -11.4, -3.2, -11.4], OLD_BONE, 1.4); for (const y of [-14.4, -12.6]) seg(ctx, -0.8, y, 4, y, 1, A_INK, 'butt'); aFill(ctx, [-4.4, -12, 4.4, -12, 5.6 + stride, -5.6, -5.2 + stride, -5.6], AZ, 1.5); seg(ctx, -4.4, -11.8, 4.6, -11.8, 1.9, SUN, 'butt');
+  ctx.save(); ctx.translate(0.8, -23.6); aFill(ctx, [-3, -5, 3.6, -6, 6, -2.6, 5.4, 0.2, 6.6, 2.4, 5.4, 4, 4.4, 6.4, 1.2, 6.4, 0, 4, -3, 2], OLD_BONE, 1.4); aFill(ctx, [0.8, -3, 4.4, -3.2, 4.4, 0.2, 1.6, 0.6], A_INK, 0.4); aFill(ctx, [-1, 1, -4.4, 4.4, -5.6, 0, -5, -5, 0, -7.4, 5, -5.4, 5.6, -3.6, 0, -3.4], LINEN, 1.3); ctx.restore();
+  ctx.translate(0, -3.4); const s = [-8, -35.6, 6, -36.4, 7, -28.6, -7, -28]; aFill(ctx, s, SAND, 1.8); flat(ctx, [-7, -34.6, 5, -35.4, 5.2, -33.6, -6.8, -32.8], '#f2dcaa'); seg(ctx, -3.6, -31.6, 3, -32, 1.1, SAND_D, 'butt'); // the block, on his head
+  ctx.translate(0, 3.4); arm(ctx, 3.4, -17, 8.6, -21, 7, -31, 1.9, OLD_BONE_D, OLD_BONE_D);
+  const b = isAtk ? lowSwing(phase, 1.9) : { a: 1.7 + stride * 0.16, slash: 0 }; ctx.save(); ctx.translate(-3.8, -16.8); ctx.rotate(b.a); aSlash(ctx, 19, -1, 0.2, b.slash); aLimb(ctx, 0, 0, 6.6, 0, 1.9, OLD_BONE); ctx.translate(6.6, 0); ctx.rotate(isAtk ? 0 : 0.5); aLimb(ctx, -2, 0, 7, 0, 1.4, BRONZE); aFill(ctx, [6, -3.8, 12, -3.4, 12, 3.4, 6, 3.8], LACQ, 1.4); disc(ctx, 0, 0, 1.6, OLD_BONE, 1); ctx.restore(); ctx.restore();
+}
+
+
 const leader = (id, paint) => registerWoodcutUnit(id, { meta: UNIT_TYPES[id], paint, shadow: [11, 5], reach: [24, -10], wide: true });
 leader('defender_lateking', lateKing);
 leader('defender_keywarden', keywarden);
 leader('defender_ladymarshal', ladyMarshal);
+registerWoodcutUnit('defender_unsealed', { meta: UNIT_TYPES.defender_unsealed, paint: unsealed, shadow: [10.5, 4.8], reach: [24, -10], wide: true, box: { w: 150, h: 134, ax: 70, ay: 108 } });
 const builder = (meta, paint) => registerWoodcutUnit(meta.id, { meta, paint, shadow: [8.5, 4.2], reach: [20, -8], wide: true });
 builder(UNDEAD_UNIT_TYPES.undead_gravedigger, gravedigger);
 builder(DWARF_UNIT_TYPES.dwarf_mason, holdMason);
 builder(LILY_UNIT_TYPES.lily_mason, cathedralMason);
+builder(TOMB_UNIT_TYPES.tomb_mason, pyramidMason);

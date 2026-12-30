@@ -55,7 +55,7 @@ export function findCommanderTarget(g) {
   });
 
   for (const s of g.sieges) {
-    if (s.state === 'destroyed' || s.remove) continue;
+    if (s.state === 'destroyed' || s.remove || s.earth) continue;
     const onWall = s.kind === 'ladder' || s.kind === 'tower';
     if (onWall && s.state !== 'docked') continue;
     const p = siegeStrikePoint(s);

@@ -13,6 +13,7 @@ import { fallsToBones, burstOpen } from './garrisonHosts.js';
 import { raiseDefender } from './defenders.js';
 import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
+import { burnFallen, goesToTomb, toTomb } from './tomb.js';
 import {
   nid, sfxAt, getSegment, getSlot, boardPt, getInvader, engineOnBreach,
   addGold, creditGold, toast, endMatch,
@@ -20,8 +21,8 @@ import {
 } from './state.js';
 import { dropIntoBreach } from './movement.js';
 
-const PROJ_SPEED = { bomb: 95, shot: 820, ball: 460, arrow: 430, bolt: 540, oil: 250, powder: 230, greenbolt: 300, gravearrow: 400 };
-export const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, powder: 0.55, greenbolt: 0.42, gravearrow: 0.28 };
+const PROJ_SPEED = { bomb: 95, shot: 820, ball: 460, arrow: 430, bolt: 540, oil: 250, powder: 230, greenbolt: 300, gravearrow: 400, tombarrow: 340 };
+export const ARROW_ARC = { arrow: 0.30, bolt: 0.16, oil: 0.55, powder: 0.55, greenbolt: 0.42, gravearrow: 0.28, tombarrow: 0.3 };
 
 // =====================================================================
 //  attack-cycle helpers (exact hitPhase sync)
@@ -166,8 +167,9 @@ export function projectileImpact(g, p) {
       if (inv.insideTower || inv.layer === 2) return;
       applyDamage(g, { ref: inv, kind: 'unit' }, p.dmg, 'oil', p.auraBonus);
     });
+    burnFallen(g, p.ex, p.ey, r);
     for (const s of g.sieges) {
-      if (s.state === 'destroyed' || s.remove) continue;
+      if (s.state === 'destroyed' || s.remove || s.earth) continue;
       const sp = siegeStrikePoint(s);
       if (dist(p.ex, p.ey, sp.x, sp.y) <= r || dist(p.ex, p.ey, s.x, s.y) <= r) {
         const mult = (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower') ? 2.0 : 1.0;
@@ -244,8 +246,9 @@ function powderBurst(g, p) {
   emitBurst(g.fx, p.ex, p.ey, { count: 8, kind: 'smoke', color: '#6b5a45', speed: 45, life: 0.9, size: 5, gravity: -10 });
   sfxAt(g, { x: p.ex, y: p.ey }, 'bombBurst');
   g.invaderGrid.forEachInRadius(p.ex, p.ey, r, (inv) => { if (!inv.insideTower && inv.layer !== 2) damageInvader(g, inv, p.dmg, 'oil', p.auraBonus); });
+  burnFallen(g, p.ex, p.ey, r);
   for (const s of g.sieges) {
-    if (s.state === 'destroyed' || s.remove) continue;
+    if (s.state === 'destroyed' || s.remove || s.earth) continue;
     const at = siegeStrikePoint(s);
     if (dist(p.ex, p.ey, at.x, at.y) <= r || dist(p.ex, p.ey, s.x, s.y) <= r) damageSiege(g, s, p.dmg * (s.kind === 'cannon' ? 1 : 2), 'oil', p.auraBonus);
   }
@@ -359,7 +362,7 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
     inv.deathT = 0;
     inv.attacking = false;
     inv.climbing = false;
-    const baseBounty = Math.round(inv.cfg.bounty * g.diff.goldMul);
+    const baseBounty = inv.woken ? 0 : Math.round(inv.cfg.bounty * g.diff.goldMul); // (one of the Dynasty's who got up again: paid for already)
     const auraKill = sourceType === 'defender_commander' || !!auraBonus;
     const bounty = auraKill ? Math.ceil(baseBounty * (1 + BUFF_GOLD_BONUS)) : baseBounty;
     addGold(g, bounty);
@@ -368,7 +371,7 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
     if (g.stats.slainByType && g.stats.slainByType[inv.type] !== undefined) {
       g.stats.slainByType[inv.type]++;
     }
-    if (auraKill || bounty >= 20) {
+    if (bounty && (auraKill || bounty >= 20)) {
       emitPopup(
         g.fx, inv.x, inv.y - 30, `+${bounty}g`,
         auraKill ? '#ffe484' : '#ffd479', auraKill ? 12 : 11.5,
@@ -379,9 +382,9 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
     const bones = !!(inv.cfg && (inv.cfg.reassemble || inv.cfg.stone));
     emitBurst(g.fx, inv.x, inv.y - 12, bones
       ? { count: 8, kind: 'debris', color: inv.cfg.stone ? '#8d929b' : '#e6dcc0', speed: 90, life: 0.5, size: 1.9, gravity: 220 }
-      : { count: 9, kind: 'blood', color: fac === 'ork' ? '#4f6a1e' : fac === 'undead' ? '#4a5a2a' : '#a8322a', speed: 80, life: 0.45, size: 2.2, gravity: 150 });
+      : { count: 9, kind: 'blood', color: fac === 'ork' ? '#4f6a1e' : fac === 'undead' ? '#4a5a2a' : fac === 'tomb' ? '#cdbf9c' : '#a8322a', speed: 80, life: 0.45, size: 2.2, gravity: 150 });
     sfxAt(g, inv, 'unitDeath', fac, inv.type);
-    sfxAt(g, inv, 'coin', auraKill);
+    if (bounty) sfxAt(g, inv, 'coin', auraKill);
     g.events.emit('invaderDeath', { inv, sourceType });
     if (inv.cfg && inv.cfg.topple) giantTopple(g, inv);
   }
@@ -454,9 +457,10 @@ export function damageDefender(g, d, amount, sourceType = null) {
     d.deathT = 0;
     d.attacking = false;
     d.buffed = false;
-    g.stats.defendersLost++;
+    if (goesToTomb(g, d)) toTomb(g, d); // (the Dynasty's: he will be back)
+    else g.stats.defendersLost++;
     g.posts = g.posts.filter((p) => p.ownerId !== d.id);
-    emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: /^(ork|undead)_/.test(artOf(d.type)) ? '#4f6a1e' : '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });
+    emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: /^(ork|undead)_/.test(artOf(d.type)) ? '#4f6a1e' : /^tomb_/.test(artOf(d.type)) ? '#cdbf9c' : '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });
     sfxAt(g, d, 'defenderDeath', artOf(d.type));
     if (d.cfg.topple) toppleOnFoes(g, d);
     if (d.cfg.burst) burstOpen(g, d, raiseDefender);
@@ -485,7 +489,7 @@ export function damageCommander(g, amount) {
 export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) {
   if (s.state === 'destroyed' || s.remove) return;
   const resist = s.arrowResist !== undefined ? s.arrowResist : SIEGE[s.kind].arrowResist;
-  if (resist && (isArrow(shotOf(sourceType)) || sourceType === 'invader_archer')) {
+  if (resist && (isArrow(shotOf(sourceType)) || shotOf(sourceType) === 'tombarrow' || sourceType === 'invader_archer')) {
     amount *= (1 - resist);
   }
   g.stats.damageDealt += Math.min(Math.max(0, s.hp), Math.max(0, amount));

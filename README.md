@@ -46,7 +46,7 @@ Or defend with the **Ork Horde** (start screen, `G`): Night Goblin 20g, Forest G
 Savage Ork 60g, Black Ork 95g, Ork Shaman 85g, Troll 180g, Giant 340g, Scrap Mason 140g. Trolls and
 Giants only stand in the yard.
 
-The other three armies defend too, each with its own Commander, builder and HUD:
+The other four armies defend too, each with its own Commander, builder and HUD:
 
 - **Undead Host** (the Late King): Plague Zombie 30g, Skeleton Spearman 45g, Barrow Bowman 55g, Skeleton Swordsman 60g,
   Shroud Reaper 110g, Dread Rider 140g, Charnel Hulk 270g, Gravedigger 145g. Skeletons get up once; whoever a zombie kills
@@ -56,8 +56,11 @@ The other three armies defend too, each with its own Commander, builder and HUD:
   Stone Ancestor 300g, Hold Mason 160g. Lead ignores armour; kegs fall on crowds; every third hammer blow throws its man back.
 - **Lily Kingdom** (the Lady Marshal): Peasant Mob 20g, Man-at-Arms 40g, Village Bowman 45g, Knight of the Lily 85g,
   Maiden of the Lake 60g, Tourney Knight 135g, Cathedral Mason 150g. The Maiden wards those round her every 8 s.
+- **Patient Dynasty** (the Unsealed King): Mummy 20g, Lidbearer 60g, Tomb Bowman 60g, Embalmer 90g, Chariot 190g, Colossus 440g,
+  Pyramid Mason 170g. Nobody is lost: whoever falls goes to the tomb under the Keep, which mends one man at a time
+  (8 gold of soldier a second, half as fast again with an Embalmer in the yard), and walks back to his post.
 
-Riders, the Hulk and the Ancestor only stand in the yard. Prices come from `tests/garrison-value.mjs`;
+Riders, the Chariot, the Embalmer, the Hulk, the Ancestor and the Colossus only stand in the yard. Prices come from `tests/garrison-value.mjs`;
 `tests/garrison-orks.mjs` and `tests/garrison-hosts.mjs` check what each can do.
 
 Defenders inside the Commander's golden aura gain a **permanent passive: +20% attack speed,
@@ -166,7 +169,7 @@ js/render.js          world draw order: terrain → decals → ground → towers
 js/hud.js             battle HUD: one panel per corner (enemy, castle, recruits, Commander), sides kept clear
 js/hudThemes.js       what the HUD panels are made of, by the race you defend with; emblems and warlord faces
 js/orkGarrison.js     the Ork Horde as defenders: numbers and prices (what they do: js/sim/garrisonOrks.js)
-js/garrisons.js       every other army as defenders: the Undead, the dwarfs, the Lily (what they do: js/sim/garrisonHosts.js)
+js/garrisons.js       every other army as defenders: the Undead, the dwarfs, the Lily, the Dynasty (what they do: js/sim/garrisonHosts.js)
 js/hostCommanders.js  their Commanders and builders, drawn
 js/warlordTroops.js   what each warlord really sends (written by tests/warlord-troops.mjs)
 js/warRoom.js         start screen: fortress, garrison, difficulty, warlord

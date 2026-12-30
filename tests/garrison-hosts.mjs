@@ -1,4 +1,4 @@
-// What the Undead, dwarf and Lily garrisons can do, one check each, headless:  node tests/garrison-hosts.mjs
+// What the Undead, dwarf, Lily and Dynasty garrisons can do, one check each, headless:  node tests/garrison-hosts.mjs
 import { G, STEP, DEF, CONFIG, DT } from './lab/headless.mjs';
 import { damageDefender, damageInvader, fireProjectile } from '../js/sim/combat.js';
 let bad = 0;
@@ -21,7 +21,7 @@ const alone = (g, d) => { const z = g.castle.zones.filter((q) => q.layer === 1),
 const wall = (g) => { const z = g.castle.zones.find((q) => q.layer === 1), p = z.guardPts[0]; Object.assign(g.commander, { x: p.x, y: p.y, layer: 1, zoneId: z.id }); };
 const CASTLES = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'];
 
-for (const race of ['undead', 'dwarf', 'lily']) {
+for (const race of ['undead', 'dwarf', 'lily', 'tomb']) {
   const order = CONFIG.GARRISONS[race].order;
   for (const type of order.filter((t) => CONFIG.DEFENDERS[t].yard)) {
     const off = CASTLES.filter((c) => { const g = war(race, c); wall(g); const d = post(g, type.split('_').pop()); run(g, 12); return !(d && d.postLayer === 0 && d.layer === 0 && !d.route.length); });
@@ -66,4 +66,13 @@ for (const type of ['invader_raider', 'ork_giant', 'undead_zombie']) {
 // the Lily
 { const g = war('lily'), m = post(g, 'maiden'), d = post(g, 'footman'); run(g, 6); alone(g, d); alone(g, d); m.x = m.postX = d.x + 40; m.y = m.postY = d.y; const u = foe(g, d, 'invader_raider', 30); u.cfg = { ...u.cfg, dmg: 0 }; u.hp = 9000; let w = 0; run(g, 3, () => { w = Math.max(w, d.ward || 0); }); ok('a Maiden wards those round her', w === 50, w); d.ward = 40; const h = d.hp; damageDefender(g, d, 50, 'invader_knight'); ok('... and the ward takes the blow first', Math.abs(h - d.hp - 10) < 0.01 && !d.ward); }
 { const g = war('lily'); let d; for (let i = 0; i < 5; i++) d = post(g, 'peasant'); run(g, 8); alone(g, d); const u = foe(g, d, 'ork_giant', 22); u.hp = u.maxHp = 9000; const hits = new Set(); let h = u.hp; run(g, 5, () => { if (u.hp < h) hits.add((h - u.hp).toFixed(1)); h = u.hp; }); ok('peasants hit harder in a crowd', [...hits].some((x) => +x >= 10.7), [...hits].join()); }
+// the Patient Dynasty
+{ const g = war('tomb'), d = post(g, 'lidbearer'); run(g, 6); alone(g, d); const at = [d.postX, d.postY, d.postLayer], n = g.stats.served.defender_tomb_lidbearer; damageDefender(g, d, 9999, 'invader_knight'); run(g, 1); ok('who falls goes to the tomb', !g.defenders.some((x) => x !== d) && g.tomb.line.length === 1 && g.stats.defendersLost === 0); run(g, 5.5); ok('... is still in it after 6 s', g.tomb.line.length === 1); run(g, 12); const b = g.defenders[0]; ok('... and back at his post after 7.5, whole', !!b && b.hp === b.maxHp && Math.hypot(b.x - at[0], b.y - at[1]) < 14 && b.layer === at[2], b && [Math.round(b.x - at[0]), Math.round(b.y - at[1])].join()); ok('... the same man, not a new one', g.stats.served.defender_tomb_lidbearer === n); }
+{ const g = war('tomb'), a = post(g, 'mummy'), b = post(g, 'lidbearer'), c = post(g, 'mummy'); run(g, 6); for (const d of [a, b, c]) damageDefender(g, d, 9999, 'invader_knight'); const n = []; run(g, 17, () => { if (g.tomb.line.length !== n.at(-1)?.[1]) n.push([g.time, g.tomb.line.length]); }); const gaps = n.slice(1).map(([t], i) => +(t - n[i][0]).toFixed(1)); ok('one at a time: 2.5 s, 7.5 s, 2.5 s', gaps.length === 3 && gaps.every((x, i) => Math.abs(x - [2.5, 7.5, 2.5][i]) < 0.15), gaps.join()); }
+{ const g = war('tomb'), e = post(g, 'embalmer'), d = post(g, 'lidbearer'); run(g, 8); damageDefender(g, d, 9999, 'invader_knight'); let t = 0; const t0 = g.time; run(g, 9, () => { if (!t && !g.tomb.line.length) t = g.time - t0; }); ok('an Embalmer in the yard: half as fast again', e.layer === 0 && Math.abs(t - 7.5 / 1.5) < 0.15, t.toFixed(1)); }
+{ const g = war('tomb'), d = post(g, 'mummy'); run(g, 6); alone(g, d); const u = foe(g, d, 'invader_raider', 20); u.hp = u.maxHp = 9000; let m = 0; run(g, 4, () => { m = Math.max(m, u.gripT || 0); }); ok('a Mummy grips', m > 1, m.toFixed(1)); const v = foe(g, d, 'ork_giant', 30); v.hp = v.maxHp = 9000; u.remove = true; m = 0; run(g, 4, () => { m = Math.max(m, v.gripT || 0); }); ok('... but not a Giant', m === 0); }
+{ const g = war('tomb'), d = post(g, 'bowman'); run(g, 6); alone(g, d); const u = foe(g, d, 'invader_knight', 60), h = u.hp; damageInvader(g, u, 27, d.type); ok('no armour stops a Tomb Bowman', Math.abs(h - u.hp - 27) < 0.01, (h - u.hp).toFixed(1)); }
+{ const g = war('tomb'), d = post(g, 'chariot'); run(g, 10); alone(g, d); const way = d.x < g.castle.keep.x + g.castle.keep.w / 2 ? 1 : -1, us = [70, 84, 98].map((x) => foe(g, d, 'invader_raider', x * way)); us.forEach((u) => { u.hp = u.maxHp = 9000; u.cfg = { ...u.cfg, speed: 0, dmg: 0 }; }); const h = us.map(() => 0); let was = us.map((u) => u.hp); run(g, 5, () => { us.forEach((u, i) => { h[i] = Math.max(h[i], was[i] - u.hp); }); was = us.map((u) => u.hp); }); ok('a Chariot drives through all three', h.every((x) => x >= 41), h.map(Math.round).join()); }
+{ const g = war('tomb'), d = post(g, 'colossus'); run(g, 10); const h = d.hp; damageDefender(g, d, 100, 'invader_archer'); ok('arrows only chip a Colossus', Math.abs(h - d.hp - 35) < 0.01, h - d.hp); }
+{ const g = war('tomb'), d = post(g, 'lidbearer'); run(g, 6); const s = g.castle.segments.find((q) => Math.hypot(q.x + q.w / 2 - d.postX, q.y + q.h / 2 - d.postY) < 120) || g.castle.segments[0]; alone(g, d); G.devDamageSegment(g, s.id, 1e6); if (d.state !== 'death') damageDefender(g, d, 9999, 'invader_knight'); run(g, 22); const b = g.defenders[0]; ok('his wall gone, he still finds a place', !!b && !b.route.length, b && `${Math.round(b.x)},${Math.round(b.y)} L${b.layer}`); }
 process.exit(bad ? 1 : 0);

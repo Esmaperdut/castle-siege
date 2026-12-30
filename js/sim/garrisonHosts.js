@@ -15,6 +15,7 @@ import { UNIT_TYPES } from '../unitArt.js';
 import { beginAttack, endAttack, tickAttack } from './combat.js';
 import { knockBack } from './knock.js';
 import { blessUnit } from './lily.js';
+import { grip, takeBody } from './tomb.js';
 
 const RISING = 0.7;   // s a pile takes to stand up
 const GALLOP = 0.4;   // s he may stand before his run is forgotten
@@ -51,10 +52,11 @@ export function afterBlow(g, d, victims, dealt, raise) {
     const u = victims[0].kind === 'unit' && victims[0].ref;
     if (u && d._blows % cfg.shove.every === 0 && u.state !== 'death' && !u.climbing && !u.descending && u.layer === d.layer && bodyRadius(u) <= THROWN) knockBack(g, d, u, cfg.shove.push);
   }
+  if (cfg.grip) for (const v of victims) if (v.kind === 'unit') grip(g, v.ref, cfg.grip);
   if (cfg.infect && !(d.lifeT > 0)) for (const v of victims) {
     const u = v.ref, c = v.kind === 'unit' && u.cfg;
     if (!c || u.state !== 'death' || u.boneT > 0 || u.maxHp > cfg.infect.maxHp || c.faction === 'undead' || c.stone || c.fly) continue;
-    if (raise(g, d, d.type, u.x, u.y, u.layer, cfg.infect.life)) emitPopup(g.fx, u.x, u.y - 28, 'YOURS NOW', '#a6d36a', 11);
+    if (raise(g, d, d.type, u.x, u.y, u.layer, cfg.infect.life)) takeBody(g, u), emitPopup(g.fx, u.x, u.y - 28, 'YOURS NOW', '#a6d36a', 11);
   }
 }
 
@@ -65,6 +67,7 @@ export function kingRaises(g, c, u, raise) {
   // (one who fell in a gateway or off the floor gets up at his feet)
   const d = raise(g, c, r.type, u.x, u.y, u.layer, 0) || raise(g, c, r.type, c.x, c.y, c.layer, 0);
   if (!d) return;
+  takeBody(g, u);
   d.maxHp = d.hp = Math.round(d.maxHp * r.health);
   g.stats.raised = (g.stats.raised || 0) + 1;
   emitPopup(g.fx, d.x, d.y - 28, 'RISE AND SERVE', '#8cf0aa', 11);

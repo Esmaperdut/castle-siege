@@ -4,6 +4,7 @@
 //   F2  in the air no blade reaches it and boiling oil falls short; arrows and bolts do
 //   F3  a leaper lands on a wall-walk with somebody on it, and throws back those close
 //   F4  a bomber drops its bombs, goes home, loads and comes again; it never lands
+//   F10 a Soul Bird never lands either (what it does: tests/dynasty-audit.mjs)
 //   F5  flyers keep apart in the air
 //   F6  shot down, it falls to the ground; routed, it leaves by air
 //   F8  sent to a gate, a tower, the wall, the yard, the hold, a bowman, a mason or the Commander, it lands
@@ -22,7 +23,7 @@ import { G, STEP, CASTLES, CONFIG } from './lab/headless.mjs';
 
 const DT = 1 / 60;
 const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'];
-const MATCHES = ['stonekeep:valmont', 'emberhold:ysolde', 'greyhorn:perrin', 'riverwatch:perrin', 'greyhorn:brunna'];
+const MATCHES = ['stonekeep:valmont', 'emberhold:ysolde', 'greyhorn:perrin', 'riverwatch:perrin', 'greyhorn:brunna', 'frostmarch:nebamun'];
 const only = process.argv[2];
 if (!only) {
   const part = (a) => new Promise((done) => {
@@ -104,6 +105,7 @@ for (const castle of names) {
     check('F1', up > 0, `${who}: never flew`);
     check('F1', g.breached.size === 0 || cfg.fly.floor === 1, `${who}: needed a breach`);
     if (cfg.fly.bombs) { check('F4', bombs >= 6 && homes >= 4 && us.every((u) => !u._landed), `${who}: ${bombs} bombs, ${homes} ways home`); }
+    else if (cfg.fly.carries) check('F10', us.every((u) => !u._landed && u.layer === 2), `${who}: came down`);
     else check(cfg.fly.floor ? 'F3' : 'F1', us.filter((u) => u._landed).length >= 2, `${who}: only ${us.filter((u) => u._landed).length} of 3 landed`);
     // away by air when the army routs
     for (const u of us) u.routing = true;
@@ -124,7 +126,7 @@ for (const castle of names) {
     mason: (g, u) => near(g, u, g.defenders.filter((d) => d.cfg.repair)) < 75,
     commander: (g, u) => near(g, u, [g.commander]) < 75,
   };
-  for (const cfg of flyers.filter((c) => !c.fly.bombs)) for (const [at, there] of Object.entries(THERE)) {
+  for (const cfg of flyers.filter((c) => !c.fly.bombs && !c.fly.carries)) for (const [at, there] of Object.entries(THERE)) {
     const g = field(castle);
     g.gold = 999; G.tryStation(g, 'defender_mason');
     run(g, 6);
@@ -137,7 +139,7 @@ for (const castle of names) {
   }
 
   // down among a crowd
-  for (const cfg of flyers.filter((c) => !c.fly.bombs)) for (const at of ['gate', 'tower', 'wall', 'yard']) {
+  for (const cfg of flyers.filter((c) => !c.fly.bombs && !c.fly.carries)) for (const at of ['gate', 'tower', 'wall', 'yard']) {
     const g = field(castle);
     for (let i = 0; i < 4; i++) { g.gold = 999; G.tryStation(g, ['defender_longbowman', 'defender_shieldbearer'][i % 2]); }
     run(g, 4);

@@ -133,7 +133,7 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6 },
     blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
@@ -161,6 +161,9 @@ export const GARRISONS = {
     desc: 'Skeletons get up once, and whoever a zombie kills fights for you a while. Those the Late King himself kills serve him for good. The king strikes softer than other Commanders.' },
   dwarf: { id: 'dwarf', name: 'Grudge Hold', commander: 'defender_keywarden', order: HOST_ORDER.dwarf, desc: 'Slow, stubborn and well armoured. Guns that no armour stops, powder over the wall, the best builder.' },
   lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily, desc: 'Cheap crowds behind good shields, a Maiden to protect them, and knights to ride down who gets in.' },
+  tomb: { id: 'tomb', name: 'Patient Dynasty', commander: 'defender_unsealed', order: HOST_ORDER.tomb,
+    tomb: true, // (whoever falls is mended under the Keep and comes back: js/sim/tomb.js)
+    desc: 'The dearest soldiers there are, and you buy each only once. Whoever falls goes to the TOMB under the Keep, which mends them one at a time, the dearer the longer. Then he walks back to his post.' },
 };
 export const garrisonOf = (g) => GARRISONS[(g && g.defenderRace) || 'human'] || GARRISONS.human;
 /** Whose part a defender plays (what he aims at first): his own, or that of the human he is like. */
@@ -288,7 +291,7 @@ export const INVADERS = {
   ...NOON_UNITS,
 
   // ------------------------------------------------------------ THE PATIENT DYNASTY (the dead of the desert)
-  // Art and first-guess stats only (js/tombMeta.js says what is missing).
+  // Led by the warlords in js/tombDirectors.js; the fallen who get up again, and the rest: js/sim/tomb.js.
   ...TOMB_UNITS,
 
   // ------------------------------------------------------------ THE UNDEAD HOST
@@ -352,7 +355,7 @@ export const INVADERS = {
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
@@ -414,6 +417,18 @@ export const ORK_SIEGE = {
   },
 };
 
+// The Dynasty's: the Cobra Ladder, the Coffin Ram and the Golden Shrine. (Their Great Hourglass is SIEGE.hourglass.)
+export const TOMB_SIEGE = {
+  ladder: { hp: 220, bounty: 8, carrySpeed: 58, climbDur: 4.8, capacity: 3, carriers: 2, carrierType: 'tomb_mummy' },
+  tower: {
+    hp: 940, bounty: 46, rollSpeed: 32, arrowResist: 0.5,
+    escortType: 'tomb_mummy', escortHeavyType: 'tomb_lidbearer',
+  },
+  ram: {
+    hp: 470, bounty: 27, rollSpeed: 40, segDmg: 42, cycle: 1.95,
+  },
+};
+
 export const ARCHER_IDLE_ASCENT = 15.0; // seconds of outside inactivity before archers seek a ladder/bridge
 
 // ---------------------------------------------------------------- siege engines
@@ -467,11 +482,16 @@ export const SIEGE = {
     id: 'cannon', hp: 300, bounty: 40, rollSpeed: 30, radius: 24, body: 16, arrowResist: 0.6,
     range: [150, 130, 110, 90, 70, 52], cycle: 8, shot: 3.2, fireAt: 0.12, segDmg: 54, dmg: 18, splash: 27,
   },
+  // the Keeper's Great Hourglass (js/sim/hourglass.js). range as a cannon's, further out; sand: s till it turns over
+  hourglass: {
+    id: 'hourglass', hp: 340, bounty: 40, rollSpeed: 36, radius: 28, body: 18, arrowResist: 0,
+    range: [190, 175, 160, 145, 130, 115, 100, 85, 70, 55], sand: 45,
+  },
 };
 
 /** Who fills an army's siege towers, and what is shouted when the bridge comes down. */
-export const TOWER_CREW = { human: 'invader_raider', ork: 'ork_savage', undead: 'undead_skeleton', lily: 'lily_footman', dwarf: 'dwarf_warrior' };
-export const TOWER_OPENS = { human: 'SIEGE TOWER DOCKED', ork: 'DA JAW DROPS!', undead: 'THE COFFIN-LID FALLS!', lily: 'THE PAVILION OPENS!', dwarf: 'THE HOLD IS OPEN!' };
+export const TOWER_CREW = { human: 'invader_raider', ork: 'ork_savage', undead: 'undead_skeleton', lily: 'lily_footman', dwarf: 'dwarf_warrior', tomb: 'tomb_mummy' };
+export const TOWER_OPENS = { human: 'SIEGE TOWER DOCKED', ork: 'DA JAW DROPS!', undead: 'THE COFFIN-LID FALLS!', lily: 'THE PAVILION OPENS!', dwarf: 'THE HOLD IS OPEN!', tomb: 'THE TOMB IS OPEN!' };
 
 // ---------------------------------------------------------------- enemy warlords (directors)
 export const DIRECTORS = [
@@ -615,6 +635,39 @@ export const DIRECTORS = [
       'So: bows and bolts for the berserkers, and oil. Every fair duel you give him is one more song.',
     ],
   },
+  {
+    id: 'tiaret', name: 'Queen Tiaret', short: 'TIARET', tag: 'Dynasty · The Rent', faction: 'tomb', free: true,
+    desc: 'Your castle stands on her land. Before each big assault her Collector drives up under a white flag and names the rent. Pay, and the worst of it stays at home. Refuse, and it is written down.',
+    lore: [
+      'THE COLLECTOR stops before one gate and waits 12 seconds. To pay, stand your Commander ON THAT GATE until the ring is full. Nobody shoots at a white flag.',
+      'PAID: her chariots and her Colossus stay at home for that assault. The rest still comes.',
+      'REFUSED: everything comes, and the bill stays open. ARREARS shows what you owe.',
+      'In the last assault QUEEN TIARET comes for any bill still open, a third stronger for each one more. With all of them paid she does not come at all.',
+      'HER DEAD LIE WHERE THEY FALL. An Embalmer gets them up again one by one, each only once, at half health. Boiling oil and powder burn them for good.',
+    ],
+  },
+  {
+    id: 'nebamun', name: 'Nebamun, Keeper of the Hours', short: 'NEBAMUN', tag: 'Dynasty · The Second Time', faction: 'tomb', free: true,
+    desc: 'He has all the time in the world, and a very big hourglass to keep it in. When the sand has run out it turns over, and everybody you have killed stands up where he lies.',
+    lore: [
+      'THE GREAT HOURGLASS stops far out, where only longbows on the nearest tower reach it. Or ride out and break it.',
+      'Its SAND runs for 45 seconds, and you can watch it. Then it TURNS, and all the fallen get up at half health, each only once. In your yard too, if that is where they fell.',
+      'So burn them where they lie: boiling oil and powder leave nobody to wake.',
+      'Break the glass and he has no other until his next assault.',
+      'SOUL BIRDS carry the soul of each man you lose to one of his. Longbows and crossbows can shoot them down on the way.',
+    ],
+  },
+  {
+    id: 'senu', name: 'Senu, the Royal Architect', short: 'SENU', tag: 'Dynasty · The Great Ramp', faction: 'tomb', free: true,
+    desc: 'He has looked at your wall and he has remarks. He picks one stretch of it and builds a road to the top, block by block. When it is done, his whole army walks up.',
+    lore: [
+      'THE RAMP goes up against one stretch of wall. Every servant with a block brings it nearer; a Colossus brings five at once.',
+      'Kill them on the way, best with boiling oil from that very wall. A dropped block stays there, and the next one picks it up.',
+      'Finished, four men walk up side by side. There is no ladder to cut and no gate to hold: hold the top.',
+      'With nobody on it, YOUR MASON takes it down again from the top.',
+      'GRAVE BEETLES dig under that same wall and come up in the yard behind it. The moving earth shows where.',
+    ],
+  },
 ];
 
 export function getDirector(id) {
@@ -625,8 +678,8 @@ export function getDirector(id) {
 // Controls how courtyard infiltrators split between rampart/tower clearing,
 // courtyard garrison combat, and direct Keep rushes by Warlord & insideCount tier:
 //   low (1–10 inside), mid (11–20), flood (20+). Each pair is [rampartShare, keepShare].
-export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton', 'lily_peasant', 'lily_footman', 'dwarf_berserker']);
-export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman', 'lily_knight', 'dwarf_hammer']);
+export const AGILE_FLANKERS = new Set(['invader_raider', 'ork_night_goblin', 'ork_savage', 'undead_skeleton', 'lily_peasant', 'lily_footman', 'dwarf_berserker', 'tomb_mummy']);
+export const HEAVY_LINEBREAKERS = new Set(['invader_knight', 'ork_black', 'undead_swordsman', 'lily_knight', 'dwarf_hammer', 'tomb_lidbearer']);
 
 export const BREACH_DOCTRINES = {
   vesper: {
@@ -742,6 +795,30 @@ export const BREACH_DOCTRINES = {
     flood: [0.35, 0.30],
     bark: 'Up the stairs! It is a much better view to die with!',
   },
+  tiaret: {
+    cap: 8,
+    heavyClimbs: true,
+    low: [0.25, 0],
+    mid: [0.30, 0.25],
+    flood: [0.20, 0.40],
+    bark: 'Go up and count the towers. I am charging for each.',
+  },
+  nebamun: {
+    cap: 10,
+    heavyClimbs: false,
+    low: [0.30, 0],
+    mid: [0.35, 0.25],
+    flood: [0.25, 0.40],
+    bark: 'Up the stairs. You have done it before. You will do it again.',
+  },
+  senu: {
+    cap: 10,
+    heavyClimbs: true,
+    low: [0.35, 0],
+    mid: [0.35, 0.25],
+    flood: [0.25, 0.40],
+    bark: 'Those steps are uneven. Go up them anyway.',
+  },
 };
 
 export function getBreachDoctrine(directorId) {
@@ -799,13 +876,15 @@ export const BODY_RADIUS = {
   lily_tourney: 15, lily_pegasus: 15, lily_griffin: 19.5, dwarf_copter: 17,
   dwarf_warrior: 9, dwarf_gunner: 8, dwarf_hammer: 10, dwarf_berserker: 8.5, dwarf_miner: 9, dwarf_crew: 8,
   dwarf_ancestor: 19, dwarf_king: 19,
+  tomb_lidbearer: 9.5, tomb_mummy: 7.5, tomb_bowman: 7.5, tomb_beetle: 13, tomb_embalmer: 8, tomb_chariot: 16.5,
+  tomb_soulbird: 11, tomb_colossus: 21, tomb_queen: 10, tomb_mason: 8,
   invader_raider: 9.5, invader_archer: 8.5, invader_knight: 11,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
   defender_crossbowman: 7.5, defender_mason: 7.5, defender_commander: 9,
 };
 for (const id of Object.keys(HOST_DEFENDERS)) BODY_RADIUS[id] = BODY_RADIUS[artOf(id)];
 const WINGS = 1.8; // in the air (layer 2) its wings are out: it takes this much more room
-export function bodyRadius(u) { return (BODY_RADIUS[u.type] || (u.type === 'cannon' ? SIEGE.cannon.body : 8)) * (u.layer === 2 ? WINGS : 1); }
+export function bodyRadius(u) { return (BODY_RADIUS[u.type] || (SIEGE[u.type]?.body || 8)) * (u.layer === 2 ? WINGS : 1); }
 
 // Movement mass: who gives way when bodies press together. The lighter of two
 // overlapping units takes most of the separation (a goblin makes room for a giant, never the
@@ -819,6 +898,8 @@ export const UNIT_MASS = {
   lily_tourney: 3, lily_pegasus: 3, lily_griffin: 5,
   dwarf_warrior: 2, dwarf_gunner: 1.5, dwarf_hammer: 3, dwarf_berserker: 2, dwarf_miner: 2, dwarf_crew: 1.5,
   dwarf_ancestor: 7, dwarf_king: 5,
+  tomb_lidbearer: 1.8, tomb_mummy: 1.1, tomb_bowman: 1.2, tomb_beetle: 2.5, tomb_embalmer: 1.3, tomb_chariot: 4,
+  tomb_soulbird: 2, tomb_colossus: 8, tomb_queen: 4,
   invader_raider: 1.5, invader_archer: 1.2, invader_knight: 2.5,
   defender_shieldbearer: 3, defender_halberdier: 2.5, defender_longbowman: 1.5,
   defender_crossbowman: 1.5, defender_mason: 1.5, defender_commander: 4,

@@ -178,10 +178,34 @@ function pennonPlate(w, h, id) {
   return flipped(s, w, h, id === 'keep' || id === 'lord', false); // (the point always towards the field)
 }
 
-const PLATES = { ork: orkPlate, human: castlePlate, undead: gravePlate, dwarf: forgePlate, lily: pennonPlate };
+// ---------------------------------------------------------------- the Patient Dynasty: a lacquered wall under a painted cornice
+const LACQ = '#231d33', VIOLET = '#6d50a4', SUN = '#f0b532', SUN_L = '#ffe9a6', LINEN = '#f5eeda';
+function tombPlate(w, h, id) {
+  const top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord', y = h - 14;
+  let s = `<path d="M5 2H${w - 5}L${w - 3} ${y}H3Z" fill="${LACQ}" stroke="${INK}" stroke-width="2.500" stroke-linejoin="round"/>`;
+  s += `<path d="M9 6H${w - 9}" stroke="${SUN}" stroke-width="1.600"/><path d="M8 9.500H${w - 8}" stroke="${VIOLET}" stroke-width="1.200"/>`;
+  // the cornice: a gold roll, and over it palm leaves that lean outwards
+  s += `<path d="M4 ${y + 1}H${w - 4}L${w} ${h - 1}H0Z" fill="${VIOLET}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`;
+  const n = Math.round((w - 8) / 11);
+  for (let i = 0; i < n; i++) if (i % 3 !== 2) {
+    const a = 5 + (i * (w - 10)) / n, b = 5 + ((i + 1) * (w - 10)) / n, out = (x) => (x - w / 2) * (1 + 4 / w * 2) + w / 2;
+    s += `<path d="M${a.toFixed(1)} ${y + 2}H${b.toFixed(1)}L${(out(b) - 1).toFixed(1)} ${h - 2.4}H${(out(a) + 1).toFixed(1)}Z" fill="${i % 3 ? SUN : LINEN}" stroke="${INK}" stroke-width="1"/>`;
+  }
+  s += `<path d="M1 ${y - 1.5}H${w - 1}" stroke="${INK}" stroke-width="6.500" stroke-linecap="round"/><path d="M1.500 ${y - 1.5}H${w - 1.5}" stroke="${SUN}" stroke-width="3.600" stroke-linecap="round"/><path d="M3 ${y - 2.5}H${w - 3}" stroke="${SUN_L}" stroke-width="1"/>`;
+  // the column at the end, with what is written on it: an eye, water, a loaf, the sun
+  const x = w - 25, m = x + 9.5;
+  s += `<path d="M${x} 5.500H${x + 19}V${y - 5}H${x}Z" fill="${SUN}" stroke="${INK}" stroke-width="2"/><path d="M${x + 3} 8.500H${x + 16}V${y - 8}H${x + 3}Z" fill="${VIOLET}" stroke="${INK}" stroke-width="1.300"/>`;
+  const g = (d, k, fill = LINEN) => `<path transform="translate(${m} ${k})" d="${d}" fill="${fill}" stroke="${INK}" stroke-width=".8" stroke-linejoin="round"/>`, k0 = 14, gap = (y - 26) / 3;
+  s += g('M-5 0Q0-5 5 0Q0 3.500-5 0Z', k0) + `<circle cx="${m}" cy="${k0 - 0.4}" r="1.500" fill="${INK}"/><path d="M${m - 1} ${k0 + 2}l-2.400 3.500" stroke="${LINEN}" stroke-width="1.300"/>`;
+  s += `<path d="M${m - 5} ${k0 + gap + 1}l2.500-2.500 2.500 2.500 2.500-2.500 2.500 2.500" fill="none" stroke="${LINEN}" stroke-width="1.600"/>`;
+  s += g('M-4.500 2A4.500 4.500 0 0 1 4.500 2Z', k0 + gap * 2, SUN_L) + `<circle cx="${m}" cy="${k0 + gap * 3}" r="3.400" fill="${SUN}" stroke="${INK}" stroke-width=".9"/>`;
+  return flipped(s, w, h, left, !top);
+}
+
+const PLATES = { tomb: tombPlate, ork: orkPlate, human: castlePlate, undead: gravePlate, dwarf: forgePlate, lily: pennonPlate };
 
 /** The enemy armies with a style of their own. (The human one is the castle garrison's, in the player's blue.) */
-const FOE_SKINS = new Set(['ork', 'undead', 'dwarf', 'lily']);
+const FOE_SKINS = new Set(['ork', 'undead', 'dwarf', 'lily', 'tomb']);
 /** What the enemy warlord's panel wears: his army's style or, until it has one, the player's `race`. */
 export const foeSkin = (faction, race) => (FOE_SKINS.has(faction) ? faction : race);
 
@@ -199,18 +223,20 @@ const EMBLEMS = {
   undead: 'M12 2c5 0 8 3.2 8 7.8 0 2.7-1.2 4.5-3 5.700V20h-2.200v-2.500h-1.500V20h-2.600v-2.500H9.200V20H7v-4.500c-1.8-1.2-3-3-3-5.700C4 5.2 7 2 12 2zM8.7 8.500a2 2 0 100 4 2 2 0 000-4zm6.6 0a2 2 0 100 4 2 2 0 000-4z',
   lily: 'M12 1.500c2.6 3 3 5.6 1.5 9.5 1-2.9 3-4.5 5-4.5 2.3 0 3.5 1.7 3.5 3.6 0 2.2-1.6 3.7-3.7 3.7 0-1.3-.6-1.9-1.3-1.9-1 0-1.9 1-2.3 2.600H17v2.200h-3.300c.2 2.4-.5 4.3-1.7 5.8-1.2-1.5-1.9-3.4-1.7-5.800H7v-2.200h2.300C8.9 12.9 8 11.9 7 11.900c-.7 0-1.3.6-1.3 1.900C3.6 13.8 2 12.3 2 10.1 2 8.2 3.2 6.5 5.5 6.500c2 0 4 1.6 5 4.500C9 7.1 9.4 4.5 12 1.500z',
   dwarf: 'M4 3h13l3 3v4l-3 1h-3.500v11h-3V11H4V3zm2.5 2.500v3h2v-3h-2z',
+  tomb: 'M12 4.500c4.6 0 8 2.6 10 5.700-2 3-5.2 5.2-9 5.500l3.200 5.300h-2.800l-3-5.300H9.800l-2.300 3.800c-.9 1.4-2.9 1.6-4 .4l1.600-1.500c.3.3.7.2.9-.1l1.700-2.900C5.200 14.400 3.300 12.600 2 10.200 4 7.1 7.4 4.5 12 4.500zm0 2.400a3.300 3.300 0 100 6.600 3.300 3.300 0 000-6.600zM3 3.500C5.500 1.800 8.500 1 12 1s6.500.8 9 2.500l-1.200 1.700C17.700 3.900 15 3.200 12 3.200s-5.700.7-7.800 2z',
   castle: 'M3 22V9H1.500V2H6v3h3.500V2h5v3H18V2h4.500v7H21v13h-6.500v-6a2.5 2.5 0 00-5 0v6H3z',
   random: 'M12 2a10 10 0 100 20 10 10 0 000-20zm-1.3 13.500h2.600V18h-2.600v-2.500zM12 6c2.5 0 4.2 1.4 4.2 3.5 0 1.5-.8 2.4-1.8 3.1-.8.6-1.1 1-1.1 1.800h-2.600c0-1.8.7-2.7 1.8-3.5.7-.5 1-.8 1-1.4 0-.7-.6-1.2-1.5-1.2-1 0-1.6.6-1.7 1.600H7.800C7.9 7.5 9.5 6 12 6z',
 };
 export const emblemSvg = (army, cls = 'emblem') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${EMBLEMS[army] || EMBLEMS.human}"/></svg>`;
 
-export const ARMY_NAMES = { human: 'Human Host', ork: 'Ork Horde', undead: 'Undead Host', lily: 'Lily Kingdom', dwarf: 'Grudge Hold' };
+export const ARMY_NAMES = { human: 'Human Host', ork: 'Ork Horde', undead: 'Undead Host', lily: 'Lily Kingdom', dwarf: 'Grudge Hold', tomb: 'Patient Dynasty' };
 
-/** Whose face stands for each warlord: one of the soldiers he brings (warlords have no art of their own, but the dwarf king). */
+/** Whose face stands for each warlord: one of the soldiers he brings (warlords have no art of their own, but the dwarf king and the Dynasty's three). */
 export const WARLORD_FACE = {
   ironmaw: 'invader_knight', vesper: 'invader_archer',
   gorgrak: 'ork_black', skabnatch: 'ork_night_goblin', grubnak: 'ork_cave_goblin', ulka: 'ork_wolf_rider',
   vaelith: 'undead_wraith', tallow: 'undead_widow',
   valmont: 'lily_tourney', ysolde: 'lily_maiden', perrin: 'lily_pegasus',
   hargrim: 'dwarf_king', brunna: 'dwarf_gunner', skarn: 'dwarf_berserker',
+  tiaret: 'tomb_queen', nebamun: 'tomb_keeper', senu: 'tomb_architect',
 };

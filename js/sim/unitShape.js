@@ -53,6 +53,7 @@ const INVADERS = unitShape([
   'rampartRaidUntil', '_keepStairId',
   'air', 'landT', '_flyAt', '_landed', 'land', 'ward', 'blessT',
   'kegSet', '_fleeFrom', 'grudges', '_blows', '_atGun', 'body', '_offX', '_offY',
+  'woken', 'dig', '_noDig', 'gripT', 'crew', '_drive', '_driveAt', 'block', '_fetch', '_back', 'lane', '_side', '_tends', '_tendAt', '_tendBy', 'soul', '_bears', '_lookAt',
 ]);
 
 // ('garrison' first: the garrison's units are made with it, the others get it here)
@@ -63,7 +64,7 @@ const DEFENDERS = unitShape([
   '_faceAt', 'repairRoute', 'repairWalk', '_hitBy', '_hitT', '_hitFrom', 'activeRepairId',
   'poisonT', 'poisonAcc', 'poisonDps', 'rage', 'frenzyT', 'frenzyRate', 'chantT',
   'lifeT', 'risen', 'whole', 'boneT', 'risingT', 'ward', 'blessT', '_runDist', '_stillT', '_px', '_py', '_blows',
-  'repairSegId', 'repairNavVer', 'chillT', 'chillMul', '_repairKeepId',
+  'repairSegId', 'repairNavVer', 'chillT', 'chillMul', '_repairKeepId', '_drive', '_driveAt', '_ramp',
 ]);
 
 export const shapeInvader = INVADERS.shape;

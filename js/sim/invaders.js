@@ -39,6 +39,9 @@ import {
   giantRampartTarget, orkMeleeRange,
 } from './orks.js';
 import { updateBonePile } from './undead.js';
+import { driveThrough, startDig, stepDig, tendFallen } from './tomb.js';
+import { rampHasRoom, takeLane, workOnRamp } from './ramp.js';
+import { TOMB_UNIT_TYPES } from '../tombMeta.js';
 import { mourn } from './funeral.js';
 import { flowToward } from './flow.js';
 import { ringHasRoom, ringRadius, takeRoom, leaveRoom } from './slots.js';
@@ -56,18 +59,18 @@ import { shapeInvader } from './unitShape.js';
 
 function isHorde(inv) {
   const f = inv && inv.cfg && inv.cfg.faction;
-  return f === 'ork' || f === 'undead' || f === 'lily' || f === 'dwarf';
+  return f === 'ork' || f === 'undead' || f === 'lily' || f === 'dwarf' || f === 'tomb';
 }
 
 export function hitPhaseOf(type) {
-  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type] || UNDEAD_UNIT_TYPES[type] || LILY_UNIT_TYPES[type] || DWARF_UNIT_TYPES[type];
+  const m = UNIT_TYPES[type] || ORK_UNIT_TYPES[type] || UNDEAD_UNIT_TYPES[type] || LILY_UNIT_TYPES[type] || DWARF_UNIT_TYPES[type] || TOMB_UNIT_TYPES[type];
   return m ? m.hitPhase : 0.5;
 }
 
 /** Lands a melee blow from an invader on a unit target (mob courage, cleave, stomp). */
 function invaderStrikeUnit(g, inv, target) {
   const heavy = inv.type === 'invader_knight' || inv.type === 'ork_black' || inv.type === 'ork_troll' || inv.type === 'ork_giant' || inv.type === 'ork_boyz'
-    || inv.type === 'undead_rider' || inv.type === 'undead_hulk' || ((inv.cfg.faction === 'lily' || inv.cfg.faction === 'dwarf') && inv.dmg >= 15);
+    || inv.type === 'undead_rider' || inv.type === 'undead_hulk' || ((inv.cfg.faction === 'lily' || inv.cfg.faction === 'dwarf' || inv.cfg.faction === 'tomb') && inv.dmg >= 15);
   let dmg = inv.dmg * (isOrk(inv) ? orkDamageMul(g, inv) : grudgeMul(g, inv));
   // wolf riders: the first bite after a run is a pounce
   if (inv.cfg.pounce) {
@@ -406,7 +409,7 @@ const isStriking = (u) => u.attacking && u.dbg === 'hack';
 const FREE_DBG = new Set(['hack-wait', 'stand-walk', 'gate-approach']);
 function climbableNow(g, s) {
   if (s.remove || s.state !== 'docked' || !worthClimbing(g, getSlot(g, s.slotId))) return false;
-  return s.kind === 'ladder' || (s.kind === 'tower' && s.phase >= 1 && s.squadLeft <= 0);
+  return s.kind === 'ladder' || s.kind === 'ramp' || (s.kind === 'tower' && s.phase >= 1 && s.squadLeft <= 0);
 }
 /**
  * Attackers each engine has taken on, and how many free wall attackers stand within reach of
@@ -494,17 +497,19 @@ export function startClimb(g, inv, ladder) {
   inv.ladderId = ladder.id;
   inv.insideTower = ladder.kind === 'tower';
   inv.attacking = false;
+  if (ladder.earth) takeLane(g, ladder, inv);
   ladder.climberIds.push(inv.id);
 }
 
 /** Room for one more on this engine: on a ladder they step on one at a time, the rest wait clear of it. */
 export function roomOn(g, s) {
+  if (s.earth) return rampHasRoom(g, s);
   return s.climberIds.length < lifts(s) && (s.kind !== 'ladder' || s.climberIds.every((id) => getInvader(g, id)?.climbT > 0));
 }
 
 /** Does (x, y) lie under a hooked ladder, between its foot and the wall? */
 export function onLadder(s, u) {
-  if (!s.foot) return false;
+  if (!s.foot || s.earth) return false;
   const d = dirVec(s.dir), dx = u.x - s.foot.x, dy = u.y - s.foot.y, up = dx * d.x + dy * d.y;
   return up > 3 && up < 62 && Math.abs(dx * d.y) + Math.abs(dy * d.x) < 14;
 }
@@ -1232,6 +1237,16 @@ function updateArcher(g, inv, dt) {
 }
 
 export function updateInvader(g, inv, dt) {
+  if (!(inv.gripT > 0) || inv.state === 'death') { takeTurn(g, inv, dt); return; }
+  // a Mummy has hold of him: he fights, but he goes nowhere
+  inv.gripT -= dt;
+  const v = inv.speed;
+  inv.speed = 0;
+  takeTurn(g, inv, dt);
+  if (inv.speed === 0) inv.speed = v;
+}
+
+function takeTurn(g, inv, dt) {
   inv.flash = Math.max(0, inv.flash - dt * 4);
   inv.hackWait = false;
   // second-rank waiting only lasts while the unit is still lining up on its target
@@ -1246,6 +1261,7 @@ export function updateInvader(g, inv, dt) {
   }
 
   if (stepFall(g, inv, dt)) return; // dropping from a broken ladder
+  if (inv.dig) { stepDig(g, inv, dt); return; } // under the wall
   if (inv.cfg.fly && updateFlight(g, inv, dt)) return; // on the wing
 
   if (inv.routing) {
@@ -1312,12 +1328,14 @@ export function updateInvader(g, inv, dt) {
   if (isHorde(inv) && updateOrkTraits(g, inv, dt)) return;
   if (inv.cfg.bless && updateLilyTraits(g, inv, dt)) return;
   if (inv.rite && mourn(g, inv, dt)) return;
-
+  if (inv.cfg.tends && tendFallen(g, inv, dt)) return;
+  if (inv.cfg.drive && driveThrough(g, inv, dt)) return;
+  if (inv.cfg.faction === 'tomb' && (g.ramp || inv.block) && workOnRamp(g, inv, dt)) return;
 
   if (inv.ladderId) {
     const ladder = getSiege(g, inv.ladderId);
     // (one still waiting for its turn leaves a ladder that has come to lead nowhere)
-    if (ladder && !ladder.remove && ladder.state !== 'destroyed' && !(inv.waitClimb && !worthClimbing(g, getSlot(g, ladder.slotId)))) {
+    if (ladder && !ladder.remove && ladder.state !== 'destroyed' && !(inv.waitClimb && (!worthClimbing(g, getSlot(g, ladder.slotId)) || ladder.state === 'earth'))) {
       if (inv.waitClimb) {
         const gp = boardPt(g, ladder), room = roomOn(g, ladder);
         // (the first of those near enough to step onto it: one shut out further back holds nobody up)
@@ -1819,6 +1837,7 @@ function hackWall(g, inv, seg, dt, allowReroute) {
   // bowmen don't queue for an axe slot at a wooden gate: they shoot it from range
   if (seg.wooden && !inv.cfg.chip && shootWoodenGate(g, inv, dt)) return;
   const faceDistNow = wallFaceDist(g, seg, inv.x, inv.y);
+  if (inv.cfg.digs && faceDistNow < 40 && startDig(g, inv, seg)) return;
   // At the wall, or the crowd there, it closes up to whatever is free of the front (wayToWall).
   // It strikes from the foot of the wall, or from where others hold it up if its weapon
   // reaches; held up out of reach, it waits its turn there, pressing

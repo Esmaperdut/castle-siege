@@ -36,30 +36,30 @@ const ORDER = ['own', 'heavy', 'voices', 'falls', 'hits', 'coins', 'shots', 'mag
 // name of the event -> what to play. s: sound (or a function of the event's arguments),
 // k: kind (none = an alarm, always played), db: level, bed: what an unheard one adds to the roar,
 // gap: least seconds between two, duck: dip of the battle [dB, seconds], far: dB lost far away
-const FALL = { ork: 'fallOrk', undead: 'fallBones', dwarf: 'fallDwarf' };
-const FALL_AS = { lily_maiden: 'fallMaiden', lily_tourney: 'fallHorse', lily_pegasus: 'fallHorse', dwarf_copter: 'copterCrash' };
+const FALL = { ork: 'fallOrk', undead: 'fallBones', dwarf: 'fallDwarf', tomb: 'fallTomb' };
+const FALL_AS = { lily_maiden: 'fallMaiden', lily_tourney: 'fallHorse', lily_pegasus: 'fallHorse', dwarf_copter: 'copterCrash', tomb_chariot: 'fallHorse', tomb_soulbird: 'fallSoul', tomb_beetle: 'fallShell' };
 // the great ones are heard whatever else is going on
-const GREAT = { lily_griffin: 'fallGriffin', dwarf_ancestor: 'fallStone', dwarf_king: 'fallKing', undead_lord: 'fallLord' };
+const GREAT = { lily_griffin: 'fallGriffin', dwarf_ancestor: 'fallStone', dwarf_king: 'fallKing', undead_lord: 'fallLord', tomb_colossus: 'fallStone', tomb_queen: 'fallQueen' };
 const fall = (fac, type = '') => FALL_AS[type] || (/goblin/.test(type) ? 'fallGob' : /troll/.test(type) ? 'fallTroll' : /giant/.test(type) ? null : // (his own fall is an alarm)
    FALL[fac] || 'fallMan');
 // one of yours: always with the ring of his shield; big ones, small ones and beasts in their own way
-const loss = (type = '') => (/goblin/.test(type) ? 'fallOursGob' : /troll|giant|hulk/.test(type) ? 'fallOursBig' : /ancestor/.test(type) ? 'fallOursStone' : /tourney/.test(type) ? 'fallOursHorse' : /maiden/.test(type) ? 'fallOursMaiden' : 'fallOurs');
+const loss = (type = '') => (/goblin/.test(type) ? 'fallOursGob' : /troll|giant|hulk/.test(type) ? 'fallOursBig' : /ancestor|colossus/.test(type) ? 'fallOursStone' : /tourney|chariot/.test(type) ? 'fallOursHorse' : /maiden/.test(type) ? 'fallOursMaiden' : 'fallOurs');
 // each warlord's throat: how far the voice (an ork's, or a man's) is lowered or raised
-const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86 };
-const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn']);
-const SPEAKS = { ysolde: 'barkMere', brunna: 'barkSteam', tallow: 'barkLullaby' }; // no voice of their own: a harp and a choir, a steam whistle
+const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86, senu: 1.08 };
+const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn', 'senu']);
+const SPEAKS = { ysolde: 'barkMere', brunna: 'barkSteam', tallow: 'barkLullaby', tiaret: 'barkReed', nebamun: 'barkSand' }; // no voice of their own: a harp and a choir, a steam whistle, a reed pipe, running sand
 const MOOD = { rage: 'Rage', glee: 'Glee' };
 const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : SPEAKS[who] ? SPEAKS[who] : !THROAT[who] ? null : MANLY.has(who) ? `barkMan${MOOD[mood] || 'Say'}` : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
 // each trade shouts as it answers when recruited
 const PITCH = { defender_shieldbearer: 0.92, defender_longbowman: 1.08, defender_crossbowman: 1.02, defender_halberdier: 0.86, defender_mason: 0.96 };
-const PITCH_LIKE = [[/goblin|ork_mason/, 1.5], [/ork_black/, 0.84], [/troll|giant|hulk/, 0.68], [/_dwarf_/, 0.78], [/peasant|lily_bowman/, 1.12]];
+const PITCH_LIKE = [[/goblin|ork_mason/, 1.5], [/ork_black/, 0.84], [/troll|giant|hulk/, 0.68], [/_dwarf_/, 0.78], [/_tomb_/, 0.7], [/peasant|lily_bowman/, 1.12]];
 const pitchOf = (type = '') => PITCH[type] || (PITCH_LIKE.find(([like]) => like.test(type)) || [])[1] || 1;
 // (the other garrisons': js/sound/garrisonSounds.js, recruit_ork_boyz and so on)
 const RECRUIT = {
   defender_shieldbearer: 'recruitShield', defender_longbowman: 'recruitBow', defender_crossbowman: 'recruitCrossbow',
   defender_halberdier: 'recruitHalberd', defender_mason: 'recruitMason',
 };
-const HOST = { ork: 'Ork', undead: 'Undead', lily: 'Lily', dwarf: 'Dwarf' };
+const HOST = { ork: 'Ork', undead: 'Undead', lily: 'Lily', dwarf: 'Dwarf', tomb: 'Tomb' };
 const call = (when) => (sides, faction) => when + (HOST[faction] || 'Human');
 export const CUES = {
   clang: { s: (heavy) => (heavy ? 'clangHeavy' : 'clang'), k: 'hits', bed: ['melee', 1] },
@@ -87,7 +87,7 @@ export const CUES = {
   // the Lily Kingdom's flyers: heard as they take wing, from where they will land; then as they land
   takeWing: { s: (type) => (type === 'lily_griffin' ? 'griffinCry' : 'takeWing'), k: 'heavy', gap: 0.35, far: 4 },
   landing: { s: (type) => (type === 'lily_griffin' ? 'griffinLand' : 'landWing'), k: 'heavy', gap: 0.2, far: 5 },
-  shotDown: { s: (type) => (type === 'dwarf_copter' ? 'engineBreak' : 'stomp'), k: 'heavy', db: -5, gap: 0.2, far: 5 },
+  shotDown: { s: (type) => (type === 'dwarf_copter' ? 'engineBreak' : type === 'tomb_soulbird' ? null : 'stomp'), k: 'heavy', db: -5, gap: 0.2, far: 5 },
   blessing: { s: () => 'blessing', k: 'magic', gap: 1.5 },
   crowdRuns: { s: () => 'crowdRuns', k: 'voices', gap: 7, far: 5 },
   // the Grudge Hold's powder
@@ -96,9 +96,17 @@ export const CUES = {
   bombBurst: { s: () => 'bombBurst', k: 'heavy', gap: 0.12, far: 6 },
   gunShot: { s: () => 'gunShot', k: 'shots', bed: ['melee', 0.4] },
   kegFuse: { s: () => 'kegFuse', k: 'heavy', gap: 0.5, far: 6 },
+  // the Patient Dynasty: who gets up again, what is carried, dug and built
+  embalm: { s: () => 'embalm', k: 'magic', gap: 0.5 },
+  soulHome: { s: () => 'soulHome', k: 'magic', gap: 0.5 },
+  soulTaken: { s: () => 'soulTaken', k: 'magic', gap: 0.6 },
+  digIn: { s: () => 'digIn', k: 'heavy', gap: 0.6, far: 5 },
+  digOut: { s: () => 'digOut', k: 'heavy', gap: 0.4, far: 4 },
+  chariot: { s: () => 'chariotHit', k: 'heavy', gap: 0.4, far: 4 },
+  blockLaid: { s: () => 'blockLaid', k: 'work', gap: 0.2, far: 4 },
   ladderHook: { s: () => 'ladderHook', k: 'heavy' },
   bridgeDrop: { s: () => 'bridgeDrop', k: 'heavy', far: 3 },
-  engineDown: { s: (kind) => (kind === 'ladder' ? 'ladderBreak' : kind === 'cannon' ? 'cannonBreak' : 'engineBreak'), k: 'heavy', far: 3 },
+  engineDown: { s: (kind) => (kind === 'ladder' ? 'ladderBreak' : kind === 'cannon' ? 'cannonBreak' : kind === 'hourglass' ? 'glassBreak' : 'engineBreak'), k: 'heavy', far: 3 },
   stoneCrumble: { s: () => 'crumble', k: 'heavy' },
   gateShut: { s: () => 'gateShut', k: 'heavy', gap: 0.5 },
   gateOpen: { s: () => 'gateOpen', k: 'heavy', gap: 0.5 },
@@ -120,6 +128,14 @@ export const CUES = {
   candleLit: { s: () => 'candleLit', gap: 0.5, far: 9, rate: (n, of) => Math.pow(2, SCALE[Math.min(SCALE.length - 1, Math.floor(n / of * SCALE.length))] / 12) },
   candleDark: { s: () => 'candleDark', gap: 0.5, far: 4 },
   midnight: { s: () => 'midnight', gap: 5, duck: [-9, 2.4], far: 0, onBeat: true },
+  // the Collector: he calls at a gate; what you said to him
+  rentCalled: { s: () => 'rentCalled', duck: [-6, 1.4], far: 2 },
+  rentPaid: { s: () => 'rentPaid', duck: [-4, 0.8], far: 0 },
+  rentRefused: { s: () => 'rentRefused', duck: [-5, 1], far: 0 },
+  // the Great Hourglass is set down (its turning is Nebamun's great moment); the ramp has reached the top
+  glassSet: { s: () => 'glassSet', gap: 3, duck: [-5, 1], far: 3 },
+  glassTurns: { s: () => 'glassTurns', gap: 3, far: 2 },
+  rampDone: { s: () => 'rampDone', gap: 3, far: 2 },
   giantFall: { s: () => 'giantFall', duck: [-6, 1.2], far: 2 },
   caveIn: { s: () => 'caveIn', duck: [-6, 1], far: 2, stops: 'rumble' },
   // a wall down; another one soon after it (event() below); a whole tower, always
@@ -156,7 +172,7 @@ export const CUES = {
 // if the recordings did not load
 const STANDIN = { fallGob: 'fallOrk', fallTroll: 'fallOrk', riseOurs: 'moan' };
 const standIn = (name) => STANDIN[name] || (name.startsWith('fallOurs') ? 'fallOurs' : name.startsWith('recruit_') ? 'recruitShield' : name);
-const BED_OF = { ork: 'roarork', undead: 'roardead' }; // whose roar is not that of men
+const BED_OF = { ork: 'roarork', undead: 'roardead', tomb: 'roardead' }; // whose roar is not that of men
 const CHEST = { dwarf: 0.84 }; // the roar of men, lowered to a dwarf's chest
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17]; // coins climb the music's own scale on quick kills: D F G A C
 const COMBO_S = 1.5;
@@ -211,10 +227,10 @@ export function readGame(g) {
   const copters = [];
   for (const u of g.invaders) {
     if (u.state === 'death' || u.remove || !u.entered) continue;
-    if (u.type === 'lily_tourney' && u.state === 'walk') riders.push([u.x, u.y]);
+    if ((u.type === 'lily_tourney' || u.type === 'tomb_chariot') && u.state === 'walk') riders.push([u.x, u.y]);
     else if (u.type === 'dwarf_copter' && u.air) copters.push([u.x, u.y]);
   }
-  for (const d of g.defenders) if (d.state === 'walk' && /_(tourney|rider)$/.test(d.type)) riders.push([d.x, d.y]);
+  for (const d of g.defenders) if (d.state === 'walk' && /_(tourney|rider|chariot)$/.test(d.type)) riders.push([d.x, d.y]);
   // Mother Tallow's funeral: where it is while it walks, how near midnight (after it: whether her lights still burn), how full the ring
   const f = g.funeral;
   const lit = f ? f.candles.reduce((n, c) => n + (c.lit != null), 0) : 0;

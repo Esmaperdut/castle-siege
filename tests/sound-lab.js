@@ -17,7 +17,7 @@ async function open() {
   if (!ears[which]) {
     const e = ears[which] = createEngine(live.ac);
     for (const m of sounds) e.load(m);
-    for (const side of ['ork', 'undead', 'dwarf', 'lily']) for (const m of await bank(which, side)) e.load(m);
+    for (const side of ['ork', 'undead', 'dwarf', 'lily', 'tomb']) for (const m of await bank(which, side)) e.load(m);
   }
   live.engine = ears[recorded] || ears[which];
   await live.ac.resume();
@@ -161,6 +161,59 @@ function battleCard(b) {
 // ---------------------------------------------------------------- sound by sound
 // [label, what it is for, event name, args]
 const GROUPS = [
+  ['The Patient Dynasty (new army)', [
+    ['Surge warning, Patient Dynasty', 'Little cymbals and a reed pipe', 'surgeWarn', [['N'], 'tomb']],
+    ['Surge, Patient Dynasty', 'A slow march under low horns', 'surgeLaunch', [['N'], 'tomb']],
+    ['Queen Tiaret comes herself', 'Silver trumpets', 'warlordPower', ['tiaret']],
+    ['The glass turns (Nebamun)', 'It creaks over, one great bell, and they all sit up', 'warlordPower', ['nebamun']],
+    ['The ramp is done (Senu)', 'The last block, and a thousand feet', 'warlordPower', ['senu']],
+    ['The Collector stops at the gate', 'A small gong and a polite trumpet', 'rentCalled', []],
+    ['The rent is paid', 'Coins into a chest', 'rentPaid', []],
+    ['Not paid', 'A pen across papyrus, and the lid shut', 'rentRefused', []],
+    ['The Hourglass is set down', 'The sand starts', 'glassSet', []],
+    ['The Hourglass breaks', '', 'engineDown', ['hourglass']],
+    ['An Embalmer wakes one', '', 'embalm', []],
+    ['A Soul Bird takes a soul', '', 'soulTaken', []],
+    ['... and brings it to one of the fallen', '', 'soulHome', []],
+    ['A Soul Bird is shot down', '', 'unitDeath', ['tomb', 'tomb_soulbird']],
+    ['A Grave Beetle digs in', '', 'digIn', []],
+    ['... and comes up in the yard', '', 'digOut', []],
+    ['A block is laid', '', 'blockLaid', []],
+    ['A Chariot drives through', '', 'chariot', []],
+    ['One of them falls', 'Dry linen and sand', 'unitDeath', ['tomb', 'tomb_mummy']],
+    ['A Grave Beetle falls', '', 'unitDeath', ['tomb', 'tomb_beetle']],
+    ['Queen Tiaret falls', '', 'unitDeath', ['tomb', 'tomb_queen']],
+    ['Tiaret speaks', 'A reed pipe speaks for her', 'bark', ['normal', 'tiaret']],
+    ['Nebamun speaks', 'Running sand, two bells and a mutter', 'bark', ['normal', 'nebamun']],
+    ['Senu speaks', '', 'bark', ['normal', 'senu']],
+    ['Senu rages', '', 'bark', ['rage', 'senu']],
+  ]],
+  ['Your garrison: the Patient Dynasty (new)', [
+    ['Patient Dynasty: Mummy', 'Recruited', 'recruit', ['defender_tomb_mummy'], 'tomb'],
+    ['Patient Dynasty: Lidbearer', 'Recruited', 'recruit', ['defender_tomb_lidbearer'], 'tomb'],
+    ['Patient Dynasty: Tomb Bowman', 'Recruited', 'recruit', ['defender_tomb_bowman'], 'tomb'],
+    ['Patient Dynasty: Embalmer', 'Recruited', 'recruit', ['defender_tomb_embalmer'], 'tomb'],
+    ['Patient Dynasty: Chariot', 'Recruited', 'recruit', ['defender_tomb_chariot'], 'tomb'],
+    ['Patient Dynasty: Colossus', 'Recruited', 'recruit', ['defender_tomb_colossus'], 'tomb'],
+    ['Patient Dynasty: Pyramid Mason', 'Recruited', 'recruit', ['defender_tomb_mason'], 'tomb'],
+    ['Patient Dynasty: The Unsealed King strikes', 'Bronze', 'commanderHit', [], 'tomb'],
+    ['Patient Dynasty: The Unsealed King is hit', '', 'commanderHurt', [], 'tomb'],
+    ['Patient Dynasty: The Unsealed King is down', '', 'commanderDown', [], 'tomb'],
+    ['Patient Dynasty: The Unsealed King is back', '', 'commanderBack', [], 'tomb'],
+    ['Patient Dynasty: A soldier of yours falls', 'With the ring of a falling shield, as always; and sand', 'defenderDeath', ['tomb_lidbearer'], 'tomb'],
+    ['Patient Dynasty: Your Chariot falls', '', 'defenderDeath', ['tomb_chariot'], 'tomb'],
+    ['Patient Dynasty: Your Colossus falls', '', 'defenderDeath', ['tomb_colossus'], 'tomb'],
+    ['Patient Dynasty: One comes back out of the tomb', 'A stone moved aside, and a small bell', 'riseOurs', [], 'tomb'],
+    ['Patient Dynasty: "Here!"', '', 'callHere', ['defender_tomb_lidbearer'], 'tomb'],
+    ['Patient Dynasty: "No!"', '', 'callNo', ['defender_tomb_lidbearer'], 'tomb'],
+    ['Patient Dynasty: "Whoa!"', '', 'callWhoa', ['defender_tomb_lidbearer'], 'tomb'],
+    ['Patient Dynasty: Glad', '', 'callGlad', ['defender_tomb_lidbearer'], 'tomb'],
+    ['Patient Dynasty: Final assault', '', 'finalAssault', [], 'tomb'],
+    ['Patient Dynasty: Breach closed', '', 'breachClosed', [], 'tomb'],
+    ['Patient Dynasty: The enemy routs', '', 'rout', [], 'tomb'],
+    ['Patient Dynasty: Victory', '', 'victory', [], 'tomb'],
+    ['Patient Dynasty: Defeat', '', 'defeat', [], 'tomb'],
+  ]],
   ['Your garrison: the Ork Horde (new)', [
     ['Ork Horde: Night Goblin', 'Recruited', 'recruit', ['defender_ork_night_goblin'], 'ork'],
     ['Ork Horde: Forest Goblin', 'Recruited', 'recruit', ['defender_ork_forest_goblin'], 'ork'],
@@ -455,6 +508,10 @@ const LOOPS = [
     ['Lily Kingdom: title theme', '', { mood: 'title', side: 'lily' }],
     ['Lily Kingdom: the walls hold', 'The warlord calls, your side answers', { mood: 'surge', army: 'undead', lord: 'vaelith', side: 'lily' }],
     ['Lily Kingdom: a surge is beaten off', 'Ten seconds of assault, then the song comes home', { held: true, army: 'human', lord: 'ironmaw', side: 'lily' }],
+    ['Patient Dynasty: before the storm', 'A reed flute and little cymbals', { mood: 'calm', place: 'plains', quiet: true, side: 'tomb' }],
+    ['Patient Dynasty: title theme', '', { mood: 'title', side: 'tomb' }],
+    ['Patient Dynasty: the walls hold', 'The warlord calls, your side answers', { mood: 'surge', army: 'undead', lord: 'vaelith', side: 'tomb' }],
+    ['Patient Dynasty: a surge is beaten off', 'Ten seconds of assault, then the song comes home', { held: true, army: 'human', lord: 'ironmaw', side: 'tomb' }],
     ['Orks against orks', 'The hardest case to tell apart: the warlord calls first, yours answers', { mood: 'surge', army: 'ork', lord: 'gorgrak', side: 'ork' }],
   ]],
   ["New: your side's song (the title melody, played by each castle in its own way)", [
@@ -493,6 +550,9 @@ const LOOPS = [
     ['Assault: Hargrim', 'New army: a slow march, with an anvil', { mood: 'surge', army: 'dwarf', lord: 'hargrim' }],
     ['Assault: Brunna', 'New army', { mood: 'surge', army: 'dwarf', lord: 'brunna' }],
     ['Assault: Skarn', 'New army', { mood: 'surge', army: 'dwarf', lord: 'skarn' }],
+    ['Assault: Tiaret', 'New army: a slow step and little cymbals', { mood: 'surge', army: 'tomb', lord: 'tiaret' }],
+    ['Assault: Nebamun', 'New army: a slow step and little cymbals', { mood: 'surge', army: 'tomb', lord: 'nebamun' }],
+    ['Assault: Senu', 'New army: a slow step and little cymbals', { mood: 'surge', army: 'tomb', lord: 'senu' }],
     ['The Keep is falling', 'While the Keep is hit under 35%; new: your song, slow, on the horn', { mood: 'last', army: 'human' }],
   ]],
   ['Mother Tallow\'s march (new: it gains weight with every stroke of her bell)', [

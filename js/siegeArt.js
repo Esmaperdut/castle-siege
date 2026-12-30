@@ -55,6 +55,14 @@ export function drawProjectile(ctx, kind, x, y, vx, vy, z = 0, opts = {}) {
       ctx.restore();
       return;
     }
+    if (kind === 'tombarrow') { // long and slow, with a gold head and a violet trail
+      ctx.lineCap = 'round';
+      for (const [x0, w, c] of [[-20, 3.4, 'rgba(185, 163, 230, 0.42)'], [-9, 3, '#17110a'], [-9, 1.6, '#e9d8a6']]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(8, 0); ctx.stroke(); }
+      ctx.fillStyle = '#f0b532'; ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(6.5, -3); ctx.lineTo(6.5, 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      return;
+    }
     const isBolt = kind === 'bolt';
     const len = isBolt ? 10 : 14;
     ctx.strokeStyle = isBolt ? '#444b52' : '#6c4928';

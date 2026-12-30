@@ -24,6 +24,8 @@ const JUDGED = {
   lily_maiden: 15.3, lily_tourney: 33, lily_pegasus: 37.8, lily_griffin: 47, dwarf_copter: 26,
   dwarf_warrior: 22.8, dwarf_gunner: 14.8, dwarf_hammer: 17.5, dwarf_berserker: 16.5, // (the warrior: his shield)
   dwarf_miner: 23.3, dwarf_crew: 14.8, dwarf_ancestor: 33.8, dwarf_king: 33.5, // (the miner: his keg)
+  tomb_lidbearer: 21.5, tomb_mummy: 12.5, tomb_bowman: 13, tomb_beetle: 35.5, tomb_embalmer: 14.5,
+  tomb_chariot: 23.8, tomb_soulbird: 0.5, tomb_colossus: 34.5, tomb_queen: 19.5, tomb_mason: 10.5, // (the bird flies: nothing at its feet)
   invader_raider: 19.5, invader_archer: 12.5, invader_knight: 22.8, defender_shieldbearer: 21.3,
   defender_halberdier: 22, defender_longbowman: 14, defender_crossbowman: 14,
   defender_mason: 20.5, defender_commander: 23.8, // (the mason: his pack and hammer, not his body)
