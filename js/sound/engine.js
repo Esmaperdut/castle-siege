@@ -115,6 +115,8 @@ export const CUES = {
   keepHit: { s: () => 'keepHit', k: 'heavy', gap: 0.8, far: 2 },
   // the player's own hand
   commanderHit: { s: () => 'clangHero', k: 'own', far: 0 },
+  commanderCleave: { s: () => 'cleaveHero', k: 'own', far: 0 }, // the Warboss's blow went through a second one: under the blow itself
+  marshalWard: { s: () => 'marshalWard', k: 'own', gap: 12, far: 0 }, // the Lady Marshal's ring: now and then, barely
   commanderHurt: { s: () => 'commanderHurt', k: 'own', gap: 0.45, far: 0 },
   recruit: { s: (type = '') => RECRUIT[type] || type.replace('defender', 'recruit'), k: 'own', far: 2 },
   error: { s: () => 'no', k: 'own', gap: 0.35, far: 0 },
@@ -657,7 +659,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
 
   function fire(e, cue) {
     const t = now();
-    if (cue.gap && t - (lastAt[e.name] ?? -9) < cue.gap * (cue.k === 'voices' ? 1 + tired : 1)) return false;
+    if (cue.gap && t - (lastAt[e.name] ?? -99) < cue.gap * (cue.k === 'voices' ? 1 + tired : 1)) return false;
     const late = cue.late ? cue.late(...(e.args || [])) : 0;
     if (late) e = { ...e, delay: late };
     else if (cue.underCall && t - Math.max(lastAt.surgeLaunch ?? -9, lastAt.midnight ?? -9) < 1.5) return false; // the surge call already roars or tolls

@@ -87,6 +87,7 @@ export function commanderStrike(g, c, target) {
       applyDamage(g, { ref: inv, kind: 'unit' }, dmg * 0.75, 'defender_commander');
       inv._hitBy = c.id; inv._hitT = g.time;
     });
+    if (extra < gar.cleave - 1) sfxAt(g, target, 'commanderCleave');
   }
 }
 
@@ -178,6 +179,7 @@ export function updateBuffs(g, dt) {
     }
   }
   if (wardedAny) {
+    sfxAt(g, c, 'marshalWard');
     emitRing(g.fx, c.x, c.y - 6, { r0: 10, r1: g.auraRadius, life: 0.65, color: 'rgba(255, 226, 132, 0.65)', width: 2 });
   }
 }
