@@ -5,6 +5,7 @@ import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf } from
 import { isReachableGroundInvader, floorOf } from './movement.js';
 import { tickHold } from './holdGap.js';
 import { UNIT_TYPES } from '../unitArt.js';
+import { tickMercy } from './courtGuard.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, garrisonOf } from '../config.js';
 import { dist, dist2 } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -163,6 +164,8 @@ export function updateBuffs(g, dt) {
       doWard = true;
     }
   }
+
+  tickMercy(g);
 
   let wardedAny = false;
   for (const d of g.defenders) {

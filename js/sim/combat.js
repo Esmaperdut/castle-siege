@@ -220,8 +220,9 @@ export function projectileImpact(g, p) {
   }
   if (isAliveTarget(t)) {
     if (p.poison && p.targetKind !== 'siege') {
+      t.poisonDps = t.poisonT > 0 ? Math.max(t.poisonDps, p.poison.dps) : p.poison.dps;
       t.poisonT = Math.max(t.poisonT || 0, p.poison.dur);
-      t.poisonDps = p.poison.dps;
+      t.poisonBy = p.ownerType;
     }
     if (p.chill && p.targetKind !== 'siege') {
       t.chillT = Math.max(t.chillT || 0, p.chill.dur);
@@ -367,7 +368,7 @@ export function finishInvaderDeath(g, inv, sourceType = null, auraBonus = false)
     const auraKill = sourceType === 'defender_commander' || !!auraBonus;
     const bounty = auraKill ? Math.ceil(baseBounty * (1 + BUFF_GOLD_BONUS)) : baseBounty;
     addGold(g, bounty);
-    creditGold(g, sourceType, baseBounty);
+    creditGold(g, (sourceType === 'poison' && inv.poisonBy) || sourceType, baseBounty);
     g.stats.slain++;
     if (g.stats.slainByType && g.stats.slainByType[inv.type] !== undefined) {
       g.stats.slainByType[inv.type]++;

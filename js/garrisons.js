@@ -196,7 +196,49 @@ const TOMB = {
   },
 };
 
-const HOSTS = { ork: ORK_DEFENDERS, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB };
+// (quick, and they hit hard, and they have about three quarters of anybody else's health; what finishes the wounded: js/sim/courtGuard.js)
+const COURT = {
+  defender_drowned_blade: {
+    name: 'Spite Blade', short: 'Blade', role: 'Hold the line', cost: 35, like: SHIELD, weight: 1.1,
+    hp: 165, dmg: 22, range: 28, atkDur: 0.9, ranged: false, cleave: 1, marchSpeed: 92, chaseSpeed: 90,
+    blurb: 'Your line: quick, hits harder than any other line soldier, and one good blow drops him.',
+  },
+  defender_drowned_spiner: {
+    name: 'Barb Bow', short: 'Barb', role: 'Poisoned barbs', cost: 50, like: BOW, weight: 1,
+    hp: 95, dmg: 14, range: 195, atkDur: 1.25, ranged: true, proj: 'arrow', arrowArc: 0.1, marchSpeed: 92,
+    rangeDecay: { fullFrac: 0.25, minMul: 0.82 }, poison: { dps: 6, dur: 4 },
+    blurb: 'Each barb poisons: 6 damage a second for 4 seconds, and armour does not help. Leaves a crowd wounded for the Queen to finish.',
+  },
+  defender_drowned_dancer: {
+    name: 'Knife Dancer', short: 'Dancer', role: 'Cuts four at once', cost: 65, weight: 1.4,
+    hp: 130, dmg: 18, range: 28, atkDur: 1, ranged: false, cleave: 4, marchSpeed: 100, chaseSpeed: 104,
+    blurb: 'Her spin cuts up to four enemies with each turn. No armour at all: arrows stop her.',
+  },
+  defender_drowned_headsman: {
+    name: 'Headsman', short: 'Headsman', role: 'Finishes the wounded', cost: 80, like: HALBERD, weight: 1.8,
+    hp: 210, dmg: 44, range: 36, atkDur: 1.7, ranged: false, cleave: 1, antiSiege: 1.8, behead: 1 / 3, marchSpeed: 84,
+    blurb: 'Whoever his blow leaves with less than a third of his health, he finishes there and then (not the great ones). For the walls the Queen is not on. 1.8x to ladders, towers and rams.',
+  },
+  defender_drowned_drake: {
+    name: 'Drake Rider', short: 'Drake', role: 'Runs up walls from the yard', cost: 130, like: HALBERD, weight: 2.3, yard: true,
+    hp: 300, dmg: 36, range: 44, atkDur: 1.15, ranged: false, cleave: 2, antiSiege: 1.4, marchSpeed: 104, chaseSpeed: 110, climbs: true,
+    blurb: 'Stands in the yard. When more enemies hold a wall than are in the yard, and your Commander is not on it, he runs straight up to it. Comes back when it is clear.',
+  },
+  defender_drowned_wyrm: {
+    name: 'Court Dragon', short: 'Dragon', role: 'Poisons the foot of your wall', cost: 280, like: HALBERD, weight: 4, yard: true,
+    hp: 700, dmg: 52, range: 50, atkDur: 1.8, ranged: false, cleave: 2, antiSiege: 1.5, marchSpeed: 56, chaseSpeed: 54,
+    fly: { sweep: { every: 21, speed: 150, high: 48, reach: 95, least: 3, dps: 10, dur: 6 } }, // (21: half a minute of the player's)
+    blurb: 'Every 30 seconds, while your Commander is on a wall, it flies along that wall and poisons everybody at its foot. It never leaves the castle, and bowmen can reach it in the air. Guards the yard in between.',
+  },
+  defender_drowned_wright: {
+    name: 'Thorn Wright', short: 'Wright', role: 'What he mends, bites', cost: 140, like: MASON, weight: 0.5,
+    hp: 160, dmg: 9, range: 26, atkDur: 1.2, ranged: false, cleave: 1, thorns: 6,
+    marchSpeed: 92, repair: true, repairRange: 130, repairAmount: 12, rebuildStep: 36, keepRepairAmount: 8,
+    blurb: 'A gap he closes has iron thorns in it: whoever strikes it takes 6 with every blow, until it is stone again. An ordinary mender otherwise.',
+  },
+};
+
+const HOSTS = { ork: ORK_DEFENDERS, undead: UNDEAD, dwarf: DWARF, lily: LILY, tomb: TOMB, drowned: COURT };
 /** The recruits of each army, in the order of the number keys. */
 export const HOST_ORDER = {};
 /** Every one of them, by id. */
@@ -206,6 +248,7 @@ for (const [race, list] of Object.entries(HOSTS)) {
   HOST_ORDER[race] = Object.keys(list);
   HOST_ORDER[race].forEach((id, i) => { HOST_DEFENDERS[id] = Object.assign(list[id], { id, hotkey: String(i + 1) }); ART[id] = id.slice(9); });
 }
+ART.defender_drowned_aloft = 'drowned_aloft'; // (how the Court Dragon is drawn in the air)
 /** The attacker he is drawn, sized and heard as ('defender_ork_boyz' -> 'ork_boyz'); others as they are. */
 export const artOf = (type) => ART[type] || type;
 /** Is it a soldier of one of these armies, in the player's service? */
@@ -217,5 +260,6 @@ export const STAND_IN = {
   undead: { [SHIELD]: 'defender_undead_swordsman', [BOW]: 'defender_undead_archer', [XBOW]: 'defender_undead_archer', [HALBERD]: 'defender_undead_wraith', [MASON]: 'defender_undead_gravedigger' },
   dwarf: { [SHIELD]: 'defender_dwarf_warrior', [BOW]: 'defender_dwarf_gunner', [XBOW]: 'defender_dwarf_gunner', [HALBERD]: 'defender_dwarf_miner', [MASON]: 'defender_dwarf_mason' },
   lily: { [SHIELD]: 'defender_lily_footman', [BOW]: 'defender_lily_bowman', [XBOW]: 'defender_lily_bowman', [HALBERD]: 'defender_lily_knight', [MASON]: 'defender_lily_mason' },
+  drowned: { [SHIELD]: 'defender_drowned_blade', [BOW]: 'defender_drowned_spiner', [XBOW]: 'defender_drowned_spiner', [HALBERD]: 'defender_drowned_headsman', [MASON]: 'defender_drowned_wright' },
   tomb: { [SHIELD]: 'defender_tomb_lidbearer', [BOW]: 'defender_tomb_bowman', [XBOW]: 'defender_tomb_bowman', [HALBERD]: 'defender_tomb_mummy', [MASON]: 'defender_tomb_mason' },
 };

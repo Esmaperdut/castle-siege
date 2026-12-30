@@ -5,6 +5,7 @@
 //   Charnel Hulk     bursts into zombies when he falls
 //   Late King        whoever falls to his own blade, whatever he was, gets up as a spearman of his
 //   Reaper           his scythe gives him life;  Hammer Guard: every third blow throws its man back
+//   The Black Court's: js/sim/courtGuard.js
 //   Riders           the first blow after a gallop;  Maiden: a ward for those round her
 import { clamp, dist } from '../utils.js';
 import { bodyRadius, garrisonOf } from '../config.js';
@@ -16,6 +17,7 @@ import { beginAttack, endAttack, tickAttack } from './combat.js';
 import { knockBack } from './knock.js';
 import { blessUnit } from './lily.js';
 import { grip, takeBody } from './tomb.js';
+import { behead } from './courtGuard.js';
 
 const RISING = 0.7;   // s a pile takes to stand up
 const GALLOP = 0.4;   // s he may stand before his run is forgotten
@@ -52,6 +54,7 @@ export function afterBlow(g, d, victims, dealt, raise) {
     const u = victims[0].kind === 'unit' && victims[0].ref;
     if (u && d._blows % cfg.shove.every === 0 && u.state !== 'death' && !u.climbing && !u.descending && u.layer === d.layer && bodyRadius(u) <= THROWN) knockBack(g, d, u, cfg.shove.push);
   }
+  if (cfg.behead) for (const v of victims) if (v.kind === 'unit') behead(g, d, v.ref);
   if (cfg.grip) for (const v of victims) if (v.kind === 'unit') grip(g, v.ref, cfg.grip);
   if (cfg.infect && !(d.lifeT > 0)) for (const v of victims) {
     const u = v.ref, c = v.kind === 'unit' && u.cfg;

@@ -262,17 +262,18 @@ function nightPlate(w, h, id) {
 // ---------------------------------------------------------------- the Black Court (dark elves): a dragon's wing, folded out
 const NIGHTSKIN = '#251f2d', NIGHTSKIN_L = '#3a3147', PURPLE = '#8440a8', TOOTH = '#ece4dc';
 function wingPlate(w, h, id) {
+  const own = id !== 'foe', SKIN = own ? '#1c2438' : NIGHTSKIN, SKIN_L = own ? '#2f3c5c' : NIGHTSKIN_L, EDGE = own ? '#33558c' : PURPLE; // (the player's: the castle's blue)
   const uid = `wing-${id}`, top = id === 'foe' || id === 'keep', left = id === 'keep' || id === 'lord';
   // the skin hangs in bows between the fingers
   const n = Math.round(w / 52), dw = (w - 22) / n, tips = [];
   let low = '';
   for (let i = 0; i < n; i++) { const x = w - 18 - i * dw, q = x - dw; low += `Q${(x - dw / 2).toFixed(1)} ${h - 9} ${q.toFixed(1)} ${h - (i === n - 1 ? 3 : 1)}`; tips.push([q, h - (i === n - 1 ? 3 : 1)]); }
   const edge = `M3 4H${w - 10}L${w - 2} 16L${w - 18} ${h - 1}${low}Z`;
-  let s = `<defs><clipPath id="${uid}"><path d="${edge}"/></clipPath></defs><path d="${edge}" fill="${NIGHTSKIN}"/><g clip-path="url(#${uid})">`;
+  let s = `<defs><clipPath id="${uid}"><path d="${edge}"/></clipPath></defs><path d="${edge}" fill="${SKIN}"/><g clip-path="url(#${uid})">`;
   // scales, more of them towards the shoulder
-  for (let j = 0; j < 5; j++) for (let i = 0; i < 7 - j; i++) s += `<path d="M${w - 12 - i * 13 - (j % 2) * 6.5} ${8 + j * 9}a6.500 6.500 0 0 1-13 0" fill="none" stroke="${NIGHTSKIN_L}" stroke-width="2"/>`;
-  for (const [x, y] of tips) s += line(`M${w - 12} 9Q${(x + w) / 2 - 6} 12 ${x} ${y}`, NIGHTSKIN_L, 3); // the fingers, seen through it
-  s += `<path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${INK}" stroke-width="10"/><path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${PURPLE}" stroke-width="6.500"/></g>`;
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 7 - j; i++) s += `<path d="M${w - 12 - i * 13 - (j % 2) * 6.5} ${8 + j * 9}a6.500 6.500 0 0 1-13 0" fill="none" stroke="${SKIN_L}" stroke-width="2"/>`;
+  for (const [x, y] of tips) s += line(`M${w - 12} 9Q${(x + w) / 2 - 6} 12 ${x} ${y}`, SKIN_L, 3); // the fingers, seen through it
+  s += `<path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${INK}" stroke-width="10"/><path d="M${w - 18} ${h - 1}${low}" fill="none" stroke="${EDGE}" stroke-width="6.500"/></g>`;
   s += `<path d="${edge}" fill="none" stroke="${INK}" stroke-width="3.200" stroke-linejoin="round"/>`;
   for (const [x, y] of [...tips, [w - 18, h - 1]]) s += `<path d="M${x - 3.5} ${y - 5}H${x + 3.5}L${x - 0.5} ${y + 4.5}Z" fill="${TOOTH}" stroke="${INK}" stroke-width="1.700" stroke-linejoin="round"/>`;
   // the arm above, its claw at the wrist, a row of silver stars
@@ -390,7 +391,7 @@ function lacquerPlate(w, h, id) {
 
 const PLATES = {
   ork: orkPlate, human: castlePlate, undead: gravePlate, dwarf: forgePlate, lily: pennonPlate, tomb: tombPlate,
-  // (these seven have no warlord and no garrison yet: seen on tests/hud-preview.html, worn as soon as they have)
+  // (all of these but the Black Court have no warlord and no garrison yet: seen on tests/hud-preview.html, worn as soon as they have)
   rat: patchPlate, sunless: nightPlate, drowned: wingPlate, grove: birchPlate, noon: noonPlate, pit: furnacePlate, lantern: lacquerPlate,
 };
 

@@ -107,7 +107,7 @@ h3 { font-size: 2rem; }
 .card-name { display: block; font-size: 1.7rem; font-weight: 600; line-height: 1.15; white-space: nowrap; }
 .card-sub { display: block; font-size: 1.3rem; line-height: 1.2; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.race-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+.race-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .race-name { float: right; color: var(--gold); }
 .race-btn { display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .6rem 0; font-size: 1.45rem; font-weight: 600; white-space: nowrap; color: var(--soft); background: var(--raised); transition: background-color .08s; }
 .race-btn:hover { background: var(--raised-2); color: var(--text); }
@@ -602,6 +602,8 @@ h3 { font-size: 2rem; }
 
 /* the Black Court (dark elves): a dragon's wing, black and purple */
 #hud [data-race='drowned'] { --hud-accent: #dcb6f5; --groove: #110d16; --bark-bg: #251f2d; --soft: #cbc1d6; --bad: #ff5f4a; --card: #33293f; --card-ready: #56336f; --card-hover: #77469a; --good: #9fcf9a; }
+/* ... and in the castle's blue when it is the player's */
+#hud :not(.hud-foe)[data-race='drowned'] { --hud-accent: #a9c6f2; --groove: #0d1220; --bark-bg: #1c2438; --soft: #bccae4; --card: #243250; --card-ready: #2f5490; --card-hover: #3f6cb2; }
 .hud-foe[data-race='drowned'] { padding: .8rem 2.8rem 1.2rem 1rem; }
 .hud-keep[data-race='drowned'] { padding: 1rem 1.2rem 1rem 3rem; }
 #hud .hud-muster[data-race='drowned'] { padding: 1.3rem 2.6rem 1rem .8rem; }
@@ -617,6 +619,11 @@ h3 { font-size: 2rem; }
 [data-race='drowned'] .recruit-portrait { top: .8rem; width: 3.1rem; height: 3.1rem; margin-left: -1.55rem; }
 #hud [data-race='drowned'] .lord-face { width: 4rem; height: 4rem; }
 [data-race='drowned'] .tool-btn { border-radius: 0 .7rem 0 .7rem; }
+[data-race='drowned']:not(.hud-foe) .recruit-card { border-top-color: #d3d8e0; }
+#hud :not(.hud-foe)[data-race='drowned'] .lord-face { background: #33558c; }
+[data-race='drowned'] .plan-wall { fill: #33456b; }
+[data-race='drowned'] .plan-tower { fill: #4a6290; }
+[data-race='drowned'] .plan-keep { fill: #d3d8e0; }
 
 /* the Walking Wood: deep green in a frame of birch bark */
 #hud [data-race='grove'] { --hud-accent: #ffd76e; --groove: #131c0b; --bark-bg: #26351a; --soft: #ccd8b2; --bad: #ff6440; --card: #324623; --card-ready: #4b6a2e; --card-hover: #648b3c; --good: #a8d05c; }

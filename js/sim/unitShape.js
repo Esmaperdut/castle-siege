@@ -54,7 +54,7 @@ const INVADERS = unitShape([
   'air', 'landT', '_flyAt', '_landed', 'land', 'ward', 'blessT',
   'kegSet', '_fleeFrom', 'grudges', '_blows', '_atGun', 'body', '_offX', '_offY',
   '_bitAt', '_bitten',
-  'scale', '_noScale', '_run', '_ring', '_puffAt', 'poisonT', 'poisonAcc', 'poisonDps',
+  'scale', '_noScale', '_run', '_ring', '_puffAt', 'poisonT', 'poisonAcc', 'poisonDps', 'poisonBy',
   'woken', 'dig', '_noDig', 'gripT', 'crew', 'site', '_drive', '_driveAt', 'block', '_fetch', '_back', 'lane', '_side', '_works', '_rite', '_riteOver', 'soul', '_bears', '_lookAt',
 ]);
 
@@ -67,6 +67,7 @@ const DEFENDERS = unitShape([
   'poisonT', 'poisonAcc', 'poisonDps', 'rage', 'frenzyT', 'frenzyRate', 'chantT',
   'lifeT', 'risen', 'whole', 'boneT', 'risingT', 'ward', 'blessT', '_runDist', '_stillT', '_px', '_py', '_blows',
   'repairSegId', 'repairNavVer', 'chillT', 'chillMul', '_repairKeepId', '_drive', '_driveAt', 'speedMul', 'repairMul',
+  'scale', 'air', 'face', 'home', '_lookT', '_flyAt', '_puffAt', 'speed', 'poisonBy',
 ]);
 
 export const shapeInvader = INVADERS.shape;

@@ -20,6 +20,10 @@ export const DROWNED_UNIT_TYPES = {
   drowned_sisters: { id: 'drowned_sisters', name: 'The Three Sisters', faction: F, hitPhase: 0.54, baseScale: 1.1, barY: -92, barW: 44 },
   drowned_nerion: { id: 'drowned_nerion', name: 'Nerion\'s Dragon', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -88, barW: 40 },
   drowned_prince: { id: 'drowned_prince', name: 'Prince Nerion', faction: F, hitPhase: 0.50, baseScale: 1.2, barY: -58, barW: 30 },
+  // (these three only in the player's service: the builder, his dragon on its feet, and the same in the air)
+  drowned_wright: { id: 'drowned_wright', name: 'Thorn Wright', faction: F, hitPhase: 0.48, baseScale: 1.0, barY: -46, barW: 16 },
+  drowned_wyrm: { id: 'drowned_wyrm', name: 'Court Dragon', faction: F, hitPhase: 0.5, baseScale: 1.12, barY: -62, barW: 40 },
+  drowned_aloft: { id: 'drowned_aloft', name: 'Court Dragon', faction: F, hitPhase: 0.5, baseScale: 1.12, barY: -62, barW: 40 },
 };
 
 /** Stats, merged into INVADERS (js/config.js). */

@@ -18,6 +18,7 @@ import { nid, sfx, sfxAt, blowOf, getSegment, registerDefender, toast, setFacing
 import { bodyGap } from './bodies.js';
 import { driveThrough } from './tomb.js';
 import { haul } from './captives.js';
+import { tickDrake, tickDragon, onTheWay } from './courtGuard.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
 import { STAND_IN, isHost } from '../garrisons.js';
 import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
@@ -549,7 +550,7 @@ export function assignZoneThreats(g) {
   const zoneDefs = new Map();
   for (const d of g.defenders) {
     if (d.state === 'death' || d.remove) continue;
-    if (!isZoneCombatUnit(d.cfg)) continue;
+    if (!isZoneCombatUnit(d.cfg) || d.layer === 2 || d.scale || onTheWay(d)) continue; // (in the air, on the face of a wall, or running to it)
     const cutOff = cutOffYard(g, d);
     if (cutOff) d.zoneId = cutOff.id;
     const zone = cutOff || syncDefenderZone(g, d);
@@ -1060,7 +1061,7 @@ function marchByFlow(g, d, speed, dt) {
   return true;
 }
 
-function marchDefender(g, d, dt) {
+export function marchDefender(g, d, dt) {
   const route = d.route;
   if (!route.length) {
     finishMarch(g, d);
@@ -1650,7 +1651,7 @@ function doRepair(g, d, seg) {
     g.rebuildProgress[seg.id] = 0;
     if (g.repairBuckets) delete g.repairBuckets[`${seg.id}:rebuild`];
     g.segmentHp[seg.id] = shut;
-    g.patched[seg.id] = true;
+    g.patched[seg.id] = cfg.thorns ? { thorns: cfg.thorns } : true;
     g.breached.delete(seg.id);
     if (seg.takes) asItStands(g);
     if (g.castle.whole) joinGaps(g);
@@ -1677,6 +1678,7 @@ function doRepair(g, d, seg) {
     if (step <= 0.05) return;
     g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + step);
     if (g.segmentHp[seg.id] >= seg.maxHp && g.patched[seg.id]) { delete g.patched[seg.id]; if (seg.takes?.tower) g.castle.towers.find((t) => t.id === seg.takes.tower).timber = false; }
+    else if (g.patched[seg.id]?.thorns && g.segmentHp[seg.id] >= seg.maxHp * SCRATCHED) g.patched[seg.id] = true; // (the last thorns come out)
     const gained = Math.round(g.segmentHp[seg.id] - before);
     if (gained <= 0) return;
     g.stats.repairs++;
@@ -1753,6 +1755,7 @@ export function updateDefender(g, d, dt) {
     tickGarrisonHost(g, d, dt);
     if (d.state === 'death') return;
     if (d.cfg.drive && !(d.route && d.route.length && d.route[0].stair) && driveThrough(g, d, dt)) return;
+    if ((d.cfg.climbs && tickDrake(g, d, dt)) || (d.cfg.fly && tickDragon(g, d, dt))) return;
   }
   if (clearOfGate(g, d, dt)) return;
 

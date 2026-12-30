@@ -7,7 +7,9 @@ import { drawDwarfCopter } from './dwarfArt.js';
 import { drawSoulBird, soul } from './tombArt.js';
 import { drawDrownedDragon, nerionUp } from './drownedArt.js';
 import { drawAnyUnit } from './artStyle.js';
+import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
 
+const ALOFT = 'defender_drowned_aloft';
 const LAND_S = 0.4;                                    // s it takes to fold its wings (LANDED in sim/flight.js)
 const BEATS = { lily_griffin: 6.4 };                   // wing beats, rad/s (a heavier body: slower)
 const cl = (v) => Math.max(0, Math.min(1, v));
@@ -24,7 +26,7 @@ const WARN_S = 2.2; // s before it comes down that its mark shows
 /** Where it is about to come down: a shadow that closes in; as wide as its landing hits, if it does. */
 export function drawLandingMark(ctx, u, time) {
   const a = u.air, fly = u.cfg.fly;
-  if (!a || a.home || a.t < 0 || fly.bombs || fly.carries || fly.pass || u.state === 'death') return;
+  if (!a || a.home || a.t < 0 || fly.bombs || fly.carries || fly.pass || fly.sweep || u.state === 'death') return;
   const left = Math.hypot(a.to.x - u.x, a.to.y - u.y) / (fly.speed * 0.8);
   if (left > WARN_S) return;
   const k = sm(1 - left / WARN_S), r = fly.slam ? fly.slam.r : 24;
@@ -48,6 +50,12 @@ export function drawFlight(ctx, u, now, time) {
     const dead = u.state === 'death';
     if (u.soul && !dead) soul(ctx, u.x + u.facing * 6, u.y - o.h + 22, 1, time);
     drawSoulBird(ctx, u.x, u.y, { h: o.h + (dead ? 0 : Math.sin(time * 2 + u.id) * 3), facing: u.facing, scale: 1.06, time: time + u.id, pitch: dead ? 0.8 * cl(u.deathT * 3) : (u.flash || 0) * -0.12, claws: u.soul ? 1 : 0, glide: sm(Math.sin((a ? a.t : 0) * 0.8 + u.id) * 2 - 0.4) });
+    return;
+  }
+  if (fly.sweep) { // (the Court Dragon along the player's own wall: its picture is painted 44 px up, times its size)
+    const dead = u.state === 'death', s = DROWNED_UNIT_TYPES.drowned_aloft.baseScale, breath = a ? a.breath : 0;
+    if (!dead) { ctx.fillStyle = `rgba(23, 17, 10, ${(0.34 * (1 - o.h / 160)).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(u.x, u.y, 26, 9, 0, 0, 7); ctx.fill(); }
+    drawAnyUnit(ctx, ALOFT, u.x, u.y + (dead ? 0 : 44 * s - o.h), { state: dead ? 'death' : breath > 0.5 ? 'attack' : 'walk', phase: dead ? u.phase : breath > 0.5 ? 0.5 + 0.2 * Math.sin(time * 9) : (time * 1.1) % 1, facing: u.facing, time, seed: u.id, flash: u.flash, scale: 1 });
     return;
   }
   if (fly.pass) { // (one of the Black Court's dragons; its neck goes down as it breathes)

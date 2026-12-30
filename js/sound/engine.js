@@ -44,7 +44,7 @@ const GREAT = { lily_griffin: 'fallGriffin', dwarf_ancestor: 'fallStone', dwarf_
 const fall = (fac, type = '') => FALL_AS[type] || (/goblin/.test(type) ? 'fallGob' : /troll/.test(type) ? 'fallTroll' : /giant/.test(type) ? null : // (his own fall is an alarm)
    FALL[fac] || 'fallMan');
 // one of yours: always with the ring of his shield; big ones, small ones and beasts in their own way
-const loss = (type = '') => (/goblin/.test(type) ? 'fallOursGob' : /troll|giant|hulk/.test(type) ? 'fallOursBig' : /ancestor|colossus/.test(type) ? 'fallOursStone' : /tourney|chariot/.test(type) ? 'fallOursHorse' : /maiden/.test(type) ? 'fallOursMaiden' : 'fallOurs');
+const loss = (type = '') => (/goblin/.test(type) ? 'fallOursGob' : /troll|giant|hulk|wyrm/.test(type) ? 'fallOursBig' : /ancestor|colossus/.test(type) ? 'fallOursStone' : /tourney|chariot|drake/.test(type) ? 'fallOursHorse' : /maiden|dancer/.test(type) ? 'fallOursMaiden' : 'fallOurs');
 // each warlord's throat: how far the voice (an ork's, or a man's) is lowered or raised
 const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86, senu: 1.08, nerion: 1.16, corvane: 0.8, velka: 0.94 };
 const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn', 'senu', 'nerion', 'corvane']);
@@ -53,7 +53,7 @@ const MOOD = { rage: 'Rage', glee: 'Glee' };
 const speak = (mood, who) => (who === 'vaelith' ? `barkDead${MOOD[mood] || 'Say'}` : SPEAKS[who] ? SPEAKS[who + (mood === 'grumble' ? 'Rage' : MOOD[mood] || '')] || SPEAKS[who] : !THROAT[who] ? null : MANLY.has(who) ? `barkMan${MOOD[mood] || 'Say'}` : mood === 'scared' ? 'shriek' : `bark${MOOD[mood] || 'Say'}`);
 // each trade shouts as it answers when recruited
 const PITCH = { defender_shieldbearer: 0.92, defender_longbowman: 1.08, defender_crossbowman: 1.02, defender_halberdier: 0.86, defender_mason: 0.96 };
-const PITCH_LIKE = [[/goblin|ork_mason/, 1.5], [/ork_black/, 0.84], [/troll|giant|hulk/, 0.68], [/_dwarf_/, 0.78], [/_tomb_/, 0.7], [/peasant|lily_bowman/, 1.12]];
+const PITCH_LIKE = [[/goblin|ork_mason/, 1.5], [/ork_black/, 0.84], [/troll|giant|hulk/, 0.68], [/_dwarf_/, 0.78], [/_tomb_/, 0.7], [/_drowned_/, 1.06], [/peasant|lily_bowman/, 1.12]];
 const pitchOf = (type = '') => PITCH[type] || (PITCH_LIKE.find(([like]) => like.test(type)) || [])[1] || 1;
 // (the other garrisons': js/sound/garrisonSounds.js, recruit_ork_boyz and so on)
 const RECRUIT = {
@@ -61,6 +61,7 @@ const RECRUIT = {
   defender_halberdier: 'recruitHalberd', defender_mason: 'recruitMason',
 };
 const HOST = { ork: 'Ork', undead: 'Undead', lily: 'Lily', dwarf: 'Dwarf', tomb: 'Tomb' };
+const SIDE = { ...HOST, drowned: 'Drowned' }; // (... and whose own the player's side has: js/sound/garrisonSounds.js)
 const call = (when) => (sides, faction) => when + (HOST[faction] || 'Human');
 export const CUES = {
   clang: { s: (heavy) => (heavy ? 'clangHeavy' : 'clang'), k: 'hits', bed: ['melee', 1] },
@@ -139,6 +140,7 @@ export const CUES = {
   rentRefused: { s: () => 'rentRefused', duck: [-10, 1.8], far: 0 },
   // Velka's prisoners: a man in chains, one lost in the cage, and all of them out of it
   manChained: { s: () => 'manChained', k: 'own', gap: 0.3, far: 1 },
+  mercy: { s: () => 'mercy', k: 'own', gap: 0.12, far: 2 },
   captiveSlain: { s: () => 'captiveSlain', k: 'own', gap: 0.5, far: 1 },
   cageFreed: { s: () => 'cageFreed', duck: [-6, 1.4], far: 1 },
   // the Great Anchor: thrown, in the wall, winding, and its chain cut
@@ -580,7 +582,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
 
   function voicePlay(name, e, cue, opt = {}) {
     if (!name) return false; // (a Giant: his own fall is an alarm)
-    const b = pickVariant(name + (HOST[side] || '')) || pickVariant(name) || pickVariant(standIn(name));
+    const b = pickVariant(name + (SIDE[side] || '')) || pickVariant(name) || pickVariant(standIn(name));
     if (!b) return false;
     const t = now();
     ends = ends.filter((x) => x > t);
@@ -933,7 +935,7 @@ export function createEngine(ctx, { clock = null, settings = {}, random = Math.r
       const again = t - openedAt < HORN_S;
       openedAt = t;
       sing('off', t);
-      const b = again ? null : pickVariant(`opening${HOST[side] || ''}`) || pickVariant('opening');
+      const b = again ? null : pickVariant(`opening${SIDE[side] || ''}`) || pickVariant('opening');
       if (!b) return;
       const src = ctx.createBufferSource();
       src.buffer = b;

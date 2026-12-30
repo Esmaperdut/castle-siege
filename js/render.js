@@ -38,6 +38,8 @@ import { clamp } from './utils.js';
 import { drawFalls } from './ruinArt.js';
 import { dustAt } from './sim/collapse.js';
 import { drawWake, wakeThings } from './tallowArt.js';
+import { drawCourt, drawMercyPart } from './courtView.js';
+import { mercyAt, GREAT } from './sim/courtGuard.js';
 import { drawRent, drawTombGround, tombThings, load } from './tombView.js';
 import { TURN } from './sim/hourglass.js';
 import { headsOf } from './sim/invaders.js';
@@ -213,7 +215,7 @@ function drawUnitEntity(ctx, g, u, t) {
   }
   // a ground unit is hidden where the masonry it stands behind or beside is in front of it
   // (one on a stair is on the masonry, not behind it)
-  if (u.layer === 0 && !u.climbing && !u.bridgeOf && !u.descending && !isOnStair(g.castle, u.x, u.y, 0) && clipUnitBehindMasonry(ctx, g, u)) {
+  if (u.layer === 0 && !u.climbing && !u.scale && !u.bridgeOf && !u.descending && !isOnStair(g.castle, u.x, u.y, 0) && clipUnitBehindMasonry(ctx, g, u)) {
     try { drawUnitBody(ctx, g, u, t); } finally { ctx.restore(); }
     return;
   }
@@ -315,7 +317,7 @@ function drawUnitBody(ctx, g, u, t) {
   }
   if (u.poisonT > 0) {
     ctx.save();
-    ctx.strokeStyle = `rgba(${g.faction === 'drowned' ? '190, 130, 240' : '150, 225, 90'}, ${(0.45 + 0.25 * Math.sin(t * 8)).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(${(u.poisonBy || g.faction).includes('drowned') ? '190, 130, 240' : '150, 225, 90'}, ${(0.45 + 0.25 * Math.sin(t * 8)).toFixed(2)})`;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.ellipse(u.x, u.y + 1, 9, 4.6, 0, 0, Math.PI * 2);
@@ -350,6 +352,8 @@ function drawUnitBody(ctx, g, u, t) {
   const alpha = (!isDefender && pct > 0.85) ? 0.72 : 0.96;
   const barY = (orkMeta ? orkMeta.barY : (isCmd ? -40 : -34)) - heightOf(u);
   drawBar(ctx, u.x, u.y + barY, w, h, pct, hpColor(pct), alpha);
+  const mercy = !isDefender && !isCmd && u.maxHp <= GREAT && mercyAt(g, u.x, u.y);
+  if (mercy) drawMercyPart(ctx, u.x, u.y + barY, w, h, pct, mercy);
   if (orkMeta && u.burnT > 0 && u.cfg && u.cfg.regen) {
     ctx.save();
     ctx.fillStyle = '#ffb43c';
@@ -1374,6 +1378,7 @@ export function renderWorld(ctx, g, uiState = null) {
   drawPopups(ctx, g.fx);
   drawSurgeArrows(ctx, g, t);
   drawRent(ctx, g, t);
+  drawCourt(ctx, g, t);
 
   ctx.restore();
 
