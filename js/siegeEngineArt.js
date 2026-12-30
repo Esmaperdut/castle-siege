@@ -75,7 +75,7 @@ function drawSized(ctx, kind, x, y, opts, k) {
 
 /**
  * @param {CanvasRenderingContext2D} ctx
- * @param {'ladder'|'tower'|'ram'|'cannon'|'ladle'|'sun'|'anchor'|'root'|'mirror'|'hourglass'} kind (cannon: dwarfs only, ladle: rats only, sun: the Sunless only, anchor: the Drowned Court only, root: the Walking Wood only, mirror: the Long Noon only, hourglass: the Patient Dynasty only)
+ * @param {'ladder'|'tower'|'ram'|'cannon'|'ladle'|'sun'|'anchor'|'root'|'mirror'|'hourglass'} kind (cannon: dwarfs only, ladle: rats only, sun: the Sunless only, anchor: the Black Court only, root: the Walking Wood only, mirror: the Long Noon only, hourglass: the Patient Dynasty only)
  * @param {object} opts { faction: 'human'|'ork'|'undead'|'lily'|'dwarf'|'rat'|'sunless'|'drowned'|'grove'|'noon'|'tomb', dir, state, phase, hpPct, time, flash, seed,
  *                        ladder: raise · tower: reach, faceClip, crew (0: the renderer draws the real squad), inside (someone on the stair) · ram: reach; size: drawn scale (default 1) }
  */

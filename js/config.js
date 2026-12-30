@@ -288,7 +288,7 @@ export const INVADERS = {
   // Art and first-guess stats only (js/sunlessMeta.js says what is missing).
   ...SUNLESS_UNITS,
 
-  // ------------------------------------------------------------ THE DROWNED COURT (dark elves)
+  // ------------------------------------------------------------ THE BLACK COURT (dark elves)
   // Art and first-guess stats only (js/drownedMeta.js says what is missing).
   ...DROWNED_UNITS,
 

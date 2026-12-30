@@ -1,5 +1,5 @@
 // tests/drowned-preview.js
-// The Drowned Court as the game draws it: every unit and engine in every state, and the Great Anchor, the
+// The Black Court (dark elves) as the game draws it: every unit and engine in every state, and the Great Anchor, the
 // dragon's pass and the drake's climb at work: the reference for building them into the game.
 
 import { WOODCUT_KIT } from '../js/woodcutArt.js';
@@ -58,17 +58,17 @@ const NAME = (id) => DROWNED_UNIT_TYPES[id].name;
 const fate = (t, dieAt, live) => { const d = t - dieAt; return d < 0 ? live : d > 1.6 ? null : { state: 'death', phase: cl(d / 1.1) }; };
 // --- the whole army side by side, a garrison soldier first, for scale
 {
-  const { ctx } = makeCanvas($('line'), 1120, 240), row = [['defender_shieldbearer', 42], ['drowned_blade', 122], ['drowned_spiner', 204], ['drowned_dancer', 286], ['drowned_netter', 372], ['drowned_drake', 510], ['drowned_dragon', 690], ['drowned_sisters', 890], ['drowned_prince', 1060]];
+  const { ctx } = makeCanvas($('line'), 1120, 240), row = [['defender_shieldbearer', 42], ['drowned_blade', 122], ['drowned_spiner', 204], ['drowned_dancer', 286], ['drowned_headsman', 372], ['drowned_drake', 510], ['drowned_dragon', 690], ['drowned_sisters', 890], ['drowned_prince', 1060]];
   animators.push((t) => { parchment(ctx, 1120, 240); for (const [id, x] of row) { drawAnyUnit(ctx, id, x, 204, { state: 'idle', phase: 0, facing: 1, time: t, seed: 3, scale: 1.75 }); label(ctx, x, 230, id.startsWith('dro') ? NAME(id) : 'Shieldbearer', id.startsWith('dro') ? '#2a1f10' : '#7a6a48', 10.5); } });
 }
 // --- one card per unit: standing, walking, attacking, falling; then at the size it has in the game
 const UNITS = [
   ['drowned_blade', 'the line soldier', 'Tall, thin and quick. He cuts twice where your man cuts once, but he wears little and one good blow drops him.'],
   ['drowned_spiner', 'three shots at a time', 'His bow loads itself from a box. Three barbs in a row, each one weak, and all of them poisoned: the wound goes on hurting for a few seconds.'],
-  ['drowned_dancer', 'fights in circles', 'Two hooked knives and no armour. She spins through a crowd and cuts everyone around her, and half the arrows only find her ribbons.'],
-  ['drowned_netter', 'takes prisoners', 'He throws a net over one of your men, who can do nothing until a friend cuts him free. The others do the rest.'],
+  ['drowned_dancer', 'fights in circles', 'Two saw-edged knives and no armour. She spins through a crowd and cuts everyone around her, and half the arrows only find her hair.'],
+  ['drowned_headsman', 'he only has to be asked once', 'A silver skull for a face and one very long sword. He kills outright any man who is already badly hurt.'],
   ['drowned_drake', 'the cavalry', 'A young dragon that has not grown its wings yet. It runs low and fast, and it does not stop at the wall: it goes up it.'],
-  ['drowned_dragon', 'boils the rampart', 'Flies along the wall over your men. What it breathes is not fire but scalding steam, and shields do not help. Only arrows and bolts can reach it.'],
+  ['drowned_dragon', 'poisons the rampart', 'Flies along the wall over your men. What it breathes is not fire but poison, and shields do not help. Only arrows and bolts can reach it.'],
   ['drowned_sisters', 'the big one: one dragon, three heads', 'Too old and heavy to fly. Each head fights a different man, so a crowd does not help you. As it is hurt the heads fall one by one. One per siege, two in the last wave.'],
 ];
 function unitCard(host, id, idea, text, H, z) {
@@ -81,7 +81,7 @@ function unitCard(host, id, idea, text, H, z) {
   });
 }
 for (const [id, idea, text] of UNITS) unitCard('units', id, idea, text, { drowned_sisters: 200, drowned_dragon: 205, drowned_drake: 165 }[id] || 150, { drowned_sisters: 1.4, drowned_dragon: 1.6, drowned_drake: 1.75 }[id] || 2.4);
-unitCard('lord', 'drowned_prince', 'he opened the sea gates himself', 'On his wedding day, with everyone inside. A dragon\'s horns for a crown, a dragon\'s wing for a cloak, and a whip made of blades that reaches three men deep. Dragons near him do not tire and do not run.', 170, 2.4);
+unitCard('lord', 'drowned_prince', 'exiled for cruelty, by elves who are not squeamish', 'He took it as a compliment. A crown of blades, a dragon\'s wing for a cloak, and a black sword with a red edge. Dragons near him do not tire and do not run.', 170, 2.4);
 
 // --- the Great Anchor pulls down a piece of Stonekeep's north wall
 const GAP = [152, 156, 156, 162, 150, 170, 158, 182, 150, 196, 157, 210, 149, 226, 160, 231, 178, 229, 196, 232, 203, 222, 196, 206, 204, 192, 197, 178, 205, 166, 200, 156];
@@ -97,7 +97,7 @@ const GAP = [152, 156, 156, 162, 150, 170, 158, 182, 150, 196, 157, 210, 149, 22
     // engine, anchor and chain
     const u = cl((t - FIRE) / FLY), back = down ? sm((t - BREAK) / 1.6) : 0, turn = 0.4 + (t > HAUL ? Math.min(t - HAUL, BREAK - HAUL) * 1.1 + back * 4 : 0), m = anchorMouth('down'), mx = E[0] + m[0] * K, my = E[1] + m[1] * K, ax = t < FIRE ? 0 : lerp(lerp(mx, HIT[0], u), 150, back), ay = lerp(lerp(my, HIT[1], u) - Math.sin(u * Math.PI) * 26, 112, back) + shake;
     list.push({ y: E[1] + 20, draw: () => { put(ctx, 'anchor', E[0], E[1], K, { dir: 'down', loaded: t < FIRE, draw: t < FIRE ? 1 : 0, turn, time: T }); } });
-    [[-19, -3], [24, 1]].forEach(([dx, dy], i) => list.push({ y: E[1] - 8 + dy, draw: () => drawAnyUnit(ctx, 'drowned_netter', E[0] + dx * 1.5, E[1] - 8 + dy, { state: t > HAUL && t < BREAK ? 'walk' : 'idle', phase: (T * 1.2 + i * 0.5) % 1, facing: i ? -1 : 1, time: T, seed: i, scale: 1 }) }));
+    [[-19, -3], [24, 1]].forEach(([dx, dy], i) => list.push({ y: E[1] - 8 + dy, draw: () => drawAnyUnit(ctx, 'drowned_headsman', E[0] + dx * 1.5, E[1] - 8 + dy, { state: t > HAUL && t < BREAK ? 'walk' : 'idle', phase: (T * 1.2 + i * 0.5) % 1, facing: i ? -1 : 1, time: T, seed: i, scale: 1 }) }));
     if (t >= FIRE) list.push({ y: down ? 150 : 189, draw: () => { drawChain(ctx, mx, my, ax - 6, ay - 17, u < 1 ? 0 : t < HAUL ? 5 : 0); drawAnchor(ctx, ax, ay, Math.PI / 2 - 0.25 + back * 0.4, 0.95); if (down) for (let i = 0; i < 4; i++) stone(ax - 9 + i * 6, ay + 5 + (i % 2) * 4, 4 + (i % 3), i); } });
     if (down) list.push({ y: 151, draw: () => { const q = cl((t - BREAK) / 0.5); for (let i = 0; i < 15; i++) { const x = 150 + ((i * 37) % 52), y = 156 + ((i * 23) % 74); if (x > 164 && x < 190) continue; stone(x, lerp(y - 14, y, q * q), 3.4 + (i % 4), i); } } });
     if (down && t < BREAK + 1.2) list.push({ y: 300, draw: () => { const q = (t - BREAK) / 1.2; for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.arc(152 + ((i * 29) % 50) + (i - 4) * q * 5, 168 + ((i * 17) % 56) - q * 14, (8 + (i % 3) * 3) * (1 - q * 0.6), 0, TAU); ctx.fillStyle = `rgba(214, 200, 164, ${(0.85 * (1 - q)).toFixed(2)})`; ctx.fill(); } } });
@@ -107,12 +107,12 @@ const GAP = [152, 156, 156, 162, 150, 170, 158, 182, 150, 196, 157, 210, 149, 22
 }
 // --- the dragon along the rampart, and the drake straight up it
 {
-  const { ctx } = makeCanvas(addCard('special', 'Dragon Rider and Drake Rider', 'one flies over your wall, the other walks up it', 'The dragon crosses the whole rampart in one pass, and everyone under the steam is boiled. The drake needs no ladder.'), 550, 262, 2);
+  const { ctx } = makeCanvas(addCard('special', 'Dragon Rider and Drake Rider', 'one flies over your wall, the other walks up it', 'The dragon crosses the whole rampart in one pass, and everyone under it is poisoned. The drake needs no ladder.'), 550, 262, 2);
   const LOOP = 8;
   animators.push((T) => {
     const t = T % LOOP; terrainCrop(ctx, 'stonekeep', 365, 0, 550, 262); const list = [], X = lerp(-80, 640, cl((t - 0.4) / 4.2)), Y = 212 - Math.sin(cl((t - 0.4) / 4.2) * Math.PI) * 4, inB = sm((X - 20) / 60) * (1 - sm((X - 330) / 70)), at = (x) => 0.4 + ((x - 62 + 80) / 720) * 4.2, KILL = 6.6;
     [[118, 198], [160, 192], [202, 200], [262, 194], [298, 190], [346, 198], [412, 194]].forEach(([x, y], i) => { const f = fate(t, i < 6 ? at(x) : KILL, { state: 'attack', phase: (T / 1.2 + i * 0.3) % 1 }); if (f) list.push({ y, draw: () => drawAnyUnit(ctx, i === 6 ? 'defender_shieldbearer' : i % 2 ? 'defender_crossbowman' : 'defender_longbowman', x, y, { ...f, facing: i === 6 ? -1 : i % 2 ? 1 : -1, time: T, seed: i, scale: 1 }) }); });
-    [[200, 92, 'blade'], [226, 78, 'netter'], [252, 94, 'blade'], [282, 80, 'dancer'], [306, 96, 'spiner'], [160, 84, 'blade']].forEach(([x, y, ty], i) => list.push({ y, draw: () => drawAnyUnit(ctx, 'drowned_' + ty, x, y, { state: 'idle', phase: 0, facing: 1, time: T, seed: i, scale: 1 }) }));
+    [[200, 92, 'blade'], [226, 78, 'headsman'], [252, 94, 'blade'], [282, 80, 'dancer'], [306, 96, 'spiner'], [160, 84, 'blade']].forEach(([x, y, ty], i) => list.push({ y, draw: () => drawAnyUnit(ctx, 'drowned_' + ty, x, y, { state: 'idle', phase: 0, facing: 1, time: T, seed: i, scale: 1 }) }));
     { const r = cl((t - 3) / 1.3), c = cl((t - 4.3) / 1), x = lerp(lerp(300, 352, r), 366, c), y = lerp(lerp(52, 150, r), 198, c), tilt = Math.sin(c * Math.PI) * 0.5; list.push({ y: c > 0 ? Math.max(y, 196) : y, draw: () => { ctx.save(); ctx.translate(x, y - Math.sin(c * Math.PI) * 6); ctx.rotate(tilt); drawAnyUnit(ctx, 'drowned_drake', 0, 0, { state: t < 3 || (c >= 1 && t > KILL + 0.4) ? 'idle' : c < 1 ? 'walk' : 'attack', phase: c < 1 ? (T * 1.6) % 1 : cl((t - 5.5) / 1.4) % 1, facing: 1, time: T, seed: 1, scale: 1 }); ctx.restore(); } }); }
     list.sort((a, b) => a.y - b.y).forEach((e) => e.draw());
     drawDrownedDragon(ctx, X, Y, { h: 58, facing: 1, time: T, breath: inB, aim: inB, glide: inB * 0.6, len: 40 });
@@ -121,7 +121,7 @@ const GAP = [152, 156, 156, 162, 150, 170, 158, 182, 150, 196, 157, 210, 149, 22
 // --- engines: every facing, rolling in, at the wall, damaged, destroyed
 const SIZE = 1.2;
 function put(ctx, kind, x, y, k, o) { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ({ tower: drawDrownedTower, ram: drawDrownedRam, ladder: drawDrownedLadder, anchor: drawGreatAnchor })[kind](ctx, 0, 0, { seed: 3, ...o }); ctx.restore(); }
-for (const [kind, name, idea] of [['anchor', 'Great Anchor', 'here: loaded, winding, rolling, destroyed'], ['tower', 'Stern Tower', 'the back end of a warship: lit cabin windows, lanterns, and a folded dragon\'s wing at each side'], ['ram', 'Dragonwing Ram', 'two dragon\'s wings for a roof; the log ends in a carved dragon\'s head'], ['ladder', 'Boarding Ladder', 'two ship\'s spars bound in orange rope, with small anchors for hooks']]) {
+for (const [kind, name, idea] of [['anchor', 'Great Anchor', 'here: loaded, winding, rolling, destroyed'], ['tower', 'Stern Tower', 'the back end of a warship: lit cabin windows, lanterns, and a folded dragon\'s wing at each side'], ['ram', 'Dragonwing Ram', 'two dragon\'s wings for a roof; the log ends in a carved dragon\'s head'], ['ladder', 'Boarding Ladder', 'two ship\'s spars bound in purple rope, with small anchors for hooks']]) {
   const h = kind === 'tower' ? 225 : 170, { ctx } = makeCanvas(addCard('eng', name, idea), 1100, h * 4), at = kind === 'ram' ? 'attack' : 'docked';
   const states = kind === 'anchor' ? [['idle', 1], ['wind', 1], ['move', 1], ['destroyed', 0]] : [['approach', 1], [at, 1], [at, 0.25], ['destroyed', 0]];
   animators.push((t) => {
@@ -131,7 +131,7 @@ for (const [kind, name, idea] of [['anchor', 'Great Anchor', 'here: loaded, wind
 }
 // --- in battle, twice the game size
 {
-  let s = 23; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, kinds = ['blade', 'dancer', 'blade', 'netter', 'blade', 'blade', 'dancer', 'blade', 'netter', 'blade'], list = [];
+  let s = 23; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, kinds = ['blade', 'dancer', 'blade', 'headsman', 'blade', 'blade', 'dancer', 'blade', 'headsman', 'blade'], list = [];
   const extra = [['sisters', 400, 104, 1, 0, 1], ['prince', 216, 98, 1, 0, 1], ['drake', 200, 62, 1, 1, 2], ['drake', 500, 72, -1, 1, 3]].map(([u, x, y, f, walk, i]) => ({ ty: 'drowned_' + u, x, y, f, walk, i, p: i / 5 }));
   for (let r = 0; r < 3; r++) for (let i = 0; i < 18; i++) {
     const x = 22 + i * 30 + (r % 2) * 15 + rnd() * 6, y = 42 + r * 27 + rnd() * 6;
@@ -146,7 +146,7 @@ for (const [kind, name, idea] of [['anchor', 'Great Anchor', 'here: loaded, wind
     put(ctx, 'tower', 120, 84, SIZE, { dir: 'down', state: 'docked', phase: 1, hpPct: 1, time: t, reach: 15, faceClip: 6 });
     for (const m of list) {
       if (!done && m.y > 84) { done = true; put(ctx, 'ram', 285, 84, SIZE, { dir: 'down', state: 'attack', hpPct: 1, time: t, phase: (t / 1.9) % 1, reach: 23, faceH: 0 }); }
-      drawAnyUnit(ctx, m.ty, m.x, m.y, { state: m.walk ? 'walk' : m.ty.endsWith('spiner') || m.ty.endsWith('netter') ? 'idle' : 'attack', phase: (t / (m.ty.endsWith('sisters') ? 2.2 : 1.5) + m.p) % 1, facing: m.f, time: t, seed: m.i, scale: 1 });
+      drawAnyUnit(ctx, m.ty, m.x, m.y, { state: m.walk ? 'walk' : m.ty.endsWith('spiner') ? 'idle' : 'attack', phase: (t / (m.ty.endsWith('sisters') ? 2.2 : 1.5) + m.p) % 1, facing: m.f, time: t, seed: m.i, scale: 1 });
     }
     const b = sm(Math.sin(t * 1.1) * 1.4 + 0.5); drawDrownedDragon(ctx, 408, 190, { h: 46, facing: -1, time: t, breath: b, aim: b * 0.8, len: 34 });
   });

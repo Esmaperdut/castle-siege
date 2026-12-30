@@ -602,20 +602,20 @@ h3 { font-size: 2rem; }
 [data-race='sunless'] .recruit-portrait { top: .9rem; width: 3.2rem; height: 3.2rem; margin-left: -1.6rem; }
 [data-race='sunless'] .tool-btn { clip-path: polygon(0 0, 84% 0, 100% 16%, 100% 100%, 16% 100%, 0 84%); }
 
-/* the Drowned Court: a dragon's wing in deep water, coral and pearl */
-#hud [data-race='drowned'] { --hud-accent: #ffc49a; --groove: #071a1d; --bark-bg: #14363b; --soft: #b4d2cf; --bad: #ff5f4a; --card: #1b4449; --card-ready: #2b676a; --card-hover: #3d8583; --good: #79cfa8; }
+/* the Black Court (dark elves): a dragon's wing, black and purple */
+#hud [data-race='drowned'] { --hud-accent: #dcb6f5; --groove: #110d16; --bark-bg: #251f2d; --soft: #cbc1d6; --bad: #ff5f4a; --card: #33293f; --card-ready: #56336f; --card-hover: #77469a; --good: #9fcf9a; }
 .hud-foe[data-race='drowned'] { padding: .8rem 2.8rem 1.2rem 1rem; }
 .hud-keep[data-race='drowned'] { padding: 1rem 1.2rem 1rem 3rem; }
 #hud .hud-muster[data-race='drowned'] { padding: 1.3rem 2.6rem 1rem .8rem; }
 .hud-lord[data-race='drowned'] { padding: 1.1rem 1.1rem .9rem 3rem; }
 [data-race='drowned'] .foe-face { width: 4.8rem; height: 4.8rem; padding: .35rem; }
 [data-race='drowned'] :is(.foe-face, .foe-face canvas, .lord-face) { border-radius: 50% 8% 50% 50%; }
-[data-race='drowned'] .foe-face canvas { background: #5f8f90; }
-[data-race='drowned'] .timeline-fill, [data-race='drowned'] .persona-fill { background: #f27a48; }
-[data-race='drowned'] .persona-fill.hot { background: #ffd2a8; box-shadow: 0 0 .6rem #f27a48; }
-[data-race='drowned'] .timeline-node { width: 1rem; height: 1rem; margin: -.5rem 0 0 -.5rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 20%, #d9d2de 60%); }
-[data-race='drowned'] .timeline-node.launched { background: #54787a; }
-[data-race='drowned'] .recruit-card { height: 5.1rem; border-radius: 0 0 1rem 0; border-top: 2px solid #f27a48; }
+[data-race='drowned'] .foe-face canvas { background: #a995bb; }
+[data-race='drowned'] .timeline-fill, [data-race='drowned'] .persona-fill { background: #a456cf; }
+[data-race='drowned'] .persona-fill.hot { background: #f0d9ff; box-shadow: 0 0 .6rem #a456cf; }
+[data-race='drowned'] .timeline-node { width: 1rem; height: 1rem; margin: -.5rem 0 0 -.5rem; border: 0; border-radius: 0; transform: none; background: #d3d8e0; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+[data-race='drowned'] .timeline-node.launched { background: #6b6278; }
+[data-race='drowned'] .recruit-card { height: 5.1rem; border-radius: 0 0 1rem 0; border-top: 2px solid #a456cf; }
 [data-race='drowned'] .recruit-portrait { top: .8rem; width: 3.1rem; height: 3.1rem; margin-left: -1.55rem; }
 #hud [data-race='drowned'] .lord-face { width: 4rem; height: 4rem; }
 [data-race='drowned'] .tool-btn { border-radius: 0 .7rem 0 .7rem; }

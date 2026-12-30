@@ -173,10 +173,10 @@ const ARMIES = {
   },
   drowned: {
     types: DROWNED_TYPES,
-    note: 'Elves whose city sank, and the dragons they found below it. They hit first and hard, and they break easily. Prince Nerion has not come ashore yet, so you will not meet them in battle.',
+    note: 'Elves thrown out of their own kingdom for cruelty, and proud of it. Their black ships come at night, for prisoners. They hit first and hard, and they break easily. Prince Nerion has not come ashore yet, so you will not meet them in battle.',
     engines: [
-      engineCard('Great Anchor', 'Throws a ship\'s anchor into the wall and winds the chain, slowly, until that piece of wall comes down.', 'Only the Drowned Court has one'),
-      engineCard('Boarding Ladder', 'Two ship\'s spars bound in orange rope, with small anchors for hooks.', 'Same size as every other ladder'),
+      engineCard('Great Anchor', 'Throws a ship\'s anchor into the wall and winds the chain, slowly, until that piece of wall comes down.', 'Only the Black Court has one'),
+      engineCard('Boarding Ladder', 'Two ship\'s spars bound in purple rope, with small anchors for hooks.', 'Same size as every other ladder'),
       engineCard('Stern Tower', 'The back end of a warship on wheels: lit cabin windows, lanterns, and a folded dragon\'s wing at each side.', 'Same size as every other tower'),
       engineCard('Dragonwing Ram', 'Two dragon\'s wings for a roof. Its log ends in a carved dragon\'s head.', 'Same size as every other ram'),
     ],
@@ -236,7 +236,7 @@ const CODEX_TABS = [
   { group: 'Not marching yet' },
   { id: 'rat', label: 'Undercity' },
   { id: 'sunless', label: 'Sunless' },
-  { id: 'drowned', label: 'Drowned Court' },
+  { id: 'drowned', label: 'Black Court' },
   { id: 'grove', label: 'Walking Wood' },
   { id: 'noon', label: 'Long Noon' },
   { id: 'pit', label: 'Brimstone Host' },
