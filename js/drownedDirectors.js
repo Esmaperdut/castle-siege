@@ -9,6 +9,10 @@
 //   ADMIRAL CORVANE - "Anchors Away"
 //     Great Anchors (js/sim/anchor.js) wind walls down on several sides at once: the Commander and the swordsmen cut
 //     the chains, bows break the engines. By the gap of a wall they do pull down, the Three Sisters walk in.
+//
+//   MISTRESS VELKA - "The Cage"
+//     Whoever falls on a wall is hers (js/sim/captives.js). Each assault after the first has one siege tower with a cage
+//     on top and those men in it: no bow aims at it, the Commander and the swordsmen break it, and they come home.
 import { WORLD_W, WORLD_H } from './castles.js';
 import { bark, toast, sfx } from './sim/state.js';
 import { emitPopup } from './particles.js';
@@ -16,6 +20,7 @@ import { clamp, dist } from './utils.js';
 import { realSeconds } from './config.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
 import { AGAIN, dragonsOf } from './sim/nightflight.js';
+import { startCaptives, SLAY, CAGE_MOST } from './sim/captives.js';
 import { worthClimbing } from './sim/walkways.js';
 import { engineEntry } from './sim/freeRoads.js';
 
@@ -233,4 +238,91 @@ function corvanePersona(director, g, rand) {
   };
 }
 
-export const DROWNED_PERSONAS = { nerion: nerionPersona, corvane: corvanePersona };
+function velkaPersona(director, g, rand) {
+  const c = court(director, g, rand, 1.8, {
+    open: [
+      'Good evening. I have come for some of your men. You will not need all of them.',
+      'Such a well kept wall. Such well kept men. I shall look after them.',
+    ],
+    taken: ['That one is mine now.', 'Hush. You are only changing employers.', 'Gently. Bruises lower the price.', 'Wrap that one. I will take him with me.'],
+    comes: ['I have brought your men back. Do come and say hello.', 'You left these lying about. I put them in something safe.'],
+    cage: ['Five seconds each. I find it keeps the conversation going.', 'There they are. Which one did you like best?'],
+    slain: ['Next.', 'He was not paying attention. Next.'],
+    home: ['You broke my CAGE. Do you know how long it takes to get one that fits?', 'Keep them, then. They complained about the food.'],
+    engine: ['One notices these things. One writes them down.'],
+    breach: ['A door. How considerate.'],
+    cmd: ['No, leave the captain. It is so much worse for a captain to watch.'],
+    chatter: [
+      'There is no need to shout. Nobody I keep has ever needed to shout.',
+      'I once let one go. It was a mistake, and he agreed.',
+      'Your walls are cold. My ships are dry, and there is soup.',
+      'I never raise my voice. I raise the price.',
+    ],
+    late: ['It is late. I should like to have everybody indoors.'],
+    himself: ['I will come and choose for myself.'],
+  });
+  const tower = () => g.sieges.find((s) => s.cage && s.cage.length && s.state !== 'destroyed');
+  const men = (n) => `${n} ${n > 1 ? 'MEN' : 'MAN'}`;
+  let told = false;
+  startCaptives(g);
+  g.events.on('manTaken', () => {
+    c.say('taken', { mood: 'glee' });
+    if (!told) toast(g, 'SHE TAKES HIM ALIVE', 'Whoever falls on a wall comes back in her cage, with the next assault', VIOLET);
+    told = true;
+  });
+  g.events.on('cageComes', ({ s }) => {
+    c.say('comes', { force: true, mood: 'glee' });
+    toast(g, `${men(s.cage.length)} OF YOURS IN HER CAGE`, 'No bowman will shoot at that tower. Break it by hand at the wall', VIOLET);
+  });
+  g.events.on('cageOpens', ({ s }) => {
+    c.say('cage', { force: true, mood: 'glee' });
+    toast(g, `BREAK THE CAGE TOWER, ${SIDE[(g.segmentById.get(s.segId) || {}).side || 'N'].toUpperCase()} WALL`, 'By hand, and fast: they take one man every 5 seconds', VIOLET);
+  });
+  g.events.on('captiveSlain', () => c.say('slain', { mood: 'glee' }));
+  g.events.on('menHome', ({ n }) => { c.say('home', { force: true, mood: 'rage' }); toast(g, `${men(n)} HOME`, 'They walk back to their posts', '#ffe484'); });
+
+  return {
+    surges: [
+      { id: 'velka_1', name: 'The Invitations', at: 36, tier: 1 },
+      { id: 'velka_2', name: 'The Cage', at: 88, tier: 2 },
+      { id: 'velka_3', name: 'Visiting Hours', at: 140, tier: 3 },
+      { id: 'velka_4', name: 'Everybody Stays', at: 190, tier: 4 },
+    ],
+    /** The cage at the wall and how soon the next one dies, or how many she has. */
+    meter() {
+      const s = tower();
+      if (s) return s.cageSeen ? { label: `${men(s.cage.length)} IN THE CAGE`, pct: 1 - s.slayT / SLAY, hot: true } : { label: `CAGE COMING · ${men(s.cage.length)}`, pct: s.cage.length / CAGE_MOST, hot: false };
+      const n = g.captor.held.length;
+      return { label: n ? `SHE HAS ${men(n)} OF YOURS` : 'HER CAGE IS EMPTY', pct: n / CAGE_MOST, hot: false };
+    },
+    open() { c.say('open', { force: true, dur: 5 }); },
+    update(dt) { c.tick(dt, 20, () => {}); },
+    trickle(t, intel, group) {
+      const [w0, w1 = w0] = weak(director, intel), side = rand() < 0.6 ? w0 : w1;
+      const n = c.send(side, [['drowned_blade', 60], ['drowned_spiner', 20], ['drowned_dancer', t > 60 ? 16 : 6], ['drowned_headsman', t > 90 ? 14 : 0]], Math.max(1, Math.round(group * (t < 70 ? 0.75 : t < 130 ? 1.05 : 1.25))));
+      if (t > 28 && rand() < 0.3 * g.diff.siegeMul) director.scheduleWave({ side, type: 'ladder', count: 1 }, 1 + rand() * 1.8);
+      return n;
+    },
+    resolveSurge(surge, intel) {
+      const [s0, s1 = s0, s2 = s1] = weak(director, intel);
+      c.set(surge, c.waves({
+        1: [[s0, 'ladder', 1], [s0, 'drowned_blade', 6, 0.45], [s0, 'drowned_spiner', 2, 0.8], [s1, 'ladder', 1], [s1, 'drowned_blade', 4, 0.5]],
+        2: [[s0, 'tower', 1], [s0, 'drowned_blade', 7, 0.35], [s0, 'drowned_dancer', 3, 0.5], [s0, 'drowned_spiner', 4, 0.6], [s1, 'ladder', 1], [s1, 'ladder', 1], [s1, 'drowned_blade', 7, 0.35], [s1, 'drowned_headsman', 3, 0.7]],
+        3: [[s0, 'tower', 1], [s0, 'drowned_blade', 12, 0.3], [s0, 'drowned_headsman', 5, 0.7], [s0, 'drowned_spiner', 5, 0.6], [s1, 'ladder', 1], [s1, 'ram', 1], [s1, 'drowned_blade', 11, 0.3], [s1, 'drowned_dancer', 5, 0.5], [s2, 'ladder', 1], [s2, 'drowned_blade', 6, 0.4]],
+        4: [[s0, 'tower', 1], [s0, 'drowned_velka', 1], [s0, 'drowned_blade', 16, 0.24], [s0, 'drowned_headsman', 7, 0.6], [s0, 'drowned_spiner', 6, 0.5], [s1, 'ladder', 1], [s1, 'ram', 1], [s1, 'drowned_blade', 14, 0.26], [s1, 'drowned_dancer', 7, 0.45], [s2, 'ladder', 1], [s2, 'drowned_blade', 9, 0.32], [s2, 'drowned_headsman', 3, 0.7]],
+      }[surge.tier]));
+    },
+    beforeLaunch(surge) {
+      if (surge.tier === 4) director.at(6, () => c.say('himself', { force: true, dur: 5 }));
+      bark(g, [
+        'A few ladders. Take the ones that fall, and do not damage them.',
+        'Bring up the tower. And the cage, of course.',
+        'Everybody in my book is to be read out today.',
+        'I will take all of them now. All. It is tidier.',
+      ][surge.tier - 1], { force: true, dur: 5 });
+    },
+    rollTowerSquad: () => c.squad('drowned_headsman', 'drowned_blade'),
+  };
+}
+
+export const DROWNED_PERSONAS = { nerion: nerionPersona, corvane: corvanePersona, velka: velkaPersona };

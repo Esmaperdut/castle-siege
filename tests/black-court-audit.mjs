@@ -1,5 +1,5 @@
 // tests/black-court-audit.mjs
-// The Black Court's own rules, on every castle, in plain Node, five processes each:
+// The Black Court's own rules, on every castle, in plain Node, seven processes each:
 //   N1  the lane follows the Commander for 6 seconds and then stays where it is; 3 seconds later they are at its start
 //   N2  one flight poisons whoever is in the lane, theirs and yours, and nobody else. A Longbowman lives, a Spite Blade does not
 //   N3  how near to a post they circle (told, not judged: Ironcrag leaves them little room)
@@ -13,8 +13,13 @@
 //   C4  three at once have a wall each
 //   C5  the Three Sisters bite as many men in one swing as she has heads up
 //   C6  a whole match of Corvane's: nobody in masonry, every chain has its engine
+//   V1  whoever falls on an outer wall is taken, over an edge and to open ground outside; nobody from the yard, never a seventh
+//   V2  her next tower brings them; no bow aims at it with one of them inside, and they do once it is empty
+//   V3  its bridge down, one dies every 5 real seconds
+//   V4  broken, whoever is left comes home at half his health, on real floor, and gets back to his post; also if its wall falls
+//   V5  a whole match of hers: every man taken is dead, home, or still hers; nobody stands in masonry
 //
-//   node tests/black-court-audit.mjs [castle] [flight|walls|anchor|match|sail]
+//   node tests/black-court-audit.mjs [castle] [flight|walls|anchor|match|sail|cage|keep]
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { G, STEP, CONFIG } from './lab/headless.mjs';
@@ -24,6 +29,10 @@ import { tryStation } from '../js/sim/defenders.js';
 import { worthClimbing } from '../js/sim/walkways.js';
 import { WIND, RELOAD, AIM } from '../js/sim/anchor.js';
 import { damageSiege } from '../js/sim/combat.js';
+import { SLAY } from '../js/sim/captives.js';
+import { damageDefender } from '../js/sim/combat.js';
+import { engineSolidAt } from '../js/sim/movement.js';
+import { isOnCourtyardFloor, isOnRampartSurface } from '../js/castles.js';
 import { spawnSiege } from '../js/sim/sieges.js';
 import { dist } from '../js/utils.js';
 import { FOLLOW, LOCKED, LANE, dragonsOf } from '../js/sim/nightflight.js';
@@ -32,7 +41,7 @@ const DT = 1 / 60;
 const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'];
 const castle = process.argv[2], part = process.argv[3], does = (p) => !part || p === part;
 if (!castle) {
-  const all = await Promise.all(CASTLE_IDS.flatMap((c) => ['flight', 'walls', 'anchor', 'match', 'sail'].map((part) => new Promise((done) => {
+  const all = await Promise.all(CASTLE_IDS.flatMap((c) => ['flight', 'walls', 'anchor', 'match', 'sail', 'cage', 'keep'].map((part) => new Promise((done) => {
     const p = spawn(process.execPath, [fileURLToPath(import.meta.url), c, part]);
     let out = '';
     p.stdout.on('data', (d) => { out += d; });
@@ -263,6 +272,81 @@ if (does('sail')) { // C6
   check('C6', stone < 30, `${stone} steps with a big one in masonry`);
   check('C6', most <= 3, `${most} anchors at once`);
   check('C6', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}`);
+}
+
+if (does('cage')) {
+  const standing = (d) => Object.assign(d, { x: d.postX, y: d.postY, layer: d.postLayer, route: [] }); // (at his post at once)
+  const post = (g, p, who = 'defender_longbowman') => { g.gold = 999; put(g, p); return tryStation(g, who) ? standing(g.defenders[g.defenders.length - 1]) : null; };
+  const far = (g, s) => put(g, spots(g).reduce((a, b) => (dist(b.x, b.y, s.rampartX, s.rampartY) > dist(a.x, a.y, s.rampartX, s.rampartY) ? b : a)));
+  const S = spots(field(5, 'velka')), outer = (g, p) => Math.min(...g.castle.dockSlots.filter((k) => !k.inner).map((k) => dist(k.rampartPt.x, k.rampartPt.y, p.x, p.y))) < 60;
+  let taken = 0, tried = 0;
+  for (const p of S) { // V1
+    const g = field(5, 'velka'), d = post(g, p);
+    if (!d || !outer(g, p)) continue;
+    Object.assign(d, { x: d.postX, y: d.postY });
+    damageDefender(g, d, 1e6, 'drowned_blade');
+    tried++;
+    if (!d.hauled) continue;
+    taken++;
+    const h = d.hauled;
+    check('V1', g.captor.held.length === 1 && !isOnRampartSurface(g.castle, h.x1, h.y1, g.breached, 0) && !isOnCourtyardFloor(g.castle, h.x1, h.y1, 0), `lands badly at ${h.x1 | 0},${h.y1 | 0} from ${p.x | 0},${p.y | 0}`);
+    run(g, 2);
+    check('V1', !g.defenders.includes(d), 'he is still lying there');
+  }
+  check('V1', taken >= tried * 0.9, `${taken} of ${tried} who fall by the outer wall are taken`);
+  const caught = (n) => { const g = field(5, 'velka'); for (let i = 0; g.captor.held.length < n && i < S.length * 4; i++) { const d = post(g, S[(i * 3) % S.length]); if (d) damageDefender(g, d, 1e6, 'drowned_blade'); } run(g, 2); g.defenders.length = 0; g.posts.length = 0; return g; };
+  { const g = caught(6), d = post(g, S[0]); check('V1', g.captor.held.length === 6, `only ${g.captor.held.length} caught`); damageDefender(g, d, 1e6, 'drowned_blade'); check('V1', g.captor.held.length === 6, 'a seventh is taken'); }
+  { const g = field(5, 'velka'); g.gold = 999; const y = g.castle.zones.find((z) => z.layer === 0 && (z.guardPts || []).length); Object.assign(g.commander, { x: y.guardPts[0].x, y: y.guardPts[0].y, layer: 0 }); if (tryStation(g, 'defender_shieldbearer')) { damageDefender(g, g.defenders[0], 1e6, 'drowned_blade'); check('V1', !g.captor.held.length, 'one from the yard is taken'); } }
+  const docks = (g) => { for (const r of g.castle.approachRoads) { const s = spawnSiege(g, 'tower', r.id, { side: r.side }); if (!s) continue; s.squadQueue.length = 0; s.squadLeft = 0; for (const u of g.invaders) u.remove = true; far(g, s); if (run(g, 90, () => { far(g, s); return s.state === 'docked' && s.phase >= 1; })) return s; } return null; };
+  { // V2, V3
+    const g = caught(3), s = docks(g);
+    check('V2', s && s.cage.length === 3 && !g.captor.held.length, `the tower ${s ? `has ${s.cage.length}` : 'never docks'}`);
+    if (s) {
+      const t0 = g.time, men = spots(g).filter((p) => dist(p.x, p.y, s.x, s.y) < 150).slice(0, 4).map((p) => post(g, p)).filter(Boolean), hp = s.hp, gone = [];
+      far(g, s);
+      let was = 3;
+      run(g, SLAY * 3 + 0.3, () => { for (const m of men) if (s.cage.length && m.targetId === s.id) gone.aimed = 1; if (s.cage.length < was) { was = s.cage.length; gone.push(g.time - t0); check('V2', s.hp === hp || !was, 'bows hurt it with men inside'); } return false; });
+      check('V2', !gone.aimed, 'a bow aims at it with men inside');
+      check('V3', gone.length === 3 && gone.every((t, i) => Math.abs(t - SLAY * (i + 1)) < 0.4), `they die at ${gone.map((t) => t.toFixed(1))}`);
+      if (men.length) check('V2', run(g, 12, () => s.hp < hp), `${men.length} bows leave the empty tower alone`);
+    }
+  }
+  for (const how of ['hand', 'wall']) { // V4
+    const g = caught(4), s = docks(g);
+    if (!s) continue;
+    const n = s.cage.length, lost = g.stats.defendersLost, want = s.cage.map((e) => e.type).sort().join();
+    if (how === 'hand') damageSiege(g, s, 1e6, 'defender_commander'); else damageSegment(g, s.segId, 1e6);
+    if (s.state !== 'destroyed') continue; // (this one doesn't lean on what came down)
+    const home = g.defenders.filter(alive);
+    check('V4', home.length === n && home.map((d) => d.type).sort().join() === want, `${home.length} of ${n} home (${how})`);
+    check('V4', home.every((d) => d.hp === d.maxHp / 2) && g.stats.defendersLost === lost - home.length, 'not at half health, or not counted');
+    if (how === 'hand') check('V4', home.every((d) => d.layer === 1 && layer1Walkable(g, d.x, d.y)), 'one stands off the wall');
+    check('V4', run(g, 40, () => home.every((d) => dist(d.x, d.y, d.postX, d.postY) < 30)), `never at his post (${how}): ${home.filter((d) => dist(d.x, d.y, d.postX, d.postY) >= 30).map((d) => `${d.x | 0},${d.y | 0},${d.layer} for ${d.postX | 0},${d.postY | 0},${d.postLayer}`)}`);
+  }
+}
+
+if (does('keep')) { // V5
+  const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId: 'velka', seed: 11, garrison: 'ready' });
+  const Z = g.castle.zones.filter((z) => (z.guardPts || []).length), born = new Map(), N = { taken: 0, home: 0, slain: 0 };
+  g.events.on('manTaken', () => N.taken++); g.events.on('menHome', ({ n }) => { N.home += n; }); g.events.on('captiveSlain', () => N.slain++);
+  let k = 0, stone = 0, most = 0;
+  for (let t = 0; t < 330 && g.phase === 'playing'; t += DT) {
+    for (const q of g.keeps) q.hp = q.maxHp;
+    g.keepHp = g.keepMaxHp;
+    if (k++ % 45 === 0 && g.gold > 90) { const z = Z[(k / 45 | 0) % Z.length], q = z.guardPts[k % z.guardPts.length]; Object.assign(g.commander, { x: q.x, y: q.y, layer: z.layer }); tryStation(g, ['defender_longbowman', 'defender_shieldbearer', 'defender_halberdier', 'defender_mason'][(k / 45 | 0) % 4]); }
+    STEP.stepGameSeconds(g, DT);
+    most = Math.max(most, g.sieges.filter((s) => s.cage && s.cage.length && s.state !== 'destroyed').length);
+    for (const s of g.sieges) if (s.caged && s.state === 'approach' && engineSolidAt(g, s.x, s.y, s)) stone++;
+    for (const u of [...g.invaders]) {
+      if (!born.has(u.id)) born.set(u.id, g.time);
+      if (alive(u) && g.time - born.get(u.id) > 40) damageInvader(g, u, 1e6, 'defender_longbowman');
+      if (u.type === 'drowned_velka' && alive(u) && u.entered && u.layer === 0 && !u.climbing && !u.crumb && invaderSolidAt(g, u.x, u.y)) stone++;
+    }
+  }
+  const still = g.captor.held.length + g.sieges.reduce((n, s) => n + (s.cage ? s.cage.length : 0), 0);
+  check('V5', N.taken === N.home + N.slain + still, `${N.taken} taken: ${N.home} home, ${N.slain} dead, ${still} still hers`);
+  check('V5', stone < 30 && most <= 1, `${stone} steps in masonry, ${most} cages at once`);
+  check('V5', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}`);
 }
 
 for (const f of [...new Set(fails)].slice(0, 12)) console.log(`  FAIL ${f}`);

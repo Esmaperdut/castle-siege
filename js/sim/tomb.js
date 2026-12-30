@@ -294,8 +294,11 @@ export function tickTomb(g, dt) {
   T.t = 0;
 }
 
-/** Out of the Keep's door and back to his post, or as near to it as there is floor left. */
-function comeBack(g, e) {
+/**
+ * Back to his post, or as near to it as there is floor left: out of the Keep's door, or from `from` { x, y, layer }.
+ * Null with nowhere to stand.
+ */
+export function comeBack(g, e, from = null) {
   const cfg = DEFENDERS[e.type];
   let { x, y, layer, zoneId } = e;
   let spot = findPostSpot(g, x, y, layer, null, e.type, undefined, true);
@@ -304,10 +307,10 @@ function comeBack(g, e) {
     spot = findPostSpot(g, at.x, at.y, 0, null, e.type);
     layer = 0;
   }
-  if (!spot) return false;
+  if (!spot) return null;
   ({ x, y } = spot);
   if (zoneId && getZoneById(g.castle, zoneId)?.layer !== layer) zoneId = (getZoneAt(g.castle, x, y, layer) || {}).id || null;
-  const muster = musterDoor(g, x, y, layer), door = muster.door;
+  const muster = from ? { door: from } : musterDoor(g, x, y, layer), door = muster.door;
   const d = {
     id: nid(g), type: e.type, cfg, x: door.x, y: door.y, layer: door.layer,
     postX: x, postY: y, postLayer: layer, zoneId, zoneTarget: null, zoneTargetKey: null,
@@ -320,6 +323,6 @@ function comeBack(g, e) {
   registerDefender(g, d);
   g.stats.served[d.type]--; // (the same man)
   emitRing(g.fx, d.x, d.y, { r0: 4, r1: 26, life: 0.6, color: 'rgba(150, 180, 235, 0.9)', width: 2.5 });
-  sfxAt(g, d, 'riseOurs');
-  return true;
+  if (!from) sfxAt(g, d, 'riseOurs');
+  return d;
 }

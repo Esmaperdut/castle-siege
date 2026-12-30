@@ -46,7 +46,7 @@ const fall = (fac, type = '') => FALL_AS[type] || (/goblin/.test(type) ? 'fallGo
 // one of yours: always with the ring of his shield; big ones, small ones and beasts in their own way
 const loss = (type = '') => (/goblin/.test(type) ? 'fallOursGob' : /troll|giant|hulk/.test(type) ? 'fallOursBig' : /ancestor|colossus/.test(type) ? 'fallOursStone' : /tourney|chariot/.test(type) ? 'fallOursHorse' : /maiden/.test(type) ? 'fallOursMaiden' : 'fallOurs');
 // each warlord's throat: how far the voice (an ork's, or a man's) is lowered or raised
-const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86, senu: 1.08, nerion: 1.16, corvane: 0.8 };
+const THROAT = { gorgrak: 0.74, ulka: 0.96, grubnak: 1.2, skabnatch: 1.36, valmont: 0.96, perrin: 1.12, hargrim: 0.74, skarn: 0.86, senu: 1.08, nerion: 1.16, corvane: 0.8, velka: 0.94 };
 const MANLY = new Set(['valmont', 'perrin', 'hargrim', 'skarn', 'senu', 'nerion', 'corvane']);
 const SPEAKS = { ysolde: 'barkMere', brunna: 'barkSteam', tallow: 'barkLullaby', tiaret: 'barkReed', tiaretRage: 'barkReedRage', nebamun: 'barkSand' }; // no voice of their own: a harp and a choir, a steam whistle, a reed pipe, running sand
 const MOOD = { rage: 'Rage', glee: 'Glee' };
@@ -137,6 +137,10 @@ export const CUES = {
   rentLast: { s: () => 'rentLast', duck: [-7, 1.4], far: 1 }, // his gong again: four seconds left
   rentPaid: { s: () => 'rentPaid', duck: [-5, 1], far: 0 },
   rentRefused: { s: () => 'rentRefused', duck: [-10, 1.8], far: 0 },
+  // Velka's prisoners: a man in chains, one lost in the cage, and all of them out of it
+  manChained: { s: () => 'manChained', k: 'own', gap: 0.3, far: 1 },
+  captiveSlain: { s: () => 'captiveSlain', k: 'own', gap: 0.5, far: 1 },
+  cageFreed: { s: () => 'cageFreed', duck: [-6, 1.4], far: 1 },
   // the Great Anchor: thrown, in the wall, winding, and its chain cut
   anchorThrown: { s: () => 'anchorThrown', k: 'heavy', far: 4 },
   anchorBites: { s: () => 'anchorBites', gap: 0.5, duck: [-7, 1.2], far: 2 },

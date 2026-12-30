@@ -9,6 +9,7 @@ import { drawLilyLadder, drawLilyRam, drawLilyTower, LILY_TOWER_H } from './lily
 import { drawDwarfLadder, drawDwarfRam, drawDwarfTower, drawDwarfCannon, DWARF_TOWER_H } from './dwarfSiegeArt.js';
 import { drawRatLadder, drawRatRam, drawRatTower, drawRatLadle, RAT_TOWER_H } from './ratSiegeArt.js';
 import { drawSunlessLadder, drawSunlessRam, drawSunlessTower, drawBlackSun, SUNLESS_TOWER_H } from './sunlessSiegeArt.js';
+import { drawCageTower } from './captiveView.js';
 import { drawDrownedLadder, drawDrownedRam, drawDrownedTower, drawGreatAnchor, DROWNED_TOWER_H } from './drownedSiegeArt.js';
 import { drawGroveLadder, drawGroveRam, drawGroveTower, drawMotherRoot, GROVE_TOWER_H } from './groveSiegeArt.js';
 import { drawNoonLadder, drawNoonRam, drawNoonTower, drawNoonMirror, NOON_TOWER_H } from './noonSiegeArt.js';
@@ -111,7 +112,7 @@ export function drawSiegeEngine(ctx, kind, x, y, opts = {}) {
     else if (kind === 'sun') drawBlackSun(ctx, x, y, opts);
   } else if (opts.faction === 'drowned') {
     if (kind === 'ladder') drawDrownedLadder(ctx, x, y, opts);
-    else if (kind === 'tower') drawDrownedTower(ctx, x, y, opts);
+    else if (kind === 'tower') (opts.cage ? drawCageTower : drawDrownedTower)(ctx, x, y, opts);
     else if (kind === 'ram') drawDrownedRam(ctx, x, y, opts);
     else if (kind === 'anchor') drawGreatAnchor(ctx, x, y, opts);
   } else if (opts.faction === 'grove') {

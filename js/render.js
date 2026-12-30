@@ -41,6 +41,8 @@ import { drawWake, wakeThings } from './tallowArt.js';
 import { drawRent, drawTombGround, tombThings, load } from './tombView.js';
 import { TURN } from './sim/hourglass.js';
 import { headsOf } from './sim/invaders.js';
+import { drawHauled } from './captiveView.js';
+import { SLAY } from './sim/captives.js';
 import { anchorThings, anchorPose } from './anchorView.js';
 import { standsOff } from './sim/state.js';
 import { isHost, artOf } from './garrisons.js';
@@ -275,6 +277,7 @@ function drawUnitBody(ctx, g, u, t) {
 
   const orkMeta = ORK_UNIT_TYPES[artOf(u.type)] || UNDEAD_UNIT_TYPES[u.type] || LILY_UNIT_TYPES[u.type] || DWARF_UNIT_TYPES[u.type] || TOMB_UNIT_TYPES[u.type] || DROWNED_UNIT_TYPES[u.type] || (isHost(u.type) && UNIT_TYPES[u.type]) || undefined; // horde units carry their own bar sizes
   if (u.ward > 0 && u.state !== 'death') drawLilyBlessing(ctx, u.x, u.y, t + u.id, bodyRadius(u) / 9);
+  if (u.hauled) return drawHauled(ctx, u, t, u.type);
   if (onTheWing(u, g.time)) drawFlight(ctx, u, g.time, t);
   else drawAnyUnit(ctx, u.kegSet ? 'dwarf_miner_bare' : u.woken && u.type === 'tomb_mummy' ? 'tomb_mummy_woken' : u.type === 'drowned_sisters' && u.state !== 'death' && headsOf(u) < 3 ? `drowned_sisters_${headsOf(u)}` : u === g.commander ? garrisonOf(g).commander : u.type, u.x, u.y, {
     state: u.animState || u.state, // walk/idle pose from how it actually moves
@@ -462,7 +465,7 @@ const TOWER_BRIDGE_HALF = { along: 36, across: 40 };
 
 /** The squad still aboard a siege tower, as units to draw: each keeps its place till it runs off. */
 function towerCrew(s, t, out) {
-  if (s.kind !== 'tower' || s.state === 'destroyed' || !s.squadQueue) return;
+  if (s.kind !== 'tower' || s.state === 'destroyed' || !s.squadQueue || s.caged) return; // (under a cage they wait inside)
   const gone = s.squadOut || 0;
   const seed = engineSeed(s);
   const sway = s.state === 'approach' ? Math.sin(t * (s.faction === 'ork' ? 2.3 : 3.1) + seed) * 1.6 : 0;
@@ -511,6 +514,7 @@ function drawSiegeEntity(ctx, g, s, t) {
     opts.reach = s.state === 'docked' && s.rampartX !== undefined
       ? clamp(Math.hypot(s.rampartX - s.x, s.rampartY - s.y) - 22, 14, 48) : 26;
     opts.faceClip = towerFaceClip(g, s);
+    if (s.caged) Object.assign(opts, { cage: s.cage.map((e) => e.type), axe: s.cageSeen && s.cage.length ? 1 - s.slayT / SLAY : null, fell: g.time - (s.slainT ?? -9) });
     opts.crew = 0; // the squad itself is drawn on the deck (towerCrew)
     opts.inside = g.invaders.some((c) => c.insideTower && !c.bridgeOf && c.ladderId === s.id);
   } else if (s.kind === 'cannon') {
@@ -538,7 +542,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
   // towers stand tall (deck, poles, a raised bridge): keep their bar and squad above all that
-  const barY = s.y - (s.kind === 'tower' ? 62 : s.kind === 'hourglass' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
+  const barY = s.y - (s.caged ? 76 : s.kind === 'tower' ? 62 : s.kind === 'hourglass' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
   if (pct < 0.999) drawBar(ctx, s.x, barY, 30, 4, pct, hpColor(pct), 0.95);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
