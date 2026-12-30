@@ -11,8 +11,13 @@
 //   H2  a Gardener plants before Far Bows who shoot, never in a rock
 //   T1  oil sends Twiglings running, nobody else
 //   W1  a whole match of Lady Rowan's: never more acorns than the assault allows, nobody in masonry, and it ends
+//   Y1  a wood walks to every wall, while the Commander is in the yard; with him on that wall it does not move a pixel
+//   Y2  it takes root there, and everybody in it gets up onto real floor
+//   Y3  felled on its way, everybody who was in it stands on open ground, and nobody is lost or made up
+//   Y4  its roots cut, or the wall under them fallen, the rest stand at the foot of it, nobody in the air
+//   Y5  a whole match of Old Yew's: he comes, he never moves while he is looked at, nobody in masonry, and it ends
 //
-//   node tests/walking-wood-audit.mjs [castle] [acorn|root|hedge|rowan]
+//   node tests/walking-wood-audit.mjs [castle] [acorn|root|hedge|rowan|wood|yew]
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { G, STEP, CONFIG } from './lab/headless.mjs';
@@ -20,10 +25,11 @@ import { damageInvader, damageSegment, damageSiege, fireProjectile } from '../js
 import { invaderSolidAt, layer1Walkable, inCourtyard } from '../js/sim/movement.js';
 import { tryStation } from '../js/sim/defenders.js';
 import { GROW, saplings, sown, hedgeBefore, scareTwigs } from '../js/sim/grove.js';
+import { gaze, plantWood, hidden, woods } from '../js/sim/woods.js';
 import { dist } from '../js/utils.js';
 
 const DT = 1 / 60;
-const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'], PARTS = ['acorn', 'root', 'hedge', 'rowan'];
+const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'], PARTS = ['acorn', 'root', 'hedge', 'rowan', 'wood', 'yew'];
 const castle = process.argv[2], part = process.argv[3], does = (p) => !part || p === part;
 if (!castle) {
   const jobs = CASTLE_IDS.flatMap((c) => PARTS.map((q) => [c, q])), all = [];
@@ -217,6 +223,94 @@ if (does('rowan')) {
   check('W1', N.stone < 30, `${N.stone} steps in masonry`);
   check('W1', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}`);
   told.push(`${N.fell} acorns, ${N.woke} woke, ${N.up} roots up, over at ${g.time | 0}`);
+}
+
+// ------------------------------------------------------------------ Old Yew
+/** The Commander on the wall of `w` ('N', 'E', ...), or in the yard. */
+const look = (g, w) => {
+  if (!w) { const q = g.castle.zones.find((z) => z.layer === 0).guardPts[0]; Object.assign(g.commander, { x: q.x, y: q.y, layer: 0, zoneId: 'courtyard', hp: 1e6, maxHp: 1e6 }); return; }
+  const z = g.castle.zones.find((q) => q.layer === 1 && q.side === w), p = z.guardPts[0];
+  Object.assign(g.commander, { x: p.x, y: p.y, layer: 1, zoneId: z.id, hp: 1e6, maxHp: 1e6 });
+};
+const guards = (g) => g.invaders.filter((u) => alive(u) && u.type === 'grove_guard');
+const badFloor = (g, u) => !u.climbing && !u.descending && !u.crumb && !u._fall && (u.layer === 0 ? invaderSolidAt(g, u.x, u.y) : u.layer === 1 && !layer1Walkable(g, u.x, u.y));
+
+if (does('wood')) {
+  const walls = [...new Set(field().castle.dockSlots.filter((q) => !q.inner).map((q) => q.zoneGroup || q.side))], sides = [...new Set(field().castle.dockSlots.filter((q) => !q.inner).map((q) => q.side))];
+  let n = 0;
+  for (const side of sides) for (let seed = 1; seed <= 3; seed++) {
+    const g = field(seed); look(g, null);
+    const s = plantWood(g, Array(12).fill('grove_guard'), side);
+    check('Y1', !!s, `no wood for ${side}`); if (!s) continue;
+    check('Y1', walls.includes(s.watch), `nobody can look at ${s.watch}`);
+    run(g, 20, () => s.entered);
+    check('Y1', s.entered && s.x > 40 && s.x < 1240 && s.y > 60 && s.y < 712, `${side}: not all of it is on the map (${s.x | 0}, ${s.y | 0})`);
+    look(g, s.watch); check('Y1', gaze(g) === s.watch, `he looks at ${gaze(g)}, not at ${s.watch}`);
+    const x = s.x, y = s.y; run(g, 6);
+    check('Y1', s.x === x && s.y === y, `${side}: it moved ${dist(x, y, s.x, s.y) | 0} px while he looked`);
+    look(g, null);
+    const t0 = g.time;
+    check('Y1', run(g, 40, () => s.state === 'attack'), `${side}: never at the wall (${s.x | 0}, ${s.y | 0})`);
+    check('Y1', g.time - t0 > 4, `${side}: there in ${(g.time - t0).toFixed(1)} s`);
+    let worst = 0; const ups = new Set();
+    run(g, 40, () => { worst = Math.max(worst, guards(g).filter((u) => badFloor(g, u)).length); for (const u of guards(g)) if (u.layer === 1 || u.inCourt) ups.add(u.id); return s.remove; });
+    const up = ups.size;
+    check('Y2', up >= 11, `${side}: ${up} of 12 got up`);
+    check('Y2', s.remove && !s.inside.length, `${side}: it is still there with ${s.inside.length} in it`);
+    check('Y2', worst === 0, `${side}: ${worst} in masonry`);
+    n++;
+  }
+  told.push(`${n} woods up ${sides.join('')}`);
+  for (const side of sides) for (const how of ['far', 'cut', 'wall']) {
+    const g = field(4); look(g, null);
+    const s = plantWood(g, Array(18).fill('grove_guard'), side); if (!s) continue;
+    if (how === 'far') { run(g, 20, () => s.entered); run(g, 3); damageSiege(g, s, 1e6, 'defender_longbowman'); }
+    else {
+      run(g, 60, () => s.state === 'attack' && s.inside.length < 14);
+      if (how === 'cut') for (const o of g.sieges.filter((q) => q.root === s.id)) damageSiege(g, o, 1e6, 'defender_halberdier');
+      else damageSegment(g, s.segId, 1e6);
+    }
+    run(g, 0.2);
+    const id = how === 'far' ? 'Y3' : 'Y4', all = g.invaders.filter((u) => u.type === 'grove_guard').length;
+    check(id, all + s.inside.length === 18, `${side} ${how}: ${all} of 18`);
+    const stands = g.sieges.some((q) => q.root === s.id && q.state === 'docked'); // (the wall may fall under one root only: the rest go up the other)
+    if (how !== 'wall' || !stands) check(id, !s.inside.length && !hidden(g), `${side} ${how}: ${s.inside.length} still in it`);
+    run(g, 2.5);
+    const air = guards(g).filter((u) => badFloor(g, u));
+    check(id, !air.length, `${side} ${how}: ${air.length} on no floor (${air.slice(0, 3).map((u) => `${u.x | 0},${u.y | 0},${u.layer}`).join(' ')})`);
+    if (how !== 'wall') check(id, !g.sieges.some((q) => q.root === s.id && q.state === 'docked'), `${side} ${how}: a root still stands`);
+  }
+}
+
+if (does('yew')) {
+  const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId: 'yew', seed: 11, garrison: 'ready' });
+  const Z = g.castle.zones.filter((z) => (z.guardPts || []).length), born = new Map(), N = { woods: 0, up: 0, stone: 0, moved: 0, him: 0, still: 0, most: 0 }, was = new Map();
+  g.events.on('woodComes', () => N.woods++); g.events.on('woodRooted', () => N.up++);
+  let k = 0;
+  for (let t = 0; t < 330 && g.phase === 'playing'; t += DT) {
+    for (const q of g.keeps) q.hp = q.maxHp;
+    g.keepHp = g.keepMaxHp; g.commander.hp = g.commander.maxHp;
+    if (k++ % 240 === 0) { const z = Z[(k / 240 | 0) % Z.length], q = z.guardPts[k % z.guardPts.length]; Object.assign(g.commander, { x: q.x, y: q.y, layer: z.layer, zoneId: z.id }); }
+    if (k % 45 === 0 && g.gold > 90) tryStation(g, ['defender_longbowman', 'defender_shieldbearer', 'defender_halberdier'][(k / 45 | 0) % 3]);
+    const eye = gaze(g);
+    for (const s of woods(g)) was.set(s.id, s.state === 'approach' && s.entered && s.watch === eye ? [s.x, s.y] : null);
+    STEP.stepGameSeconds(g, DT);
+    N.most = Math.max(N.most, woods(g).length);
+    for (const s of woods(g)) { const p = was.get(s.id); if (p && gaze(g) === eye && dist(p[0], p[1], s.x, s.y) > 0.01) N.moved++; }
+    for (const u of [...g.invaders]) {
+      if (!born.has(u.id)) born.set(u.id, g.time);
+      if (u.type === 'grove_yew') { N.him = 1; if (u.still && alive(u) && !g.routing) { N.still++; if (u._sx !== undefined && dist(u._sx, u._sy, u.x, u.y) > 1) N.moved++; u._sx = u.x; u._sy = u.y; } else u._sx = undefined; }
+      if (alive(u) && g.time - born.get(u.id) > 40 && u.type !== 'grove_yew') damageInvader(g, u, 1e6, 'defender_longbowman');
+      if (alive(u) && u.entered && u.layer === 0 && !u.climbing && !u.crumb && !u._fall && invaderSolidAt(g, u.x, u.y)) N.stone++;
+      if (alive(u) && u.type === 'grove_yew' && g.time - born.get(u.id) > 70) damageInvader(g, u, 1e6, 'defender_longbowman');
+    }
+  }
+  check('Y5', N.woods > 12 && N.up > 5 && N.most <= 7, `${N.woods} woods, ${N.up} at a wall, ${N.most} at once`);
+  check('Y5', N.moved === 0, `something moved in ${N.moved} steps while he looked`);
+  check('Y5', N.him === 1, 'he never came himself');
+  check('Y5', N.stone < 30, `${N.stone} steps in masonry`);
+  check('Y5', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}`);
+  told.push(`${N.woods} woods, ${N.up} rooted, ${N.most} at once, he stood still ${N.still / 60 | 0} s, over at ${g.time | 0}`);
 }
 
 for (const f of [...new Set(fails)].slice(0, 12)) console.log(`  FAIL ${f}`);

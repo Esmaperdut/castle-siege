@@ -217,6 +217,42 @@ export function drawSapling(ctx, x, y, k, time = 0, fall = 0) {
 /** A golden acorn, its cap at (x, y). */
 export function drawAcorn(ctx, x, y, s = 1) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); aFill(ctx, [-5, 0, -4.4, 6, 0, 10.4, 4.4, 6, 5, 0], GOLD, 1.5); seg(ctx, -2, 2, -1.6, 6, 1.4, GOLD_L); aFill(ctx, [-6, 0.4, -5, -4, 0, -6, 5, -4, 6, 0.4], BARK_L, 1.5); ctx.restore(); }
 
+// ------------------------------------------------------------------ Old Yew, and the woods that nobody saw move
+const YEW = '#85503a', YEW_L = '#a96b4c', YEW_D = '#4b2c22', NEEDLE = '#2f4a2c', NEEDLE_L = '#4a6b35';
+const swing = (isAtk, phase) => (isAtk ? (phase < 0.38 ? easeOutCubic(phase / 0.38) : phase < 0.55 ? 1 - easeInCubic((phase - 0.38) / 0.17) * 1.7 : -0.7 * (1 - easeOutCubic(cl((phase - 0.62) / 0.38)))) : 0);
+// OLD YEW: he has not moved. You are nearly sure of it.
+function yew(ctx, k) {
+  const { isAtk, phase, isWalk, time, seed } = k, w = phase * TAU, c = isWalk ? Math.sin(w) : 0, up = swing(isAtk, phase), s1 = Math.sin(time * 1.2 + seed) * 0.05, hi = Math.max(0, up), lo = Math.max(0, -up);
+  const root = (x, s, col) => { const f = x * 1.5 + s * 6, u = Math.max(0, s) * 4; taper(ctx, [x, -20, x * 1.1, -10, f, -8 - u, f + (x < 0 ? -2 : 2), -2 - u], 12, 6, col); for (const e of [-8, -1, 7]) taper(ctx, [f, -4 - u, f + e * 0.6, -3 - u, f + e, -2 - u, f + e * 1.6, 0.4 - u], 4.4, 1.4, col); };
+  const hand = (x, y, a, col) => twigs(ctx, [-0.85, -0.3, 0.25, 0.8].map((e) => [x, y, x + Math.cos(a + e * 1.5) * 7, y + Math.sin(a + e * 1.5) * 7, x + Math.cos(a + e * 0.8) * 13, y + Math.sin(a + e * 0.8) * 13]), 2.2, col);
+  root(-10, -c, YEW_D); root(7, c, YEW);
+  ctx.save(); ctx.translate(lo * 5 - hi * 3, isWalk ? -Math.abs(Math.cos(w)) * 1.6 : 0); ctx.rotate(c * 0.02 - up * 0.06);
+  { const x = 34 + hi * 2 + c * 4, y = -8 - hi * 40; taper(ctx, [14, -44, 28, -46 - hi * 6, 33 + hi * 4, -28 - hi * 22, x, y], 9, 4.4, YEW_D); hand(x, y, 1.4 - hi * 1.6, YEW_D); } // the far arm: he leans on it
+  for (const [x, y, r, q] of [[-24, -36, 13, 0], [-19, -54, 14.4, 1], [-5, -68, 15, 2], [11, -73, 12, 3], [-29, -22, 9, 4]]) clump(ctx, x, y, r, NEEDLE, q + s1, 1.8); // needles down his back like a cloak
+  const t = [-16, -9, -15, -28, -11, -46, 0, -58, 13, -64, 24, -58, 27, -47, 21, -37, 11, -31, 10, -19, 14, -8, 4, -13, -3, -8, -9, -13]; aFill(ctx, t, YEW, 2.1); aHatch(ctx, t, -6, 2, 0.32);
+  for (const [a, b, e, f] of [[-9, -40, -9.6, -20], [-3, -48, -5, -26], [6, -28, 5.6, -16], [2, -52, 0, -42]]) seg(ctx, a, b, e, f, 1.4, A_INK, 'butt');
+  aFill(ctx, [-1.6, -36, 2.4, -40, 5.4, -34, 4, -20, 0.6, -18], YEW_D, 1.3); blob(ctx, 1.8, -31, 1, GOLD_D); blob(ctx, 3.4, -31.4, 1, GOLD_D); // somebody in the hollow
+  // a face like a split log: brows that hang over the eyes, a crack for a mouth
+  aFill(ctx, [9.4, -54, 14, -56.6, 16.6, -53, 14, -49.8, 10.6, -50], YEW_D, 1.1); aFill(ctx, [19.4, -54.4, 23, -56, 25.2, -52.6, 22.6, -50, 19.8, -50.6], YEW_D, 1.1);
+  aFill(ctx, [11.4, -52.8, 15.8, -52, 12, -51], GOLD_L, 0.2); aFill(ctx, [20.4, -52.4, 24.4, -52.6, 21.2, -51], GOLD_L, 0.2); seg(ctx, 8, -57, 17, -54, 3, A_INK, 'butt'); seg(ctx, 18.6, -54.4, 26, -57.4, 3, A_INK, 'butt');
+  aFill(ctx, [16, -52, 19.4, -52, 21.8, -45.4, 17, -45.6], YEW_L, 1.1); if (lo > 0.1) aFill(ctx, [11, -40, 17, -42.6, 23, -40.4, 21, -36.4, 13.6, -36], A_INK, 0.8); else for (const [q, r, e, f] of [[10.4, -38.6, 14.6, -41.8], [14.6, -41.8, 17.4, -40.8], [17.4, -40.8, 20, -42.2], [20, -42.2, 23.8, -39.8]]) seg(ctx, q, r, e, f, 1.9, A_INK, 'butt');
+  for (const [x, y, r, q, m] of [[-13, -57, 10, 0.4, NEEDLE_L], [1, -70, 12.6, 1.4, NEEDLE_L], [14, -70, 10.4, 2, NEEDLE], [-22, -40, 9, 3, NEEDLE_L]]) clump(ctx, x, y, r, m, q - s1, 1.7);
+  for (const [x, y] of [[-15, -60], [-9, -52], [-1, -74], [6, -67], [17, -72], [11, -76], [-24, -43], [-19, -35], [-22, -52]]) disc(ctx, x, y, 1.8, BERRY, 0.9);
+  const A = up >= 0 ? mix(1.25 + c * 0.14, -1.5, up) : mix(1.25, 0.35, lo / 0.7); ctx.save(); ctx.translate(-4, -46); ctx.rotate(A); if (lo > 0.1) aSlash(ctx, 46, -0.8, 0.1, 0.6); taper(ctx, [0, 0, 14, -6, 24, 5, 38, 0], 11, 5.4, YEW); for (const x of [10, 20, 29]) seg(ctx, x, -2, x + 5, 0, 1.2, A_INK, 'butt'); hand(38, 0, 0.1, YEW); clump(ctx, 17, 2, 6, NEEDLE_L, s1, 1.3); disc(ctx, 18, 5, 1.6, BERRY, 0.8); ctx.restore();
+  ctx.restore();
+}
+
+/** A wood of Old Yew's round (x, y). walk: it lifts its roots; eyes: who is in it looks out; hp 0..1: how many of its trees stand. */
+export function movingWood(ctx, x, y, { walk = 0, eyes = 1, time = 0, seed = 1, hp = 1, s = 1 } = {}) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.beginPath(); ctx.ellipse(0, 3, 60, 21, 0, 0, TAU); ctx.fillStyle = 'rgba(23,17,10,.34)'; ctx.fill();
+  const T = [[-22, -12, 0, 46], [16, -14, 1, 54], [-42, -5, 2, 38], [40, -6, 0, 42], [-4, -4, 3, 60], [-28, 5, 1, 44], [24, 6, 2, 48], [48, 5, 3, 33], [-50, 8, 3, 30], [-3, 12, 0, 40]].filter((_, i) => [1, 0.45, 0.8, 0.7, 0, 0.6, 0.3, 0.9, 0.95, 0.15][i] <= hp + 0.001), C = [[GOLD_D, GOLD, BIRCH], [MOSS_D, MOSS, BARK], [NEEDLE, NEEDLE_L, YEW], [MOSS, MOSS_L, BARK_L]];
+  T.forEach(([tx, ty, c, h], i) => { const u = walk ? Math.max(0, Math.sin(time * 6 + i * 2)) * 4 : 0, lean = walk ? 0.06 : 0, [a, b, bark] = C[c]; ctx.save(); ctx.translate(tx, ty - u); ctx.rotate(lean + Math.sin(time + i) * 0.02); const e = i % 2 ? 1 : -1;
+    for (const q of [-8, 0, 8]) taper(ctx, [0, -10, q * 0.4, -5, q * 0.9, -3, q * (walk ? 1.3 : 1.1), 1 + u * 0.8], 5, 1.6, bark); taper(ctx, [0, -4, e, -h * 0.3, -e * 2, -h * 0.5, 0, -h * 0.7], 8, 5, bark); if (bark === BIRCH) marks(ctx, [0, -h * 0.25, 1.8, -1, -h * 0.42, 1.8], 1.4);
+    clump(ctx, -h * 0.17, -h * 0.68, h * 0.24, a, i + seed, 1.6); clump(ctx, h * 0.18, -h * 0.72, h * 0.23, a, i * 2 + seed, 1.6); clump(ctx, 0, -h * 0.94, h * 0.3, b, i * 3 + seed, 1.7); ctx.restore(); });
+  if (eyes) for (const [a, b] of [[-34, -8], [-13, -13], [9, -10], [33, -9], [-22, -20], [22, -22], [44, -6]]) { ctx.beginPath(); ctx.ellipse(a, b - 1, 8, 6, 0, 0, TAU); ctx.fillStyle = 'rgba(18,14,8,.85)'; ctx.fill(); for (const e of [-2.2, 2.6]) blob(ctx, a + e, b - 1, 1.3, GOLD_L); }
+  ctx.restore();
+}
+
 const reg = (id, def) => registerWoodcutUnit(id, { meta: GROVE_UNIT_TYPES[id], wide: true, shadow: [8, 4], ...def });
 reg('grove_guard', { paint: guard, reach: [32, -11] });
 reg('grove_archer', { paint: archer, ranged: true });
@@ -225,5 +261,6 @@ reg('grove_gardener', { paint: gardener, reach: [14, -2] });
 reg('grove_fox', { paint: fox, shadow: [20, 5], reach: [38, -20], customDeath: true, box: { w: 136, h: 108, ax: 66, ay: 82 } });
 reg('grove_owl', { paint: owl, ranged: true, shadow: [20, 5.6], customDeath: true, box: { w: 124, h: 150, ax: 60, ay: 114 } });
 reg('grove_birch', { paint: birch, heavy: true, shadow: [26, 7], reach: [36, -20], customDeath: true, box: { w: 200, h: 156, ax: 130, ay: 124 } });
+reg('grove_yew', { paint: yew, wide: true, shadow: [27, 8], box: { w: 170, h: 170, ax: 76, ay: 134 } });
 reg('grove_sapling', { paint: (ctx, k) => sprout(ctx, 0, 0, 2, k.time, 0.9, k.state === 'death' ? Math.min(1, k.phase * 2) : 0), shadow: [14, 5], box: { w: 120, h: 120, ax: 60, ay: 96 } });
 reg('grove_lady', { paint: lady, reach: [28, -8], box: { w: 108, h: 104, ax: 50, ay: 78 } });

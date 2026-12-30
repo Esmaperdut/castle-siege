@@ -1,25 +1,43 @@
 // js/groveView.js
 // What the Walking Wood has on the ground and on your walls (js/sim/grove.js): hedges, and the root of a Mother Root
 // on its way to a wall, up it, and withering.
-import { hedge } from './groveArt.js';
+import { hedge, movingWood } from './groveArt.js';
 import { rootRidge, rootRamp } from './groveSiegeArt.js';
 import { dirVec, dist } from './utils.js';
-import { ENGINE_SIZE } from './towerDeck.js';
+import { watched } from './sim/woods.js';
 
 const BUSH = 24, WITHER = 1.6; // px of hedge painted in one piece; s a cut root is still seen
 
 /** How the tree itself stands. */
 export const rootPose = (s) => ({ state: s.state === 'approach' ? 'move' : 'idle', rooted: s.rooted || 0 });
 
+/** A walking wood: as many trees as it has health left, and eyes between them while nobody looks. */
+export function drawWood(ctx, g, s, t, bar) {
+  const pct = Math.max(0, s.hp / s.maxHp), still = s.entered && watched(g, s), k = s.state === 'approach' ? 1 : s.inside.length ? 0.85 : 0.6;
+  if (s.state === 'destroyed') return;
+  movingWood(ctx, s.x + (s.flash > 0 ? Math.sin(t * 70) * s.flash * 1.4 : 0), s.y, { walk: s.walks ? 1 : 0, eyes: !still && s.inside.length ? 1 : 0, time: t + (s.id % 7), seed: s.id % 9, hp: pct * k + (1 - k) * 0.1, s: 1.08 });
+  if (pct < 0.999) bar(ctx, s.x, s.y - 76, pct);
+}
+/** What your Commander sees of them: a cone of looking from him to each wood he holds still, and to Old Yew. */
+export function drawGaze(ctx, g) {
+  const c = g.commander, eyes = c.y - 24;
+  const seen = (x, y, half) => {
+    const a = Math.atan2(y - eyes, x - c.x), l = dist(c.x, eyes, x, y), w = Math.atan2(half, l), f = ctx.createRadialGradient(c.x, eyes, 16, c.x, eyes, l + 50);
+    f.addColorStop(0, 'rgba(120, 190, 255, 0.34)'); f.addColorStop(1, 'rgba(120, 190, 255, 0.05)');
+    ctx.fillStyle = f; ctx.beginPath(); ctx.moveTo(c.x, eyes); ctx.arc(c.x, eyes, l + 46, a - w, a + w); ctx.closePath(); ctx.fill();
+  };
+  for (const s of g.sieges) if (s.kind === 'wood' && s.state === 'approach' && s.entered && watched(g, s)) seen(s.x, s.y - 22, 56);
+  for (const u of g.invaders) if (u.still && u.state !== 'death' && !g.routing) seen(u.x, u.y - 40, 40);
+}
+
 export function groveThings(g, all, bar) {
   for (const h of g.hedges) {
-    const l = dist(h.x0, h.y0, h.x1, h.y1), across = Math.abs(h.y1 - h.y0), n = Math.max(1, Math.round(across / 13)), pct = h.hp / h.maxHp;
+    const across = Math.abs(h.y1 - h.y0), n = Math.max(1, Math.round(across / 13)), pct = h.hp / h.maxHp;
     // (from the side it is painted bush behind bush, each in front of whoever stands further back)
     for (let i = 0; i < n; i++) {
       const u = (i + 0.5) / n, x = h.x0 + (h.x1 - h.x0) * u, y = h.y0 + (h.y1 - h.y0) * u, w = Math.max(BUSH, Math.abs(h.x1 - h.x0) / n + 8);
       all.push({ _ry: y + 2, paint: (ctx, t) => { hedge(ctx, x + (h.flash > 0 ? Math.sin(t * 60) * h.flash : 0), y, w, h.k * (0.55 + 0.45 * pct), t); if (i === n - 1 && pct < 0.999) bar(ctx, h.x, h.y - 32, pct); } });
     }
-    if (!l) continue;
   }
   for (const s of g.sieges) {
     if (s.kind === 'root' && s.state === 'attack' && (s.rampId || s.crawl > 0)) {

@@ -46,7 +46,7 @@ import { headsOf } from './sim/invaders.js';
 import { drawHauled } from './captiveView.js';
 import { SLAY } from './sim/captives.js';
 import { anchorThings, anchorPose } from './anchorView.js';
-import { groveThings, rootPose, drawRootUp } from './groveView.js';
+import { groveThings, rootPose, drawRootUp, drawWood, drawGaze } from './groveView.js';
 import { drawSapling } from './groveArt.js';
 import { GROVE_UNIT_TYPES } from './groveMeta.js';
 import { GROW } from './sim/grove.js';
@@ -1348,6 +1348,7 @@ export function renderWorld(ctx, g, uiState = null) {
     if (zh.zone.layer === 1) drawZoneOverlay(ctx, g, zh.zone, { ...zh, t });
   }
   for (const u of air) drawLandingMark(ctx, u, t);
+  if (g.faction === 'grove') drawGaze(ctx, g);
   drawFootMarkers(ctx, g, ground);
   drawFootMarkers(ctx, g, upper);
   const all = towers;
@@ -1362,6 +1363,7 @@ export function renderWorld(ctx, g, uiState = null) {
   for (const e of all) {
     if (e.paint) e.paint(ctx, t);
     else if (e.root) drawRootUp(ctx, g, e, t, smallBar);
+    else if (e.kind === 'wood') drawWood(ctx, g, e, t, smallBar);
     else if (e.kind === 'ladder' || e.kind === 'ram' || e.kind === 'tower' || standsOff(e.kind)) drawSiegeEntity(ctx, g, e, t);
     else drawUnitEntity(ctx, g, e, t);
   }

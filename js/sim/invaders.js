@@ -58,6 +58,7 @@ import { pricked } from './courtGuard.js';
 import { DROWNED_UNIT_TYPES } from '../drownedMeta.js';
 import { GROVE_UNIT_TYPES } from '../groveMeta.js';
 import { growTree, plantHedge } from './grove.js';
+import { standsStill } from './woods.js';
 import { shapeInvader } from './unitShape.js';
 
 /** Orks and the Undead share the horde trait layer (frenzy, cleave, pounce, aggro range…). */
@@ -1368,6 +1369,7 @@ function takeTurn(g, inv, dt) {
   if (isHorde(inv) && updateOrkTraits(g, inv, dt)) return;
   if (inv.cfg.bless && updateLilyTraits(g, inv, dt)) return;
   if (inv.cfg.plants && plantHedge(g, inv, dt)) return;
+  if (inv.cfg.shy && standsStill(g, inv)) return;
   if (inv.rite && mourn(g, inv, dt)) return;
   if (inv.cfg.rite && holdRite(g, inv, dt)) return;
   if (inv.cfg.drive && driveThrough(g, inv, dt)) return;

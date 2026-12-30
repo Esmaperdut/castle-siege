@@ -99,7 +99,7 @@ export function fightBackReach(g, d, foe) {
 
 /** Does this ladder or siege tower lean on a stretch of wall that has come down? */
 /** The far engines: they stand well back from the wall and work from there. */
-export const standsOff = (kind) => kind === 'cannon' || kind === 'hourglass' || kind === 'anchor' || kind === 'root';
+export const standsOff = (kind) => kind === 'cannon' || kind === 'hourglass' || kind === 'anchor' || kind === 'root' || kind === 'wood';
 /** Something on the wall-walk itself that hand weapons can strike: a hooked ladder, a siege tower's bridge, a Great Anchor's chain. */
 export const onWallTop = (s) => s.kind === 'ladder' || s.kind === 'tower' || s.kind === 'chain';
 /** Every engine, and every chain. */

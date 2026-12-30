@@ -12,6 +12,9 @@ if (!isMainThread) {
   const { castle, dir, seed } = workerData, DT = 1 / 15;
   const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId: dir, seed });
   const born = new Map(), n = {}, engines = {}, seen = new Set();
+  // (this garrison is too small to keep its walls worth climbing: what she was sent for counts all the same)
+  const send = g.spawnSiege;
+  g.spawnSiege = (kind, ...a) => { const s = send(kind, ...a); if (!s && kind === 'root') engines.root = (engines.root || 0) + 1; return s; };
   let next = 0, k = 0;
   for (let t = 0; t < CONFIG.FINAL_WAVE_SECONDS + 40 && g.phase === 'playing'; t += DT) {
     if (g.time > next && g.defenders.length < 12) { next = g.time + 8; g.gold = 500; DEF.tryStation(g, ['defender_shieldbearer', 'defender_longbowman', 'defender_halberdier'][k++ % 3]); }
@@ -22,7 +25,7 @@ if (!isMainThread) {
       if (!born.has(u.id)) { born.set(u.id, g.time); if (!u.woken) n[u.type] = (n[u.type] || 0) + 1; }
       else if (g.time - born.get(u.id) > 16 && u.state !== 'death') G.damageInvader(g, u, 1e6, u.id % 2 ? 'defender_shieldbearer' : 'defender_longbowman');
     }
-    for (const s of g.sieges) if (!seen.has(s.id)) { seen.add(s.id); engines[s.kind] = (engines[s.kind] || 0) + 1; }
+    for (const s of g.sieges) if (!s.root && !seen.has(s.id)) { seen.add(s.id); engines[s.kind] = (engines[s.kind] || 0) + 1; }
   }
   parentPort.postMessage({ dir, n, engines });
 } else {

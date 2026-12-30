@@ -249,6 +249,7 @@ export function stepGame(g, dt) {
       rem++; storm++;
     }
   }
+  for (const s of g.sieges) if (s.inside && !s.remove && s.state !== 'destroyed') { rem += s.inside.length; storm += s.inside.length; } // (those nobody has seen yet)
   g.remainingAttackers = rem;
 
   const spawnDone = !!(g.director && g.director.spawningComplete && g.director.spawningComplete());

@@ -1331,6 +1331,7 @@ function acquireTarget(g, d, range) {
       else if (s.kind === 'tower' && s.state === 'docked') bonus += 55;
     }
     if (cfg.ranged && (s.kind === 'anchor' || s.kind === 'root') && s.state === 'attack') bonus += s.kind === 'root' ? 40 : 110; // (it is at your wall)
+    if (cfg.ranged && s.kind === 'wood') bonus += s.state === 'approach' ? 60 : -60; // (before it gets there; after that, those who come out of it)
     if (s.kind === 'chain') bonus += 110;
     if (cfg.pierce && cfg.pierce[s.kind]) bonus += 70;
     if (cfg.antiSiege && (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower')) bonus += 52;

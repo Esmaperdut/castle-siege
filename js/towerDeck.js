@@ -3,7 +3,7 @@
 // Shared by the sim (where a trooper steps off) and the renderer (where it is drawn), so
 // nobody jumps when the bridge comes down.
 
-export const ENGINE_SIZE = { ladder: 1.2, tower: 1.2, ram: 1.2, cannon: 1, hourglass: 1, anchor: 1.1, root: 1.1 };
+export const ENGINE_SIZE = { ladder: 1.2, tower: 1.2, ram: 1.2, cannon: 1, hourglass: 1, anchor: 1.1, root: 1.1, wood: 1 };
 
 /** From the point a hooked ladder is drawn at to its foot on the ground, away from the wall. */
 export const LADDER_FOOT = 27 * (ENGINE_SIZE.ladder - 1) + 26 * ENGINE_SIZE.ladder;

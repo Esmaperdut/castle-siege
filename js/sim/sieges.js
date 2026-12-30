@@ -27,6 +27,7 @@ import { updateHourglass } from './hourglass.js';
 import { updateAnchor, anchorWall } from './anchor.js';
 import { loadCage, tickCage } from './captives.js';
 import { updateRoot, rootWall } from './grove.js';
+import { plantWood, updateWood } from './woods.js';
 import { updateRamp } from './ramp.js';
 import { deckSpot, cageDoor, LADDER_FOOT } from '../towerDeck.js';
 
@@ -238,6 +239,7 @@ function rollTowerSquad(g) {
 const RAMS_WHOLE = 2; // rams at one time against a castle all of whose walls can be rammed (its many short walls would each get one)
 
 export function spawnSiege(g, kind, roadId, opts = {}) {
+  if (kind === 'wood') return plantWood(g, g.director.persona.inWood(), opts.side); // (it finds its own way in)
   if (kind === 'ram' && g.castle.whole && g.sieges.filter((s) => s.kind === 'ram' && s.state !== 'destroyed' && !s.remove).length >= RAMS_WHOLE) return null;
   if (kind === 'ladder' && g.captor && g.director.freeSlots(['tower']).length < 2) return null; // (Velka keeps a place for her cage)
   const asked = resolveRoad(g, roadId, opts.side);
@@ -546,6 +548,7 @@ export function updateSiege(g, s, dt) {
   if (s.kind === 'anchor') { updateAnchor(g, s, dt); return; }
   if (s.kind === 'ramp') { updateRamp(g, s, dt); return; }
   if (s.kind === 'root') { updateRoot(g, s, dt); return; }
+  if (s.kind === 'wood') { updateWood(g, s, dt); return; }
 
   const slot = getSlot(g, s.slotId);
 

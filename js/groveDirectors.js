@@ -4,18 +4,24 @@
 //   LADY ROWAN - "The Planting"
 //     Her owls bring golden acorns, and where one falls in your courtyard a tree grows (js/sim/grove.js). So the
 //     Commander is wanted inside while her line is at the walls: which tree first, and who holds the wall?
+//
+//   OLD YEW - "The Moving Forest"
+//     Nobody sees his army: it stands in woods round the castle, and they walk only where the Commander is not
+//     looking (js/sim/woods.js). So where he stands decides which walls are left alone, and which have to do without.
 import { WORLD_W, WORLD_H } from './castles.js';
 import { bark, toast } from './sim/state.js';
 import { emitPopup } from './particles.js';
 import { clamp } from './utils.js';
-import { realSeconds } from './config.js';
+import { FINAL_WAVE_SECONDS, SIEGE, realSeconds } from './config.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
 import { GROW, saplings, sown } from './sim/grove.js';
+import { hidden, woods } from './sim/woods.js';
 
 const court = (director, g, rand, host, lines) => sharedCourt(director, g, rand, host, lines, ['grove_archer', 'grove_gardener']);
 const weak = (director, intel) => director.rankedSides('weakest', intel || director.analyzeSides()).map((r) => r.side);
 const GOLDEN = '#ffe391';
 const NEXT_OWL = 7; // s after one was shot down
+const NEXT_WOOD = 5; // s after one has gone
 
 /** What all of them say of a Mother Root, the first time (`side`: which wall it is at). */
 function tellOfRoots(g) {
@@ -119,4 +125,80 @@ function rowanPersona(director, g, rand) {
   };
 }
 
-export const GROVE_PERSONAS = { rowan: rowanPersona };
+function yewPersona(director, g, rand) {
+  const c = court(director, g, rand, 1, {
+    open: ['...', 'Do not mind us. We have always stood here.'],
+    rooted: ['Knock, knock.', 'Up you go. Quietly. That was not quietly.', 'It is only roots. Roots do this.'],
+    felled: ['Ah. That was my sister.', 'You can shoot at a wood. How very like you.', 'They have legs. Let them use them.'],
+    engine: ['Cut one root. I have some more.'],
+    breach: ['A door. In my day one just went round.', 'Now it is a clearing.'],
+    cmd: ['Close his eyes for him. There.'],
+    chatter: [
+      'We have not moved.',
+      'Look over there. No. Further over there.',
+      'I was here when that Keep was a hill. It was a better hill.',
+      'You blinked.',
+      'Somebody counted the trees this morning. Ask him to count them again.',
+      'I am in no hurry. I was in a hurry once, for about a century.',
+    ],
+    late: ['There are more of us than this morning. Or fewer of you.'],
+    himself: ['I will come myself, then. Do look away.'],
+  });
+  const { heads: HEAD, most: MOST } = SIEGE.wood; // in each of them, and how many of them at once, by assault
+  let tier = 0, next = 0, birch = 0, first = true, felled = 0;
+  g.events.on('woodRooted', ({ side }) => {
+    c.say('rooted', { mood: 'glee' });
+    if (first) toast(g, `THE WOOD HAS CLIMBED THE ${SIDE[side].toUpperCase()} WALL`, 'Cut its roots up there. It walks only while your Commander is not on that wall', GOLDEN);
+    first = false;
+  });
+  g.events.on('woodFelled', () => { if (felled++ % 3 === 0) c.say('felled', { mood: 'grumble' }); });
+  const fill = (n, wait) => { for (let i = 0; i < n; i++) director.scheduleWave({ side: null, type: 'wood', count: 1 }, wait + i * 1.6); };
+  let due = 0; // (those on their way to be planted)
+  const more = (n, wait) => { due += n; fill(n, wait); };
+  g.events.on('woodComes', () => { due = Math.max(0, due - 1); });
+
+  return {
+    surges: [
+      { id: 'yew_1', name: 'Nothing Moved', at: 36, tier: 1 },
+      { id: 'yew_2', name: 'Closer Than Before', at: 88, tier: 2 },
+      { id: 'yew_3', name: 'The Trees Have Eyes', at: 140, tier: 3 },
+      { id: 'yew_4', name: 'The Whole Forest', at: 190, tier: 4 },
+    ],
+    /** Who is in the next one. */
+    inWood() {
+      const n = Math.max(3, Math.round(HEAD[tier] * (0.9 + rand() * 0.2)));
+      const all = Array.from({ length: n }, (_, i) => (i % 8 === 3 ? 'grove_archer' : i % 5 === 4 ? 'grove_twigling' : tier > 1 && i % 9 === 6 ? 'grove_fox' : 'grove_guard'));
+      if (tier > 1 && ++birch % 5 < 2) all.push('grove_birch'); // (one of the trees was one of them: in two woods out of five)
+      return all;
+    },
+    meter() {
+      const all = woods(g), go = all.filter((s) => s.walks && s.entered).length;
+      return { label: all.length ? `${all.length} WOOD${all.length > 1 ? 'S' : ''} · ${go ? `${go} WALKING` : 'NONE WALKS'}` : 'NO WOOD IN SIGHT', pct: Math.min(1, hidden(g) / 90), hot: go > 0 };
+    },
+    open() { c.say('open', { force: true, dur: 5 }); more(MOST[0], 1.5); },
+    update(dt) {
+      c.tick(dt, 20, () => {});
+      if (woods(g).length + due >= MOST[tier] || director.elapsed > FINAL_WAVE_SECONDS || g.routing) next = director.elapsed + NEXT_WOOD;
+      else if (director.elapsed >= next) { next = director.elapsed + NEXT_WOOD; more(1, 0); }
+    },
+    trickle: () => 0,
+    resolveSurge(surge, intel) {
+      const sides = weak(director, intel), n = Math.max(1, MOST[surge.tier] - woods(g).length - due);
+      const rows = Array.from({ length: n }, (_, i) => [sides[i % sides.length], 'wood', 1]);
+      if (surge.tier === 4) rows.push([sides[0], 'grove_yew', 1]);
+      c.set(surge, c.waves(rows));
+    },
+    beforeLaunch(surge) {
+      tier = surge.tier; due += surge.waves.filter((w) => w.type === 'wood').length;
+      if (tier === 4) director.at(6, () => c.say('himself', { force: true, dur: 5 }));
+      bark(g, [
+        'Did you see that? No. Nor did I.',
+        'We were always this close. You are thinking of another wood.',
+        'Shut your eyes. We are only trees.',
+        'Now. All of us. While he looks the other way.',
+      ][surge.tier - 1], { force: true, dur: 5 });
+    },
+  };
+}
+
+export const GROVE_PERSONAS = { rowan: rowanPersona, yew: yewPersona };

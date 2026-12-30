@@ -16,6 +16,7 @@ import { blastWall } from './dwarfs.js';
 import { burnFallen, goesToTomb, toTomb } from './tomb.js';
 import { takesCaptive, freeCage } from './captives.js';
 import { hedgeBefore, hitHedge, scareTwigs, withers } from './grove.js';
+import { felled } from './woods.js';
 import {
   nid, sfxAt, getSegment, getSlot, boardPt, getInvader, engineOnBreach, onWallTop,
   addGold, creditGold, toast, endMatch,
@@ -175,7 +176,7 @@ export function projectileImpact(g, p) {
       if (s.state === 'destroyed' || s.remove || s.earth) continue;
       const sp = siegeStrikePoint(s);
       if (dist(p.ex, p.ey, sp.x, sp.y) <= r || dist(p.ex, p.ey, s.x, s.y) <= r) {
-        const mult = (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower') ? 2.0 : 1.0;
+        const mult = (s.kind === 'ladder' || s.kind === 'ram' || s.kind === 'tower' || s.kind === 'wood') ? 2.0 : 1.0;
         applyDamage(g, { ref: s, kind: 'siege' }, p.dmg * mult, 'oil', p.auraBonus);
       }
     }
@@ -408,7 +409,7 @@ function giantTopple(g, inv) {
   const y = inv.y;
   const inLine = (ux, uy) => (dir > 0 ? ux >= x0 - 4 && ux <= x1 : ux <= x0 + 4 && ux >= x1) && Math.abs(uy - y) <= tp.width;
   emitPopup(g.fx, inv.x + dir * tp.len * 0.5, y - 60, 'TIMBERRR!', '#ffcf8a', 14, { priority: true });
-  sfxAt(g, inv, tp.back ? 'treeFalls' : 'giantFall');
+  sfxAt(g, inv, inv.cfg.wood ? 'treeFalls' : 'giantFall');
   g.hitstop = Math.max(g.hitstop, 0.06);
   const midX = (x0 + x1) * 0.5;
   for (let i = 0; i <= 4; i++) {
@@ -540,10 +541,11 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
   }
   emitBurst(g.fx, s.x, s.y - 6, { count: 16, kind: 'debris', color: '#7a5330', speed: 110, life: 0.7, size: 3, gravity: 200 });
   emitBurst(g.fx, s.x, s.y - 6, { count: 8, kind: 'smoke', color: '#5d5145', speed: 40, life: 1.1, size: 6, gravity: -12 });
-  sfxAt(g, s, 'engineDown', s.kind);
+  if (s.kind !== 'wood') sfxAt(g, s, 'engineDown', s.kind);
 
   if (s.cage && s.cage.length) freeCage(g, s);
   if (s.kind === 'root') withers(g, s);
+  if (s.kind === 'wood') felled(g, s);
   if (s.kind === 'tower') {
     let trappedDeaths = 0;
     for (const id of s.climberIds) {

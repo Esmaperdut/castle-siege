@@ -184,6 +184,7 @@ const ARMIES = {
     types: GROVE_TYPES,
     note: 'Your castle was built where a forest stood, and the forest wants its place back. Half of this army is the wood itself: it grows up your walls, and in your courtyard.',
     engines: [
+      engineCard('Moving Wood', 'Old Yew\'s. An army stands in it, and it walks to your wall while your Commander is not on that wall. There it takes root, and they go up.', `Two roots, ${SIEGE.wood.capacity} climbers on each · as strong as many are in it · oil does it double harm`, { hp: `${SIEGE.wood.each} a man`, bounty: SIEGE.wood.bounty }),
       engineCard('Mother Root', 'An old tree in a cart. It stands far off; its root goes under the field and climbs your wall, and they walk up it. Cut the root by hand from the wall, or break the tree with bows.', `${SIEGE.root.capacity} climbers at once · cut, starts again in ${SIEGE.root.again}s · -${Math.round(SIEGE.root.arrowResist * 100)}% arrow resist`, SIEGE.root),
       engineCard('Sapling Ladder', 'Two young trees, still in leaf. Their shoots curl round the stone.', `2 Leaf Guard carriers · ${GROVE_SIEGE.ladder.capacity} climbers at once`, GROVE_SIEGE.ladder),
       engineCard('Hollow Oak', 'A hollow stump that walks on its roots. Its rings are the deck.', `-${Math.round(GROVE_SIEGE.tower.arrowResist * 100)}% arrow resist · Leaf Guards`, GROVE_SIEGE.tower),
@@ -553,7 +554,7 @@ function buildWarRoom() {
   armies.dwarf = { cannon: ENGINES_OF.dwarf[0], ladder: ENGINES_OF.dwarf[1], tower: ENGINES_OF.dwarf[2], ram: ENGINES_OF.dwarf[3] };
   armies.tomb = { hourglass: ENGINES_OF.tomb[0], ramp: ENGINES_OF.tomb[1], ladder: ENGINES_OF.tomb[2], tower: ENGINES_OF.tomb[3], ram: ENGINES_OF.tomb[4] };
   armies.drowned = { anchor: ENGINES_OF.drowned[0], ladder: ENGINES_OF.drowned[1], tower: ENGINES_OF.drowned[2], ram: ENGINES_OF.drowned[3] };
-  armies.grove = { root: ENGINES_OF.grove[0], ladder: ENGINES_OF.grove[1], tower: ENGINES_OF.grove[2], ram: ENGINES_OF.grove[3] };
+  armies.grove = { wood: ENGINES_OF.grove[0], root: ENGINES_OF.grove[1], ladder: ENGINES_OF.grove[2], tower: ENGINES_OF.grove[3], ram: ENGINES_OF.grove[4] };
   armies.lily = { ladder: ENGINES_OF.lily[0], tower: ENGINES_OF.lily[1], ram: ENGINES_OF.lily[2] };
   const picked = (select) => (id) => { select(id); audio.unlock(); audio.uiClick(); };
   const heard = (select, who) => (id) => { picked(select)(id); audio.motif(who(id)); };

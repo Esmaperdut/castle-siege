@@ -14,6 +14,7 @@ export const GROVE_UNIT_TYPES = {
   grove_owl: { id: 'grove_owl', name: 'Owl Rider', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -82, barW: 28 },
   grove_birch: { id: 'grove_birch', name: 'Old Birch', faction: F, hitPhase: 0.54, baseScale: 1.1, barY: -102, barW: 42 },
   grove_sapling: { id: 'grove_sapling', name: 'Sapling', faction: F, hitPhase: 0.5, baseScale: 1, barY: -64, barW: 26 },
+  grove_yew: { id: 'grove_yew', name: 'Old Yew', faction: F, hitPhase: 0.5, baseScale: 1.12, barY: -94, barW: 40 },
   grove_lady: { id: 'grove_lady', name: 'Lady Rowan', faction: F, hitPhase: 0.50, baseScale: 1.28, barY: -44, barW: 30 },
 };
 
@@ -59,6 +60,12 @@ export const GROVE_UNITS = {
     speed: 22, bounty: 60, chip: 42, wood: true, wallBreaker: true, towering: true, noClimb: true, cleave: 2,
     topple: { back: true, len: 100, width: 28, unitDmg: 60, wallDmg: 0 },
     blurb: 'You built the castle where it used to grow. It has come back for its place. When it falls, it falls BACKWARDS, on whoever stands behind it: yours or theirs.',
+  },
+  grove_yew: {
+    id: 'grove_yew', name: 'Old Yew', faction: F, hp: 1500, dmg: 46, range: 50, atkDur: 2.4,
+    speed: 24, bounty: 110, chip: 56, wood: true, wallBreaker: true, towering: true, noClimb: true, cleave: 3, shy: true,
+    topple: { len: 110, width: 32, unitDmg: 70, wallDmg: 0 },
+    blurb: 'Older than the castle, the road and the word for either. While your Commander looks at him he is a tree. That is when your bows should be busy.',
   },
   grove_lady: {
     id: 'grove_lady', name: 'Lady Rowan', faction: F, hp: 620, dmg: 28, range: 38, atkDur: 1.2,
