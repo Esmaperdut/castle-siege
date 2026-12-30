@@ -51,7 +51,7 @@ export const DROWNED_UNITS = {
   drowned_drake: {
     id: 'drowned_drake', name: 'Drake Rider', faction: F, hp: 170, dmg: 18, range: 44, atkDur: 1.2,
     speed: 82, bounty: 28, chip: 8, noClimb: true, scales: true,
-    blurb: 'A young dragon that has not grown its wings yet. It goes for the wall FARTHEST from your Commander, and runs straight up it without a ladder. A few swords there will hold it.',
+    blurb: 'A young dragon, its wings still too small to fly. It goes for the wall FARTHEST from your Commander, and runs straight up it without a ladder. A few swords there will hold it.',
   },
   drowned_dragon: {
     id: 'drowned_dragon', name: 'Dragon Rider', faction: F, hp: 230, dmg: 0, range: 0, atkDur: 1.8,

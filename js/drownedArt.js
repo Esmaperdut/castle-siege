@@ -95,12 +95,31 @@ export function dragonHead(ctx, x, y, a, open, s = 1, col = HIDE, asleep = false
   if (asleep) seg(ctx, 2, -2, 5, -1.6, 1.1, A_INK); else { aFill(ctx, [1.6, -3, 5.6, -1.6, 2.6, -0.8], GOLD, w * 0.6); } blob(ctx, 12, -1.6, 0.7, A_INK); ctx.restore();
 }
 const GOLD = '#ff5a3c';
+/** A finger of a wing, from a to b: a long thin point. */
+function bone(ctx, a, b, w, col) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * w, ny = (b[0] - a[0]) / l * w, mx = mix(a[0], b[0], 0.6), my = mix(a[1], b[1], 0.6);
+  aFill(ctx, [a[0] + nx, a[1] + ny, mx + nx * 0.75, my + ny * 0.75, ...b, mx - nx * 0.75, my - ny * 0.75, a[0] - nx, a[1] - ny], col, 1.1);
+}
+/** A wing put away: it hangs over the flank like a cloak. (x, y) is the middle of the body, s its size, near the one on this side; f 0..1 how far it has sunk in death, b its breath. */
+export function cloakWing(ctx, x, y, s, near, f = 0, b = 0) {
+  const q = (a, c) => [x + a * s, y + c * s * (1 - f * 0.55)], S = q(12, -5), E = q(3, -13), W = q(7, -24 - b), T = [q(-31, -11 - b), q(-27, 4), q(-16, 11), q(-4, 12), q(6, 2)], col = near ? HIDE : HIDE_D;
+  const notch = (i) => { const t = i === 3 ? 0.12 : 0.2; return [(T[i][0] + T[i + 1][0]) / 2 * (1 - t) + W[0] * t, (T[i][1] + T[i + 1][1]) / 2 * (1 - t) + W[1] * t]; };
+  aFill(ctx, [...S, ...E, ...W, ...T.flatMap((t, i) => (i < 4 ? [...t, ...notch(i)] : t))], near ? WINE : WINE_D, 1.7);
+  if (near) for (let i = 0; i < 4; i++) flat(ctx, [...W, ...T[i], ...notch(i)], FOLD); // (each fold has one side in the shade)
+  for (let i = 1; i < 4; i++) bone(ctx, W, T[i], 0.95 * s, near ? HIDE_L : HIDE_D);
+  aLimb(ctx, ...S, ...E, 3.8 * s, col); aLimb(ctx, ...E, ...W, 3 * s, col); bone(ctx, W, T[0], 1.7 * s, col);
+  aFill(ctx, [W[0] - 2 * s, W[1] + s, W[0] + 1.4 * s, W[1] - 7.4 * s, W[0] + 3 * s, W[1] + 0.6 * s], BONE, 1); // the thumb claw
+}
+const FOLD = '#6d338c';
+/** The end of every dragon's tail: a small dart with two barbs. a: the way the tail points. */
+export function dart(ctx, x, y, a, s = 1) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); aFill(ctx, [-2, -1.2, -3.6, -4.4, 2.6, -2.7, 10, 0, 2.6, 2.7, -3.6, 4.4, -2, 1.2].map((v) => v * s), WINE, 1.3); ctx.restore(); }
 /** Wing with its shoulder at (x, y). up -1..1, tip: the same a beat later; side +1 near the viewer, -1 far. */
 function wing(ctx, x, y, up, tip, side, s, col, skin) {
   const Y = (r, u) => (-r * Math.sin(u * 1.15) + side * r * Math.cos(u * 1.15) * 0.42) * s, pt = (r, c, k) => [x + c * s, y + Y(Math.min(r, 24), up) + (r > 24 ? Y(r - 24, tip) : 0) * (k ?? 1)];
   const W = pt(25, 7), F = [pt(44, -8), pt(38, -22), pt(24, -30), pt(9, -25)], S = (a, b, q) => [(a[0] + b[0]) / 2 * (1 - q) + W[0] * q, (a[1] + b[1]) / 2 * (1 - q) + W[1] * q], b0 = [x - 13 * s, y + 1];
   aFill(ctx, [x + 4 * s, y, ...W, ...F[0], ...S(F[0], F[1], 0.2), ...F[1], ...S(F[1], F[2], 0.2), ...F[2], ...S(F[2], F[3], 0.2), ...F[3], ...S(F[3], b0, 0.1), ...b0], skin, 1.7);
-  for (const f of F.slice(1)) seg(ctx, ...W, ...f, 1.3, A_INK, 'butt'); aLimb(ctx, x + 1, y, ...W, 2.6 * s, col); aLimb(ctx, ...W, ...F[0], 1.5 * s, col); aFill(ctx, [W[0] - 1.4, W[1], W[0] + 4.6, W[1] - 3.4, W[0] + 1.6, W[1] + 1.6], BONE, 0.9);
+  if (side > 0) F.forEach((f, i) => flat(ctx, [...W, ...f, ...(F[i + 1] ? S(f, F[i + 1], 0.2) : S(f, b0, 0.1))], FOLD));
+  for (const f of F.slice(1)) bone(ctx, W, f, 0.85 * s, side > 0 ? HIDE_L : HIDE_D); aLimb(ctx, x + 1, y, ...W, 2.6 * s, col); bone(ctx, W, F[0], 1.5 * s, col); aFill(ctx, [W[0] - 1.4, W[1], W[0] + 4.6, W[1] - 3.4, W[0] + 1.6, W[1] + 1.6], BONE, 0.9);
 }
 /** Poison breath from (x, y) along a, n puffs out to len. k 0..1 how far it has got. */
 export function steam(ctx, x, y, a, len, k, time = 0, s = 1) {
@@ -112,16 +131,18 @@ function dleg(ctx, x, y, fx, up, w, col, bend = 3) {
   const kx = (x + fx) / 2 + bend, ky = y * 0.48 - up * 0.6; aLimb(ctx, x, y, kx, ky, w * 1.15, col); aLimb(ctx, kx, ky, fx - 1, -2.4 - up, w * 0.8, col); aFill(ctx, [fx - 3.4, -3 - up, fx + 2.4, -3.4 - up, fx + 5.6, -0.6 - up, fx - 3, 0.4 - up], col, 1.3); for (const e of [1.6, 4.4]) seg(ctx, fx + e, -1 - up, fx + e + 1.8, 0.2 - up, 1.4, BONE);
 }
 
-// DRAKE RIDER: a young dragon that has not grown its wings yet. It runs low, and it can climb.
+// DRAKE RIDER: a young dragon, its wings still too small to fly. It runs low, and it can climb.
 function drake(ctx, k) {
   const { isAtk, phase, isWalk, time, seed } = k, { lag } = gait(k), d = fallOf(k), w = phase * TAU, bob = isWalk ? -Math.abs(Math.sin(w)) * 2 : Math.sin(time * 2 + seed) * 0.4;
   const back = isAtk ? (phase < 0.32 ? easeOutCubic(phase / 0.32) : phase < 0.5 ? 1 - easeInCubic((phase - 0.32) / 0.18) * 2 : -1 + easeOutCubic(cl((phase - 0.56) / 0.44))) : 0, push = Math.max(0, -back) * 7 - Math.max(0, back) * 4, Y = -15 + bob + d.fold * 9, sw = Math.sin(isWalk ? w : time * 1.8 + seed) * 3;
   const L = (x, ph, col) => { const q = isWalk ? Math.sin(w + ph) : 0, u = isWalk ? Math.max(0, Math.cos(w + ph)) * 3.4 : 0; dleg(ctx, x + push * 0.7, Y + 2, x + q * 6 + push * 0.3 + d.fold * (x > 0 ? 6 : -4), u, 3, col, x > 0 ? 2.4 : -2.6); };
   L(-10, 2.6, HIDE_D); L(12, 5.6, HIDE_D); ctx.save(); ctx.translate(push, 0);
-  taper(ctx, [-10, Y - 1, -24, Y - 2, -30, Y + 9 + d.fold * 3, -43, Y + 1 + sw + d.fold * 9], 10, 1.4, HIDE, -1, WINE);
+  taper(ctx, [-10, Y - 1, -24, Y - 2, -30, Y + 9 + d.fold * 3, -43, Y + 1 + sw + d.fold * 9], 10, 1.4, HIDE, -1, WINE); dart(ctx, -43, Y + 1 + sw + d.fold * 9, Math.atan2(sw - 8 + d.fold * 6, -13), 0.8);
+  cloakWing(ctx, -6, Y - 4, 0.72, false, d.fold);
   const nx = 27 + Math.max(0, -back) * 5 - Math.max(0, back) * 5, ny = Y - 14 + Math.max(0, -back) * 6 - Math.max(0, back) * 3 + lag * 0.6 + d.fold * 16;
   taper(ctx, [9, Y - 1, 19, Y + 1 + d.fold * 3, 18, Y - 14 + d.fold * 14, nx, ny], 12, 6.4, HIDE, 1, WINE);
   const b = [-15, Y + 2, -13, Y - 5.4, -4, Y - 7.4, 8, Y - 7.4, 15, Y - 4, 15, Y + 3, 8, Y + 6.4, -8, Y + 5.6]; aFill(ctx, b, HIDE, 1.8); aHatch(ctx, b, -5, 1.7, 0.4); flat(ctx, [-9, Y + 2.8, 13.6, Y + 2, 7.6, Y + 5.4, -7.6, Y + 4.8], BELLY);
+  cloakWing(ctx, -11, Y - 1, 0.72, true, d.fold); // still too small to carry it
   dragonHead(ctx, nx + 2, ny - 0.6, 0.18 + Math.max(0, -back) * 0.1 + d.fold * 0.2, back > 0 ? back : isAtk && phase < 0.6 ? 0.1 : 0.08, 0.92, HIDE, d.p > 0.5);
   ctx.save(); ctx.translate(-1, Y - 7); aFill(ctx, [-7, -0.8, 6.4, -0.8, 6.6, 6, 2.6, 4.6, 0, 8.4, -3, 4.6, -7.4, 6], WINE, 1.4); thrown(ctx, d, 20);
   aLimb(ctx, 0, -0.4, 5, 2.4, 2.6, HIDE_D); aLimb(ctx, 5, 2.4, 3.4, 7.6, 2.1, HIDE_D); rider(ctx);
@@ -133,7 +154,7 @@ function drake(ctx, k) {
 function dragonBody(ctx, { flap = wingBeat(0), breath = 0, crew = true, lag = 0, aim = 0, time = 0, len = 26, limp = 0 }) {
   const up = flap() * 0.85 + 0.12, tip = flap(0.9) * 0.95, by = -flap(0.5) * -1.8; ctx.save(); ctx.translate(0, by);
   wing(ctx, 1, -4, up, tip, -1, 0.9, HIDE_D, WINE_D);
-  taper(ctx, [-10, 0, -22, 2, -30, -7 + lag, -45, 3 + lag * 2], 8.4, 1.2, HIDE, -1, WINE); aFill(ctx, [-42, 2 + lag * 2, -47, -3 + lag * 2, -52, 4 + lag * 2, -46, 7 + lag * 2], WINE, 1.1);
+  taper(ctx, [-10, 0, -22, 2, -30, -7 + lag, -45, 3 + lag * 2], 8.4, 1.2, HIDE, -1, WINE); dart(ctx, -45, 3 + lag * 2, Math.atan2(10 + lag, -15), 0.9);
   const hx = 28 - aim * 1, hy = -13 + aim * 13 + lag * 0.5 + limp * 14, a = 0.1 + aim * 0.75 + limp * 0.4;
   if (breath > 0.3) steam(ctx, hx + 2 + Math.cos(a + 0.2) * 14, hy + Math.sin(a + 0.2) * 14, a + 0.2, len, cl((breath - 0.3) / 0.5), time);
   taper(ctx, [8, -1, 20, 1, 17, -13 + aim * 8 + limp * 12, hx, hy], 9.6, 5.4, HIDE, 1, WINE);
@@ -174,16 +195,16 @@ function sisters(ctx, k, heads = 3) {
   L(-17, -c, HIDE); L(13, c, HIDE);
   ctx.save(); ctx.translate(lean, bob + f * 15);
   const sway = (i) => Math.sin(time * 1.3 + i * 2.2 + seed) * 1.8 + lag * 0.6;
-  taper(ctx, [-20, -24, -36, -20, -40, -6 - f * 4, -57, -11 + sway(4) * 1.5 - f * 6], 17, 1.6, HIDE, -1, WINE);
+  taper(ctx, [-20, -24, -36, -20, -40, -6 - f * 4, -57, -11 + sway(4) * 1.5 - f * 6], 17, 1.6, HIDE, -1, WINE); dart(ctx, -57, -11 + sway(4) * 1.5 - f * 6, Math.atan2(sway(4) * 1.5 - 5 - f * 2, -17), 1.3);
   // old wings, folded: too heavy to fly now
-  const fold = (x, y, s, skin) => { aFill(ctx, [x + 8, y + 12, x + 3, y - 12 + s, x - 4, y - 21 + s, x - 13, y - 13, x - 19, y - 14, x - 22, y - 5, x - 30, y - 1, x - 25, y + 6, x - 27, y + 14, x - 12, y + 12], skin, 1.7); for (const [a, b] of [[-19, -14], [-30, -1], [-27, 14]]) seg(ctx, x - 3, y - 18 + s, x + a, y + b, 1.3, A_INK, 'butt'); aLimb(ctx, x + 6, y + 10, x - 3, y - 19 + s, 3, HIDE_L); aFill(ctx, [x - 5, y - 18 + s, x, y - 26 + s, x, y - 18 + s], BONE, 1); }; fold(-6, -46, lag, WINE_D);
+  cloakWing(ctx, 0, -38, 1.35, false, f * 0.8, lag * 0.5);
   // three necks, far to near: high, middle, low. In death they give up one after the other.
   const N = [[5, 26, -80, 0.02, 0.36, 12, 16], [9, 46, -60, 0.1, 0.52, 14, 12], [11, 43, -33, 0.16, 0.68, 13, 5]];
   // (alive with `heads` of them left, the first ones hang already)
   const neck = (i) => { const [bx, tx, ty, a0, at, rx, ry] = N[i], gone = i < 3 - heads, [s, o] = gone ? [0, 0.1] : strike(at), g = gone ? 1 : easeInCubic(cl((d - i * 0.12) / 0.42)), X = tx + s * rx + sway(i) * 0.5 + g * (i ? 4 : 18), Y = mix(ty + s * ry + sway(i), -21 + i * 3, g), col = i === 1 ? HIDE_L : HIDE; taper(ctx, [bx, -36 + i * 5, bx + 18, -38 + i * 7 + g * 8, X - 20, Y + 6 + (1 - g) * (i === 2 ? -9 : 3), X, Y], 13, 6.6, col, 1, WINE); dragonHead(ctx, X + 2, Y - 0.4, a0 + s * 0.24 + g * 0.2, d || gone ? 0.4 * (1 - g) + 0.1 : o, 1.16, col, g > 0.8); };
   neck(0);
   const b = [-27, -22, -25, -36, -14, -45, 2, -46, 14, -42, 21, -32, 20, -20, 12, -12, -6, -10, -20, -12]; aFill(ctx, b, HIDE, 2.1); aHatch(ctx, b, -8, 2, 0.35); flat(ctx, [-16, -14.6, 0, -13, 12, -14, 19, -22, 19.4, -28, 9, -20, -6, -17], BELLY); for (const [x, y] of [[-3, -17.4], [5, -18.6], [12.4, -22]]) seg(ctx, x, y, x + 1.6, y + 4.4, 1, A_INK, 'butt');
-  neck(1); fold(-10, -41, lag, WINE); neck(2);
+  neck(1); cloakWing(ctx, -5, -34, 1.35, true, f * 0.8, lag * 0.5); neck(2);
   aFill(ctx, [6, -42, 14, -41, 23, -30, 22, -22, 17, -21, 16.4, -29, 11, -36, 5, -37], PLATE, 1.5); badge(ctx, 18.4, -29.6, 3.4); // the one collar they share
   ctx.restore(); L(-11, c, HIDE_L); L(9, -c, HIDE_L);
 }
