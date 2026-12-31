@@ -516,6 +516,8 @@ export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) 
   if (resist && (isArrow(shotOf(sourceType)) || shotOf(sourceType) === 'tombarrow' || sourceType === 'invader_archer')) {
     amount *= (1 - resist);
   }
+  // (hooked, a ladder is easy work for the Commander and half as much again for his men)
+  if (s.kind === 'ladder' && !s.root && s.state === 'docked' && sourceType !== 'defender_commander') amount /= SIEGE.ladder.holdsOut;
   g.stats.damageDealt += Math.min(Math.max(0, s.hp), Math.max(0, amount));
   s.hp -= amount;
   s.flash = 1;
