@@ -190,7 +190,7 @@ export const GARRISONS = {
     aura: 'MERCY: an enemy inside your circle with less than a third of his health left dies at once (not the great ones). Your soldiers do not strike faster in it, but earn 20% more gold',
     desc: 'Quick, deadly, and easily killed. They wound a crowd, and the Merciful Queen finishes it: near her, whoever is under a third of his health dies. Walk her to where the wounded are.',
     castle: { wall: 0.8, blades: { share: 0.25, most: 70 }, // (of his full health; and no more than that many)
-      says: 'THE WALL CUTS: its battlements are blades. Whoever climbs over them, by ladder or by hand, loses a quarter of his health (the great ones 70 at most; it never kills). Siege towers and ramps go over them. In return walls, gates and towers are 20% weaker.' } },
+      says: 'THE WALL CUTS: its battlements are blades. Whoever comes over them, by ladder, siege tower, ramp or by hand, loses a quarter of his health (the great ones 70 at most; it never kills). In return walls, gates and towers are 20% weaker.' } },
   grove: { id: 'grove', name: 'Walking Wood', commander: 'defender_keeper', order: HOST_ORDER.grove,
     castle: { wall: 0.8, grows: 0.01, // (of its full strength, each s of the player's)
       says: 'THE WALL IS ALIVE: walls, gates and towers are 20% weaker, but never stop growing back, even while they are struck. A few enemies get nowhere; a crowd is soon through. Where no enemy stands in it, a gap grows shut with a hedge in 30 seconds.' },

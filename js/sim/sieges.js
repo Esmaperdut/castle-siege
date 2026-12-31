@@ -93,6 +93,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       c.onRampart = true;
       c.state = 'idle';
       s.climberIds.splice(s.climberIds.indexOf(id), 1);
+      cutClimber(g, c);
       continue;
     }
     const gap = Math.max(1 / capacity, ahead ? (bodyRadius(ahead) + bodyRadius(c)) / long : 0);

@@ -11,7 +11,7 @@ import { newPostNear } from './defenders.js';
 import { toppleOnFoes } from './garrisonOrks.js';
 import { fallsToBones, burstOpen } from './garrisonHosts.js';
 import { wakeTheWall } from './wallDead.js';
-import { hasFallen, underBanner } from './castleRules.js';
+import { cutClimber, hasFallen, underBanner } from './castleRules.js';
 import { raiseDefender } from './defenders.js';
 import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
@@ -605,6 +605,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
           inv.y = rp.y;
           inv.layer = 1;
           inv.onRampart = true;
+          cutClimber(g, inv);
         } else {
           inv.layer = 0;
           const o = getOuterRects(g.castle).find((r) =>

@@ -14,7 +14,7 @@
 //                     nothing to mend he builds on (bronze bands show it: js/breachArt.js), until it falls; and such
 //                     masons cost them some of the gold they begin with.
 //   Lily Kingdom      tower, banners: a banner on every tower that stands shields the soldiers near it; the towers are weaker.
-//   Black Court       wall, blades: whoever climbs over the battlements is cut (js/sim/sieges.js, nightflight.js); weaker walls.
+//   Black Court       wall, blades: whoever comes over the battlements is cut (js/sim/sieges.js, ramp.js, nightflight.js); weaker walls.
 // How the castle looks is no part of this: js/castleStyles.js.
 import { BREACH_SHUT, WORLD_SPEED, garrisonOf } from '../config.js';
 import { faceOf } from '../wholeCastle.js';
