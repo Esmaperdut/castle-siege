@@ -167,7 +167,7 @@ export const gated = (g, seg) => !!garrisonOf(g).rings && g.defenders.some((d) =
 /** ... and is asked to step out of it: the last of the hedge is about to close. */
 export function askOut(g, seg) {
   let any = false;
-  for (const d of g.defenders) if (d.gate && d.gate.id === seg.id && alive(d) && inGap(seg, d.x, d.y, 4)) { d.gate.outT = g.time; any = true; }
+  for (const d of g.defenders) if (d.gate && !d.gate.dead && d.gate.id === seg.id && alive(d) && inGap(seg, d.x, d.y, 4)) { d.gate.outT = g.time; any = true; }
   return any;
 }
 function gapFor(g, d) {

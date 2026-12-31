@@ -63,8 +63,8 @@ if (want('undead')) { const R = CONFIG.GARRISONS.undead.castle, off = [], sizes 
   }
   ok('Undead walls are weaker, and in every stretch that falls the dead stand up, inside the gap and spread along it, and stay there', off, Object.entries(sizes).map(([k, v]) => `${k} ${[...v].sort().join('/')}`).join(', ') + ' ');
   const g = war('undead'), s = g.segmentById.get('S520'); g.gold = 9999; still(g); damageSegment(g, s.id, 1e6); run(g, 4); const n = dead(g, s).length;
-  DEF.tryStation(g, 'defender_undead_gravedigger'); let begun = 0, lay = 0, one = 0; run(g, 60, () => { const k = dead(g, s).length; if (!begun && g.rebuildProgress[s.id] > 0) { begun = g.time; lay = k; } if (k && k < n) one++; });
-  ok('... until a Gravedigger begins on it: at his first blow all of them are stones again', begun && lay === 0 && !one && !g.breached.has(s.id) && !dead(g, s).length, `${n} stood`);
+  DEF.tryStation(g, 'defender_undead_gravedigger'); let begun = 0, gone = 0, left = 0; run(g, 60, () => { const k = dead(g, s).length; if (!begun && g.rebuildProgress[s.id] > 0) begun = g.time; if (g.breached.has(s.id) ? k !== n : k) left++; if (!gone && !k) gone = g.time; });
+  ok('... while a Gravedigger works on it, and till it is shut: then all of them are stones again', begun && gone > begun && !left && !g.breached.has(s.id) && !dead(g, s).length, `${n} stood`);
   damageSegment(g, s.id, 1e6); let again = 0; run(g, 3, () => { again = Math.max(again, dead(g, s).length); }); ok('... and every time it falls they stand up again', again === n, again);
   const f = war('undead'), q = f.segmentById.get('S520'), foes = []; still(f); damageSegment(f, q.id, 1e6); run(f, 3); const men = dead(f, q); // six knights come through that gap
   for (let i = 0; i < 6; i++) { const u = f.spawnInvader('invader_knight', f.castle.approachRoads[0].id, 'assault'); Object.assign(u, { x: q.x + 10 + i * 12, y: q.y + q.h + 34, layer: 0, entered: true, inCourt: false }); foes.push(u); }

@@ -1730,7 +1730,6 @@ function doRepair(g, d, seg) {
     if (!g.rebuildProgress) g.rebuildProgress = {};
     const step = consumeRepairStep(g, `${seg.id}:rebuild`, cfg.rebuildStep || 55, d, seg.id) * (garrisonOf(g).castle?.close || 1);
     if (step <= 0.05) return;
-    layToRest(g, seg);
     const shut = seg.maxHp * BREACH_SHUT;
     const nextProg = Math.min(shut, (g.rebuildProgress[seg.id] || 0) + step);
     g.rebuildProgress[seg.id] = nextProg;
@@ -1752,6 +1751,7 @@ function doRepair(g, d, seg) {
     g.segmentHp[seg.id] = shut;
     g.patched[seg.id] = cfg.thorns ? { thorns: cfg.thorns } : cfg.hedge ? { hedge: cfg.hedge } : true;
     g.breached.delete(seg.id);
+    layToRest(g, seg);
     if (seg.takes) asItStands(g);
     if (g.castle.whole) joinGaps(g);
     if (g.nav) g.nav.markDirty();

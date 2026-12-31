@@ -49,6 +49,7 @@ export function drawWallDead(ctx, castle, u, since, gone, body) {
   const out = Math.max(0, Math.min(1, since / 0.7)), deep = 11 + (1 - out * out * (3 - 2 * out)) * 34 + Math.min(1, gone / 0.45) * 34, pal = breachPalette(castle);
   ctx.save(); ctx.globalAlpha = 0.34 * out * (1 - Math.min(1, gone / 0.45)); ctx.fillStyle = '#86efd0'; ctx.beginPath(); ctx.ellipse(u.x, u.y - 1, 17, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   if (since > 0 && deep < 44) { ctx.save(); ctx.beginPath(); ctx.rect(u.x - 70, u.y - 90, 140, 91); ctx.clip(); ctx.translate(0, deep); try { body(); } finally { ctx.restore(); } }
+  if (gone > 0.45) return;
   const rng = mulberry32((u.id * 7919) >>> 0); // the stones he stands in
   for (const [a, b, r] of [[-10, 0, 5.4], [9.5, 0.6, 5.8], [-4.4, 3, 5.2], [3.6, 3.6, 5.6], [-0.6, 0.4, 3.6]]) { const p = []; for (let i = 0; i < 6; i++) { const q = (i + rng() * 0.5) / 6 * Math.PI * 2, s = r * (0.85 + rng() * 0.3); p.push(u.x + a + Math.cos(q) * s, u.y + b + Math.sin(q) * s * 0.76); } trace(ctx, p); ctx.fillStyle = [pal.stone, pal.stoneL, pal.stoneD][Math.floor(rng() * 3)]; ctx.fill(); ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.3; ctx.stroke(); }
 }
