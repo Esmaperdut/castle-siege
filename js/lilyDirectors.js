@@ -11,7 +11,7 @@
 //
 //   JEHANNE THE SHEPHERDESS - "All of Us"
 //     Every assault goes to ONE wall: a sea of peasants, all the ladders it has room for, and she
-//     is the first one up. While her banner stands they don't run; bring her down and they all do
+//     is the first one up. While her banner stands a broken ladder is soon replaced, and they don't run; bring her down and they all do
 //     (js/sim/lily.js). In the last assault she gets up again, once.
 //
 //   SIR PERRIN SKYLARK - "From the Sky"
@@ -22,7 +22,7 @@ import { DEFENDERS } from './config.js';
 import { bark, toast, sfx } from './sim/state.js';
 import { court as sharedCourt, SIDE } from './court.js';
 import { soundCharge, stepCharge } from './sim/charge.js';
-import { raiseBanner } from './sim/lily.js';
+import { raiseBanner, bannerUp } from './sim/lily.js';
 
 const KNIGHTS = new Set(['lily_knight', 'lily_tourney', 'lily_valmont']);
 
@@ -155,6 +155,8 @@ function valmontPersona(director, g, rand) {
 }
 
 // ================================================================== JEHANNE
+const SPARE = 3; // s between two pairs of backup ladders
+
 function jehannePersona(director, g, rand) {
   const c = court(director, g, rand, 1, {
     open: [
@@ -176,6 +178,7 @@ function jehannePersona(director, g, rand) {
     late: ['One more time. I am not walking all the way home to try again tomorrow.'],
   });
   const { st } = c;
+  st.spareAt = 0;
   /** The wall for the next assault: the weakest, but not the same one twice. */
   function nameWall(intel) {
     const all = director.rankedSides('weakest', intel).map((r) => r.side);
@@ -198,7 +201,13 @@ function jehannePersona(director, g, rand) {
       { id: 'jehanne_4', name: 'All of Us', at: 190, tier: 4, warn: 10 },
     ],
     open() { c.say('open', { force: true, dur: 5 }); },
-    update(dt) { c.tick(dt); },
+    update(dt) {
+      c.tick(dt);
+      // while she stands there is always another ladder on its way to a place on her wall that has lost its own
+      if (director.elapsed < st.spareAt) return;
+      st.spareAt = director.elapsed + SPARE;
+      if (bannerUp(g) && director.elapsed - st.from > 10 && director.freeSlots(['ladder']).some((q) => q.side === st.wall)) director.scheduleWave({ side: st.wall, type: 'ladder', count: 1 });
+    },
     trickle(t, intel, group) {
       const side = st.side || director.rankedSides('weakest', intel)[0].side;
       const n = c.send(side, [['lily_peasant', 60], ['lily_footman', 24], ['lily_bowman', 16]], Math.max(2, Math.round(group * 0.75)));
@@ -208,10 +217,10 @@ function jehannePersona(director, g, rand) {
     resolveSurge(surge, intel) {
       const s = nameWall(intel), pairs = c.pairs(s);
       c.set(surge, c.waves({
-        1: [[s, 'lily_jehanne', 1, 0], [s, 'ladder', pairs, 1], [s, 'lily_peasant', 40, 0.1], [s, 'lily_footman', 8, 0.4], [s, 'lily_bowman', 4, 0.5], [s, 'ram', 1]],
-        2: [[s, 'lily_jehanne', 1, 0], [s, 'ladder', pairs, 1], [s, 'lily_peasant', 46, 0.1], [s, 'lily_footman', 10, 0.35], [s, 'lily_knight', 4, 0.5], [s, 'ram', 1], [s, 'lily_bowman', 6, 0.5]],
-        3: [[s, 'lily_jehanne', 1, 0], [s, 'ladder', pairs, 1], [s, 'lily_peasant', 54, 0.1], [s, 'lily_footman', 12, 0.35], [s, 'lily_knight', 8, 0.4], [s, 'ram', 1], [s, 'tower', 1], [s, 'lily_bowman', 8, 0.4]],
-        4: [[s, 'lily_jehanne', 1, 0], [s, 'ladder', pairs, 1], [s, 'lily_peasant', 62, 0.1], [s, 'lily_footman', 16, 0.3], [s, 'lily_knight', 12, 0.4], [s, 'ram', 2, 3], [s, 'tower', 1], [s, 'lily_bowman', 10, 0.4]],
+        1: [[s, 'lily_jehanne', 1, 0], [s, 'ladder', pairs, 1], [s, 'lily_peasant', 60, 0.07], [s, 'lily_footman', 8, 0.4], [s, 'lily_bowman', 4, 0.5], [s, 'ram', 1]],
+        2: [[s, 'lily_jehanne', 1, 0], [s, 'ladder', pairs, 1], [s, 'lily_peasant', 70, 0.07], [s, 'lily_footman', 10, 0.35], [s, 'lily_knight', 4, 0.5], [s, 'ram', 1], [s, 'lily_bowman', 6, 0.5]],
+        3: [[s, 'lily_jehanne', 1, 0], [s, 'ladder', pairs, 1], [s, 'lily_peasant', 80, 0.07], [s, 'lily_footman', 12, 0.35], [s, 'lily_knight', 8, 0.4], [s, 'ram', 1], [s, 'tower', 1], [s, 'lily_bowman', 8, 0.4]],
+        4: [[s, 'lily_jehanne', 1, 0], [s, 'ladder', pairs, 1], [s, 'lily_peasant', 92, 0.07], [s, 'lily_footman', 16, 0.3], [s, 'lily_knight', 12, 0.4], [s, 'ram', 2, 3], [s, 'tower', 1], [s, 'lily_bowman', 10, 0.4]],
       }[surge.tier]));
       surge.waves[0].with = (u) => raiseBanner(g, u, surge.tier === 4 ? 1 : 0);
       const where = SIDE[s];
@@ -222,7 +231,7 @@ function jehannePersona(director, g, rand) {
         `The ${where} wall. Every last one of you. I am not coming back down.`,
       ][surge.tier - 1], { force: true, dur: 5 });
     },
-    beforeLaunch() { sfx(g, 'warlordPower', 'jehanne'); },
+    beforeLaunch() { sfx(g, 'warlordPower', 'jehanne'); st.wall = st.side; st.from = director.elapsed; },
     rollTowerSquad: () => c.squad('lily_knight', 'lily_footman'),
   };
 }

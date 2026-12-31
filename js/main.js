@@ -131,12 +131,14 @@ function makePortraitEl(type, size = 52) {
 }
 
 // The later armies' codex tabs (one whose art is ready but that no warlord leads yet carries a note saying so).
+/** How often a man starts up one of an army's ladders, in the player's seconds. */
+const upEvery = (army) => `a man up it every ${realSeconds(army.ladder.climbDur * SIEGE.ladder.next).toFixed(1)} s`;
 const engineCard = (name, desc, stats = '', c = null) => ({ name, badge: c ? `${c.hp} HP · ${c.bounty}g` : 'Siege engine', stats, desc });
 const ARMIES = {
   lily: {
     types: LILY_TYPES,
     engines: [
-      engineCard('Oak Ladder', 'Pale oak wrapped in red and cream, with gold hooks that catch the parapet.', `2 Man-at-Arms carriers · ${LILY_SIEGE.ladder.capacity} climbers at once`, LILY_SIEGE.ladder),
+      engineCard('Oak Ladder', 'Pale oak wrapped in red and cream, with gold hooks that catch the parapet.', `2 Man-at-Arms carriers · ${upEvery(LILY_SIEGE)}`, LILY_SIEGE.ladder),
       engineCard('Pavilion Tower', 'An oak tower hung with striped cloth, a lily shield on every side and four red spires.', `-${Math.round(LILY_SIEGE.tower.arrowResist * 100)}% arrow resist · Men-at-Arms, and Knights of the Lily on harder sieges`, LILY_SIEGE.tower),
       engineCard('Unicorn Ram', 'A striped tent on wheels. Its log ends in a white unicorn\'s head with a golden horn.', `${LILY_SIEGE.ram.segDmg} wall dmg`, LILY_SIEGE.ram),
     ],
@@ -145,7 +147,7 @@ const ARMIES = {
     types: DWARF_TYPES,
     engines: [
       engineCard('Great Cannon', 'A bronze barrel on two wheels that breaks walls from far away. It does not fire without its crew.', `${SIEGE.cannon.segDmg} wall dmg every ${SIEGE.cannon.cycle}s, ${SIEGE.cannon.dmg} to the men near · 2 crew`, SIEGE.cannon),
-      engineCard('Iron Ladder', 'Copper rungs set close together for short legs, and claws that bite the parapet.', `2 Hold Warrior carriers · ${DWARF_SIEGE.ladder.capacity} climbers at once`, DWARF_SIEGE.ladder),
+      engineCard('Iron Ladder', 'Copper rungs set close together for short legs, and claws that bite the parapet.', `2 Hold Warrior carriers · ${upEvery(DWARF_SIEGE)}`, DWARF_SIEGE.ladder),
       engineCard('Rolling Hold', 'A tower of riveted iron with four smoking chimneys and a bronze dwarf\'s face over the door.', `-${Math.round(DWARF_SIEGE.tower.arrowResist * 100)}% arrow resist · Hold Warriors, and Hammer Guards on harder sieges`, DWARF_SIEGE.tower),
       engineCard('Forge Ram', 'An iron roof on wheels with a boiler. Its log ends in a bronze dwarf\'s head.', `${DWARF_SIEGE.ram.segDmg} wall dmg`, DWARF_SIEGE.ram),
     ],
@@ -175,7 +177,7 @@ const ARMIES = {
     note: 'Elves thrown out of their own kingdom for cruelty, and proud of it. Their black ships come at night, for prisoners. They hit first and hard, and they break easily.',
     engines: [
       engineCard('Great Anchor', 'Corvane\'s. Throws a ship\'s anchor into the wall and winds the chain until that wall comes down. Cut the chain by hand from the wall, or break the engine with bows.', `Wall down in ${SIEGE.anchor.wind}s · cut, throws again in ${SIEGE.anchor.reload}s · -${Math.round(SIEGE.anchor.arrowResist * 100)}% arrow resist`, SIEGE.anchor),
-      engineCard('Boarding Ladder', 'Two ship\'s spars bound in purple rope, with small anchors for hooks.', `2 Spite Blade carriers · ${DROWNED_SIEGE.ladder.capacity} climbers at once`, DROWNED_SIEGE.ladder),
+      engineCard('Boarding Ladder', 'Two ship\'s spars bound in purple rope, with small anchors for hooks.', `2 Spite Blade carriers · ${upEvery(DROWNED_SIEGE)}`, DROWNED_SIEGE.ladder),
       engineCard('Stern Tower', 'The back end of a warship on wheels: lit cabin windows, lanterns, and a folded dragon\'s wing at each side. Mistress Velka\'s has a cage on top for the men she took from you.', `-${Math.round(DROWNED_SIEGE.tower.arrowResist * 100)}% arrow resist · Spite Blades, and Headsmen on harder sieges`, DROWNED_SIEGE.tower),
       engineCard('Dragonwing Ram', 'Two dragon\'s wings for a roof. Its log ends in a carved dragon\'s head.', `${DROWNED_SIEGE.ram.segDmg} wall dmg`, DROWNED_SIEGE.ram),
     ],
@@ -186,7 +188,7 @@ const ARMIES = {
     engines: [
       engineCard('Moving Wood', 'Old Yew\'s. An army stands in it, and it walks to your wall while your Commander is not on that wall. There it takes root, and they go up.', `Two roots, ${SIEGE.wood.capacity} climbers on each · as strong as many are in it · oil does it double harm`, { hp: `${SIEGE.wood.each} a man`, bounty: SIEGE.wood.bounty }),
       engineCard('Mother Root', 'An old tree in a cart. It stands far off; its root goes under the field and climbs your wall, and they walk up it. Cut the root by hand from the wall, or break the tree with bows.', `${SIEGE.root.capacity} climbers at once · cut, starts again in ${SIEGE.root.again}s · -${Math.round(SIEGE.root.arrowResist * 100)}% arrow resist`, SIEGE.root),
-      engineCard('Sapling Ladder', 'Two young trees, still in leaf. Their shoots curl round the stone.', `2 Leaf Guard carriers · ${GROVE_SIEGE.ladder.capacity} climbers at once`, GROVE_SIEGE.ladder),
+      engineCard('Sapling Ladder', 'Two young trees, still in leaf. Their shoots curl round the stone.', `2 Leaf Guard carriers · ${upEvery(GROVE_SIEGE)}`, GROVE_SIEGE.ladder),
       engineCard('Hollow Oak', 'A hollow stump that walks on its roots. Its rings are the deck.', `-${Math.round(GROVE_SIEGE.tower.arrowResist * 100)}% arrow resist · Leaf Guards`, GROVE_SIEGE.tower),
       engineCard('Acorn Ram', 'Giant leaves for a roof. Its log ends in an acorn as big as a barrel.', `${GROVE_SIEGE.ram.segDmg} wall dmg`, GROVE_SIEGE.ram),
     ],
@@ -216,7 +218,7 @@ const ARMIES = {
     engines: [
       engineCard('Great Hourglass', 'Nebamun\'s. When its sand has run out it turns over, and all their fallen stand up again, each only once.', `Turns every ${SIEGE.hourglass.sand}s · stops far out: longbows on a tower`, SIEGE.hourglass),
       { name: 'Great Ramp', badge: 'Cannot be struck', stats: 'Four men side by side · nobody takes it down', desc: 'Senu\'s. A road of mud brick to the top of your wall, built block by block. Nothing breaks it and nobody takes it down: once it is there, hold the top. With each assault he begins another.' },
-      engineCard('Cobra Ladder', 'Two painted staves. The snakes on their ends bite the wall and do not let go.', `2 Mummy carriers · ${TOMB_SIEGE.ladder.capacity} climbers at once`, TOMB_SIEGE.ladder),
+      engineCard('Cobra Ladder', 'Two painted staves. The snakes on their ends bite the wall and do not let go.', `2 Mummy carriers · ${upEvery(TOMB_SIEGE)}`, TOMB_SIEGE.ladder),
       engineCard('Golden Shrine', 'A gilded shrine on a sledge, with a row of cobras for a parapet.', `-${Math.round(TOMB_SIEGE.tower.arrowResist * 100)}% arrow resist · Mummies, and Lidbearers on harder sieges`, TOMB_SIEGE.tower),
       engineCard('Coffin Ram', 'A king\'s coffin on wheels. He knocks at the gate with his own face.', `${TOMB_SIEGE.ram.segDmg} wall dmg`, TOMB_SIEGE.ram),
     ],
@@ -321,7 +323,7 @@ function renderCodexTab(tabId) {
       {
         name: 'Assault Ladder',
         badge: `${SIEGE.ladder.hp} HP · ${SIEGE.ladder.bounty}g`,
-        stats: 'Carried by 2 raiders · Shatters to Halberdiers (2.2x)',
+        stats: `Carried by 2 raiders · ${upEvery(SIEGE)} · Shatters to Halberdiers (2.2x)`,
         desc: 'Hooks onto intact ramparts; kill both carriers or chop the ladder top down.',
       },
       {
@@ -399,7 +401,7 @@ function renderCodexTab(tabId) {
       {
         name: 'Bone Ladder',
         badge: `${UNDEAD_SIEGE.ladder.hp} HP · ${UNDEAD_SIEGE.ladder.bounty}g`,
-        stats: `2 skeleton carriers · ${UNDEAD_SIEGE.ladder.capacity} climbers at once`,
+        stats: `2 skeleton carriers · ${upEvery(UNDEAD_SIEGE)}`,
         desc: 'Dark poles, thick bone rungs, two skeletal hands that grip the parapet. Kill the carriers with blades: shot ones get back up.',
       },
       {
@@ -419,8 +421,8 @@ function renderCodexTab(tabId) {
       {
         name: 'Gobbo Ladder',
         badge: `${ORK_SIEGE.ladder.hp} HP · ${ORK_SIEGE.ladder.bounty}g`,
-        stats: `3 Night Goblin carriers · ${ORK_SIEGE.ladder.capacity} climbers at once · fast climb`,
-        desc: 'Planks and big bones, with two tusks that bite over the parapet. Flimsier than human ladders, but goblins scurry up three at a time.',
+        stats: `3 Night Goblin carriers · ${upEvery(ORK_SIEGE)}`,
+        desc: 'Planks and big bones, with two tusks that bite over the parapet. Flimsier than human ladders, but goblins scurry up them faster than anybody.',
       },
       {
         name: 'Jaw Tower',

@@ -406,10 +406,10 @@ export function invaderIsKeepRush(g, inv) {
 const ASCENT_WINDOW = 10;
 /** How many climb it at once, and how long each takes to the top. */
 const lifts = (s) => (s.kind === 'tower' ? SIEGE.tower.capacity || 3 : s.capacity || 2);
-const climbTime = (s) => (s.kind === 'tower' ? SIEGE.tower.stairClimb + SIEGE.tower.bridgeWalk : s.climbDur || SIEGE.ladder.climbDur);
-const ascentCap = (s) => Math.ceil(lifts(s) * ASCENT_WINDOW / climbTime(s));
+const climbTime = (s) => (s.kind === 'tower' ? SIEGE.tower.stairClimb + SIEGE.tower.bridgeWalk : s.climbDur);
+const ascentCap = (s) => Math.ceil(ASCENT_WINDOW / liftTime(s));
 /** s between one man off the ground on this engine and the next. */
-const liftTime = (s) => climbTime(s) / lifts(s);
+const liftTime = (s) => s.every || climbTime(s) / lifts(s);
 /** s till `inv` is at the hold by way of engine `s`: the walk to it, those before him there, the climb, and on from the top. */
 function timeUp(g, inv, s, walk, before) {
   const slot = getSlot(g, s.slotId), k = invKeep(g, inv), v = Math.max(20, inv.speed);

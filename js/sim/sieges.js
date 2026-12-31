@@ -97,7 +97,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       cutClimber(g, c);
       continue;
     }
-    const gap = Math.max(1 / capacity, ahead ? (bodyRadius(ahead) + bodyRadius(c)) / long : 0);
+    const gap = Math.max(opts.every ? 0 : 1 / capacity, ahead ? (bodyRadius(ahead) + bodyRadius(c)) / long : 0);
     ahead = c;
     const footD = dist(c.x, c.y, gp.x, gp.y);
     if (!(c.climbT > 0) && footD > FOOT) {
@@ -118,6 +118,10 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       continue;
     }
     const prevT = c.climbT || 0;
+    if (opts.every && !(prevT > 0)) { // (his turn has not come: he waits at the foot of it)
+      if (g.time < (s.nextOn || 0)) { aheadT = 0; c.state = 'idle'; continue; }
+      s.nextOn = g.time + opts.every / climbRate(g, c);
+    }
     c.climbT = Math.max(prevT, Math.min(prevT + dt / dur * climbRate(g, c), aheadT - gap));
     aheadT = c.climbT;
     const t = clamp(c.climbT, 0, 1);
@@ -303,7 +307,6 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
     inward: !!slot.inner, // carried into the castle: goes where its carriers walk
     faction: g.faction || 'human',
     bounty: okCfg ? okCfg.bounty : undefined,
-    capacity: kind === 'ladder' ? (okCfg ? okCfg.capacity : 2) : undefined,
     climbDur: kind === 'ladder' ? (okCfg ? okCfg.climbDur : SIEGE.ladder.climbDur) : undefined,
     arrowResist: kind === 'tower' && okCfg ? okCfg.arrowResist : undefined,
     baseRoll: kind === 'tower' ? (okCfg ? okCfg.rollSpeed : SIEGE.tower.rollSpeed) : undefined,
@@ -534,7 +537,16 @@ export function hookLadder(g, s, slot, mul = SIEGE.ladder.dockedHpMul ?? 1) {
   }
   s.foot = ladderFoot(g, s, slot);
   const { groundPt: a, rampartPt: b } = slot;
-  s.face = dist(s.foot.x, s.foot.y, (a.x + b.x) / 2, (a.y + b.y) / 2) / (dist(s.foot.x, s.foot.y, b.x, b.y) || 1);
+  s.top = topOf(g, s.foot, b);
+  if (!s.root) s.every = s.climbDur * SIEGE.ladder.next;
+  s.face = Math.min(0.95, dist(s.foot.x, s.foot.y, (a.x + b.x) / 2, (a.y + b.y) / 2) / (dist(s.foot.x, s.foot.y, s.top.x, s.top.y) || 1));
+}
+const STEP_OFF = 11; // px onto the wall-walk he is up: clear of the battlements
+/** Where the climb ends: as soon as there is wall-walk under his feet. */
+function topOf(g, foot, rp) {
+  const l = dist(foot.x, foot.y, rp.x, rp.y) || 1, at = (d) => ({ x: lerp(foot.x, rp.x, d / l), y: lerp(foot.y, rp.y, d / l) });
+  for (let d = l * 0.4; d < l - STEP_OFF; d += 2) { const p = at(d); if (layer1Walkable(g, p.x, p.y)) return at(d + STEP_OFF); }
+  return rp;
 }
 
 export function updateSiege(g, s, dt) {
@@ -631,8 +643,7 @@ export function updateSiege(g, s, dt) {
         s.y += (s.ay - s.y) * k;
       }
       const gp = boardPt(g, s);
-      const rp = slot ? slot.rampartPt : { x: s.rampartX, y: s.rampartY };
-      stepBridgeClimbers(g, s, gp, rp, s.climbDur || SIEGE.ladder.climbDur, dt, 26, { capacity: s.capacity || 2 });
+      stepBridgeClimbers(g, s, gp, s.top, s.climbDur, dt, 26, { capacity: s.capacity, every: s.every });
       return;
     }
     return;

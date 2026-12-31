@@ -410,7 +410,7 @@ export const TOMB_TYPES = Object.keys(TOMB_UNITS);
 
 // The Lily Kingdom's engines: the Oak Ladder, the Pavilion Tower and the Unicorn Ram.
 export const LILY_SIEGE = {
-  ladder: { hp: 230, bounty: 8, carrySpeed: 62, climbDur: 4.6, capacity: 3, carriers: 2, carrierType: 'lily_footman' },
+  ladder: { hp: 230, bounty: 8, carrySpeed: 62, climbDur: 2.1, carriers: 2, carrierType: 'lily_footman' },
   tower: {
     hp: 900, bounty: 45, rollSpeed: 35, arrowResist: 0.45,
     escortType: 'lily_footman', escortHeavyType: 'lily_knight',
@@ -423,7 +423,7 @@ export const LILY_SIEGE = {
 // The dwarfs' engines: the Iron Ladder, the Rolling Hold and the Forge Ram. Iron: slower and tougher.
 // (Their Great Cannon is SIEGE.cannon: nobody else has one.)
 export const DWARF_SIEGE = {
-  ladder: { hp: 290, bounty: 9, carrySpeed: 54, climbDur: 5.2, capacity: 3, carriers: 2, carrierType: 'dwarf_warrior' },
+  ladder: { hp: 290, bounty: 9, carrySpeed: 54, climbDur: 2.35, carriers: 2, carrierType: 'dwarf_warrior' },
   tower: {
     hp: 1050, bounty: 48, rollSpeed: 31, arrowResist: 0.6,
     escortType: 'dwarf_warrior', escortHeavyType: 'dwarf_hammer',
@@ -435,7 +435,7 @@ export const DWARF_SIEGE = {
 
 // Undead engines: the Bone Ladder, the Ossuary Ram and the Charnel Spire.
 export const UNDEAD_SIEGE = {
-  ladder: { hp: 210, bounty: 7, carrySpeed: 58, climbDur: 4.4, capacity: 3, carriers: 2, carrierType: 'undead_skeleton' },
+  ladder: { hp: 210, bounty: 7, carrySpeed: 58, climbDur: 2.0, carriers: 2, carrierType: 'undead_skeleton' },
   tower: {
     hp: 968, bounty: 46, rollSpeed: 32, arrowResist: 0.45,
     escortType: 'undead_swordsman', escortHeavyType: 'undead_wraith',
@@ -447,7 +447,7 @@ export const UNDEAD_SIEGE = {
 
 // Ork engines are built from the same rules as the human ones, with these overrides.
 export const ORK_SIEGE = {
-  ladder: { hp: 175, bounty: 6, carrySpeed: 70, climbDur: 3.8, capacity: 3, carriers: 3, carrierType: 'ork_night_goblin' },
+  ladder: { hp: 175, bounty: 6, carrySpeed: 70, climbDur: 1.7, carriers: 3, carrierType: 'ork_night_goblin' },
   tower: {
     hp: 814, bounty: 42, rollSpeed: 35.2, arrowResist: 0.3,
     escortType: 'ork_savage', escortHeavyType: 'ork_black',
@@ -459,7 +459,7 @@ export const ORK_SIEGE = {
 
 // The Dynasty's: the Cobra Ladder, the Coffin Ram and the Golden Shrine. (Their Great Hourglass is SIEGE.hourglass.)
 export const TOMB_SIEGE = {
-  ladder: { hp: 220, bounty: 8, carrySpeed: 58, climbDur: 4.8, capacity: 3, carriers: 2, carrierType: 'tomb_mummy' },
+  ladder: { hp: 220, bounty: 8, carrySpeed: 58, climbDur: 2.15, carriers: 2, carrierType: 'tomb_mummy' },
   tower: {
     hp: 940, bounty: 46, rollSpeed: 32, arrowResist: 0.5,
     escortType: 'tomb_mummy', escortHeavyType: 'tomb_lidbearer',
@@ -471,7 +471,7 @@ export const TOMB_SIEGE = {
 
 // The Black Court's: the Boarding Ladder, the Dragonwing Ram and the Stern Tower. Quick, and not made to last.
 export const DROWNED_SIEGE = {
-  ladder: { hp: 200, bounty: 8, carrySpeed: 64, climbDur: 4.6, capacity: 3, carriers: 2, carrierType: 'drowned_blade' },
+  ladder: { hp: 200, bounty: 8, carrySpeed: 64, climbDur: 2.1, carriers: 2, carrierType: 'drowned_blade' },
   tower: {
     hp: 860, bounty: 45, rollSpeed: 38, arrowResist: 0.45,
     escortType: 'drowned_blade', escortHeavyType: 'drowned_headsman',
@@ -483,7 +483,7 @@ export const DROWNED_SIEGE = {
 
 // The Walking Wood's: the Sapling Ladder, the Acorn Ram and the Hollow Oak. (The Mother Root is SIEGE.root.)
 export const GROVE_SIEGE = {
-  ladder: { hp: 200, bounty: 8, carrySpeed: 62, climbDur: 4.8, capacity: 3, carriers: 2, carrierType: 'grove_guard' },
+  ladder: { hp: 200, bounty: 8, carrySpeed: 62, climbDur: 2.15, carriers: 2, carrierType: 'grove_guard' },
   tower: {
     hp: 900, bounty: 45, rollSpeed: 34, arrowResist: 0.5,
     escortType: 'grove_guard', escortHeavyType: 'grove_guard',
@@ -496,12 +496,15 @@ export const GROVE_SIEGE = {
 export const ARCHER_IDLE_ASCENT = 15.0; // seconds of outside inactivity before archers seek a ladder/bridge
 
 // ---------------------------------------------------------------- siege engines
-// Siege rebalance (2026-12-18): ladder climbs at half speed (climbDur x2), towers roll 20%
+// Siege rebalance (2026-12-18): towers roll 20%
 // slower and have 10% more life, hooked ladders keep a fifth of their life, and warlords
 // send every ladder in pairs. Applies to the human, ork and undead engines alike.
 export const SIEGE = {
   ladder: {
-    id: 'ladder', hp: 230, bounty: 8, carrySpeed: 62, climbDur: 5.0, radius: 18,
+    id: 'ladder', hp: 230, bounty: 8, carrySpeed: 62, climbDur: 2.25, radius: 18,
+    // the first man is soon up, and a new one steps on every `next` climbs: whoever comes to break a
+    // ladder finds a man there as well, and no more come up it in all than when they climbed slowly
+    next: 1.8,
     // a ladder hooked on the wall keeps a fifth of its life: easy to push off once up
     dockedHpMul: 1 / 5,
     holdsOut: 1.5, // ... for the Commander; his men need this many times as long
@@ -674,7 +677,7 @@ export const DIRECTORS = [
     desc: 'A farmer\'s daughter in borrowed armour, with half the kingdom behind her. All of them go to ONE wall, and she is the first one up the ladder. Bring her down, and they all run.',
     lore: [
       'EVERY ASSAULT GOES TO ONE WALL, another each time (Greyhorn Deep has only the one). She names it 10s before: bring everybody there.',
-      'HER BANNER: while she stands her peasants never run, and they climb twice as fast.',
+      'HER BANNER: while she stands her peasants never run, they climb twice as fast, and for every ladder you break another is on its way.',
       'BRING HER DOWN and every peasant outside your walls goes home. Arrows and bolts do her little harm: your Commander, swords and oil do.',
       'She is back with the next assault, with more of them.',
       'In the last assault she gets up again, once.',
@@ -1067,7 +1070,7 @@ export function getDifficulty(id) {
 /** Hern's White Stag (js/sim/hunt.js). back: px before the wall's foot that it stands, as far as there is room; wounds: how often it is
  * wounded, the last time to death; run: how much faster it runs then; pace: how much faster his people go than Lady Rowan's, and carry; follow: seconds the hunt runs after it at most;
  * holds: the share of its life a ladder keeps at the stag's wall (anybody else's keep a fifth); climb: seconds up it */
-export const HUNT = { back: [125, 110, 95, 80, 65, 50], wounds: 3, run: 2.3, pace: 1.35, holds: 0.7, climb: 4, follow: 16 };
+export const HUNT = { back: [125, 110, 95, 80, 65, 50], wounds: 3, run: 2.3, pace: 1.35, holds: 0.7, climb: 1.8, follow: 16 };
 export const INVADER_SPEED_MUL = 0.9;
 
 // Physical footprint of each unit (px radius at the feet): half the width of its body as drawn,
