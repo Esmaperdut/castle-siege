@@ -177,7 +177,9 @@ export const GARRISONS = {
       says: 'NOTHING FALLS THE SAME WAY TWICE: a stretch that has fallen and been mended whole is 30% stronger than it was built, and 60% after the second time. Bronze bands show it. In return you begin with 40 less gold.' } },
   lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily,
     cmdSpeed: 205, cmdRespawn: 3.5, auraSpeedMul: 1.20, auraWard: { every: 6, ward: 12 },
-    desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 12-HP ward.' },
+    desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 12-HP ward.',
+    castle: { tower: 0.75, banners: { reach: 105, shield: 0.2 }, // (px round the middle of each tower that stands)
+      says: 'THE BANNERS: every tower that stands flies one, and soldiers near it (a gold ring at their feet) take 20% less damage. In return the towers are 25% weaker, and a banner is gone until its tower is stone again.' } },
   tomb: { id: 'tomb', name: 'Patient Dynasty', commander: 'defender_unsealed', order: HOST_ORDER.tomb,
     castle: { wall: 1.25, close: 0.625, seal: true, // (close: 1.25 times the wall at 0.625 of the pace is twice the time)
       says: 'BUILT ONCE: walls, gates and towers are 25% stronger, but a fallen stretch takes twice as long to close. A north gate, where the castle has another one, is walled up: as strong as a wall.' },
@@ -186,7 +188,9 @@ export const GARRISONS = {
   drowned: { id: 'drowned', name: 'Black Court', commander: 'defender_queen', order: HOST_ORDER.drowned,
     mercy: 1 / 3, auraRate: 1, // (whoever near her has less than this left of his health dies: js/sim/courtGuard.js; and nobody strikes faster for her)
     aura: 'MERCY: an enemy inside your circle with less than a third of his health left dies at once (not the great ones). Your soldiers do not strike faster in it, but earn 20% more gold',
-    desc: 'Quick, deadly, and easily killed. They wound a crowd, and the Merciful Queen finishes it: near her, whoever is under a third of his health dies. Walk her to where the wounded are.' },
+    desc: 'Quick, deadly, and easily killed. They wound a crowd, and the Merciful Queen finishes it: near her, whoever is under a third of his health dies. Walk her to where the wounded are.',
+    castle: { wall: 0.8, blades: { share: 0.25, most: 70 }, // (of his full health; and no more than that many)
+      says: 'THE WALL CUTS: its battlements are blades. Whoever climbs over them, by ladder or by hand, loses a quarter of his health (the great ones 70 at most; it never kills). Siege towers and ramps go over them. In return walls, gates and towers are 20% weaker.' } },
   grove: { id: 'grove', name: 'Walking Wood', commander: 'defender_keeper', order: HOST_ORDER.grove,
     castle: { wall: 0.8, heal: { after: 15, rate: 0.005 }, // (s of the player's; of its full strength, each s)
       says: 'THE WALL HEALS: walls, gates and towers are 20% weaker, but a stretch nobody has struck for 15 seconds grows back slowly by itself. What has fallen stays down until a Gardener closes it.' },

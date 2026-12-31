@@ -26,6 +26,8 @@ const LOOK_PAL = {
   tomb: { stone: '#ecdcb0', stoneL: '#faf0d2', stoneD: '#d2ba86', face: '#c5a96e', dust: '#dcc28a', wood: '#7a5a3a', woodL: '#a88250' },
   undead: { stone: '#8388a0', stoneL: '#999eb5', stoneD: '#676b84', face: '#454960', dust: '#7c7b62', wood: '#4f4a52', woodL: '#736c74' },
   dwarf: { stone: '#99948b', stoneL: '#b8b2a7', stoneD: '#79746b', face: '#5f5a51', dust: '#8f8877', wood: '#6f4b2a', woodL: '#9c7040' },
+  lily: { stone: '#e2dccd', stoneL: '#f7f3e8', stoneD: '#c9c0ae', face: '#b5ab98', dust: '#a9a678', wood: '#8a5b33', woodL: '#a97745' },
+  drowned: { stone: '#6d677e', stoneL: '#8f89a0', stoneD: '#4b465a', face: '#282431', dust: '#938d9f', wood: '#46384a', woodL: '#66526c' },
   grove: { stone: '#987a60', stoneL: '#b39475', stoneD: '#7a5f4b', face: '#4b382d', dust: '#8a7b4e', wood: '#7a5f4b', woodL: '#dcb77e' },
 };
 /** What the dwarfs do to a stretch that has fallen once: bronze bands across it, two for each time (js/sim/castleRules.js). */
