@@ -39,6 +39,7 @@ import {
   giantRampartTarget, orkMeleeRange,
 } from './orks.js';
 import { updateBonePile } from './undead.js';
+import { rideOn } from './charge.js';
 import { driveThrough, startDig, stepDig, holdRite } from './tomb.js';
 import { rampHasRoom, takeLane, workOnRamp } from './ramp.js';
 import { TOMB_UNIT_TYPES } from '../tombMeta.js';
@@ -51,7 +52,7 @@ import { LILY_UNIT_TYPES } from '../lilyMeta.js';
 import { DWARF_UNIT_TYPES } from '../dwarfMeta.js';
 import { serveCannon, setKeg, grudgeMul } from './dwarfs.js';
 import { knockBack } from './knock.js';
-import { updateLilyTraits } from './lily.js';
+import { updateLilyTraits, getsUp, bannerUp } from './lily.js';
 import { updateFlight, fallFromAir } from './flight.js';
 import { startScale, stepScale } from './nightflight.js';
 import { pricked } from './courtGuard.js';
@@ -556,6 +557,8 @@ export function onLadder(s, u) {
 /** Those waiting at an engine's foot, first come first. */
 export function lineAt(g, s) {
   s.line = (s.line || []).filter((id) => { const u = getInvader(g, id); return u && u.state !== 'death' && !u.remove && u.ladderId === s.id && u.waitClimb; });
+  const b = s.line.length > 1 && bannerUp(g); // (Jehanne goes first)
+  if (b && b.waitClimb && b.ladderId === s.id && s.line[0] !== b.id) { s.line.splice(s.line.indexOf(b.id), 1); s.line.unshift(b.id); }
   return s.line;
 }
 
@@ -1291,6 +1294,7 @@ function takeTurn(g, inv, dt) {
   // second-rank waiting only lasts while the unit is still lining up on its target
 
   if (inv.state === 'death') {
+    if (getsUp(g, inv, dt)) return;
     if (updateBonePile(g, inv, dt, (gg, u) => finishInvaderDeath(gg, u, 'defender_commander'))) return;
     inv.deathT += dt;
     fallFromAir(g, inv, dt);
@@ -1301,12 +1305,14 @@ function takeTurn(g, inv, dt) {
 
   if (inv.cfg.heads && inv.attacking) biteHeads(g, inv);
   if (stepFall(g, inv, dt)) return; // dropping from a broken ladder
+  if (inv._drive && !inv.cfg.drive) { rideOn(g, inv, dt); return; } // at the gallop
   if (inv.dig) { stepDig(g, inv, dt); return; } // under the wall
   if (inv.scale) { stepScale(g, inv, dt); return; } // up the face of it
   if (inv.cfg.grows) { growTree(g, inv, dt); return; } // (a sapling: it stands where it stands)
   if (inv.cfg.leads && !inv.routing) { updateStag(g, inv, dt); return; }
   if (inv.cfg.fly && updateFlight(g, inv, dt)) return; // on the wing
 
+  if (inv.routing && !g.routing && !inv.climbing && (inv.layer === 1 || inCourtyard(g, inv.x, inv.y))) inv.routing = false; // (his army runs, and he is in already: he fights on)
   if (inv.routing) {
     endAttack(inv);
     inv.stairAssaultId = null;
@@ -1344,11 +1350,10 @@ function takeTurn(g, inv, dt) {
       ];
       exitPts.sort((a, b) => dist(inv.x, inv.y, a.x, a.y) - dist(inv.x, inv.y, b.x, b.y));
       const exit = exitPts[0];
-      if (!isInsideNavBounds(inv.x, inv.y, 0)) {
-        const dx = inv.x - WORLD_W * 0.5;
-        const dy = inv.y - WORLD_H * 0.5;
-        const dl = Math.hypot(dx, dy) || 1;
-        invaderSteer(g, inv, dx / dl, dy / dl, inv.speed * 1.35, dt);
+      if (!inv.entered || !isInsideNavBounds(inv.x, inv.y, 20)) { // at the edge: straight off the map, out of everybody's way
+        const d = dist(inv.x, inv.y, exit.x, exit.y) || 1, step = inv.speed * 1.35 * dt;
+        inv.entered = false;
+        inv.x += (exit.x - inv.x) / d * step; inv.y += (exit.y - inv.y) / d * step;
       } else {
         invaderNavigateTo(g, inv, exit.x, exit.y, inv.speed * 1.35, dt);
       }

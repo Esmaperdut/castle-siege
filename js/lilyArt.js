@@ -5,6 +5,7 @@
 
 import { registerWoodcutUnit, WOODCUT_KIT, shooter } from './woodcutArt.js';
 import { LILY_UNIT_TYPES } from './lilyMeta.js';
+import { perrin } from './lilyLordsArt.js';
 import { mix, disc, gait, blow, arm } from './leanKit.js';
 
 const { TAU, A_INK, easeOutCubic, easeInCubic, trace, seg, aFill, aHatch, aLimb, aSlash, inkCurve, hBoots, SKIN, STEEL, STEEL_L } = WOODCUT_KIT;
@@ -282,7 +283,7 @@ function peasant(ctx, k) {
 export function drawLilyFlyer(ctx, type, x, y, { h = 0, facing = 1, scale = 1, air = null, state = 'walk', phase = 0, time = 0, seed = 1, wings = null, crouch = 0 }) {
   const g = type === 'lily_griffin', S = scale * LILY_UNIT_TYPES[type].baseScale, q = Math.max(0.5, 1 - h / 130);
   ctx.save(); ctx.fillStyle = `rgba(23, 17, 10, ${0.42 * q})`; ctx.beginPath(); ctx.ellipse(x, y + S, (g ? 24 : 15) * S * q, (g ? 6.4 : 4.4) * S * q, 0, 0, TAU); ctx.fill();
-  ctx.translate(x, y - h); ctx.scale(S * facing, S); ctx.lineJoin = 'round'; (g ? griffin : pegasus)(ctx, { state, phase, time, seed, isWalk: state === 'walk' && !air, isAtk: state === 'attack' && !air, air, wings, crouch, fx: 0 }); ctx.restore();
+  ctx.translate(x, y - h); ctx.scale(S * facing, S); ctx.lineJoin = 'round'; (g ? griffin : type === 'lily_perrin' ? perrin : pegasus)(ctx, { state, phase, time, seed, isWalk: state === 'walk' && !air, isAtk: state === 'attack' && !air, air, wings, crouch, fx: 0 }); ctx.restore();
 }
 /** The Maiden's blessing: a gold ring on the ground under a blessed soldier. */
 export function drawLilyBlessing(ctx, x, y, t, k = 1) { ctx.save(); ctx.strokeStyle = `rgba(224, 177, 60, ${0.65 + Math.sin(t * 5) * 0.25})`; ctx.lineWidth = 1.8 * k; ctx.beginPath(); ctx.ellipse(x, y + 1, 12.5 * k, 6 * k, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
