@@ -763,10 +763,11 @@ export const DIRECTORS = [
   },
   {
     id: 'velka', name: 'Mistress Velka', short: 'VELKA', tag: 'Black Court · The Cage', faction: 'drowned',
-    desc: 'She does not kill your men, she keeps them. With her next assault they come back in a cage on top of her siege tower, and it is for you to get them out.',
+    desc: 'She does not kill your men, she keeps them. Before each great assault her chains empty the wall where they stand closest together. Space them out, or go and get them back.',
     lore: [
-      'WHOEVER FALLS ON A WALL is chained and pulled over the edge, six at most. Never your Commander, and never a man in the courtyard.',
-      'THE CAGE TOWER brings them back with the next assault. It is a siege tower too: the bridge comes down, and her army with it.',
+      'HER CHAINS come down three times, before her second, third and fourth assault. Her cage tower comes to the wall where most of your men stand close together, and a circle marks the place for 6 seconds.',
+      'SHE TAKES 12 AT MOST, those nearest the middle. Never your Commander, and never a man in the courtyard. SPACE YOUR MEN OUT along the walls and she goes home with three or four.',
+      'THE CAGE TOWER waits out there with them, and comes to that same wall with the assault. It is a siege tower too: the bridge comes down, and her army with it.',
       'NO BOWMAN OF YOURS SHOOTS AT IT with your men inside. An empty cage protects nothing.',
       'BREAK IT BY HAND, and fast: your Commander, swordsmen, halberdiers. Once its bridge is down, a Headsman takes one man every 5 seconds.',
       'Everybody still inside comes home: they walk back to their posts, at half their health, for nothing.',

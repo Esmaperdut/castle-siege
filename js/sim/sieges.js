@@ -25,7 +25,7 @@ import { worthClimbing } from './walkways.js';
 import { updateCannon, addCrew, nextWall } from './dwarfs.js';
 import { updateHourglass } from './hourglass.js';
 import { updateAnchor, anchorWall } from './anchor.js';
-import { loadCage, tickCage } from './captives.js';
+import { loadCage, tickCage, standsBack } from './captives.js';
 import { updateRoot, rootWall } from './grove.js';
 import { plantWood, updateWood } from './woods.js';
 import { updateRamp } from './ramp.js';
@@ -244,7 +244,7 @@ export function spawnSiege(g, kind, roadId, opts = {}) {
   if (kind === 'ladder' && g.captor && g.director.freeSlots(['tower']).length < 2) return null; // (Velka keeps a place for her cage)
   const asked = resolveRoad(g, roadId, opts.side);
   if (!asked) return null;
-  const way = g.director.entry(kind, asked); // (a free warlord's: the place first, then the way in)
+  const way = g.director.entry(kind, asked, opts.near); // (a free warlord's: the place first, then the way in)
   const road = way ? way.road : asked;
 
   const entry = roadEntryBasis(road);
@@ -646,6 +646,7 @@ export function updateSiege(g, s, dt) {
           ? SIEGE.tower.oneEscortSpeedMul
           : SIEGE.tower.noEscortSpeedMul;
       s.rollSpeed = (s.baseRoll || SIEGE.tower.rollSpeed) * speedMul;
+      if (s.caged && standsBack(g, s)) return; // (Velka's: till her assault)
 
       if (!worthClimbing(g, slot) && reslot(g, s)) return;
       const place = getSlot(g, s.slotId);

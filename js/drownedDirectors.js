@@ -11,8 +11,9 @@
 //     the chains, bows break the engines. By the gap of a wall they do pull down, the Three Sisters walk in.
 //
 //   MISTRESS VELKA - "The Cage"
-//     Whoever falls on a wall is hers (js/sim/captives.js). Each assault after the first has one siege tower with a cage
-//     on top and those men in it: no bow aims at it, the Commander and the swordsmen break it, and they come home.
+//     Before each assault but the first her cage tower comes to the wall where your men stand closest together, and its chains
+//     take 12 of them at most (js/sim/captives.js). Then it docks there, with them in it: no bow aims at it, the Commander and the swordsmen break
+//     it, and they come home. Space them out and she takes few.
 import { WORLD_W, WORLD_H } from './castles.js';
 import { bark, toast, sfx } from './sim/state.js';
 import { emitPopup } from './particles.js';
@@ -20,7 +21,7 @@ import { clamp, dist } from './utils.js';
 import { realSeconds } from './config.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
 import { AGAIN, dragonsOf } from './sim/nightflight.js';
-import { startCaptives, SLAY, CAGE_MOST } from './sim/captives.js';
+import { startCaptives, sendCage, letRoll, towerIsOut, fullest, inCircle, SLAY, MARK, TAKES } from './sim/captives.js';
 import { worthClimbing } from './sim/walkways.js';
 import { engineEntry } from './sim/freeRoads.js';
 
@@ -238,14 +239,18 @@ function corvanePersona(director, g, rand) {
   };
 }
 
+const EARLY = 17; // s before the assault that Velka's cage tower comes
+
 function velkaPersona(director, g, rand) {
   const c = court(director, g, rand, 1.8, {
     open: [
       'Good evening. I have come for some of your men. You will not need all of them.',
       'Such a well kept wall. Such well kept men. I shall look after them.',
     ],
-    taken: ['That one is mine now.', 'Hush. You are only changing employers.', 'Gently. Bruises lower the price.', 'Wrap that one. I will take him with me.'],
-    comes: ['I have brought your men back. Do come and say hello.', 'You left these lying about. I put them in something safe.'],
+    marks: ['How nicely they stand together. Those, please.', 'That wall. All of it. Mind the hats.', 'They have already formed a queue. How thoughtful.'],
+    taken: ['Those are mine now.', 'Hush. You are only changing employers.', 'Gently. Bruises lower the price.'],
+    few: ['Is that ALL? I had a whole cage made.', 'You have put them all over the place. It is very untidy.'],
+    comes: ['I am bringing your men back. Do come and say hello.', 'You left these lying about. I put them in something safe.'],
     cage: ['Five seconds each. I find it keeps the conversation going.', 'There they are. Which one did you like best?'],
     slain: ['Next.', 'He was not paying attention. Next.'],
     home: ['You broke my CAGE. Do you know how long it takes to get one that fits?', 'Keep them, then. They complained about the food.'],
@@ -262,13 +267,16 @@ function velkaPersona(director, g, rand) {
     himself: ['I will come and choose for myself.'],
   });
   const tower = () => g.sieges.find((s) => s.cage && s.cage.length && s.state !== 'destroyed');
+  let look = { t: 0, n: 0 };
   const men = (n) => `${n} ${n > 1 ? 'MEN' : 'MAN'}`;
-  let told = false;
   startCaptives(g);
-  g.events.on('manTaken', () => {
-    c.say('taken', { mood: 'glee' });
-    if (!told) toast(g, 'SHE TAKES HIM ALIVE', 'Whoever falls on a wall comes back in her cage, with the next assault', VIOLET);
-    told = true;
+  g.events.on('chainsMark', () => {
+    c.say('marks', { force: true, mood: 'glee' });
+    toast(g, 'HER CHAINS COME DOWN THERE', `They take whoever stands close together, ${TAKES} at most. Space your men out`, VIOLET);
+  });
+  g.events.on('menTaken', ({ n }) => {
+    c.say(n < 5 ? 'few' : 'taken', { force: true, mood: n < 5 ? 'grumble' : 'glee' });
+    toast(g, `SHE HAS ${men(n)} OF YOURS`, 'In her cage, over there. They come with her assault', VIOLET);
   });
   g.events.on('cageComes', ({ s }) => {
     c.say('comes', { force: true, mood: 'glee' });
@@ -288,15 +296,27 @@ function velkaPersona(director, g, rand) {
       { id: 'velka_3', name: 'Visiting Hours', at: 140, tier: 3 },
       { id: 'velka_4', name: 'Everybody Stays', at: 190, tier: 4 },
     ],
-    /** The cage at the wall and how soon the next one dies, or how many she has. */
+    /** How long till the chains and whom they would take now; then the cage, and how soon the next one in it dies. */
     meter() {
-      const s = tower();
-      if (s) return s.cageSeen ? { label: `${men(s.cage.length)} IN THE CAGE`, pct: 1 - s.slayT / SLAY, hot: true } : { label: `CAGE COMING · ${men(s.cage.length)}`, pct: s.cage.length / CAGE_MOST, hot: false };
-      const n = g.captor.held.length;
-      return { label: n ? `SHE HAS ${men(n)} OF YOURS` : 'HER CAGE IS EMPTY', pct: n / CAGE_MOST, hot: false };
+      const s = tower(), P = g.captor;
+      if (P.phase === 'marks') return { label: `CHAINS IN ${Math.max(1, Math.ceil(realSeconds(MARK - P.t)))}s · ${men(inCircle(g, P.at).length)}`, pct: P.t / MARK, hot: true };
+      if (s) return s.cageSeen ? { label: `${men(s.cage.length)} IN THE CAGE`, pct: 1 - s.slayT / SLAY, hot: true } : { label: `${P.phase ? 'SHE HAS' : 'CAGE COMING ·'} ${men(s.cage.length)}`, pct: s.cage.length / TAKES, hot: !P.phase };
+      const next = director.surges.find((q) => q.tier > 1 && !q.launched && !q.sent);
+      if (P.phase) return { label: 'HER CAGE IS HERE', pct: 1, hot: true };
+      if (!next) return { label: 'HER CAGE IS EMPTY', pct: 0, hot: false };
+      if (!(g.time < look.t)) { const f = fullest(g); look = { t: g.time + 0.5, n: f ? f.n : 0 }; }
+      const left = Math.max(0, next.at - EARLY - director.elapsed);
+      return { label: `CHAINS IN ${Math.ceil(realSeconds(left))}s · WOULD TAKE ${look.n}`, pct: 1 - Math.min(1, left / 52), hot: false };
     },
     open() { c.say('open', { force: true, dur: 5 }); },
-    update(dt) { c.tick(dt, 20, () => {}); },
+    update(dt) {
+      c.tick(dt, 20, () => {});
+      const q = director.surges.find((o) => o.tier > 1 && !o.launched && !o.sent && director.elapsed >= o.at - EARLY);
+      if (!q) return;
+      q.sent = true;
+      const side = weak(director)[0];
+      sendCage(g, (near) => g.spawnSiege('tower', director.pickRoad(side).id, { side, near }));
+    },
     trickle(t, intel, group) {
       const [w0, w1 = w0] = weak(director, intel), side = rand() < 0.6 ? w0 : w1;
       const n = c.send(side, [['drowned_blade', 60], ['drowned_spiner', 20], ['drowned_dancer', t > 60 ? 16 : 6], ['drowned_headsman', t > 90 ? 14 : 0]], Math.max(1, Math.round(group * (t < 70 ? 0.75 : t < 130 ? 1.05 : 1.25))));
@@ -304,18 +324,19 @@ function velkaPersona(director, g, rand) {
       return n;
     },
     resolveSurge(surge, intel) {
-      const [s0, s1 = s0, s2 = s1] = weak(director, intel);
+      const ours = towerIsOut(g) && g.captor.side, [s0, s1 = s0, s2 = s1] = ours ? [g.captor.side, ...weak(director, intel).filter((s) => s !== g.captor.side)] : weak(director, intel);
       c.set(surge, c.waves({
         1: [[s0, 'ladder', 1], [s0, 'drowned_blade', 6, 0.45], [s0, 'drowned_spiner', 2, 0.8], [s1, 'ladder', 1], [s1, 'drowned_blade', 4, 0.5]],
         2: [[s0, 'tower', 1], [s0, 'drowned_blade', 7, 0.35], [s0, 'drowned_dancer', 3, 0.5], [s0, 'drowned_spiner', 4, 0.6], [s1, 'ladder', 1], [s1, 'ladder', 1], [s1, 'drowned_blade', 7, 0.35], [s1, 'drowned_headsman', 3, 0.7]],
         3: [[s0, 'tower', 1], [s0, 'drowned_blade', 12, 0.3], [s0, 'drowned_headsman', 5, 0.7], [s0, 'drowned_spiner', 5, 0.6], [s1, 'ladder', 1], [s1, 'ram', 1], [s1, 'drowned_blade', 11, 0.3], [s1, 'drowned_dancer', 5, 0.5], [s2, 'ladder', 1], [s2, 'drowned_blade', 6, 0.4]],
         4: [[s0, 'tower', 1], [s0, 'drowned_velka', 1], [s0, 'drowned_blade', 16, 0.24], [s0, 'drowned_headsman', 7, 0.6], [s0, 'drowned_spiner', 6, 0.5], [s1, 'ladder', 1], [s1, 'ram', 1], [s1, 'drowned_blade', 14, 0.26], [s1, 'drowned_dancer', 7, 0.45], [s2, 'ladder', 1], [s2, 'drowned_blade', 9, 0.32], [s2, 'drowned_headsman', 3, 0.7]],
-      }[surge.tier]));
+      }[surge.tier]).filter((w) => !(towerIsOut(g) && w.type === 'tower'))); // (hers is there already)
     },
     beforeLaunch(surge) {
+      letRoll(g);
       if (surge.tier === 4) director.at(6, () => c.say('himself', { force: true, dur: 5 }));
       bark(g, [
-        'A few ladders. Take the ones that fall, and do not damage them.',
+        'A few ladders first. I should like to see how they stand.',
         'Bring up the tower. And the cage, of course.',
         'Everybody in my book is to be read out today.',
         'I will take all of them now. All. It is tidier.',

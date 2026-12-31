@@ -19,6 +19,7 @@ import { updateSiege } from './sieges.js';
 import { tickUndead } from './undead.js';
 import { tickTomb } from './tomb.js';
 import { tickNight } from './nightflight.js';
+import { tickCaptor } from './captives.js';
 import { tickGrove } from './grove.js';
 import { tickRings } from './rings.js';
 import { tickCollector } from './rent.js';
@@ -175,6 +176,7 @@ export function stepGame(g, dt) {
   tickUndead(g, simDt);
   tickTomb(g, simDt);
   if (g.faction === 'drowned') tickNight(g, simDt);
+  if (g.captor) tickCaptor(g, simDt);
   if (g.hedges.length) tickGrove(g, simDt);
   if (g.collector) tickCollector(g, simDt);
 

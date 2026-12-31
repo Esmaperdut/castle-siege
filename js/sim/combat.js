@@ -14,7 +14,7 @@ import { raiseDefender } from './defenders.js';
 import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
 import { burnFallen, goesToTomb, toTomb } from './tomb.js';
-import { takesCaptive, freeCage } from './captives.js';
+import { freeCage } from './captives.js';
 import { hedgeBefore, hitHedge, scareTwigs, withers } from './grove.js';
 import { felled } from './woods.js';
 import { woundStag } from './hunt.js';
@@ -471,8 +471,7 @@ export function damageDefender(g, d, amount, sourceType = null) {
     d.deathT = 0;
     d.attacking = false;
     d.buffed = false;
-    if (takesCaptive(g, d)) g.stats.defendersLost++; // (Velka has him: until he comes home)
-    else if (goesToTomb(g, d)) toTomb(g, d); // (the Dynasty's: he will be back)
+    if (goesToTomb(g, d)) toTomb(g, d); // (the Dynasty's: he will be back)
     else g.stats.defendersLost++;
     g.posts = g.posts.filter((p) => p.ownerId !== d.id);
     emitBurst(g.fx, d.x, d.y - 12, { count: 8, kind: 'blood', color: /^(ork|undead)_/.test(artOf(d.type)) ? '#4f6a1e' : /^tomb_/.test(artOf(d.type)) ? '#cdbf9c' : '#8e2b23', speed: 70, life: 0.4, size: 2, gravity: 150 });

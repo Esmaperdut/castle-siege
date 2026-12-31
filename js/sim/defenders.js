@@ -18,7 +18,7 @@ import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, blowOf, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf, onWallTop, struckOnes } from './state.js';
 import { bodyGap } from './bodies.js';
 import { driveThrough } from './tomb.js';
-import { haul } from './captives.js';
+import { haul, cageSafe } from './captives.js';
 import { tickDrake, tickDragon, onTheWay } from './courtGuard.js';
 import { askOut, birchHas, flankMul, freeSeat, gated, goesRound, tickBirch, tickOwl } from './rings.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
@@ -1369,7 +1369,7 @@ function acquireTarget(g, d, range) {
     if (s.state === 'destroyed' || s.remove || s.earth) continue;
     if (s.kind !== 'chain' && !isOnBattlefield(s.x, s.y, 4)) continue;
     if (cfg.ranged && s.kind === 'ladder') continue; // (nobody shoots a ladder to pieces: they shoot who carries it and who climbs it)
-    if (cfg.ranged && s.cage && s.cage.length) continue; // (their own men are in it)
+    if (cfg.ranged && s.caged && cageSafe(g, s)) continue; // (their own men are in it)
     const p = siegeStrikePoint(s);
     let customMaxDist = null;
     if (!cfg.ranged) {

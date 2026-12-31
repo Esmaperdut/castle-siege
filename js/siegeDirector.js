@@ -244,9 +244,11 @@ export function createSiegeDirector(g) {
       return director.freeSlots(['ladder']).filter((s) => s.parentId === slot.parentId).reduce((a, s) => (d(s) > d(a) ? s : a), slot);
     },
 
-    /** Where an engine comes in and what it goes for; null if it is sent down a road of the plan (the tests' are). */
-    entry(kind, road) {
+    /** Where an engine comes in and what it goes for; null if it is sent down a road of the plan (the tests' are). `near`: a point on the walls it is to come to. */
+    entry(kind, road, near) {
       if (!road.free) return null;
+      const off = (s) => Math.hypot(s.rampartPt.x - near.x, s.rampartPt.y - near.y), to = near && director.freeSlots([kind]).reduce((a, s) => (a && off(a) <= off(s) ? a : s), null);
+      if (to) return engineEntry(g, director.pickRoad(to.side), [{ side: to.side, pt: to.groundPt, slot: to }]);
       return engineEntry(g, road, kind === 'ram' ? director.freeWalls().map((s) => ({ side: s.side, pt: s.dockPoint, seg: s }))
         : director.freeSlots([kind]).map((s) => ({ side: s.side, pt: s.groundPt, slot: s })));
     },

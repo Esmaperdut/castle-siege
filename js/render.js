@@ -45,7 +45,7 @@ import { drawLeaves } from './groveGarrisonArt.js';
 import { drawRent, drawTombGround, tombThings, load } from './tombView.js';
 import { TURN } from './sim/hourglass.js';
 import { headsOf } from './sim/invaders.js';
-import { drawHauled } from './captiveView.js';
+import { drawHauled, drawChainsMark } from './captiveView.js';
 import { SLAY } from './sim/captives.js';
 import { anchorThings, anchorPose } from './anchorView.js';
 import { groveThings, rootPose, drawRootUp, drawWood, drawGaze, drawHunt } from './groveView.js';
@@ -559,7 +559,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
   // towers stand tall (deck, poles, a raised bridge): keep their bar and squad above all that
-  const barY = s.y - (s.caged ? 76 : s.kind === 'tower' ? 62 : s.kind === 'hourglass' || s.kind === 'root' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
+  const barY = s.y - (s.caged ? 83 : s.kind === 'tower' ? 62 : s.kind === 'hourglass' || s.kind === 'root' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
   if (pct < 0.999) drawBar(ctx, s.x, barY, 30, 4, pct, hpColor(pct), 0.95);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
@@ -1377,6 +1377,7 @@ export function renderWorld(ctx, g, uiState = null) {
   air.sort(byRenderY);
   for (const e of air) drawUnitEntity(ctx, g, e, t);
   drawLaneCount(ctx, g);
+  drawChainsMark(ctx, g, t);
   drawTowerBadges(ctx, g);
   for (const zh of zoneHighlights) {
     drawZoneBanner(ctx, zh.zone, zh.label, zh.stroke, zh.alpha);
