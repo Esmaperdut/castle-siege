@@ -225,7 +225,7 @@ export function showDirector(id) {
   const { troops, engines } = WARLORD_TROOPS[id], top = troops[0][2] || 1;
   box.replaceChildren(...troops.map(([type, n, share]) => {
     const c = INVADERS[type], u = el('div', 'troop');
-    u.title = `${c.name}: about ${n} of them on Siege. ${c.hp} health, ${c.dmg} damage, pays ${c.bounty} gold`;
+    u.title = c.fly?.pass ? `${c.name}: nothing hurts him` : `${c.name}: about ${n} of them on Siege. ${c.hp} health, ${c.dmg} damage, pays ${c.bounty} gold`;
     const bar = el('div', 'troop-bar');
     bar.style.setProperty('--share', `${Math.max(4, share / top * 100).toFixed(0)}%`);
     u.append(figure(type, 52, 44, 'troop-figure'), bar, el('b', '', share < 1 ? '<1%' : `${share}%`), el('span', '', c.name));

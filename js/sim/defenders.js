@@ -1334,7 +1334,7 @@ function acquireTarget(g, d, range) {
   };
 
   g.invaderGrid.forEachInRadius(d.x, d.y, range + 6, (inv) => {
-    if (inv.insideTower) return;
+    if (inv.insideTower || (inv.cfg.fly && inv.cfg.fly.pass)) return;
     if (inv.layer === 2 ? !isInsideNavBounds(inv.x, inv.y, 0) : !isOnBattlefield(inv.x, inv.y, 4)) return;
     if (!cfg.ranged) {
       // the platform edge cuts both ways: melee on it strikes down at attackers at its foot

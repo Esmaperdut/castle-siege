@@ -18,7 +18,7 @@ export const DROWNED_UNIT_TYPES = {
   drowned_velka: { id: 'drowned_velka', name: 'Mistress Velka', faction: F, hitPhase: 0.5, baseScale: 1.28, barY: -52, barW: 30 },
   drowned_corvane: { id: 'drowned_corvane', name: 'Admiral Corvane', faction: F, hitPhase: 0.5, baseScale: 1.28, barY: -52, barW: 30 },
   drowned_sisters: { id: 'drowned_sisters', name: 'The Three Sisters', faction: F, hitPhase: 0.54, baseScale: 1.1, barY: -92, barW: 44 },
-  drowned_nerion: { id: 'drowned_nerion', name: 'Nerion\'s Dragon', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -88, barW: 40 },
+  drowned_nerion: { id: 'drowned_nerion', name: 'Prince Nerion', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -88, barW: 40 },
   drowned_prince: { id: 'drowned_prince', name: 'Prince Nerion', faction: F, hitPhase: 0.50, baseScale: 1.2, barY: -58, barW: 30 },
   // (these three only in the player's service: the builder, his dragon on its feet, and the same in the air)
   drowned_wright: { id: 'drowned_wright', name: 'Thorn Wright', faction: F, hitPhase: 0.48, baseScale: 1.0, barY: -46, barW: 16 },
@@ -53,20 +53,10 @@ export const DROWNED_UNITS = {
     speed: 82, bounty: 28, chip: 8, noClimb: true, scales: true,
     blurb: 'A young dragon, its wings still too small to fly. It goes for the wall FARTHEST from your Commander, and runs straight up it without a ladder. A few swords there will hold it.',
   },
-  drowned_dragon: {
-    id: 'drowned_dragon', name: 'Dragon Rider', faction: F, hp: 230, dmg: 0, range: 0, atkDur: 1.8,
-    speed: 84, bounty: 42, chip: 0, noClimb: true, fly: { pass: true, high: 58, speed: 110 },
-    blurb: 'Hunts your COMMANDER. A lane follows him for 6 seconds and stops; 3 seconds later they fly down it and poison everybody in it, their own men too. So you say where: over your bowmen, who can shoot it down, or where nobody stands.',
-  },
   drowned_nerion: {
-    id: 'drowned_nerion', name: 'Nerion\'s Dragon', faction: F, hp: 420, dmg: 0, range: 0, atkDur: 1.8,
-    speed: 84, bounty: 60, chip: 0, noClimb: true, fly: { pass: true, high: 60, speed: 110 }, rides: 'drowned_prince',
-    blurb: 'In the last assault the Prince flies with the others. Shoot his dragon down and he goes on on foot.',
-  },
-  drowned_prince: {
-    id: 'drowned_prince', name: 'Prince Nerion', faction: F, hp: 620, dmg: 30, range: 34, atkDur: 1.2,
-    speed: 46, bounty: 90, chip: 12, cleave: 2, aggroR: 240,
-    blurb: 'Exiled for cruelty, by elves who are not squeamish. A crown of blades, and a sword that has never been cleaned.',
+    id: 'drowned_nerion', name: 'Prince Nerion', faction: F, hp: 420, dmg: 0, range: 0, atkDur: 1.8,
+    speed: 84, bounty: 0, chip: 0, noClimb: true, fly: { pass: true, high: 60, speed: 110 },
+    blurb: 'On his dragon from first to last, and nothing you have can hurt him up there. A lane follows your COMMANDER for 6 seconds and stops; 3 seconds later he flies down it. Whoever is on foot in it dies, his own men too, and so does your Commander. Riders and giants lose half their health. So you say where: lead him to where nobody stands.',
   },
   drowned_sisters: {
     id: 'drowned_sisters', name: 'The Three Sisters', faction: F, hp: 900, dmg: 34, range: 60, atkDur: 2.2,

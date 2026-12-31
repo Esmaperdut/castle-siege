@@ -319,6 +319,7 @@ function armorMul(cfg, sourceType) {
 export function damageInvader(g, inv, amount, sourceType = null, auraBonus = false) {
   if (inv.state === 'death' || inv.remove) return;
   if (inv.insideTower) return; // on a siege tower: only the tower can be hit
+  if (inv.cfg && inv.cfg.fly && inv.cfg.fly.pass) return; // (Prince Nerion on his dragon: nothing hurts him)
   if (inv.cfg) {
     amount *= armorMul(inv.cfg, sourceType);
     if (sourceType === 'oil' && inv.cfg.burnStops) {

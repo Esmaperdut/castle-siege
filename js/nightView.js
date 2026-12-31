@@ -1,5 +1,5 @@
 // js/nightView.js
-// The Black Court's mark on the field: the lane its dragons will fly down (js/sim/nightflight.js), under everybody's feet.
+// The Black Court's mark on the field: the lane Prince Nerion's dragon will fly down (js/sim/nightflight.js), under everybody's feet.
 import { FOLLOW, LOCKED, LANE } from './sim/nightflight.js';
 import { realSeconds } from './config.js';
 

@@ -371,7 +371,7 @@ function renderCodexTab(tabId) {
     const grid = document.createElement('div');
     grid.className = 'codex-grid';
     const fmtStats = (c) => {
-      const bits = [`HP ${c.hp}`, `DMG ${c.dmg}`, `SPD ${c.speed}`];
+      const bits = c.fly?.pass ? ['Kills whoever is on foot', `SPD ${c.fly.speed}`] : [`HP ${c.hp}`, `DMG ${c.dmg}`, `SPD ${c.speed}`];
       if (c.proj) bits.push(`RNG ${c.range}px`);
       if (c.chip) bits.push(`Wall ${c.chip}/hit`);
       return bits.join(' · ');
@@ -384,7 +384,7 @@ function renderCodexTab(tabId) {
       info.className = 'codex-info';
       const title = document.createElement('div');
       title.className = 'codex-card-title';
-      title.innerHTML = `<span>${c.name}</span><span class="codex-badge">${c.bounty}g bounty</span>`;
+      title.innerHTML = `<span>${c.name}</span><span class="codex-badge">${c.fly?.pass ? 'Nothing hurts him' : `${c.bounty}g bounty`}</span>`;
       const stats = document.createElement('div');
       stats.className = 'codex-stats';
       stats.innerHTML = figures(fmtStats(c));
