@@ -674,7 +674,7 @@ export const DIRECTORS = [
     desc: 'A farmer\'s daughter in borrowed armour, with half the kingdom behind her. All of them go to ONE wall, and she is the first one up the ladder. Bring her down, and they all run.',
     lore: [
       'EVERY ASSAULT GOES TO ONE WALL, another each time (Greyhorn Deep has only the one). She names it 10s before: bring everybody there.',
-      'HER BANNER: while she stands her peasants never run, and they climb twice as fast.',
+      'HER BANNER: while she stands her peasants never run, they climb twice as fast, and for every ladder you break another is on its way.',
       'BRING HER DOWN and every peasant outside your walls goes home. Arrows and bolts do her little harm: your Commander, swords and oil do.',
       'She is back with the next assault, with more of them.',
       'In the last assault she gets up again, once.',
