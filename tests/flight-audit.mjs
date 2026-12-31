@@ -23,7 +23,7 @@ import { G, STEP, CASTLES, CONFIG } from './lab/headless.mjs';
 
 const DT = 1 / 60;
 const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'];
-const MATCHES = ['stonekeep:valmont', 'emberhold:ysolde', 'greyhorn:perrin', 'riverwatch:perrin', 'greyhorn:brunna', 'frostmarch:nebamun'];
+const MATCHES = ['stonekeep:valmont', 'emberhold:perrin', 'greyhorn:perrin', 'riverwatch:perrin', 'greyhorn:brunna', 'frostmarch:nebamun'];
 const only = process.argv[2];
 if (!only) {
   const part = (a) => new Promise((done) => {

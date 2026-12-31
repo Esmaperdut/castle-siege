@@ -435,7 +435,7 @@ export const WARLORD_FACE = {
   ironmaw: 'invader_knight', vesper: 'invader_archer',
   gorgrak: 'ork_black', skabnatch: 'ork_night_goblin', grubnak: 'ork_cave_goblin', ulka: 'ork_wolf_rider',
   vaelith: 'undead_wraith', tallow: 'undead_widow',
-  valmont: 'lily_tourney', ysolde: 'lily_maiden', perrin: 'lily_pegasus',
+  valmont: 'lily_valmont', jehanne: 'lily_jehanne', perrin: 'lily_perrin',
   hargrim: 'dwarf_king', brunna: 'dwarf_gunner', skarn: 'dwarf_berserker',
   tiaret: 'tomb_queen', nebamun: 'tomb_keeper', senu: 'tomb_architect',
   nerion: 'drowned_prince', corvane: 'drowned_corvane', velka: 'drowned_velka', rowan: 'grove_lady', yew: 'grove_yew', hern: 'grove_hern',

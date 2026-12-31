@@ -29,7 +29,7 @@ import { sfxAt, setFacing, nearestLiveKeep } from './state.js';
 import { inCourtyard } from './movement.js';
 import { applyDamage, endAttack, fireProjectile } from './combat.js';
 import { knockBack, throwAside, under } from './knock.js';
-import { orderedGoal } from './landing.js';
+import { orderedGoal, landOrder } from './landing.js';
 import { FCELL, FCOLS, fineGrid, sizeClass } from './flow.js';
 import { carrySouls } from './tomb.js';
 import { passFlight } from './nightflight.js';
@@ -242,7 +242,7 @@ function land(g, u, fly) {
   // on the very spot, where there is room for it, and at rest there: the crowd gives way, not it
   u.x = u._x0 = u.air.to.x; u.y = u._y0 = u.air.to.y;
   u.layer = u.air.floor;
-  u.land = null; // (its order is carried out)
+  u.land = fly.duel ? landOrder(fly.duel) : null; // (its order is carried out; one who came for somebody goes on after him)
   u.air = null;
   u._landed = true;
   u.landT = g.time;

@@ -20,6 +20,7 @@ import { freeCage } from './captives.js';
 import { hedgeBefore, hitHedge, scareTwigs, withers } from './grove.js';
 import { felled } from './woods.js';
 import { woundStag } from './hunt.js';
+import { layDown } from './lily.js';
 import {
   nid, sfxAt, getSegment, getSlot, boardPt, getInvader, engineOnBreach, onWallTop,
   addGold, creditGold, toast, endMatch,
@@ -340,6 +341,7 @@ export function damageInvader(g, inv, amount, sourceType = null, auraBonus = fal
   }
   inv.flash = 1;
   if (inv.hp <= 0) {
+    if (inv.rises && layDown(g, inv)) return;
     if (tryReassemble(g, inv, sourceType)) return; // shot-down skeleton: a bone pile for now
     finishInvaderDeath(g, inv, sourceType, auraBonus);
   }

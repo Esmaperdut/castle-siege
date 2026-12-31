@@ -405,7 +405,7 @@ const GROUPS = [
   ]],
   ['The Lily Kingdom (new army)', [
     ['Grand Charge (Valmont)', 'His meter is full: horns over a gallop coming nearer', 'warlordPower', ['valmont']],
-    ['A Miracle (Ysolde)', 'Harp, bells and choir', 'warlordPower', ['ysolde']],
+    ['Jehanne\'s assault', 'The village bell, one trumpet, and everybody', 'warlordPower', ['jehanne']],
     ['The Sky Falls (Perrin)', 'A quick high horn and many wings', 'warlordPower', ['perrin']],
     ['A Pegasus takes wing', 'About 2 seconds before it lands, from where it will land', 'takeWing', ['lily_pegasus']],
     ['A Pegasus lands', '', 'landing', ['lily_pegasus']],
@@ -419,7 +419,7 @@ const GROUPS = [
     ['Valmont speaks', '', 'bark', ['normal', 'valmont']],
     ['Valmont rages', '', 'bark', ['rage', 'valmont']],
     ['Perrin laughs', '', 'bark', ['glee', 'perrin']],
-    ['Ysolde speaks', 'I have no woman\'s voice, so a harp and a choir speak for her', 'bark', ['normal', 'ysolde']],
+    ['Jehanne speaks', 'I have no woman\'s voice, so a harp and a choir speak for her', 'bark', ['normal', 'jehanne']],
   ]],
   ['The Grudge Hold (new army)', [
     ['The First King Wakes (Hargrim)', 'Stone grinds, then walks', 'warlordPower', ['hargrim']],
@@ -569,7 +569,7 @@ const LOOPS = [
     ['Assault: Ulka', '', { mood: 'surge', army: 'ork', lord: 'ulka' }],
     ['Assault: Vaelith', '', { mood: 'surge', army: 'undead', lord: 'vaelith' }],
     ['Assault: Valmont', 'New army: a gallop on the small drums', { mood: 'surge', army: 'lily', lord: 'valmont' }],
-    ['Assault: Ysolde', 'New army', { mood: 'surge', army: 'lily', lord: 'ysolde' }],
+    ['Assault: Jehanne', 'New army', { mood: 'surge', army: 'lily', lord: 'jehanne' }],
     ['Assault: Perrin', 'New army', { mood: 'surge', army: 'lily', lord: 'perrin' }],
     ['Assault: Hargrim', 'New army: a slow march, with an anvil', { mood: 'surge', army: 'dwarf', lord: 'hargrim' }],
     ['Assault: Brunna', 'New army', { mood: 'surge', army: 'dwarf', lord: 'brunna' }],

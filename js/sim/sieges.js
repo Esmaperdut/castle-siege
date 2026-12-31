@@ -30,6 +30,7 @@ import { loadCage, tickCage, standsBack } from './captives.js';
 import { updateRoot, rootWall } from './grove.js';
 import { plantWood, updateWood } from './woods.js';
 import { updateRamp } from './ramp.js';
+import { climbRate } from './lily.js';
 import { deckSpot, cageDoor, LADDER_FOOT } from '../towerDeck.js';
 
 // a siege tower's stair, as shares of the whole climb: hidden on it, then (the last third of a
@@ -117,7 +118,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       continue;
     }
     const prevT = c.climbT || 0;
-    c.climbT = Math.max(prevT, Math.min(prevT + dt / dur, aheadT - gap));
+    c.climbT = Math.max(prevT, Math.min(prevT + dt / dur * climbRate(g, c), aheadT - gap));
     aheadT = c.climbT;
     const t = clamp(c.climbT, 0, 1);
     // (up the middle of it from the first rung on)

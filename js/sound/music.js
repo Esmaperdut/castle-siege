@@ -33,7 +33,7 @@ const THEMES = {
   grubnak: [[0, 1.5, 50], [1.5, 1.5, 48], [3, 1, 51], [4, 1.5, 50], [5.5, 1.5, 46], [7, 1, 45]],
   ulka: [[0, 2, 45], [2, 0.5, 50], [2.5, 1.5, 53], [4, 3, 51], [7, 1, 50]],
   valmont: [[0, 1, 62], [1, 1, 65], [2, 1.5, 69], [3.5, 0.5, 67], [4, 1.5, 69], [5.5, 0.5, 72], [6, 2, 69]],
-  ysolde: [[0, 3, 65], [3, 1, 67], [4, 2, 69], [6, 2, 64]],
+  jehanne: [[0, 3, 65], [3, 1, 67], [4, 2, 69], [6, 2, 64]],
   perrin: [[0, 0.5, 69], [0.5, 0.5, 72], [1, 1, 74], [2, 0.5, 72], [2.5, 0.5, 69], [3, 1, 67], [4, 0.5, 69], [4.5, 1.5, 74], [6, 1.5, 72]],
   hargrim: [[0, 2, 45], [2, 1, 48], [3, 1, 50], [4, 2, 48], [6, 1, 43], [7, 1, 45]],
   brunna: [[0, 0.5, 57], [0.5, 0.5, 57], [1, 1, 60], [2, 0.5, 62], [2.5, 0.5, 60], [3, 1, 57], [4, 1, 55], [5, 1, 57], [6, 2, 50]],
@@ -81,7 +81,7 @@ const ARPS = [[0, 1, 2, 1, 3, 2, 1, 2], [0, 2, 1, 2, 3, 2, 1, 0], [0, 1, 2, 3, 2
 const RHYTHMS = [[[0, 2], [2, 1], [3, 1], [4, 3]], [[0, 1.5], [1.5, 0.5], [2, 2], [4, 1], [5, 2.5]], [[0.5, 0.5], [1, 1], [2, 2], [4, 1.5], [5.5, 2]], [[0, 3], [3, 1], [4, 2.5]], [[0, 1], [1, 1], [2, 1.5], [3.5, 0.5], [4, 3]], [[1, 1], [2, 1], [3, 1], [4, 2], [6, 1.5]]];
 
 // who else plays a warlord's call, under or over the horn: [instrument, how far up, how loud]
-const WITH = { hern: ['horn', 0, 0.4], yew: ['flute', 12, 0.35], rowan: ['lute', 0, 0.8], velka: ['chime', 0, 0.4], corvane: ['horn', 12, 0.4], nerion: ['flute', 0, 0.5], ysolde: ['flute', 12, 0.5], perrin: ['flute', 0, 0.55], valmont: ['horn', -12, 0.4], hargrim: ['horn', 12, 0.4], brunna: ['short', 0, 0.7], skarn: ['horn', -12, 0.5], tallow: ['chime', 12, 0.35], tiaret: ['flute', 12, 0.5], nebamun: ['chime', 12, 0.4], senu: ['horn', -12, 0.5] };
+const WITH = { hern: ['horn', 0, 0.4], yew: ['flute', 12, 0.35], rowan: ['lute', 0, 0.8], velka: ['chime', 0, 0.4], corvane: ['horn', 12, 0.4], nerion: ['flute', 0, 0.5], jehanne: ['flute', 12, 0.5], perrin: ['flute', 0, 0.55], valmont: ['horn', -12, 0.4], hargrim: ['horn', 12, 0.4], brunna: ['short', 0, 0.7], skarn: ['horn', -12, 0.5], tallow: ['chime', 12, 0.35], tiaret: ['flute', 12, 0.5], nebamun: ['chime', 12, 0.4], senu: ['horn', -12, 0.5] };
 const HUMMED = new Set(['tallow']); // whose call a choir hums instead of a horn
 
 // drums by army, a few ways each: beat -> [taiko, frame, tick], one bar

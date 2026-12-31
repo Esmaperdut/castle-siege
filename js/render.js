@@ -27,6 +27,7 @@ import { DWARF_UNIT_TYPES } from './dwarfMeta.js';
 import { TOMB_UNIT_TYPES } from './tombMeta.js';
 import { DROWNED_UNIT_TYPES } from './drownedMeta.js';
 import { drawLane, drawLaneCount } from './nightView.js';
+import { drawCourse, drawCourseCount } from './chargeView.js';
 import { SIEGE, TOWER_CREW } from './config.js';
 import { drawLilyBlessing } from './lilyArt.js';
 import { bomb, keg } from './dwarfArt.js';
@@ -1263,6 +1264,7 @@ export function renderWorld(ctx, g, uiState = null) {
   drawPuddles(ctx, g, t);
   drawTombGround(ctx, g, t);
   drawLane(ctx, g, t);
+  drawCourse(ctx, g, t);
   for (const p of g.posts) {
     const occupied = g.defenders.some((d) => d.id === p.ownerId && d.state !== 'death');
     ctx.save();
@@ -1385,6 +1387,7 @@ export function renderWorld(ctx, g, uiState = null) {
   air.sort(byRenderY);
   for (const e of air) drawUnitEntity(ctx, g, e, t);
   drawLaneCount(ctx, g);
+  drawCourseCount(ctx, g);
   drawChainsMark(ctx, g, t);
   drawTowerBadges(ctx, g);
   for (const zh of zoneHighlights) {

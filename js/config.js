@@ -135,7 +135,7 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6, drowned_drake: 2.6, drowned_headsman: 1.7, drowned_corvane: 2.4, drowned_velka: 2.4, drowned_sisters: 2.6, anchor: 1.8, grove_fox: 2.6, grove_birch: 2.5, grove_lady: 2.4, grove_yew: 2.5, grove_hern: 2.4 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, lily_valmont: 2.6, lily_perrin: 2.4, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6, drowned_drake: 2.6, drowned_headsman: 1.7, drowned_corvane: 2.4, drowned_velka: 2.4, drowned_sisters: 2.6, anchor: 1.8, grove_fox: 2.6, grove_birch: 2.5, grove_lady: 2.4, grove_yew: 2.5, grove_hern: 2.4 },
     blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
@@ -393,7 +393,7 @@ export const INVADERS = {
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen', 'drowned_headsman', 'drowned_drake', 'drowned_corvane', 'drowned_velka', 'drowned_sisters', 'grove_fox', 'grove_birch', 'grove_lady', 'grove_yew', 'grove_hern']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'lily_valmont', 'lily_perrin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen', 'drowned_headsman', 'drowned_drake', 'drowned_corvane', 'drowned_velka', 'drowned_sisters', 'grove_fox', 'grove_birch', 'grove_lady', 'grove_yew', 'grove_hern']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
@@ -658,36 +658,36 @@ export const DIRECTORS = [
     ],
   },
   {
-    id: 'valmont', name: 'Duke Valmont the Courteous', short: 'VALMONT', tag: 'Lily · The Challenge', faction: 'lily',
-    desc: 'A perfect gentleman. He tells you which gate he will break, breaks it with rams and heavy foot, and rides through it with lances. Fight his knights sword in hand, or offend him.',
+    id: 'valmont', name: 'Duke Valmont the Courteous', short: 'VALMONT', tag: 'Lily · The Charge', faction: 'lily',
+    desc: 'A perfect gentleman. He tells you which gate he will break, and breaks it with rams and heavy foot. The moment there is a gap in your walls a horn blows, and his cavalry rides through it.',
     lore: [
       'NAMES HIS GATE 10s before each assault, and he never lies. Everything important goes there.',
-      'His Tourney Knights gallop: the first blow hits 2.4x, gates included. Do not let them get a run.',
-      'OUTRAGE fills when a knight of his dies to arrows, bolts or oil, and drops when one is beaten in melee. At 100%: GRAND CHARGE, a wedge of lances at the gate he named.',
-      'Footmen with ladders keep the wall beside the gate busy. In the last assault a ROYAL GRIFFIN lands on top of that gate just as his ram strikes it.',
+      'THE CHARGE: once in each assault, as soon as a wall, tower or gate is down, a horn blows and a red course shows where they will ride. 3s later the lances cross the field, 5, then 7, 9 and 12 of them.',
+      'ONE LANCE, ONE MAN: each rides on until he hits somebody. If nobody is in the way, he rides on to your Keep. Keep men behind the gap, and your Commander in it: he stops every lance that comes his way.',
+      'No gap, no charge: hold your walls through an assault, or have your masons close them before the next, and those lances stay at home.',
+      'In the last assault he leads it HIMSELF, and rides even if your walls stand: then straight at the gate he named.',
     ],
   },
   {
-    id: 'ysolde', name: 'Ysolde of the Mere', short: 'YSOLDE', tag: 'Lily · Blessed Crusade', faction: 'lily',
-    spread: 50, // (a crusade of peasants has no column)
-    desc: 'A gentle, terrible prophetess. Crowds of peasants climb your weakest walls while her Maidens bless them from behind. Every Maiden you leave alive brings a miracle closer.',
+    id: 'jehanne', name: 'Jehanne the Shepherdess', short: 'JEHANNE', tag: 'Lily · All of Us', faction: 'lily',
+    spread: 40, // (villages have no column)
+    desc: 'A farmer\'s daughter in borrowed armour, with half the kingdom behind her. All of them go to ONE wall, and she is the first one up the ladder. Bring her down, and they all run.',
     lore: [
-      'Attacks the two or three WEAKEST walls at once, with many ladders and more peasants.',
-      'Break a crowd: kill half of one quickly and the rest RUN. Blessed peasants do not run.',
-      'MAIDENS stand behind the crowd and give soldiers a gold ring that absorbs 25 damage. Longbowmen shoot them first when they can.',
-      'GRACE fills faster the more Maidens are alive. At 100%: MIRACLE, her whole army is healed and blessed at once.',
-      'In the last assault a ROYAL GRIFFIN waits for a hole in your wall, then lands on the mason who goes to close it.',
+      'EVERY ASSAULT GOES TO ONE WALL, another each time (Greyhorn Deep has only the one). She names it 10s before: bring everybody there.',
+      'HER BANNER: while she stands her peasants never run, and they climb twice as fast.',
+      'BRING HER DOWN and every peasant outside your walls goes home. Arrows and bolts do her little harm: your Commander, swords and oil do.',
+      'She is back with the next assault, with more of them.',
+      'In the last assault she gets up again, once.',
     ],
   },
   {
     id: 'perrin', name: 'Sir Perrin Skylark', short: 'PERRIN', tag: 'Lily · From the Sky', faction: 'lily',
-    desc: 'A vain young knight who speaks in rhyme and wins from above. His foot keeps your busiest wall busy; Pegasus Knights and Griffins come down wherever he tells them: a tower, a gate, your courtyard, or you.',
+    desc: 'A vain young knight who speaks in rhyme and wins from above. He sends flyers and little else, and more of them every time: at one wall, at two, and in the end at all of them, your courtyard and you.',
     lore: [
-      'His soldiers go where MOST of your men stand. His flyers come from where the fewest do.',
-      'He tells you where they will land, if you listen to his verses. A closing red ring marks the spot 2s before: get your men off it.',
-      'PEGASUS KNIGHTS take a tower or drop behind your gate, then hunt your bowmen. Only arrows and bolts reach them in the air: keep archers, and a few blades in the yard.',
-      'A ROYAL GRIFFIN lands on top of a gate and throws your men aside. In the last assault he brings two, and two Pegasus for your COMMANDER.',
-      'APPLAUSE grows with time and with every man his flyers kill, and drops when you shoot one down. At 100%: THE SKY FALLS, a flight of Pegasus dives at your yard.',
+      'PEGASUS KNIGHTS: 6 at one wall, 10 at two, 16 at every wall and your yard. In the last assault, the whole sky.',
+      'Only arrows and bolts reach them in the air: keep bowmen on every side, and blades in the yard.',
+      'They land on your walls first, then hunt your bowmen. A closing red ring marks the spot 2s before.',
+      'In the last assault come three ROYAL GRIFFINS, whose landing throws your men aside, and SIR PERRIN himself, straight for your COMMANDER.',
     ],
   },
   {
@@ -933,13 +933,13 @@ export const BREACH_DOCTRINES = {
     flood: [0.15, 0.50],
     bark: 'Would somebody be so good as to clear those stairs?',
   },
-  ysolde: {
+  jehanne: {
     cap: 12,
     heavyClimbs: false,
     low: [0.45, 0],
     mid: [0.45, 0.20],
     flood: [0.30, 0.35],
-    bark: 'Up the steps, little ones. Go and hold their hands.',
+    bark: 'Stairs! At last something with a handrail. Up, all of you!',
   },
   perrin: {
     cap: 9,
@@ -1079,7 +1079,7 @@ export const BODY_RADIUS = {
   undead_skeleton: 7.5, undead_swordsman: 8.5, undead_archer: 7.5, undead_zombie: 9,
   undead_rider: 15, undead_wraith: 9, undead_hulk: 20, undead_mourner: 7.5, undead_lord: 22,
   lily_peasant: 6.5, lily_footman: 9.5, lily_bowman: 7.5, lily_knight: 11, lily_maiden: 8,
-  lily_tourney: 15, lily_pegasus: 15, lily_griffin: 19.5, dwarf_copter: 17,
+  lily_tourney: 15, lily_pegasus: 15, lily_griffin: 19.5, lily_valmont: 17, lily_jehanne: 9, lily_perrin: 16, dwarf_copter: 17,
   dwarf_warrior: 9, dwarf_gunner: 8, dwarf_hammer: 10, dwarf_berserker: 8.5, dwarf_miner: 9, dwarf_crew: 8,
   dwarf_ancestor: 19, dwarf_king: 19,
   tomb_lidbearer: 9.5, tomb_mummy: 7.5, tomb_bowman: 7.5, tomb_beetle: 13, tomb_embalmer: 8, tomb_chariot: 16.5,
@@ -1098,7 +1098,7 @@ const WINGS = 1.8; // in the air (layer 2) its wings are out: it takes this much
 // trolls and trees are not here: no weapon is long enough to clear the wall of them, and they mean to loom over it.
 export const MAN_HEIGHT = 36;
 const BODY_HEIGHT = {
-  undead_rider: 60, lily_knight: 48, lily_tourney: 67, dwarf_ancestor: 67, dwarf_king: 67, tomb_chariot: 52, tomb_queen: 56,
+  undead_rider: 60, lily_knight: 48, lily_tourney: 67, lily_valmont: 76, dwarf_ancestor: 67, dwarf_king: 67, tomb_chariot: 52, tomb_queen: 56,
   drowned_headsman: 56, drowned_drake: 55, drowned_corvane: 56, drowned_velka: 61,
   grove_fox: 55, grove_hern: 73, grove_lady: 47,
 };
@@ -1114,7 +1114,7 @@ export const UNIT_MASS = {
   undead_skeleton: 1.2, undead_swordsman: 1.5, undead_archer: 1.2, undead_zombie: 1.5,
   undead_wraith: 1.5, undead_rider: 3, undead_hulk: 5, undead_mourner: 1.2, undead_lord: 8,
   lily_peasant: 1, lily_footman: 1.5, lily_bowman: 1.2, lily_knight: 2.5, lily_maiden: 1.2,
-  lily_tourney: 3, lily_pegasus: 3, lily_griffin: 5,
+  lily_tourney: 3, lily_pegasus: 3, lily_griffin: 5, lily_valmont: 4, lily_jehanne: 2.5, lily_perrin: 3.5,
   dwarf_warrior: 2, dwarf_gunner: 1.5, dwarf_hammer: 3, dwarf_berserker: 2, dwarf_miner: 2, dwarf_crew: 1.5,
   dwarf_ancestor: 7, dwarf_king: 5,
   tomb_lidbearer: 1.8, tomb_mummy: 1.1, tomb_bowman: 1.2, tomb_beetle: 2.5, tomb_embalmer: 1.3, tomb_chariot: 4,

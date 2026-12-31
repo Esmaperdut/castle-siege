@@ -52,6 +52,8 @@ export function court(director, g, rand, host, lines, archers) {
     /** Waves from short rows: [side, type, count, gap, where its flyers land (sim/landing.js)]. */
     waves: (rows) => rows.map(([side, type, n, gap = 0.45, land]) => ({ land, side, type, role: roleFor(type), count: n < 3 ? n : Math.round(n * host), gap })),
     set(surge, waves) { surge.sides = [...new Set(waves.map((w) => w.side))]; surge.waves = waves; },
+    /** The ladders a side has room for (they come in pairs). */
+    pairs: (side) => Math.max(1, Math.ceil(director.freeSlots(['ladder']).filter((s) => s.side === side).length / 2)),
     /** A few at a time between assaults, from a table of weights. */
     send(side, table, n) {
       const road = director.pickRoad(side);
