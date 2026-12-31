@@ -8,13 +8,15 @@
 //   6 projectiles, particles, popups, surge arrows
 
 import { drawInnerGateLeaves } from './gorgeTerrain.js';
-import { drawWallBar } from './breachArt.js';
+import { drawWallBar, drawWaking, drawWallDead } from './breachArt.js';
 import { groundZoneBelow, getStairCorridorAt, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
 import {
   drawCastleDynamic, drawKeepBar, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
 import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
+import { styleOf } from './castleStyles.js';
+import { growsFor } from './sim/castleRules.js';
 import { unitArtHalfWidth, canAim } from './woodcutArt.js';
 import { drawProjectile } from './siegeArt.js';
 import { UNIT_TYPES } from './unitArt.js';
@@ -119,7 +121,7 @@ function unitOccluders(g) {
   // the wall-walks, and the gatehouses (drawn on their own rectangles, which stand a few
   // pixels proud of the wall on some maps). Not an inner gate (Greyhorn's citadel gate): that
   // is a passage at ground level with two wooden leaves, nothing to stand behind
-  const gates = c.segments.filter((sg) => sg.kind === 'gate' && !sg.inner && !(g.breached && g.breached.has(sg.id)));
+  const gates = c.segments.filter((sg) => (sg.kind === 'gate' || sg.sealed) && !sg.inner && !(g.breached && g.breached.has(sg.id)));
   for (const r of [...(c.ramparts || []), ...gates]) {
     const horiz = r.w >= r.h;
     // its visible south face: the inner north wall's is shorter
@@ -208,6 +210,7 @@ function drawUnitEntity(ctx, g, u, t) {
       return;
     }
   }
+  if (u.gate?.dead) { drawWallDead(ctx, g.castle, u, g.time - u.gate.t0, u.state === 'death' ? u.deathT + 0.001 : 0, () => drawUnitBody(ctx, g, u.state === 'death' ? { ...u, state: 'idle', animState: 'idle', phase: 0 } : u, t)); return; }
   if (u.insideTower && !u.bridgeOf) return; // on the inner stair (those on the deck and bridge show)
   if (u.bridgeOf && u.rise < 1) { // coming up through a siege tower's trapdoor
     ctx.save();
@@ -1232,10 +1235,13 @@ export function renderWorld(ctx, g, uiState = null) {
     segmentHp: g.segmentHp,
     breached: g.breached,
     rebuildProgress: g.rebuildProgress,
-    patched: g.patched, hedges: !!garrisonOf(g).rings,
+    patched: g.patched, bettered: g.bettered, boards: !!garrisonOf(g).castle?.planks, hedges: !!garrisonOf(g).rings,
     keepHpPct: g.keepHp / g.keepMaxHp,
+    flag: styleOf(g.castle)?.flag,
   });
+  if (garrisonOf(g).castle?.grows) for (const s of g.castle.segments) { const t = growsFor(g, s); if (t > 0) styleOf(g.castle).shoots(ctx, g.castle, s, t, g.time); }
   drawFalls(ctx, g, (x, y) => dustAt(g, x, y));
+  for (const b of g.buried) drawWaking(ctx, g.segmentById.get(b.id), 1 - Math.max(0, b.t - g.time) / garrisonOf(g).castle.dead.after, t);
   drawWake(ctx, g, WORLD_W, WORLD_H);
   // inner gates (Greyhorn Deep): open until attacked, then shut
   if (g.castle.innerWard) {

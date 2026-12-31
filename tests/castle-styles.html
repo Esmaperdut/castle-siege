@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Every army its own castle</title>
+<style>
+body{margin:0;background:#1a1612;color:#e9dfc8;font:16px/1.5 Georgia,serif}main{max-width:1500px;margin:auto;padding:28px 20px 60px}
+h1{font-size:32px;margin:0 0 4px}h2{font-size:24px;margin:44px 0 6px;border-top:1px solid #4a3d2c;padding-top:22px}h3{font-size:19px;margin:0 0 4px;color:#f0c75a}
+p{margin:4px 0 12px;max-width:78ch}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:22px}canvas{width:100%;display:block;border:2px solid #4a3d2c;margin-bottom:8px;box-sizing:border-box}
+.small{color:#b9ab8d;font-size:15px}label{display:inline-block;margin:8px 0 16px;cursor:pointer}b{color:#fff3d6}li{margin:4px 0}ul{margin:6px 0;padding-left:20px;max-width:78ch}.pick{color:#a9d27a}
+</style><main>
+<h1>Every army its own castle</h1>
+<p>Stonekeep, painted for whoever holds it. Walls, towers, stairs, gates and Keep stand where they stand today, to the pixel. These looks and the castle rules below are in the game, on all six castles.</p>
+<label><input type="checkbox" id="men" checked> Show the soldiers</label>
+<div class="grid">
+<div><canvas id="c-human"></canvas><h3>Today, and still the Castle Garrison's</h3><p class="small">For comparison.</p></div>
+<div><canvas id="c-ork"></canvas><h3>Ork Horde: taken, not built</h3><p>The old castle, badly looked after. Holes boarded over with planks, iron and hides, stakes for battlements, log towers. You enter through a mouth. The Keep is a hall of hides on the ribs of something large; in the mud, a fighting pit and a fire.</p></div>
+<div><canvas id="c-tomb"></canvas><h3>Patient Dynasty: built once, for ever</h3><p>Great smooth blocks with a painted border. Towers are papyrus columns that open into a flower, with the sun for a deck. Two pylons guard the gate, and the Keep is a stepped pyramid with a golden tip: the tomb your fallen come back from.</p></div>
+<div><canvas id="c-grove"></canvas><h3>Walking Wood: nobody built it, it grew</h3><p>The walls are living trunks that have grown into one another, with a hedge for battlements. Towers are hollow oaks, their rings the deck. Two old birches keep the gate, and the Keep is the oak that all the rest sprang from.</p></div>
+</div>
+<h2>When a wall falls</h2>
+<p>Rubble and repairs change with the castle. Left: fallen. Right: closed by the builder.</p>
+<div class="grid">
+<div><canvas id="r-human"></canvas><p class="small">Castle Garrison (today)</p></div><div><canvas id="r-ork"></canvas><p class="small">Ork Horde</p></div>
+<div><canvas id="r-tomb"></canvas><p class="small">Patient Dynasty</p></div><div><canvas id="r-grove"></canvas><p class="small">Walking Wood</p></div>
+</div>
+<h2>More personality: how each castle begins</h2>
+<p>These do change how it plays. One rule per army (<code>castle</code> in <code>GARRISONS</code>, js/config.js). The numbers are first guesses: how balanced they are is still to be judged.</p>
+<div class="grid">
+<div><canvas id="p-ork"></canvas><h3>Orks: planks will do</h3><p>What has fallen goes up again in <b>half the time</b>, but of whatever was lying about: <b>60% as strong</b> as the wall was, and it looks it.</p><p>The siege begins with <b>one tower down, one stretch of wall open and two of planks</b>. Which ones changes every match; never the gates. In return you begin with <b>120 more gold</b>: what the orks saved on masons.</p><p>First choice of the match: a mason, or more Boyz to stand in the hole?</p></div>
+<div><canvas id="p-tomb"></canvas><h3>Dynasty: built once</h3><p>Walls and towers are <b>25% stronger</b>, but blocks this size are slow to replace: a fallen stretch takes <b>twice as long to close</b>. It fits an army whose soldiers you buy only once.</p><p>And <b>the sealed door</b> (in the picture), on castles with another gate: the north gate was walled up after the funeral and is as strong as a wall.</p></div>
+<div><canvas id="p-grove"></canvas><h3>Wood: the wall is alive</h3><p>Walls are <b>20% weaker</b>, but <b>never stop growing back</b>, 1% a second, even while they are struck; green shoots show it. A few enemies get nowhere, a crowd is soon through. A gap with no enemy in it grows shut with a hedge in 30 seconds; a Gardener does it in 7.</p><p>So you win by breaking up the crowd at any one wall.</p></div>
+</div>
+<h2>Undead Host and Grudge Hold</h2>
+<div class="grid">
+<div><canvas id="n-undead"></canvas><h3>Undead: one great grave</h3><p>Gravestones for battlements, coffin lids in the wall-walk, shelves of skulls in the outer wall. Two hooded watchers keep the gate; the Keep is a chapel over the vault of the Late King.</p><p><b>The dead are in the walls:</b> walls, gates and towers are 15% weaker, but whenever one falls the dead in it stand up in the gap, waist-deep in its stones, two to seven by its size. They never leave it, and hold it until they are cut down or a builder starts to close it.</p></div>
+<div><canvas id="n-dwarf"></canvas><h3>Dwarfs: cut to last, and kept in repair</h3><p>Great blocks held by bronze, towers with eight corners, a vault wheel with a keyhole on every gate. The Keep is a hall under copper, its forge always lit.</p><p><b>Never finished:</b> whatever their masons mend comes out stronger than it was, up to 30%, and with nothing to mend they build on. Bronze bands show it; a wall that falls loses it. They begin with 40 less gold.</p></div>
+</div>
+<h2>The other five castles</h2>
+<div class="grid" id="others"></div>
+</main><script type="module" src="castle-styles.js"></script></html>

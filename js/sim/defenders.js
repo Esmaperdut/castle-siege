@@ -4,6 +4,8 @@
 
 import { hedgeBefore } from './grove.js';
 import { joinGaps, asItStands } from './collapse.js';
+import { buildOn, canBuildOn } from './castleRules.js';
+import { layToRest, tickWallDead } from './wallDead.js';
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
   isOnCourtyardFloor, isOnRampartSurface, isOnStair, pointInRect,
@@ -11,7 +13,7 @@ import {
   musterPointOf,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
-import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf, partOf } from '../config.js';
+import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf, partOf, garrisonOf } from '../config.js';
 import { artOf } from '../garrisons.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -1046,10 +1048,18 @@ export function raiseDefender(g, by, type, x, y, layer, life) {
   if (layer === 0 ? !isOnCourtyardFloor(g.castle, x, y, 8) : !isOnRampartSurface(g.castle, x, y, g.breached, 5)) return null;
   const spot = findZoneGuardSpot(g, zone, x, y, null, type);
   if (!spot) return null;
+  const d = standUp(g, type, { x, y, layer, post: spot, zoneId: zone.id, facing: by.facing || 1, life });
+  sfxAt(g, d, 'riseOurs');
+  return d;
+}
+
+/** ... or wherever he is wanted. */
+export function standUp(g, type, { x, y, layer, post, zoneId, facing, life }) {
+  const cfg = DEFENDERS[type];
   const d = {
     id: nid(g), type, cfg, x, y, layer,
-    postX: spot.x, postY: spot.y, postLayer: layer, zoneId: zone.id, zoneTarget: null, zoneTargetKey: null,
-    facing: by.facing || 1, state: 'death', phase: 1, animT: g.rng.next(),
+    postX: post.x, postY: post.y, postLayer: layer, zoneId, zoneTarget: null, zoneTargetKey: null,
+    facing, state: 'death', phase: 1, animT: g.rng.next(),
     atkT: 0, atkDur: cfg.atkDur, hitFired: false, attacking: false,
     hp: cfg.hp, maxHp: cfg.hp, flash: 0, buffed: false, buffRate: 1, deathT: 0, remove: false,
     route: [], routeNavVer: g.nav ? g.nav.version : 0, oilCd: 0,
@@ -1057,7 +1067,6 @@ export function raiseDefender(g, by, type, x, y, layer, life) {
     lifeT: life, risingT: 0.7, whole: true, risen: true, // (he has got up once already)
   };
   registerDefender(g, d);
-  sfxAt(g, d, 'riseOurs');
   return d;
 }
 
@@ -1544,7 +1553,17 @@ function findRepairTarget(g, d, prevRepairId = null) {
     const k = need(seg) / (1.5 + way(seg) / 300);
     if (k > most) { most = k; best = seg; }
   }
-  return at && !(best && needsHimMore(need(best), need(at), way(best))) ? at : best;
+  return (at && !(best && needsHimMore(need(best), need(at), way(best))) ? at : best) || findWallToBuildOn(g, d, prevRepairId, mz);
+}
+/** Nothing is broken: a dwarf builds on all the same. The stretch he has begun, or the nearest to his post, towers last. */
+function findWallToBuildOn(g, d, prevId, mz) {
+  if (!garrisonOf(g).castle?.better || g.breached.size || anyKeepDamaged(g, d)) return null;
+  const may = (s) => canBuildOn(g, s) && (!mz || mz.segmentIds.includes(s.id)) && safeWork(g, s), was = prevId && getSegment(g, prevId);
+  if (was && may(was)) return was;
+  const home = homeOf(d), way = (s) => rectDist(home.x, home.y, s) + (s.kind === 'tower' ? 2000 : 0);
+  let best = null;
+  for (const s of g.castle.segments) if (may(s) && !countOtherMasonsOn(g, s.id, d.id) && (!best || way(s) < way(best))) best = s;
+  return best;
 }
 
 // a little room between a mason and the stone it works on, whichever wall
@@ -1708,8 +1727,43 @@ function consumeRepairStep(g, bucketKey, baseAmt, d, targetId) {
 
 /** Not a plank of timber left in it: it is a wall again. */
 export function madeWhole(g, seg) {
+  if (garrisonOf(g).castle?.planks) return; // (an ork's planks are never anything else)
   delete g.patched[seg.id];
   if (seg.takes?.tower) g.castle.towers.find((t) => t.id === seg.takes.tower).timber = false;
+}
+
+/**
+ * `step` more laid over the gap of `seg`, seen at `np`. `hand`: whoever lays it (a mason's cfg), or null where a living
+ * wall grows (js/sim/castleRules.js). True: it is shut, and from here on a weak wall to mend.
+ */
+export function closeGap(g, seg, step, np, hand) {
+  const shut = seg.maxHp * BREACH_SHUT;
+  const nextProg = Math.min(shut, (g.rebuildProgress[seg.id] || 0) + step);
+  g.rebuildProgress[seg.id] = nextProg;
+  if (!hand && nextProg < shut) return false;
+
+  // (our own men walk through an inner gate, and the Commander through any gap: the last plank waits till they are out of it)
+  const inWay = (u) => u.state !== 'death' && !u.dead && (u.rubble ? inGap(seg, u.rubble.x1, u.rubble.y1, 6) : u.layer === 0 && inGap(seg, u.x, u.y, 6));
+  const him = nextProg >= shut && inWay(g.commander);
+  if (him && g.time > (g._asideT || 0)) { g._asideT = g.time + 3; emitPopup(g.fx, g.commander.x, g.commander.y - 40, hand ? 'THE MASONS WAIT FOR YOU' : 'THE WALL WAITS FOR YOU', '#7dd3fc', 12, { priority: true }); }
+  if (nextProg < shut || him || askOut(g, seg) || (seg.inner && g.defenders.some(inWay))) return false;
+
+  // shut (enemies are in the gap only if the Commander held it)
+  g.rebuildProgress[seg.id] = 0;
+  if (g.repairBuckets) delete g.repairBuckets[`${seg.id}:rebuild`];
+  g.segmentHp[seg.id] = shut;
+  g.patched[seg.id] = hand?.thorns ? { thorns: hand.thorns } : !hand || hand.hedge ? { hedge: hand?.hedge || 0 } : true; // (what grew shut is a hedge too, but grows only while it is left alone)
+  g.breached.delete(seg.id);
+  if (seg.takes) asItStands(g);
+  if (g.castle.whole) joinGaps(g);
+  if (g.nav) g.nav.markDirty();
+  const held = holdsGap(g, seg);
+  driveOut(g, seg);
+  emitPopup(g.fx, np.x, np.y - 16, !hand ? 'GROWN SHUT!' : seg.kind === 'gate' ? 'GATE CLOSED!' : 'BREACH CLOSED!', '#7dd3fc', 12.5, { priority: true });
+  emitBurst(g.fx, np.x, np.y, { count: 16, kind: 'dust', color: '#d8cdb2', speed: 75, life: 0.75, size: 3.4, gravity: 40 });
+  sfxAt(g, np, 'breachClosed');
+  if (held) sfxAt(g, np, 'gapShut');
+  return true;
 }
 
 function doRepair(g, d, seg) {
@@ -1717,40 +1771,15 @@ function doRepair(g, d, seg) {
   const cur = g.segmentHp[seg.id];
   const np = nearestPointOnRect(d.x, d.y, seg);
   if (g.breached.has(seg.id) || cur <= 0) {
-    if (!g.rebuildProgress) g.rebuildProgress = {};
-    const step = consumeRepairStep(g, `${seg.id}:rebuild`, cfg.rebuildStep || 55, d, seg.id);
+    const step = consumeRepairStep(g, `${seg.id}:rebuild`, cfg.rebuildStep || 55, d, seg.id) * (garrisonOf(g).castle?.close || 1);
     if (step <= 0.05) return;
-    const shut = seg.maxHp * BREACH_SHUT;
-    const nextProg = Math.min(shut, (g.rebuildProgress[seg.id] || 0) + step);
-    g.rebuildProgress[seg.id] = nextProg;
+    layToRest(g, seg);
     g.stats.repairs++;
-
-    // (our own men walk through an inner gate, and the Commander through any gap: the last plank waits till they are out of it)
-    const inWay = (u) => u.state !== 'death' && !u.dead && (u.rubble ? inGap(seg, u.rubble.x1, u.rubble.y1, 6) : u.layer === 0 && inGap(seg, u.x, u.y, 6));
-    const him = nextProg >= shut && inWay(g.commander);
-    if (him && g.time > (g._asideT || 0)) { g._asideT = g.time + 3; emitPopup(g.fx, g.commander.x, g.commander.y - 40, 'THE MASONS WAIT FOR YOU', '#7dd3fc', 12, { priority: true }); }
-    if (nextProg < shut || him || askOut(g, seg) || (seg.inner && g.defenders.some(inWay))) {
+    if (!closeGap(g, seg, step, np, cfg)) {
       emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });
       sfxAt(g, np, 'hammerTap');
       return;
     }
-
-    // shut with timber (enemies are in the gap only if the Commander held it); from here on it is a weak wall to mend
-    g.rebuildProgress[seg.id] = 0;
-    if (g.repairBuckets) delete g.repairBuckets[`${seg.id}:rebuild`];
-    g.segmentHp[seg.id] = shut;
-    g.patched[seg.id] = cfg.thorns ? { thorns: cfg.thorns } : cfg.hedge ? { hedge: cfg.hedge } : true;
-    g.breached.delete(seg.id);
-    if (seg.takes) asItStands(g);
-    if (g.castle.whole) joinGaps(g);
-    if (g.nav) g.nav.markDirty();
-    const held = holdsGap(g, seg);
-    driveOut(g, seg);
-    const label = seg.kind === 'gate' ? 'GATE CLOSED!' : 'BREACH CLOSED!';
-    emitPopup(g.fx, np.x, np.y - 16, label, '#7dd3fc', 12.5, { priority: true });
-    emitBurst(g.fx, np.x, np.y, { count: 16, kind: 'dust', color: '#d8cdb2', speed: 75, life: 0.75, size: 3.4, gravity: 40 });
-    sfxAt(g, np, 'breachClosed');
-    if (held) sfxAt(g, np, 'gapShut');
     if (cfg.closeRaise) {
       const cr = cfg.closeRaise;
       let raised = 0;
@@ -1764,7 +1793,9 @@ function doRepair(g, d, seg) {
     const before = cur;
     const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
     if (step <= 0.05) return;
+    buildOn(g, seg, step);
     g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + step);
+    if (g.patched[seg.id] === true && g.segmentHp[seg.id] >= seg.maxHp * SCRATCHED) g.segmentHp[seg.id] = seg.maxHp; // (a mason called away now would not come back for the last scratches, and it would stay of planks)
     if (g.segmentHp[seg.id] >= seg.maxHp && g.patched[seg.id]) madeWhole(g, seg);
     else if (g.patched[seg.id]?.thorns && g.segmentHp[seg.id] >= seg.maxHp * SCRATCHED) g.patched[seg.id] = true; // (the last thorns come out)
     const gained = Math.round(g.segmentHp[seg.id] - before);
@@ -1838,6 +1869,7 @@ export function updateDefender(g, d, dt) {
     if (d.deathT > 1.6) d.remove = true;
     return;
   }
+  if (d.gate?.dead) { tickWallDead(g, d, dt); return; }
   if (isHost(d.type)) {
     tickGarrisonOrk(g, d, dt);
     tickGarrisonHost(g, d, dt);
@@ -1871,7 +1903,7 @@ export function updateDefender(g, d, dt) {
       } else {
         const seg = getSegment(g, d.repairSegId);
         const slotPt = seg ? repairStandPoint(g, seg, d) : null;
-        if (!seg || !safeWork(g, seg) || (!g.breached.has(seg.id) && g.segmentHp[seg.id] >= seg.maxHp)) {
+        if (!seg || !safeWork(g, seg) || (!g.breached.has(seg.id) && g.segmentHp[seg.id] >= seg.maxHp && !canBuildOn(g, seg))) {
           d.route.length = 0;
           d.repairRoute = false;
           d.repairWalk = false;

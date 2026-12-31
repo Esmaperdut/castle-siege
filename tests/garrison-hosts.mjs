@@ -54,8 +54,8 @@ if (!ONLY || ONLY === 'grove') {
   { const g = war('grove'), d = post(g, 'guard'); run(g, 5); g.time = 211; run(g, S * 2, () => by(g, d, 10)); ok('... and nobody once the last wave is out', !(d.rings > 0), d.rings); }
 
   // the hedge
-  { const g = war('grove'), s = g.castle.segments.find((q) => !q.inner && !q.corner), d = post(g, 'gardener'); G.devDamageSegment(g, s.id, 1e6); let t = 0; run(g, 60, () => { if (!t && !g.breached.has(s.id)) { t = g.time; d.remove = true; } }); const p = g.segmentHp[s.id] / s.maxHp;
-    ok('the gap a Gardener closes is a hedge that mends itself', t && g.patched[s.id]?.hedge && p > 0.4, p.toFixed(2)); run(g, 130); ok('... until it is stone again', !g.patched[s.id] && g.segmentHp[s.id] === s.maxHp); }
+  { const g = war('grove'), s = g.castle.segments.find((q) => !q.inner && !q.corner), d = post(g, 'gardener'); G.devDamageSegment(g, s.id, 1e6); let t = 0, hedge = 0; run(g, 60, () => { if (!t && !g.breached.has(s.id)) { t = g.time; hedge = g.patched[s.id]?.hedge; d.remove = true; } }); const p = g.segmentHp[s.id] / s.maxHp;
+    ok('the gap a Gardener closes is a hedge that mends itself', t && t < 25 && hedge > 0 && p > 0.4, p.toFixed(2)); run(g, 130); ok('... until it is stone again', !g.patched[s.id] && g.segmentHp[s.id] === s.maxHp); }
 
   // the owl
   { const off = []; for (const c of CASTLES) {
@@ -191,5 +191,5 @@ for (const type of ['invader_raider', 'ork_giant', 'undead_zombie']) {
 { const g = war('dwarf'), s = g.castle.segments.find((q) => q.kind !== 'tower' && !q.corner), hit = () => { const h = g.segmentHp[s.id]; damageSegment(g, s.id, 100); return h - g.segmentHp[s.id]; };
   Object.assign(g.commander, { x: s.x + s.w / 2, y: s.y + s.h / 2 }); run(g, 0.05); const near = hit(); Object.assign(g.commander, { x: s.x + 700, y: s.y + 400 }); const far = hit(); ok('walls near the Keywarden take a fifth less', Math.abs(near / far - 0.8) < 0.001 && g.commander.maxHp === 720, `${near} of ${far}`); }
 { const g = war('lily'), d = post(g, 'footman'); run(g, 6); by(g, d, 20); let w = 0; run(g, 7, () => { w = Math.max(w, d.ward || 0); }); ok('men near the Lady Marshal get a small ward and walk faster', w === CONFIG.GARRISONS.lily.auraWard.ward && d.speedMul === 1.2, w); alone(g, d); run(g, 0.05); ok('... only near her', d.speedMul === 1); }
-{ const g = war('undead'), d = post(g, 'gravedigger'), s = g.castle.segments[0]; G.devDamageSegment(g, s.id, 1e6); let most = 0; run(g, 60, () => { most = Math.max(most, g.defenders.filter((x) => x.type === 'defender_undead_skeleton').length); }); ok('two Spearmen get up when a Gravedigger closes a breach', d && most === 2, most); run(g, 26); ok('... for 25 seconds', !g.defenders.some((x) => x.type === 'defender_undead_skeleton')); }
+{ const g = war('undead'), d = post(g, 'gravedigger'), s = g.castle.segments[0]; G.devDamageSegment(g, s.id, 1e6); let most = 0; run(g, 60, () => { most = Math.max(most, g.defenders.filter((x) => x.type === 'defender_undead_skeleton' && !x.gate).length); }); ok('two Spearmen get up when a Gravedigger closes a breach', d && most === 2, most); run(g, 26); ok('... for 25 seconds', !g.defenders.some((x) => x.type === 'defender_undead_skeleton')); }
 process.exit(bad ? 1 : 0);

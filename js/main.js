@@ -263,6 +263,7 @@ function renderCodexTab(tabId) {
     h4.className = 'codex-race';
     h4.textContent = race.name;
     codexBody.appendChild(h4);
+    if (race.castle) { const p = document.createElement('p'); p.className = 'codex-castle'; p.textContent = `Their castle. ${race.castle.says}`; codexBody.appendChild(p); }
     const grid = document.createElement('div');
     grid.className = 'codex-grid';
     for (const type of race.order) {

@@ -25,6 +25,8 @@ import './lanternArt.js'; // registers the Thousand Lanterns (the eastern empire
 import './tombArt.js'; // registers the Patient Dynasty (the dead of the desert)
 import { bakeWoodcutBase } from './woodcutTerrain.js';
 import { bakeGorgeBase } from './gorgeTerrain.js';
+import { bakeStyled, styleOf } from './castleStyles.js';
+import { breachPalette } from './breachArt.js';
 
 /** Same opts as drawWoodcutUnit: { state, phase, facing, time, buffed, flash, scale, seed }. */
 export function drawAnyUnit(ctx, type, x, y, opts = {}) {
@@ -36,8 +38,9 @@ export function drawAnyPortrait(ctx, type, cx, cy, size = 34) {
   drawWoodcutPortrait(ctx, type, cx, cy, size);
 }
 
-/** Baked static map + castle. */
+/** Baked static map + castle, in the style of the army that holds it if it has one. */
 export function bakeAnyCastleBase(castle, scale = 2) {
-  if (castle.biome === 'gorge') return bakeGorgeBase(castle, scale);
+  if (castle.biome === 'gorge') return bakeGorgeBase(castle, scale, styleOf(castle), breachPalette(castle));
+  if (styleOf(castle)) return bakeStyled(castle, styleOf(castle), scale);
   return bakeWoodcutBase(castle, scale);
 }

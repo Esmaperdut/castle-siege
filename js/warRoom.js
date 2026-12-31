@@ -5,6 +5,7 @@
 // chosen, and kept, is js/main.js's business.
 
 import { bakeAnyCastleBase } from './artStyle.js';
+import { lookOf } from './castleStyles.js';
 import { paintPortraitCanvas, paintFigureCanvas } from './hud.js';
 import { ARMY_NAMES, WARLORD_FACE, emblemSvg } from './hudThemes.js';
 import { INVADERS, DEFENDERS } from './config.js';
@@ -33,7 +34,8 @@ function figure(type, w, h, cls) {
 }
 
 let data = null;
-const maps = {};   // castle id -> its picture at full size, baked when first looked at
+const maps = {};   // castle id (and look) -> its picture at full size, baked when first looked at
+let shown = null, holder = 'human'; // the fortress on the table, and who defends it
 let mapTimer = 0;
 
 /**
@@ -66,7 +68,7 @@ export function initWarRoom(d, pick) {
     const b = el('button', 'race-btn');
     b.type = 'button';
     b.dataset.id = r.id;
-    b.title = `${r.name}. ${r.desc}`;
+    b.title = `${r.name}. ${r.desc}${r.castle ? ` ${r.castle.says}` : ''}`;
     b.setAttribute('aria-label', r.name);
     b.innerHTML = emblemSvg(r.id === 'human' ? 'castle' : r.id);
     b.addEventListener('click', () => { b.blur(); pick.garrison(r.id); });
@@ -124,17 +126,18 @@ const mark = (box, id) => { for (const b of box) { const on = b.dataset.id === i
 
 // ---------------------------------------------------------------- the fortress
 export function showCastle(id) {
-  const c = data.castles.find((x) => x.id === id);
+  const c = data.castles.find((x) => x.id === id), look = lookOf(holder), key = id + (look || '');
+  shown = id;
   mark($('castleRow').children, id);
   const cv = $('mapCanvas'), cx = cv.getContext('2d');
   cx.imageSmoothingQuality = 'high';
-  cx.drawImage(maps[id] || data.thumbs[id], 0, 0, cv.width, cv.height);
+  cx.drawImage(maps[key] || data.thumbs[id], 0, 0, cv.width, cv.height);
   // the sharp picture takes a moment to paint: only for a fortress that is looked at, not passed over
   clearTimeout(mapTimer);
-  if (!maps[id]) {
+  if (!maps[key]) {
     mapTimer = setTimeout(() => {
-      maps[id] = bakeAnyCastleBase(c, 1);
-      cx.drawImage(maps[id], 0, 0, cv.width, cv.height);
+      maps[key] = bakeAnyCastleBase({ ...c, look }, 1);
+      cx.drawImage(maps[key], 0, 0, cv.width, cv.height);
     }, 180);
   }
 
@@ -153,11 +156,23 @@ export function showCastle(id) {
   $('castleFacts').replaceChildren(...facts.map(([v, k]) => { const f = el('div', 'fact'); f.append(el('b', '', String(v)), el('span', '', k)); return f; }));
 }
 
+/** What is their own about the castle those who hold it live in. */
+function showCastleRule(r) {
+  const p = $('castleRule');
+  p.hidden = !r.castle;
+  p.textContent = r.castle ? `${r.name}. ${r.castle.says}` : '';
+  $('castleDesc').hidden = !!r.castle; // (there is room for one of the two)
+}
+
 // ---------------------------------------------------------------- who defends it
 export function showGarrison(id) {
   const r = data.garrisons.find((x) => x.id === id);
   mark($('raceRow').children, id);
+  const was = lookOf(holder);
+  holder = id;
+  if (shown && lookOf(id) !== was) showCastle(shown);
   $('raceName').textContent = r.name;
+  showCastleRule(r);
   $('raceUnits').replaceChildren(...r.order.map((type) => {
     const c = DEFENDERS[type], u = el('div', 'race-unit');
     u.title = `${c.name}, ${c.cost} gold. ${c.blurb}`;

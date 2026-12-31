@@ -7,6 +7,7 @@
 import { WALL_FACE_H, breachInsets } from './castles.js';
 import { faceOf } from './wholeCastle.js';
 import { drawBush } from './groveGarrisonArt.js';
+import { drawJunkPatch } from './orkMend.js';
 
 const INK = '#17110a';
 const TAU = Math.PI * 2;
@@ -20,7 +21,40 @@ const PAL = {
   frost: { stone: '#c3cbd2', stoneL: '#dbe2e8', stoneD: '#a3adb6', face: '#828f9b', dust: '#b4bac0', wood: '#6b4a2e', woodL: '#8f6a48' },
   gorge: { stone: '#bdbab1', stoneL: '#d3d0c7', stoneD: '#a19e95', face: '#7f7c75', dust: '#a8a397', wood: '#6b4a2e', woodL: '#8f6a48' },
 };
-export function breachPalette(biome) { return PAL[biome] || PAL.plains; }
+// ... and of an army that has made the castle its own (js/castleStyles.js)
+const LOOK_PAL = {
+  ork: { stone: '#b9a47d', stoneL: '#cdb98f', stoneD: '#947f5c', face: '#7f6a4c', dust: '#94794f', wood: '#80582f', woodL: '#a67a48' },
+  tomb: { stone: '#ecdcb0', stoneL: '#faf0d2', stoneD: '#d2ba86', face: '#c5a96e', dust: '#dcc28a', wood: '#7a5a3a', woodL: '#a88250' },
+  undead: { stone: '#8388a0', stoneL: '#999eb5', stoneD: '#676b84', face: '#454960', dust: '#7c7b62', wood: '#4f4a52', woodL: '#736c74' },
+  dwarf: { stone: '#99948b', stoneL: '#b8b2a7', stoneD: '#79746b', face: '#5f5a51', dust: '#8f8877', wood: '#6f4b2a', woodL: '#9c7040' },
+  grove: { stone: '#987a60', stoneL: '#b39475', stoneD: '#7a5f4b', face: '#4b382d', dust: '#8a7b4e', wood: '#7a5f4b', woodL: '#dcb77e' },
+};
+/** What the dwarfs do to a stretch they make stronger: bronze bands across it, two when half is done and four when all is (`times` 1, 2; js/sim/castleRules.js). */
+export function drawBands(ctx, castle, seg, times) {
+  const t = seg.takes?.tower && castle.towers.find((q) => q.id === seg.takes.tower), band = (x, y, w, h) => { ctx.fillStyle = '#17110a'; ctx.fillRect(x - 1.2, y - 1.2, w + 2.4, h + 2.4); ctx.fillStyle = '#c1823a'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#e6b364'; if (w > h) ctx.fillRect(x, y, w, 1.6); else ctx.fillRect(x, y, 1.6, h); ctx.fillStyle = '#17110a'; for (const k of [0.12, 0.5, 0.88]) ctx.fillRect(x + (w > h ? w * k : w / 2) - 1.1, y + (w > h ? h / 2 : h * k) - 1.1, 2.2, 2.2); };
+  ctx.save();
+  if (t) for (let i = 0; i < times; i++) for (const [r, c, w] of [[t.r - 17 - i * 7, '#17110a', 6.6], [t.r - 17 - i * 7, '#e6b364', 4]]) { ctx.beginPath(); for (let k = 0; k <= 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2; ctx.lineTo(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r); } ctx.closePath(); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(); }
+  else { const across = seg.side === 'N' || seg.side === 'S', L = across ? seg.w : seg.h; for (let i = 0; i < times; i++) for (const e of [7 + i * 9, L - 12 - i * 9]) across ? band(seg.x + e, seg.y + 2, 5, seg.h - 4) : band(seg.x + 2, seg.y + e, seg.w - 4, 5); }
+  ctx.restore();
+}
+
+/** The light between the stones of a gap where the dead are about to stand up; k: 0..1, how near they are to it. */
+export function drawWaking(ctx, seg, k, t) {
+  ctx.save(); ctx.globalAlpha = 0.75 * k; ctx.strokeStyle = '#86efd0'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  const n = Math.round(seg.w * seg.h / 520); ctx.beginPath();
+  for (let i = 0; i < n; i++) { const x = seg.x + 10 + ((i * 0.618) % 1) * (seg.w - 20), y = seg.y + 12 + ((i * 0.382 + 0.17) % 1) * (seg.h - 20), l = 4 + 3 * Math.sin(t * 9 + i * 2); ctx.moveTo(x - l, y + 1); ctx.lineTo(x, y - 2); ctx.lineTo(x + l, y + 2); }
+  ctx.stroke(); ctx.restore();
+}
+/** One of the dead in the wall: only as much of him as is out of the stones. body(): paints him; since: s since he began to climb; gone: s since he fell, or 0. */
+export function drawWallDead(ctx, castle, u, since, gone, body) {
+  const out = Math.max(0, Math.min(1, since / 0.7)), deep = 11 + (1 - out * out * (3 - 2 * out)) * 34 + Math.min(1, gone / 0.45) * 34, pal = breachPalette(castle);
+  ctx.save(); ctx.globalAlpha = 0.34 * out * (1 - Math.min(1, gone / 0.45)); ctx.fillStyle = '#86efd0'; ctx.beginPath(); ctx.ellipse(u.x, u.y - 1, 17, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  if (since > 0 && deep < 44) { ctx.save(); ctx.beginPath(); ctx.rect(u.x - 70, u.y - 90, 140, 91); ctx.clip(); ctx.translate(0, deep); try { body(); } finally { ctx.restore(); } }
+  const rng = mulberry32((u.id * 7919) >>> 0); // the stones he stands in
+  for (const [a, b, r] of [[-10, 0, 5.4], [9.5, 0.6, 5.8], [-4.4, 3, 5.2], [3.6, 3.6, 5.6], [-0.6, 0.4, 3.6]]) { const p = []; for (let i = 0; i < 6; i++) { const q = (i + rng() * 0.5) / 6 * Math.PI * 2, s = r * (0.85 + rng() * 0.3); p.push(u.x + a + Math.cos(q) * s, u.y + b + Math.sin(q) * s * 0.76); } trace(ctx, p); ctx.fillStyle = [pal.stone, pal.stoneL, pal.stoneD][Math.floor(rng() * 3)]; ctx.fill(); ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.3; ctx.stroke(); }
+}
+
+export function breachPalette(castle) { return LOOK_PAL[castle.look] || PAL[castle.biome] || PAL.plains; }
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -75,7 +109,7 @@ function hatch(ctx, pts, gap = 2.4, alpha = 0.35, d = 1, lw = 0.7) {
 }
 
 // ------------------------------------------------------------------ local frame
-function frameFor(seg) {
+export function frameFor(seg) {
   const face = faceOf(seg);
   if (face === 'N') return { L: seg.w, T: seg.h, face: 0, m: [1, 0, 0, 1, seg.x, seg.y] };
   if (face === 'S') return { L: seg.w, T: seg.h + WALL_FACE_H, face: WALL_FACE_H, m: [1, 0, 0, -1, seg.x, seg.y + seg.h + WALL_FACE_H] };
@@ -179,7 +213,7 @@ function splinter(ctx, u, v, ang, len, pal) {
 export const RUBBLE_KIT = { block, merlonBlock, inkPoly, hatch };
 
 export function drawBreachRubble(ctx, castle, seg) {
-  const pal = PAL[castle.biome] || PAL.plains;
+  const pal = breachPalette(castle);
   const { L, T, face, m } = frameFor(seg);
   const rng = mulberry32(seg.x * 31 + seg.y * 17 + 7);
   const gate = seg.kind === 'gate';
@@ -282,7 +316,8 @@ export function drawBreachRubble(ctx, castle, seg) {
  */
 export function drawTimberPatch(ctx, castle, seg, k, stone = 0, thorns = false) {
   if (k <= 0) return;
-  const pal = PAL[castle.biome] || PAL.plains;
+  if (castle.look === 'ork') { drawJunkPatch(ctx, seg, k); return; }
+  const pal = breachPalette(castle);
   const { L, T, face, m } = frameFor(seg);
   const rng = mulberry32(seg.x * 13 + seg.y * 7 + 3);
   const ins = breachInsets(seg), W = 8, n = Math.max(2, Math.round((L - ins[0] - ins[1] + 6) / W)), w = (L - ins[0] - ins[1] + 6) / n, u0 = ins[0] - 3;
