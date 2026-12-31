@@ -22,7 +22,7 @@ import { tickNight } from './nightflight.js';
 import { tickCaptor } from './captives.js';
 import { tickGrove } from './grove.js';
 import { tickRings } from './rings.js';
-import { healWalls } from './castleRules.js';
+import { growWalls } from './castleRules.js';
 import { raiseBuried } from './wallDead.js';
 import { tickCollector } from './rent.js';
 
@@ -150,7 +150,7 @@ export function stepGame(g, dt) {
   updateCommander(g, cmdDt);
   updateBuffs(g, cmdDt);
   tickRings(g, simDt);
-  healWalls(g, simDt);
+  growWalls(g, simDt);
   raiseBuried(g);
 
   assignZoneThreats(g);

@@ -2,19 +2,24 @@
 // What an army's own castle means for the siege (GARRISONS[..].castle, js/config.js). One rule for each:
 //   Ork Horde         ruins, gold: nobody ever mended it. It begins with a tower down, a stretch of wall open and two
 //                     shut with planks, others every match and never a gate; and with the gold nobody spent on masons.
+//                     planks, close: and nobody ever will. What has fallen goes up again in half the time, but it is of
+//                     planks from then on, and only so strong as planks are.
 //   Patient Dynasty   wall, close: built once. Stronger walls, but a fallen one takes long to close, whoever does it.
 //                     seal: the north gate, where there is another one, was walled up: a stretch of wall like the others.
-//   Walking Wood      wall, heal: it is alive. Weaker walls, but a stretch that has been left alone for a while mends itself.
+//   Walking Wood      wall, grows: it is alive. Weaker walls that never stop growing back, even while they are struck: a few
+//                     enemies get nowhere, a crowd is soon through. A gap grows shut as a hedge (js/sim/rings.js).
 //   Undead Host       wall, dead: it is a grave. Weaker walls, but whenever a stretch falls the dead in it stand up in the
 //                     gap and hold it (js/sim/wallDead.js).
-//   Grudge Hold       better, gold: they learn. A stretch that fell and is whole again is stronger than it was built (bronze
-//                     bands show it: js/breachArt.js); and such masons cost them some of the gold they begin with.
+//   Grudge Hold       better, gold: they are never finished. Whatever a mason mends comes out stronger than it was, and with
+//                     nothing to mend he builds on (bronze bands show it: js/breachArt.js), until it falls; and such
+//                     masons cost them some of the gold they begin with.
 // How the castle looks is no part of this: js/castleStyles.js.
-import { WORLD_SPEED, garrisonOf } from '../config.js';
+import { BREACH_SHUT, WORLD_SPEED, garrisonOf } from '../config.js';
 import { faceOf } from '../wholeCastle.js';
 import { asItStands, joinGaps, touch } from './collapse.js';
 import { cornerSpace, pictureOf } from '../ruinArt.js';
-import { madeWhole } from './defenders.js';
+import { closeGap, madeWhole } from './defenders.js';
+import { inGap } from './holdGap.js';
 import { emitPopup } from '../particles.js';
 
 /** Before anything is worked out from it: the match's own copy of the castle, as strong as those who hold it build. */
@@ -46,34 +51,61 @@ export function layRuins(g) {
   const down = out.length, walls = may.filter((s) => s.kind === 'wall');
   picked(walls, R.open + R.planks);
   if (!out.length) return;
-  for (const s of out) { g.breached.add(s.id); g.segmentHp[s.id] = 0; }
+  for (const s of out) { g.breached.add(s.id); g.segmentHp[s.id] = 0; hasFallen(g, s); }
   asItStands(g);
   for (const s of out) if (s.takes?.tower || s.corner) { s.space = cornerSpace(c, s); if (g.base && typeof document !== 'undefined') s.ruin = pictureOf(g.base, s); }
-  for (const s of out.slice(down + R.open)) { g.breached.delete(s.id); g.patched[s.id] = true; g.segmentHp[s.id] = s.maxHp * R.left; }
+  for (const s of out.slice(down + R.open)) { g.breached.delete(s.id); g.patched[s.id] = true; g.segmentHp[s.id] = s.maxHp; }
   asItStands(g);
   joinGaps(g);
   g.nav.markDirty();
   g.nav.ensureBuilt(g);
 }
 
+/** Stretch `s` has fallen: whatever closes it in an ork castle will be of planks, and what dwarfs had built on is lost. */
+export function hasFallen(g, s) {
+  const P = garrisonOf(g).castle?.planks;
+  if (P && !s.planks) { s.planks = true; s.maxHp = Math.round(s.maxHp * P); }
+  if (g.bettered[s.id]) { s.maxHp = s.built; delete g.bettered[s.id]; }
+  delete g.growing[s.id];
+}
+
+/** For how long stretch `s` of a living castle has been growing (s); 0: whole, or a gap with an enemy in it. */
+export function growsFor(g, s) {
+  const t = g.growing[s.id];
+  return t === undefined ? 0 : g.time - t;
+}
+
+const ABOUT = 60; // px round a gap: no enemy so near it while it grows, whoever holds him there
+const foeAt = (g, s) => g.invaders.some((u) => u.layer === 0 && u.state !== 'death' && !u.remove && !u.climbing && inGap(s, u.x, u.y, ABOUT));
+
 /** The living wall. */
-export function healWalls(g, dt) {
-  const H = garrisonOf(g).castle?.heal;
-  if (!H) return;
+export function growWalls(g, dt) {
+  const rate = garrisonOf(g).castle?.grows;
+  if (!rate) return;
   for (const s of g.castle.segments) {
-    const hp = g.segmentHp[s.id];
-    if (hp >= s.maxHp || g.breached.has(s.id) || g.patched[s.id]?.hedge || g.time - (g.struckAt[s.id] ?? -1e9) < H.after * WORLD_SPEED) continue; // (a hedge mends itself already: js/sim/rings.js)
-    g.segmentHp[s.id] = Math.min(s.maxHp, hp + H.rate * s.maxHp * dt / WORLD_SPEED);
+    const open = g.breached.has(s.id), more = rate * s.maxHp * dt / WORLD_SPEED;
+    if (!open && g.segmentHp[s.id] >= s.maxHp) { delete g.growing[s.id]; continue; }
+    // (a gap grows while no enemy is in it or about it: he is looked for four times a second, and once more before it shuts)
+    if (!open) g.growing[s.id] ??= g.time;
+    else if (g.tick % 15 === 0 || (g.rebuildProgress[s.id] || 0) + more >= s.maxHp * BREACH_SHUT) { if (foeAt(g, s)) delete g.growing[s.id]; else g.growing[s.id] ??= g.time; }
+    if (g.growing[s.id] === undefined) continue;
+    if (open) { closeGap(g, s, more, s.entryPoint, null); continue; }
+    g.segmentHp[s.id] = Math.min(s.maxHp, g.segmentHp[s.id] + more);
     if (g.segmentHp[s.id] >= s.maxHp && g.patched[s.id]) madeWhole(g, s);
   }
 }
 
-/** Whole again: and the dwarfs have seen where it gave way. */
-export function buildBetter(g, seg) {
-  const B = garrisonOf(g).castle?.better, n = g.bettered[seg.id] || 0;
-  if (!B || seg.inner || n >= B.most) return;
-  const built = seg.maxHp / (1 + n * B.by);
-  g.bettered[seg.id] = n + 1;
-  g.segmentHp[seg.id] = seg.maxHp = Math.round(built * (1 + (n + 1) * B.by));
-  emitPopup(g.fx, seg.x + seg.w / 2, seg.y + seg.h / 2 - 20, 'BUILT BETTER!', '#e6b364', 13, { priority: true });
+/** Is stretch `s` of a dwarf castle still to be made stronger than it was built? */
+export function canBuildOn(g, s) {
+  return !!garrisonOf(g).castle?.better && !s.inner && !g.breached.has(s.id) && !g.patched[s.id] && !((g.bettered[s.id] || 0) >= 1);
+}
+/** A mason has done `work` on stretch `s`, mending it or not: some of it goes into making it stronger. */
+export function buildOn(g, s, work) {
+  const B = garrisonOf(g).castle?.better;
+  if (!canBuildOn(g, s)) return;
+  s.built ??= s.maxHp;
+  const top = Math.round(s.built * (1 + B.by));
+  s.maxHp = Math.min(top, s.maxHp + work * B.pace);
+  g.bettered[s.id] = (s.maxHp - s.built) / (top - s.built);
+  if (s.maxHp >= top) emitPopup(g.fx, s.x + s.w / 2, s.y + s.h / 2 - 20, 'BUILT STRONGER!', '#e6b364', 13, { priority: true });
 }

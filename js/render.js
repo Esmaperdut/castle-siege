@@ -16,6 +16,7 @@ import {
 import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
 import { styleOf } from './castleStyles.js';
+import { growsFor } from './sim/castleRules.js';
 import { unitArtHalfWidth, canAim } from './woodcutArt.js';
 import { drawProjectile } from './siegeArt.js';
 import { UNIT_TYPES } from './unitArt.js';
@@ -1234,10 +1235,11 @@ export function renderWorld(ctx, g, uiState = null) {
     segmentHp: g.segmentHp,
     breached: g.breached,
     rebuildProgress: g.rebuildProgress,
-    patched: g.patched, bettered: g.bettered, hedges: !!garrisonOf(g).rings,
+    patched: g.patched, bettered: g.bettered, boards: !!garrisonOf(g).castle?.planks, hedges: !!garrisonOf(g).rings,
     keepHpPct: g.keepHp / g.keepMaxHp,
     flag: styleOf(g.castle)?.flag,
   });
+  if (garrisonOf(g).castle?.grows) for (const s of g.castle.segments) { const t = growsFor(g, s); if (t > 0) styleOf(g.castle).shoots(ctx, g.castle, s, t, g.time); }
   drawFalls(ctx, g, (x, y) => dustAt(g, x, y));
   for (const b of g.buried) drawWaking(ctx, g.segmentById.get(b.id), 1 - Math.max(0, b.t - g.time) / garrisonOf(g).castle.dead.after, t);
   drawWake(ctx, g, WORLD_W, WORLD_H);

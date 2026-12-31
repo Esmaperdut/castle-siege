@@ -54,8 +54,8 @@ if (!ONLY || ONLY === 'grove') {
   { const g = war('grove'), d = post(g, 'guard'); run(g, 5); g.time = 211; run(g, S * 2, () => by(g, d, 10)); ok('... and nobody once the last wave is out', !(d.rings > 0), d.rings); }
 
   // the hedge
-  { const g = war('grove'), s = g.castle.segments.find((q) => !q.inner && !q.corner), d = post(g, 'gardener'); G.devDamageSegment(g, s.id, 1e6); let t = 0; run(g, 60, () => { if (!t && !g.breached.has(s.id)) { t = g.time; d.remove = true; } }); const p = g.segmentHp[s.id] / s.maxHp;
-    ok('the gap a Gardener closes is a hedge that mends itself', t && g.patched[s.id]?.hedge && p > 0.4, p.toFixed(2)); run(g, 130); ok('... until it is stone again', !g.patched[s.id] && g.segmentHp[s.id] === s.maxHp); }
+  { const g = war('grove'), s = g.castle.segments.find((q) => !q.inner && !q.corner), d = post(g, 'gardener'); G.devDamageSegment(g, s.id, 1e6); let t = 0, hedge = 0; run(g, 60, () => { if (!t && !g.breached.has(s.id)) { t = g.time; hedge = g.patched[s.id]?.hedge; d.remove = true; } }); const p = g.segmentHp[s.id] / s.maxHp;
+    ok('the gap a Gardener closes is a hedge that mends itself', t && t < 25 && hedge > 0 && p > 0.4, p.toFixed(2)); run(g, 130); ok('... until it is stone again', !g.patched[s.id] && g.segmentHp[s.id] === s.maxHp); }
 
   // the owl
   { const off = []; for (const c of CASTLES) {

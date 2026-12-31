@@ -11,6 +11,7 @@ import { newPostNear } from './defenders.js';
 import { toppleOnFoes } from './garrisonOrks.js';
 import { fallsToBones, burstOpen } from './garrisonHosts.js';
 import { wakeTheWall } from './wallDead.js';
+import { hasFallen } from './castleRules.js';
 import { raiseDefender } from './defenders.js';
 import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
@@ -753,11 +754,11 @@ export function damageSegment(g, segId, amount, from = null) {
   const next = Math.max(0, cur - amount * (seg.dmgTakenMul || 1) * auraWallMul);
   g.segmentHp[segId] = next;
   g.segDmg[segId] += cur - next;
-  g.struckAt[segId] = g.time;
   if (next <= 0) {
     g.breached.add(segId);
     if (g.rebuildProgress) g.rebuildProgress[segId] = 0;
     delete g.patched[segId];
+    hasFallen(g, seg);
     if (g.repairBuckets) delete g.repairBuckets[`${segId}:rebuild`];
     if (g.nav) g.nav.markDirty();
     if (g.castle.whole) collapse(g, seg, from, damageSegment);

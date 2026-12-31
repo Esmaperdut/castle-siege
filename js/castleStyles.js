@@ -6,6 +6,7 @@ import { TERRAIN_KIT, bakeWoodcutBase, gateMouth } from './woodcutTerrain.js';
 import { WOODCUT_KIT } from './woodcutArt.js';
 import { WALL_FACE_H, INNER_NORTH_FACE_H, WORLD_W, WORLD_H, towerDrumH, getOuterRects, getCourtyardRects, isInOuterFootprint, isInCourtyardArea } from './castles.js';
 import { mulberry32 } from './terrain.js';
+import { faceOf } from './wholeCastle.js';
 import { leaf, clump } from './groveArt.js';
 
 const { TAU, INK, trace, inkPoly, rectPts, blob, clipX, hatch, circlePts, stoneCourses, distToSeg } = TERRAIN_KIT;
@@ -299,6 +300,16 @@ function mushroom(ctx, x, y, s, c = W.berry) { inkPoly(ctx, [x - 1.3 * s, y, x -
 function rings(ctx, x, y, r, c = W.cut) { inkPoly(ctx, circlePts(x, y, r, 36), c, 1.7); ctx.strokeStyle = W.cutD; ctx.lineWidth = 1.1; for (let q = r - 5, i = 0; q > 2; q -= 5, i++) { ctx.beginPath(); ctx.arc(x + i * 0.5, y - i * 0.35, q, 0.3 + i, i + TAU - 0.35); ctx.stroke(); } }
 export const GROVE = {
   id: 'grove', floor: W.grass, mouth: { frame: W.moss, leaf: W.cut, dark: '#2b2018' },
+  /** Fresh shoots on stretch `s`, which has been growing for `t` seconds (js/sim/castleRules.js). */
+  shoots(ctx, castle, s, t, time) {
+    const drum = s.takes?.tower && (castle.plan || castle).towers.find((q) => q.id === s.takes.tower), across = horizontal({ side: faceOf(s) }), L = across ? s.w : s.h, T = across ? s.h : s.w, at = [];
+    if (drum) for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.4; at.push([drum.x + Math.cos(a) * drum.r * 0.66, drum.y + Math.sin(a) * drum.r * 0.6]); }
+    else for (let i = 0, n = Math.max(2, Math.round(L / 34)); i < n; i++) { const u = (i + 0.5) / n * L, v = T * (i % 2 ? 0.7 : 0.4); at.push(across ? [s.x + u, s.y + v] : [s.x + v, s.y + u]); }
+    at.sort((a, b) => a[1] - b[1]).forEach(([x, y], i) => {
+      const k = Math.max(0, Math.min(1, t * 1.4 - (i * 3 % 5) * 0.25)), sway = Math.sin(time * 1.6 + i * 2.1) * 0.08;
+      if (k > 0) for (const [e, l, c] of [[-2.45, 0.85, W.mossL], [-0.7, 0.85, W.mossL], [-1.57, 1.1, W.gold]]) leaf(ctx, x, y + 5, e + sway, 15 * l * k, 4.4 * k, c, 1.3);
+    });
+  },
   court(ctx, castle, rng) {
     const c = castle.courtyard; ctx.fillStyle = W.grass; ctx.fillRect(c.x - 70, c.y - 70, c.w + 140, c.h + 140);
     for (let i = 0; i < 20; i++) flat(ctx, blob(c.x + rng() * c.w, c.y + rng() * c.h, 18 + rng() * 28, 9, rng, 0.3, 0.6), rng() < 0.6 ? W.grassD : '#adbb73');

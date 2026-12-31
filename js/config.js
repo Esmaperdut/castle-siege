@@ -160,8 +160,8 @@ export const GARRISONS = {
     desc: 'Steady men with one job each. Longbows and boiling oil do the killing. Balanced Commander aura (+20% attack speed & gold).' },
   ork: { id: 'ork', name: 'Ork Horde', commander: 'defender_warboss', order: HOST_ORDER.ork,
     cleave: 2, auraRate: 1.30, auraMeleeOnly: true,
-    castle: { ruins: { towers: 1, open: 1, planks: 2, left: 0.5 }, gold: 120, // (left: how much of a planked stretch stands)
-      says: 'NOBODY EVER MENDED IT: you begin with one tower down, one stretch of wall open and two shut with planks at half strength, others every siege. In return you begin with 120 more gold.' },
+    castle: { ruins: { towers: 1, open: 1, planks: 2 }, gold: 120, planks: 0.6, close: 1.2, // (planks: of the strength of the wall that was there; 0.6 of it at 1.2 times the pace is half the time)
+      says: 'PLANKS WILL DO: what has fallen goes up again in half the time, but stays of planks, 60% as strong as the wall was. You begin with one tower down, one stretch of wall open and two of planks, others every siege, and with 120 more gold.' },
     aura: 'Brawlers inside your aura strike 30% faster and earn 20% more gold. Bows get nothing from it',
     desc: 'From a cheap goblin to a Giant. Warboss cleaves 2 and whips nearby melee into a +30% WAAAGH! (+20% gold on melee kills only). Trolls and Giants stand in the yard.' },
   undead: { id: 'undead', name: 'Undead Host', commander: 'defender_lateking', order: HOST_ORDER.undead,
@@ -173,8 +173,8 @@ export const GARRISONS = {
     cmdHp: 720, cmdSpeed: 135, cmdRegen: 9, wallDmgMul: 0.80, repairMul: 1.35,
     aura: 'Soldiers inside your aura strike 20% faster and earn 20% more gold. Walls in it take 20% less damage, and masons mend 35% faster',
     desc: 'Slow, stubborn and well armoured. Keywarden is slower and tougher: walls in his aura take 20% less damage and Hold Masons repair 35% faster.',
-    castle: { gold: -40, better: { by: 0.3, most: 2 },
-      says: 'NOTHING FALLS THE SAME WAY TWICE: a stretch that has fallen and been mended whole is 30% stronger than it was built, and 60% after the second time. Bronze bands show it. In return you begin with 40 less gold.' } },
+    castle: { gold: -40, better: { by: 0.3, pace: 0.5 }, // (by: at most; pace: that much of what he mends)
+      says: 'NEVER FINISHED: whatever your Hold Masons mend comes out stronger than it was, up to 30%, and with nothing to mend they build on. Bronze bands show it; a wall that falls loses it. In return you begin with 40 less gold.' } },
   lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily,
     cmdSpeed: 205, cmdRespawn: 3.5, auraSpeedMul: 1.20, auraWard: { every: 6, ward: 12 },
     desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 12-HP ward.' },
@@ -188,8 +188,8 @@ export const GARRISONS = {
     aura: 'MERCY: an enemy inside your circle with less than a third of his health left dies at once (not the great ones). Your soldiers do not strike faster in it, but earn 20% more gold',
     desc: 'Quick, deadly, and easily killed. They wound a crowd, and the Merciful Queen finishes it: near her, whoever is under a third of his health dies. Walk her to where the wounded are.' },
   grove: { id: 'grove', name: 'Walking Wood', commander: 'defender_keeper', order: HOST_ORDER.grove,
-    castle: { wall: 0.8, heal: { after: 15, rate: 0.005 }, // (s of the player's; of its full strength, each s)
-      says: 'THE WALL HEALS: walls, gates and towers are 20% weaker, but a stretch nobody has struck for 15 seconds grows back slowly by itself. What has fallen stays down until a Gardener closes it.' },
+    castle: { wall: 0.8, grows: 0.01, // (of its full strength, each s of the player's)
+      says: 'THE WALL IS ALIVE: walls, gates and towers are 20% weaker, but never stop growing back, even while they are struck. A few enemies get nowhere; a crowd is soon through. Where no enemy stands in it, a gap grows shut with a hedge in 30 seconds.' },
     rings: { every: 15, most: 3, health: 0.25, might: 0.2 }, auraRate: 1, // (s of the player's; each leaf: that much more of what he began with: js/sim/rings.js)
     aura: 'RINGS: every 15 seconds in your circle a soldier grows a golden leaf, three at most: 25% more health and 20% harder blows each, until he falls. Nobody strikes faster in it, but all earn 20% more gold',
     desc: 'Weak when they are new, strong when they have grown. Near the Keeper of Rings a soldier gains a golden leaf every 15 seconds, up to three, and keeps them until he falls. Use the quiet: whom do you raise, and who holds without you?' },
