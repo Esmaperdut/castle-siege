@@ -178,8 +178,8 @@ export const GARRISONS = {
   lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily,
     cmdSpeed: 205, cmdRespawn: 3.5, auraSpeedMul: 1.20, auraWard: { every: 6, ward: 12 },
     desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 12-HP ward.',
-    castle: { tower: 0.75, banners: { reach: 105, shield: 0.2 }, // (px round the middle of each tower that stands)
-      says: 'THE BANNERS: every tower that stands flies one, and soldiers near it (a gold ring at their feet) take 20% less damage. In return the towers are 25% weaker, and a banner is gone until its tower is stone again.' } },
+    castle: { banners: { n: 2, circle: 0.75 }, // (circle: her own and theirs, of the size other Commanders have)
+      says: 'TWO BANNERS: when Lady Marshal steps onto a tower her banner goes up there, and her circle stays with it when she leaves. She has two: a third takes down the oldest. A tower that falls loses its banner, and gets none until it is stone again. In return every circle of hers is a quarter smaller than another Commander has.' } },
   tomb: { id: 'tomb', name: 'Patient Dynasty', commander: 'defender_unsealed', order: HOST_ORDER.tomb,
     castle: { wall: 1.25, close: 0.625, seal: true, // (close: 1.25 times the wall at 0.625 of the pace is twice the time)
       says: 'BUILT ONCE: walls, gates and towers are 25% stronger, but a fallen stretch takes twice as long to close. A north gate, where the castle has another one, is walled up: as strong as a wall.' },

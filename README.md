@@ -171,7 +171,7 @@ js/game.js            simulation: commander, aura, defenders, invaders, sieges, 
 js/siegeDirector.js   continuous spawns + 4 named surges (pure scheduling, no cheats)
 js/orkDirectors.js    Gorgrak & Skabnatch personas (meters, barks, feints, surges)
 js/castleStyles.js    how the castle looks when another army than the Castle Garrison holds it
-js/sim/castleRules.js what their castle means for the siege: ruins, the dead in the walls, walls built stronger, banners, great blocks, blades, living walls
+js/sim/castleRules.js what their castle means for the siege: ruins, the dead in the walls, walls built stronger, the Lady Marshal's two banners, great blocks, blades, living walls
 js/sim/wallDead.js    the dead in an Undead wall: they hold the gap it leaves
 js/sim/orks.js        ork unit traits (frenzy, panic, regen, stomp, topple, chant)
 js/orkArt.js          ork units, portraits, engines and green bolts

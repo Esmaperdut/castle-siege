@@ -5,6 +5,7 @@ import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf, isOnC
 import { isReachableGroundInvader, isInBreachGap, floorOf } from './movement.js';
 import { tickHold } from './holdGap.js';
 import { UNIT_TYPES } from '../unitArt.js';
+import { bannerTowers, tickBanners } from './castleRules.js';
 import { tickMercy } from './courtGuard.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, garrisonOf } from '../config.js';
 import { dist, dist2, clamp } from '../utils.js';
@@ -188,7 +189,8 @@ export function updateCommander(g, dt) {
 }
 
 export function updateBuffs(g, dt) {
-  g.auraRadius += (AURA_RADIUS - g.auraRadius) * Math.min(1, dt * 7);
+  tickBanners(g);
+  g.auraRadius += (AURA_RADIUS * (garrisonOf(g).castle?.banners?.circle ?? 1) - g.auraRadius) * Math.min(1, dt * 7);
   const r2 = g.auraRadius * g.auraRadius;
   const c = g.commander;
   const live = !c.dead;
@@ -196,7 +198,7 @@ export function updateBuffs(g, dt) {
   const rate = gar.auraRate || BUFF_ATK_SPEED;
   const wardCfg = gar.auraWard;
   let doWard = false;
-  if (live && wardCfg) {
+  if (wardCfg && (live || g.banners.length)) {
     c._wardT = (c._wardT ?? wardCfg.every * 0.5) - dt;
     if (c._wardT <= 0) {
       c._wardT = wardCfg.every;
@@ -207,9 +209,10 @@ export function updateBuffs(g, dt) {
   tickMercy(g);
 
   let wardedAny = false;
+  const flags = bannerTowers(g); // (the Lady Marshal's circle is there too)
   for (const d of g.defenders) {
     if (d.state === 'death') { d.buffed = false; d.speedMul = 1; d.repairMul = 1; continue; }
-    const inAura = live && dist2(d.x, d.y, c.x, c.y) <= r2;
+    const inAura = (live && dist2(d.x, d.y, c.x, c.y) <= r2) || flags.some((t) => dist2(d.x, d.y, t.x, t.y) <= r2);
     const on = inAura && (!gar.auraMeleeOnly || !(d.cfg && d.cfg.ranged));
     d.buffed = on;
     d.buffRate = rate;
@@ -222,6 +225,6 @@ export function updateBuffs(g, dt) {
   }
   if (wardedAny) {
     sfxAt(g, c, 'marshalWard');
-    emitRing(g.fx, c.x, c.y - 6, { r0: 10, r1: g.auraRadius, life: 0.65, color: 'rgba(255, 226, 132, 0.65)', width: 2 });
+    for (const [x, y] of [...(live ? [[c.x, c.y - 6]] : []), ...flags.map((t) => [t.x, t.y])]) emitRing(g.fx, x, y, { r0: 10, r1: g.auraRadius, life: 0.65, color: 'rgba(255, 226, 132, 0.65)', width: 2 });
   }
 }

@@ -356,6 +356,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     mercies: [], // where the Merciful Queen or a Headsman has just finished somebody (js/sim/courtGuard.js)
     patched: {}, // breaches the masons shut with timber, until mended whole
     segDmg,
+    banners: [], // towers the Lady Marshal's banner flies over, the oldest first (js/sim/castleRules.js)
     bettered: {}, // how far (0..1) the dwarfs have made each stretch stronger than it was built (js/sim/castleRules.js)
     buried: [], // the fallen stretches whose dead are about to stand up (js/sim/wallDead.js)
     growing: {}, // since when each stretch of a living castle has been growing (js/sim/castleRules.js)

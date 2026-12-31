@@ -92,14 +92,18 @@ if (want('dwarf')) { const R = CONFIG.GARRISONS.dwarf.castle, off = [], order = 
   { const g = war('dwarf'); g.gold = 9999; DEF.tryStation(g, 'defender_dwarf_mason'); damageSegment(g, 'N520', 1e6); let early = false; run(g, 60, () => { if (g.breached.size && Object.keys(g.bettered).length) early = true; }); ok('... and a gap comes before any of that', !early && !g.breached.size); } }
 
 // ---- the Lily
-if (want('lily')) { const R = CONFIG.GARRISONS.lily.castle, off = [];
-  for (const c of IDS) for (const s of war('lily', c).castle.segments) { const t = s.kind === 'tower' || s.takes?.tower; if (s.maxHp !== (t ? Math.round(full(c, s.id) * R.tower) : full(c, s.id))) off.push(`${c} ${s.id}: ${s.maxHp}`); }
-  ok('Lily towers are a quarter weaker, and nothing else is', off);
-  const g = war('lily'), t = g.castle.towers[0], tw = g.castle.segments.find((s) => s.takes?.tower === t.id), hurt = (d) => { d.ward = 0; d.hp = d.maxHp; damageDefender(g, d, 50, null); const n = d.maxHp - d.hp; d.hp = d.maxHp; return Math.round(n * 10) / 10; };
-  g.gold = 9999; DEF.tryStation(g, 'defender_lily_knight'); const d = g.defenders.at(-1), put = (r) => Object.assign(d, { x: t.x + r, y: t.y }); put(R.banners.reach + 4); const away = hurt(d); put(R.banners.reach - 4); const near = hurt(d);
-  ok('... a banner shields who is near it, and nobody further off', near === 40 && away === 50, `${near} of ${away}`);
-  damageSegment(g, tw.id, 1e6); put(60); ok('... it falls with its tower', hurt(d) === 50); g.defenders = []; DEF.tryStation(g, 'defender_lily_mason'); let shut = 0, back = 0; const flies = () => g.castle.towers.some((q) => q.id === t.id && !q.timber);
-  run(g, 400, () => { if (!shut && !g.breached.has(tw.id)) { shut = g.time; if (flies()) shut = -1; } if (!back && flies()) back = g.time; }); ok('... and flies again when the tower is stone again, not before', shut > 0 && back > shut, `shut ${shut.toFixed(0)} s, back ${back.toFixed(0)} s`); }
+if (want('lily')) { const R = CONFIG.GARRISONS.lily.castle.banners, A = CONFIG.AURA_RADIUS * R.circle, off = [], up = [];
+  for (const c of IDS) { const g = war('lily', c), k = g.commander, go = (t) => { Object.assign(k, { x: t.x, y: t.y, layer: 1 }); run(g, 0.2); }; g.gold = 9999; if (g.castle.segments.some((s) => s.maxHp !== full(c, s.id))) off.push(`${c}: walls`); if (g.banners.length) off.push(`${c}: begins with one`);
+    for (const t of g.castle.towers) { go(t); if (g.banners.at(-1) !== t.id || g.banners.length > R.n) off.push(`${c} ${t.id}: ${g.banners}`); } up.push(g.castle.towers.length); go(g.castle.towers[0]); const n = g.banners.join(); go(g.castle.towers[0]); if (g.banners.join() !== n) off.push(`${c}: twice on one tower`); }
+  ok('Lady Marshal plants a banner on every tower she steps onto, the last two stay, on every castle', off, `${up.join()} towers `);
+  const g = war('lily'), k = g.commander, [t, t2] = g.castle.towers, tw = g.castle.segments.find((s) => s.takes?.tower === t.id), yard = () => { Object.assign(k, { x: 640, y: 440, layer: 0 }); };
+  g.gold = 9999; DEF.tryStation(g, 'defender_lily_knight'); const d = g.defenders.at(-1), helped = (x, y) => { Object.assign(d, { x, y, ward: 0 }); STEP.stepGameSeconds(g, DT); return d.buffed; };
+  yard(); run(g, 1); ok('... her own circle is a quarter smaller than the others\'', helped(k.x + A - 5, k.y) && !helped(k.x + A + 6, k.y) && Math.abs(g.auraRadius - A) < 1, g.auraRadius.toFixed(0));
+  const before = helped(t.x + 60, t.y); Object.assign(k, { x: t.x, y: t.y, layer: 1 }); run(g, 0.2); yard(); run(g, 0.5); const near = helped(t.x + A - 6, t.y), far = helped(t.x + A + 8, t.y); let ward = 0; run(g, 7, () => { Object.assign(d, { x: t.x + 50, y: t.y }); ward = Math.max(ward, d.ward || 0); });
+  ok('... a banner has a circle as large as her own, with all she does in it, and keeps it when she has gone', !before && near && !far && ward === CONFIG.GARRISONS.lily.auraWard.ward && d.speedMul > 1, `ward ${ward}`);
+  k.dead = true; k.respawnT = 99; run(g, 0.2); ok('... and when she is down', helped(t.x + 60, t.y)); k.dead = false; k.hp = k.maxHp;
+  damageSegment(g, tw.id, 1e6); run(g, 0.2); ok('... it falls with its tower', !g.banners.length && !helped(t.x + 60, t.y)); g.defenders = []; yard(); DEF.tryStation(g, 'defender_lily_mason'); let shut = 0, back = 0, early = false;
+  run(g, 400, () => { if (g.breached.has(tw.id) || back) return; shut ||= g.time; Object.assign(k, { x: t.x, y: t.y, layer: 1 }); if (g.banners.includes(t.id)) { back = g.time; early = !!g.patched[tw.id]; } }); ok('... and she can plant one there again when it is stone again, not before', shut > 0 && back > shut && !early, `shut ${shut.toFixed(0)} s, planted ${back.toFixed(0)} s`); }
 
 // ---- the Black Court
 if (want('drowned')) { const R = CONFIG.GARRISONS.drowned.castle, off = []; for (const c of IDS) for (const s of war('drowned', c).castle.segments) if (s.maxHp !== Math.round(full(c, s.id) * R.wall)) off.push(`${c} ${s.id}`); ok('Court walls, gates and towers are weaker', off);
