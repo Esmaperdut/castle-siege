@@ -1,13 +1,13 @@
 // js/sim/commander.js
 // Player-controlled Commander movement, melee combat, respawn, and passive golden aura.
 
-import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf } from '../castles.js';
-import { isReachableGroundInvader, floorOf } from './movement.js';
+import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf, isOnCourtyardFloor } from '../castles.js';
+import { isReachableGroundInvader, isInBreachGap, floorOf } from './movement.js';
 import { tickHold } from './holdGap.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { tickMercy } from './courtGuard.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, garrisonOf } from '../config.js';
-import { dist, dist2 } from '../utils.js';
+import { dist, dist2, clamp } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { sfxAt, setFacing, reachBonus, nearestLiveKeep, onWallTop, struckOnes } from './state.js';
 import {
@@ -27,6 +27,7 @@ export function respawnCommander(g) {
   c.x = at.x;
   c.y = at.y;
   c.layer = at.layer;
+  c.rubble = null; c.pushT = 0;
   c.zoneId = (getZoneAt(g.castle, c.x, c.y, c.layer) || {}).id || 'courtyard';
   c.invulnT = 2.2;
   c.state = 'idle';
@@ -92,11 +93,38 @@ export function commanderStrike(g, c, target) {
   }
 }
 
+const PUSH = 0.5;  // s he pushes against the broken end of a wall before he climbs down there
+const CLIMB = 58;  // px/s down the rubble
+/** Where he lands if he climbs down the rubble straight before him; null where the wall is whole. (Down only, and only into the gap.) */
+export function rubbleBelow(g, c, mx, my) {
+  if (!g.breached.size || c.layer !== 1 || !isInBreachGap(g, c.x + mx * 16, c.y + my * 16, 0)) return null;
+  const floor = floorOf(g, c);
+  for (const r of [32, 40, 48, 56, 64, 26, 20]) for (const a of [0, 0.4, -0.4, 0.8, -0.8]) {
+    const x = c.x + (mx * Math.cos(a) - my * Math.sin(a)) * r, y = c.y + (mx * Math.sin(a) + my * Math.cos(a)) * r;
+    if (isInBreachGap(g, x, y, 0) && isOnCourtyardFloor(floor, x, y, 8)) return { x, y };
+  }
+  return null;
+}
+function climbDown(g, c, dt) {
+  const s = c.rubble;
+  s.t = Math.min(1, s.t + dt / s.dur);
+  c.x = s.x0 + (s.x1 - s.x0) * s.t;
+  c.y = s.y0 + (s.y1 - s.y0) * s.t;
+  tickLocomotion(c, dt, true, CLIMB);
+  if ((s.puff = (s.puff || 0) - dt) <= 0) { s.puff = 0.16; emitBurst(g.fx, c.x, c.y, { count: 3, kind: 'debris', color: '#9a9484', speed: 45, life: 0.45, size: 2.2, gravity: 160 }); }
+  if (s.t < 1) return;
+  c.rubble = null;
+  if (isOnCourtyardFloor(floorOf(g, c), c.x, c.y, 8)) c.layer = 0;
+  else { c.x = s.x0; c.y = s.y0; } // (closed under him: he is where he was)
+  c.zoneId = (getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId) || {}).id || c.zoneId;
+}
+
 export function updateCommander(g, dt) {
   const c = g.commander;
   c.flash = Math.max(0, c.flash - dt * 4);
 
   if (c.dead) {
+    c.rubble = null;
     c.respawnT -= dt;
     if (c.respawnT <= 0) respawnCommander(g);
     return;
@@ -104,6 +132,8 @@ export function updateCommander(g, dt) {
   const gar = garrisonOf(g);
   if (c.invulnT > 0) c.invulnT -= dt;
   c.hp = Math.min(c.maxHp, c.hp + (gar.cmdRegen || COMMANDER.regen) * dt);
+
+  if (c.rubble) { climbDown(g, c, dt); return; }
 
   const inp = g.input;
   let mx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
@@ -128,6 +158,15 @@ export function updateCommander(g, dt) {
       if (g.time > 0.25) g.zoneEnterFlash = { zoneId: c.zoneId, t: 1.0, max: 1.0 };
     }
     if (Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005) moved = true;
+    const on = dx * mx + dy * my, down = on < speed * dt * 0.3 && rubbleBelow(g, c, mx, my);
+    c.pushT = down ? (c.pushT || 0) + dt : 0;
+    if (c.pushT >= PUSH) {
+      c.pushT = 0;
+      c.rubble = { x0: c.x, y0: c.y, x1: down.x, y1: down.y, t: 0, dur: clamp(dist(c.x, c.y, down.x, down.y) / CLIMB, 0.6, 1.2) };
+      endAttack(c);
+      sfxAt(g, c, 'stoneCrumble');
+      return;
+    }
     const vx = dx / dt;
     if (vx < -10) setFacing(g, c, -1);
     else if (vx > 10) setFacing(g, c, 1);

@@ -114,7 +114,7 @@ window.addEventListener('resize', resize);
 function legendItems() {
   const order = garrisonOf(game || { defenderRace: selectedRace }).order;
   return [
-    ['WASD', 'Move the Commander: yard, stairs, walls and towers'],
+    ['WASD', 'Move the Commander: yard, stairs, walls and towers. At the broken end of a wall, keep going and he climbs down the rubble'],
     [`1 to ${order.length}`, `Post a ${order.map((t) => DEFENDERS[t].name).join(', ').replace(/, ([^,]*)$/, ' or $1')} where the Commander stands`],
     ['Shift', 'Hold to see how far your soldiers reach'],
     ['[ ]', 'Slower and faster, down to a standstill in which you can still give orders'],

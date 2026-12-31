@@ -1878,8 +1878,17 @@ function walkToWall(g, inv, seg, way, dt) {
   tickLocomotion(inv, dt, true, inv.speed);
 }
 
+const GAP_NEAR = 200; // px: with a wall down this near, he leaves the one he is at
+/** At a wall that stands, or on his way to one, once a second: is one near by down? Then in by that, once his blow has landed. */
+function seesGap(g, inv) {
+  if (!g.breached.size || g.time < (inv._gapT ?? 0) || (inv.attacking && !inv.hitFired) || inv.cfg.sapper || inv.cfg.wallBreaker) return false;
+  inv._gapT = g.time + 1;
+  return breachedSegs(g).some((q) => !q.inner && rectDist(inv.x, inv.y, q) < GAP_NEAR) && takeGap(g, inv);
+}
+
 /** Close up to `seg` and chop at it (outer walls, or an inner gate from the inside). */
 function hackWall(g, inv, seg, dt, allowReroute) {
+  if (allowReroute && seesGap(g, inv)) { endAttack(inv); return; }
   // bowmen don't queue for an axe slot at a wooden gate: they shoot it from range
   if (seg.wooden && !inv.cfg.chip && shootWoodenGate(g, inv, dt)) return;
   const faceDistNow = wallFaceDist(g, seg, inv.x, inv.y);

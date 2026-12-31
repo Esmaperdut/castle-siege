@@ -52,7 +52,7 @@ function field(castleId, seed = 5) {
   return g;
 }
 const run = (g, secs, each = () => {}) => { for (let t = 0; t < secs && g.phase === 'playing'; t += DT) { STEP.stepGameSeconds(g, DT); if (each(t)) return; } };
-const flyers = Object.values(CONFIG.INVADERS).filter((c) => c.fly && !c.fly.pass); // (the Black Court's dragons never land: tests/black-court-audit.mjs)
+const flyers = Object.values(CONFIG.INVADERS).filter((c) => c.fly && !c.fly.pass && !c.fly.sows); // (those that never land: the Black Court's dragons, tests/black-court-audit.mjs, and the Owl Riders, tests/walking-wood-audit.mjs)
 const lap = { n: 0, of: 0 };
 const spaced = (g) => {
   const air = g.invaders.filter((u) => u.layer === 2 && alive(u) && u.x > 0 && u.y > 0 && u.x < CASTLES.WORLD_W && u.y < CASTLES.WORLD_H);

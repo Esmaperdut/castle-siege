@@ -306,7 +306,7 @@ if (does('yew')) {
       if (!born.has(u.id)) born.set(u.id, g.time);
       if (u.type === 'grove_yew') { N.him = 1; if (u.still && alive(u) && !g.routing) { N.still++; if (u._sx !== undefined && dist(u._sx, u._sy, u.x, u.y) > 1) N.moved++; u._sx = u.x; u._sy = u.y; } else u._sx = undefined; }
       if (alive(u) && g.time - born.get(u.id) > 40 && u.type !== 'grove_yew') damageInvader(g, u, 1e6, 'defender_longbowman');
-      if (alive(u) && u.entered && u.layer === 0 && !u.climbing && !u.crumb && !u._fall && invaderSolidAt(g, u.x, u.y)) N.stone++;
+      if (alive(u) && u.entered && u.layer === 0 && !u.climbing && !u.descending && !u.crumb && !u._fall && invaderSolidAt(g, u.x, u.y)) N.stone++;
       if (alive(u) && u.type === 'grove_yew' && g.time - born.get(u.id) > 70) damageInvader(g, u, 1e6, 'defender_longbowman');
     }
   }
