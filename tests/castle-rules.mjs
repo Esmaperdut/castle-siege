@@ -1,6 +1,6 @@
-// What is an army's own about the castle it holds (js/sim/castleRules.js), headless:  node tests/castle-rules.mjs [only=rest|ork|tomb|grove|undead|dwarf|siege]
+// What is an army's own about the castle it holds (js/sim/castleRules.js), headless:  node tests/castle-rules.mjs [only=rest|ork|tomb|grove|undead|dwarf|lily|drowned|siege]
 import { G, STEP, DEF, CASTLES, CONFIG, DT } from './lab/headless.mjs';
-import { damageSegment } from '../js/sim/combat.js';
+import { damageDefender, damageSegment } from '../js/sim/combat.js';
 import { touch } from '../js/sim/collapse.js';
 import { inGap } from '../js/sim/holdGap.js';
 const IDS = CASTLES.CASTLE_LIST.map((c) => c.id), SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -13,7 +13,7 @@ const plain = Object.fromEntries(IDS.map((c) => [c, war('human', c)])), full = (
 const S = CONFIG.WORLD_SPEED;
 
 // ---- everybody else's castle is as it was
-if (want('rest')) { const off = []; for (const race of ['human', 'lily', 'drowned']) for (const c of IDS) { const g = war(race, c); if (g.breached.size || Object.keys(g.patched).length || g.gold !== CONFIG.START_GOLD || g.castle.segments.some((s) => s.maxHp !== CASTLES.getCastle(c).segments.find((q) => q.id === s.id).maxHp || g.segmentHp[s.id] !== s.maxHp)) off.push(`${race} ${c}`); } ok('the other armies hold a castle that is whole and as strong as ever', off); }
+if (want('rest')) { const off = []; for (const race of ['human']) for (const c of IDS) { const g = war(race, c); if (g.breached.size || Object.keys(g.patched).length || g.gold !== CONFIG.START_GOLD || g.castle.segments.some((s) => s.maxHp !== CASTLES.getCastle(c).segments.find((q) => q.id === s.id).maxHp || g.segmentHp[s.id] !== s.maxHp)) off.push(`${race} ${c}`); } ok('the Castle Garrison holds a castle that is whole and as strong as ever', off); }
 
 // ---- the Orks
 if (want('ork')) { const R = CONFIG.GARRISONS.ork.castle, off = [], seen = new Set();
@@ -70,8 +70,8 @@ if (want('undead')) { const R = CONFIG.GARRISONS.undead.castle, off = [], sizes 
   }
   ok('Undead walls are weaker, and in every stretch that falls the dead stand up, inside the gap and spread along it, and stay there', off, Object.entries(sizes).map(([k, v]) => `${k} ${[...v].sort().join('/')}`).join(', ') + ' ');
   const g = war('undead'), s = g.segmentById.get('S520'); g.gold = 9999; still(g); damageSegment(g, s.id, 1e6); run(g, 4); const n = dead(g, s).length;
-  DEF.tryStation(g, 'defender_undead_gravedigger'); let begun = 0, lay = 0, one = 0; run(g, 60, () => { const k = dead(g, s).length; if (!begun && g.rebuildProgress[s.id] > 0) { begun = g.time; lay = k; } if (k && k < n) one++; });
-  ok('... until a Gravedigger begins on it: at his first blow all of them are stones again', begun && lay === 0 && !one && !g.breached.has(s.id) && !dead(g, s).length, `${n} stood`);
+  DEF.tryStation(g, 'defender_undead_gravedigger'); let begun = 0, gone = 0, left = 0; run(g, 60, () => { const k = dead(g, s).length; if (!begun && g.rebuildProgress[s.id] > 0) begun = g.time; if (g.breached.has(s.id) ? k !== n : k) left++; if (!gone && !k) gone = g.time; });
+  ok('... while a Gravedigger works on it, and till it is shut: then all of them are stones again', begun && gone > begun && !left && !g.breached.has(s.id) && !dead(g, s).length, `${n} stood`);
   damageSegment(g, s.id, 1e6); let again = 0; run(g, 3, () => { again = Math.max(again, dead(g, s).length); }); ok('... and every time it falls they stand up again', again === n, again);
   const f = war('undead'), q = f.segmentById.get('S520'), foes = []; still(f); damageSegment(f, q.id, 1e6); run(f, 3); const men = dead(f, q); // six knights come through that gap
   for (let i = 0; i < 6; i++) { const u = f.spawnInvader('invader_knight', f.castle.approachRoads[0].id, 'assault'); Object.assign(u, { x: q.x + 10 + i * 12, y: q.y + q.h + 34, layer: 0, entered: true, inCourt: false }); foes.push(u); }
@@ -91,7 +91,24 @@ if (want('dwarf')) { const R = CONFIG.GARRISONS.dwarf.castle, off = [], order = 
   { const g = war('dwarf'), s = g.segmentById.get('S520'), was = s.maxHp; g.gold = 9999; Object.assign(g.commander, { x: 540, y: 440 }); DEF.tryStation(g, 'defender_dwarf_mason'); damageSegment(g, s.id, was * 0.6); let k = 0; run(g, 40, () => { if (k++ % 60 === 0) damageSegment(g, s.id, 8); }); ok('... while it is being struck, too', s.maxHp > was * 1.1, `${was} -> ${s.maxHp.toFixed(0)}`); }
   { const g = war('dwarf'); g.gold = 9999; DEF.tryStation(g, 'defender_dwarf_mason'); damageSegment(g, 'N520', 1e6); let early = false; run(g, 60, () => { if (g.breached.size && Object.keys(g.bettered).length) early = true; }); ok('... and a gap comes before any of that', !early && !g.breached.size); } }
 
+// ---- the Lily
+if (want('lily')) { const R = CONFIG.GARRISONS.lily.castle, off = [];
+  for (const c of IDS) for (const s of war('lily', c).castle.segments) { const t = s.kind === 'tower' || s.takes?.tower; if (s.maxHp !== (t ? Math.round(full(c, s.id) * R.tower) : full(c, s.id))) off.push(`${c} ${s.id}: ${s.maxHp}`); }
+  ok('Lily towers are a quarter weaker, and nothing else is', off);
+  const g = war('lily'), t = g.castle.towers[0], tw = g.castle.segments.find((s) => s.takes?.tower === t.id), hurt = (d) => { d.ward = 0; d.hp = d.maxHp; damageDefender(g, d, 50, null); const n = d.maxHp - d.hp; d.hp = d.maxHp; return Math.round(n * 10) / 10; };
+  g.gold = 9999; DEF.tryStation(g, 'defender_lily_knight'); const d = g.defenders.at(-1), put = (r) => Object.assign(d, { x: t.x + r, y: t.y }); put(R.banners.reach + 4); const away = hurt(d); put(R.banners.reach - 4); const near = hurt(d);
+  ok('... a banner shields who is near it, and nobody further off', near === 40 && away === 50, `${near} of ${away}`);
+  damageSegment(g, tw.id, 1e6); put(60); ok('... it falls with its tower', hurt(d) === 50); g.defenders = []; DEF.tryStation(g, 'defender_lily_mason'); let shut = 0, back = 0; const flies = () => g.castle.towers.some((q) => q.id === t.id && !q.timber);
+  run(g, 400, () => { if (!shut && !g.breached.has(tw.id)) { shut = g.time; if (flies()) shut = -1; } if (!back && flies()) back = g.time; }); ok('... and flies again when the tower is stone again, not before', shut > 0 && back > shut, `shut ${shut.toFixed(0)} s, back ${back.toFixed(0)} s`); }
+
+// ---- the Black Court
+if (want('drowned')) { const R = CONFIG.GARRISONS.drowned.castle, off = []; for (const c of IDS) for (const s of war('drowned', c).castle.segments) if (s.maxHp !== Math.round(full(c, s.id) * R.wall)) off.push(`${c} ${s.id}`); ok('Court walls, gates and towers are weaker', off);
+  const climb = (race, type, director = 'skabnatch') => { const g = G.createGame({ castleId: 'stonekeep', difficultyId: 'siege', directorId: director, seed: 4, defenderRace: race }), out = {}; const seen = new Map(); run(g, 150, () => { g.keepHp = g.keepMaxHp; for (const k of g.keeps) k.hp = k.maxHp; g.commander.hp = g.commander.maxHp; Object.assign(g.commander, { x: 640, y: 440, layer: 0 }); for (const u of g.invaders) { const w = seen.get(u.id); if (w && w.up && !u.climbing && u.layer === 1 && u.state !== 'death') { const k = w.tower ? 'tower' : 'ladder'; (out[k] ||= []).push((w.hp - u.hp) / u.maxHp); } const s = u.ladderId && g.siegeById.get(u.ladderId); seen.set(u.id, { up: !!u.climbing, hp: u.hp, tower: !!s && s.kind === 'tower' }); } }); return out; };
+  const mean = (a) => (a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : -1), a = climb('drowned'), b = climb('human');
+  ok('... who comes over them by ladder loses a quarter of his health', a.ladder?.length > 3 && Math.min(...a.ladder) >= 0.249 && mean(a.ladder) < 0.3 && mean(b.ladder) < 0.05, `${a.ladder?.length} men: ${mean(a.ladder).toFixed(3)}; from a castle without blades ${mean(b.ladder).toFixed(3)}`);
+  const T = ['gorgrak', 'ironmaw', 'vesper'].flatMap((d) => climb('drowned', 'x', d).tower || []); ok('... and who comes by siege tower none', T.length > 3 && mean(T) < 0.05, `${T.length} men: ${mean(T).toFixed(3)}`); }
+
 // ---- a whole siege each
 if (want('siege')) { const off = [], play = (race, c) => { const g = G.createGame({ castleId: c, difficultyId: 'siege', directorId: 'gorgrak', seed: 9, defenderRace: race }), order = CONFIG.GARRISONS[race].order; let i = 0; run(g, 90, () => { if (g.tick % 240 === 0) { g.gold += 100; DEF.tryStation(g, order[i++ % order.length]); } }); return [g.gold, g.keepHp, g.stats.slain, g.breached.size, ...g.castle.segments.map((s) => g.segmentHp[s.id])].join(); };
-  for (const race of ['ork', 'tomb', 'grove', 'undead', 'dwarf']) for (const c of ['stonekeep', 'greyhorn']) if (play(race, c) !== play(race, c)) off.push(`${race} ${c}`); ok('the same siege plays out the same twice', off); }
+  for (const race of ['ork', 'tomb', 'grove', 'undead', 'dwarf', 'lily', 'drowned']) for (const c of ['stonekeep', 'greyhorn']) if (play(race, c) !== play(race, c)) off.push(`${race} ${c}`); ok('the same siege plays out the same twice', off); }
 console.log(bad ? `${bad} FAILED` : 'ALL CASTLE RULES HOLD'); process.exit(bad ? 1 : 0);

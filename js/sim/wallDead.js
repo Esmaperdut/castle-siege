@@ -1,7 +1,7 @@
 // js/sim/wallDead.js: the dead in the walls of an Undead castle (GARRISONS.undead.castle.dead, js/config.js)
 //   Every time a stretch falls, those who lie in it stand up in the gap itself, deep in its stones, side by side from
 //   one end to the other: more of them the longer it is. No other soldier can go there, and they never leave it. They
-//   hold it until they are cut down, or until a mason begins to close it: at his first blow they are stones again.
+//   hold it until they are cut down, or until it is shut: with the last plank they are stones again.
 //   How they look: drawWallDead (js/breachArt.js), from d.gate = { id, dead, t0: when he climbs out }.
 import { garrisonOf } from '../config.js';
 import { getZoneAt, isInCourtyardArea, isInOuterFootprint } from '../castles.js';
@@ -81,7 +81,7 @@ function crumble(g, d) {
   emitBurst(g.fx, d.x, d.y - 8, { count: 7, kind: 'dust', color: '#b9bccb', speed: 42, life: 0.6, size: 3, gravity: 60 });
 }
 
-/** A mason has begun on the gap: they lie down in it, and he builds them in again. */
+/** The gap is shut: they lie down in it, built in again. */
 export function layToRest(g, seg) {
   let n = 0;
   for (const d of g.defenders) if (d.gate?.dead && d.gate.id === seg.id && d.state !== 'death' && !d.remove) { crumble(g, d); n++; }

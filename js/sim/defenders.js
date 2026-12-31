@@ -1754,6 +1754,7 @@ export function closeGap(g, seg, step, np, hand) {
   g.segmentHp[seg.id] = shut;
   g.patched[seg.id] = hand?.thorns ? { thorns: hand.thorns } : !hand || hand.hedge ? { hedge: hand?.hedge || 0 } : true; // (what grew shut is a hedge too, but grows only while it is left alone)
   g.breached.delete(seg.id);
+  layToRest(g, seg);
   if (seg.takes) asItStands(g);
   if (g.castle.whole) joinGaps(g);
   if (g.nav) g.nav.markDirty();
@@ -1773,7 +1774,6 @@ function doRepair(g, d, seg) {
   if (g.breached.has(seg.id) || cur <= 0) {
     const step = consumeRepairStep(g, `${seg.id}:rebuild`, cfg.rebuildStep || 55, d, seg.id) * (garrisonOf(g).castle?.close || 1);
     if (step <= 0.05) return;
-    layToRest(g, seg);
     g.stats.repairs++;
     if (!closeGap(g, seg, step, np, cfg)) {
       emitBurst(g.fx, np.x, np.y, { count: 6, kind: 'dust', color: '#bae6fd', speed: 52, life: 0.5, size: 2.5, gravity: 55 });

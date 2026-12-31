@@ -16,7 +16,7 @@ import {
 import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
 import { styleOf } from './castleStyles.js';
-import { growsFor } from './sim/castleRules.js';
+import { fliesBanner, growsFor, underBanner } from './sim/castleRules.js';
 import { unitArtHalfWidth, canAim } from './woodcutArt.js';
 import { drawProjectile } from './siegeArt.js';
 import { UNIT_TYPES } from './unitArt.js';
@@ -88,9 +88,9 @@ function drawFootMarkers(ctx, g, list) {
     if (!u.type || u.state === 'death' || u.insideTower || u.climbing) continue;
     if (!all && !isHost(u.type)) continue;
     const defender = u.type.indexOf('defender_') === 0;
-    const r = bodyRadius(u);
-    ctx.fillStyle = defender ? 'rgba(70, 140, 230, 0.30)' : 'rgba(190, 50, 35, 0.26)';
-    ctx.strokeStyle = defender ? 'rgba(120, 190, 255, 0.85)' : 'rgba(225, 80, 55, 0.75)';
+    const r = bodyRadius(u), gold = defender && underBanner(g, u);
+    ctx.fillStyle = gold ? 'rgba(240, 190, 70, 0.38)' : defender ? 'rgba(70, 140, 230, 0.30)' : 'rgba(190, 50, 35, 0.26)';
+    ctx.strokeStyle = gold ? 'rgba(255, 220, 110, 0.95)' : defender ? 'rgba(120, 190, 255, 0.85)' : 'rgba(225, 80, 55, 0.75)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.ellipse(u.x, u.y + 1, r, r * 0.5, 0, 0, Math.PI * 2);
@@ -1366,6 +1366,7 @@ export function renderWorld(ctx, g, uiState = null) {
   const all = towers;
   for (const e of ground) all.push(e);
   for (const e of upper) all.push(e);
+  if (garrisonOf(g).castle?.banners) for (const tw of g.castle.towers) if (fliesBanner(tw)) all.push({ _ry: tw.y - tw.r * 0.6, paint: () => styleOf(g.castle).banner(ctx, tw.x, tw.y, tw.r, t) });
   wakeThings(g, all);
   tombThings(g, all);
   const smallBar = (c2, x, y, pct) => drawBar(c2, x, y, 26, 4, pct, hpColor(pct), 0.95);

@@ -11,7 +11,7 @@ import { newPostNear } from './defenders.js';
 import { toppleOnFoes } from './garrisonOrks.js';
 import { fallsToBones, burstOpen } from './garrisonHosts.js';
 import { wakeTheWall } from './wallDead.js';
-import { hasFallen } from './castleRules.js';
+import { hasFallen, underBanner } from './castleRules.js';
 import { raiseDefender } from './defenders.js';
 import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
@@ -459,6 +459,7 @@ export function damageDefender(g, d, amount, sourceType = null) {
   }
   // Morale rule: up to +MORALE.dmg as the castle is lost (the applied morale eases one step per MORALE.stepS)
   if (g.rules && g.rules.morale && g.moraleMax) dmg *= 1 + MORALE.dmg * (1 - g.moraleShown / g.moraleMax);
+  if (underBanner(g, d)) dmg *= 1 - garrisonOf(g).castle.banners.shield;
   if (d.ward > 0) { // a Maiden's blessing takes the blow first
     const took = Math.min(d.ward, dmg);
     d.ward -= took;

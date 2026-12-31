@@ -6,6 +6,7 @@
 // and the Commander if he is still there. Then they circle again. g.flight is the one flight they all make together.
 //
 // DRAKES (`scales`) run up a bare wall, no ladder needed.
+import { cutClimber } from './castleRules.js';
 import { WORLD_W, WORLD_H, besideDrop, isOnRampartSurface } from '../castles.js';
 import { WORLD_SPEED, bodyRadius } from '../config.js';
 import { clamp, dist, dirVec } from '../utils.js';
@@ -198,6 +199,7 @@ export function stepScale(g, u, dt) {
   u.scale = null; u.climbing = false; u.climbT = 0;
   if (fell) return;
   u.layer = 1; u.onRampart = true; u.rampartRaidUntil = g.time + 12;
+  cutClimber(g, u);
   throwAside(g, u, under(g, u));
   emitBurst(g.fx, u.x, u.y, { count: 8, kind: 'dust', color: '#d8cba6', speed: 80, life: 0.5, size: 3.5, gravity: 40 });
   sfxAt(g, u, 'landing', u.type);

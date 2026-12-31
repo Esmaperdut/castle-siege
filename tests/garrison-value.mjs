@@ -4,6 +4,7 @@
 //   --king 0x30,0.5x20: the Commander fights too; those the Late King kills get up with that part of a spearman's health
 //   (0: he raises nobody), and his own blow does so much
 //   --no-castle: without what is an army's own about its castle (js/sim/castleRules.js), to see what that is worth
+//   --set '{"wall":0.8}': other numbers for the castle rules of every army that has them
 // Prints how long each held, how much of the keep and walls was left, and what was killed per gold spent.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { cpus } from 'node:os';
@@ -13,6 +14,7 @@ if (!isMainThread) {
   const job = workerData;
   const race = (/^defender_(ork|undead|dwarf|lily|tomb|drowned|grove)_/.exec(job.plan[0]) || [0, 'human'])[1];
   for (const p of job.price.split(',').filter(Boolean)) { const [k, v] = p.split('='); CONFIG.DEFENDERS[`defender_${k}`].cost = +v; }
+  for (const [k, v] of Object.entries(job.set)) for (const r of Object.values(CONFIG.GARRISONS)) if (r.castle) (k in r.castle ? r.castle : r.castle.dead || {})[k] = v;
   if (job.bare) for (const r of Object.values(CONFIG.GARRISONS)) delete r.castle;
   const g = G.createGame({ castleId: job.castle, difficultyId: job.diff, directorId: job.dir, seed: job.seed, defenderRace: race });
   const fights = job.king !== null, raises = CONFIG.GARRISONS.undead.raises;
@@ -86,7 +88,7 @@ if (!isMainThread) {
   if (opt('--plan', '')) { for (const k in PLANS) delete PLANS[k]; for (const p of opt('--plan').split(' ')) { const [r, l] = p.split(':'); PLANS[p] = l.split(',').map(r === 'human' ? H : of(r)); } }
   const jobs = [];
   for (const [name, plan] of Object.entries(PLANS)) for (const castle of opt('--castles', 'stonekeep,frostmarch').split(',')) for (const dir of opt('--dirs', 'ironmaw,gorgrak,vaelith').split(','))
-    for (const king of opt('--king', '') ? opt('--king').split(',') : [null]) for (const seed of opt('--seeds', '1,2').split(',').map(Number)) jobs.push({ name: king === null ? name : `${name} king ${king}`, plan, castle, dir, seed, bare: a.includes('--no-castle'), diff: opt('--diff', 'siege'), price: opt('--price', ''), king });
+    for (const king of opt('--king', '') ? opt('--king').split(',') : [null]) for (const seed of opt('--seeds', '1,2').split(',').map(Number)) jobs.push({ name: king === null ? name : `${name} king ${king}`, plan, castle, dir, seed, bare: a.includes('--no-castle'), set: JSON.parse(opt('--set', '{}')), diff: opt('--diff', 'siege'), price: opt('--price', ''), king });
   const out = [];
   await Promise.all(Array.from({ length: Math.max(1, cpus().length - 2) }, async () => {
     while (jobs.length) { const j = jobs.shift(); await new Promise((r) => { const w = new Worker(new URL(import.meta.url), { workerData: j }); w.on('message', (m) => out.push(m)); w.on('error', (e) => console.error(j.name, j.castle, j.dir, e)); w.on('exit', r); }); }

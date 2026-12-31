@@ -13,6 +13,8 @@
 //   Grudge Hold       better, gold: they are never finished. Whatever a mason mends comes out stronger than it was, and with
 //                     nothing to mend he builds on (bronze bands show it: js/breachArt.js), until it falls; and such
 //                     masons cost them some of the gold they begin with.
+//   Lily Kingdom      tower, banners: a banner on every tower that stands shields the soldiers near it; the towers are weaker.
+//   Black Court       wall, blades: whoever climbs over the battlements is cut (js/sim/sieges.js, nightflight.js); weaker walls.
 // How the castle looks is no part of this: js/castleStyles.js.
 import { BREACH_SHUT, WORLD_SPEED, garrisonOf } from '../config.js';
 import { faceOf } from '../wholeCastle.js';
@@ -20,7 +22,7 @@ import { asItStands, joinGaps, touch } from './collapse.js';
 import { cornerSpace, pictureOf } from '../ruinArt.js';
 import { closeGap, madeWhole } from './defenders.js';
 import { inGap } from './holdGap.js';
-import { emitPopup } from '../particles.js';
+import { emitBurst, emitPopup } from '../particles.js';
 
 /** Before anything is worked out from it: the match's own copy of the castle, as strong as those who hold it build. */
 export function fitCastle(castle, rules) {
@@ -32,6 +34,7 @@ export function fitCastle(castle, rules) {
       Object.assign(north, { kind: 'wall', sealed: true, name: 'Sealed Door', maxHp: Math.max(north.maxHp, ...walls) });
     }
   }
+  if (rules.tower) for (const s of castle.segments) if (s.kind === 'tower' || s.takes?.tower) s.maxHp = Math.round(s.maxHp * rules.tower);
   if (rules.wall) for (const s of castle.segments) s.maxHp = Math.round(s.maxHp * rules.wall);
 }
 
@@ -108,4 +111,24 @@ export function buildOn(g, s, work) {
   s.maxHp = Math.min(top, s.maxHp + work * B.pace);
   g.bettered[s.id] = (s.maxHp - s.built) / (top - s.built);
   if (s.maxHp >= top) emitPopup(g.fx, s.x + s.w / 2, s.y + s.h / 2 - 20, 'BUILT STRONGER!', '#e6b364', 13, { priority: true });
+}
+
+/** Does a banner fly over this tower? Not while it is patched with planks (and one that lies in ruins is not among them). */
+export const fliesBanner = (t) => !t.timber;
+/** Is soldier d near a banner of the Lily's? */
+export function underBanner(g, d) {
+  const B = garrisonOf(g).castle?.banners;
+  return !!B && g.castle.towers.some((t) => fliesBanner(t) && (t.x - d.x) ** 2 + (t.y - d.y) ** 2 < B.reach ** 2);
+}
+
+/** An attacker has come over the battlements of the Black Court. */
+export function cutClimber(g, u) {
+  const K = garrisonOf(g).castle?.blades;
+  if (!K || u.state === 'death') return;
+  const cut = Math.min(u.maxHp * K.share, K.most, u.hp - 1);
+  if (!(cut > 0)) return;
+  u.hp -= cut; u.flash = 1;
+  g.stats.damageDealt += cut;
+  emitBurst(g.fx, u.x, u.y - 10, { count: 7, kind: 'blood', color: '#a9263f', speed: 80, life: 0.45, size: 2.2, gravity: 160 });
+  emitBurst(g.fx, u.x, u.y - 10, { count: 4, kind: 'spark', color: '#e2e6f0', speed: 90, life: 0.25, size: 1.8 });
 }
