@@ -602,9 +602,9 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
         inv.climbing = false;
         inv.ladderId = null;
         const slot = getSlot(g, s.slotId);
-        const rp = slot ? slot.rampartPt : { x: s.rampartX ?? inv.x, y: s.rampartY ?? inv.y };
+        const rp = s.top || (slot ? slot.rampartPt : { x: s.rampartX ?? inv.x, y: s.rampartY ?? inv.y });
         const gp = boardPt(g, s);
-        if ((inv.climbT || 0) >= 0.85 && isOnRampartSurface(g.castle, rp.x, rp.y, g.breached, 5)) {
+        if ((inv.climbT || 0) >= 0.85 && layer1Walkable(g, rp.x, rp.y)) {
           inv.x = rp.x;
           inv.y = rp.y;
           inv.layer = 1;

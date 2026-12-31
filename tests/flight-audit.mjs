@@ -202,8 +202,9 @@ for (const [castle, lord] of MATCHES.filter((m) => m === only).map((m) => m.spli
     for (const x of g.invaders) {
       if (!alive(x) || x.layer !== 1 || x.climbing || x.descending || x.towerId) { side.delete(x); continue; }
       const s = Math.min(CASTLES.besideDrop(g.castle, x.x, x.y), CONFIG.bodyRadius(x));
-      if (s < (side.get(x) ?? (x.cfg.fly ? CONFIG.bodyRadius(x) : 0)) - 0.5) over++;
-      side.set(x, s);
+      const was = side.get(x) || { s: x.cfg.fly ? CONFIG.bodyRadius(x) : 0 };
+      if (s < was.s - 0.5 && (x.x !== was.x || x.y !== was.y)) over++; // (not when the wall beside him came down)
+      side.set(x, { s, x: x.x, y: x.y });
     }
   });
   check('F7', inside === 0, `${castle} ${lord}: ${inside} ticks inside masonry`);
