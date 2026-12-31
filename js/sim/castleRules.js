@@ -13,6 +13,9 @@
 //   Grudge Hold       better, gold: they are never finished. Whatever a mason mends comes out stronger than it was, and with
 //                     nothing to mend he builds on (bronze bands show it: js/breachArt.js), until it falls; and such
 //                     masons cost them some of the gold they begin with.
+//   Lily Kingdom      banners: the Lady Marshal's circle stays with her banner on the last two towers she was at; all her
+//                     circles are smaller than the other Commanders' (js/sim/commander.js).
+//   Black Court       wall, blades: whoever comes over the battlements is cut (js/sim/sieges.js, ramp.js, nightflight.js); weaker walls.
 // How the castle looks is no part of this: js/castleStyles.js.
 import { BREACH_SHUT, WORLD_SPEED, garrisonOf } from '../config.js';
 import { faceOf } from '../wholeCastle.js';
@@ -20,7 +23,8 @@ import { asItStands, joinGaps, touch } from './collapse.js';
 import { cornerSpace, pictureOf } from '../ruinArt.js';
 import { closeGap, madeWhole } from './defenders.js';
 import { inGap } from './holdGap.js';
-import { emitPopup } from '../particles.js';
+import { emitBurst, emitPopup, emitRing } from '../particles.js';
+import { sfxAt } from './state.js';
 
 /** Before anything is worked out from it: the match's own copy of the castle, as strong as those who hold it build. */
 export function fitCastle(castle, rules) {
@@ -108,4 +112,38 @@ export function buildOn(g, s, work) {
   s.maxHp = Math.min(top, s.maxHp + work * B.pace);
   g.bettered[s.id] = (s.maxHp - s.built) / (top - s.built);
   if (s.maxHp >= top) emitPopup(g.fx, s.x + s.w / 2, s.y + s.h / 2 - 20, 'BUILT STRONGER!', '#e6b364', 13, { priority: true });
+}
+
+/** Lady Marshal's banner goes up on tower t; she has only so many, and the oldest comes down. */
+export function plantBanner(g, t) {
+  const at = g.banners.indexOf(t.id);
+  if (at >= 0) g.banners.splice(at, 1); // (hers already: it is the newest again)
+  g.banners.push(t.id);
+  if (g.banners.length > garrisonOf(g).castle.banners.n) g.banners.shift();
+  if (at >= 0) return;
+  emitRing(g.fx, t.x, t.y, { r0: 14, r1: g.auraRadius, life: 0.7, color: 'rgba(255, 226, 132, 0.8)', width: 2.6 });
+  sfxAt(g, t, 'marshalWard');
+}
+/** The towers her banner flies over, the oldest first. */
+export const bannerTowers = (g) => g.banners.map((id) => g.castle.towers.find((t) => t.id === id && !t.timber)).filter(Boolean);
+/** She plants one where she stands; and a tower that has fallen, or is only planks, flies none. */
+export function tickBanners(g) {
+  if (!garrisonOf(g).castle?.banners) return;
+  const c = g.commander;
+  g.banners = bannerTowers(g).map((t) => t.id);
+  if (c.dead || c.layer !== 1) return;
+  const t = g.castle.towers.find((q) => !q.timber && (q.x - c.x) ** 2 + (q.y - c.y) ** 2 < q.r ** 2);
+  if (t && g.banners.at(-1) !== t.id) plantBanner(g, t);
+}
+
+/** An attacker has come over the battlements of the Black Court. */
+export function cutClimber(g, u) {
+  const K = garrisonOf(g).castle?.blades;
+  if (!K || u.state === 'death') return;
+  const cut = Math.min(u.maxHp * K.share, K.most, u.hp - 1);
+  if (!(cut > 0)) return;
+  u.hp -= cut; u.flash = 1;
+  g.stats.damageDealt += cut;
+  emitBurst(g.fx, u.x, u.y - 10, { count: 7, kind: 'blood', color: '#a9263f', speed: 80, life: 0.45, size: 2.2, gravity: 160 });
+  emitBurst(g.fx, u.x, u.y - 10, { count: 4, kind: 'spark', color: '#e2e6f0', speed: 90, life: 0.25, size: 1.8 });
 }

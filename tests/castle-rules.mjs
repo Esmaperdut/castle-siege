@@ -1,6 +1,6 @@
-// What is an army's own about the castle it holds (js/sim/castleRules.js), headless:  node tests/castle-rules.mjs [only=rest|ork|tomb|grove|undead|dwarf|siege]
+// What is an army's own about the castle it holds (js/sim/castleRules.js), headless:  node tests/castle-rules.mjs [only=rest|ork|tomb|grove|undead|dwarf|lily|drowned|siege]
 import { G, STEP, DEF, CASTLES, CONFIG, DT } from './lab/headless.mjs';
-import { damageSegment } from '../js/sim/combat.js';
+import { damageDefender, damageSegment } from '../js/sim/combat.js';
 import { touch } from '../js/sim/collapse.js';
 import { inGap } from '../js/sim/holdGap.js';
 const IDS = CASTLES.CASTLE_LIST.map((c) => c.id), SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -13,7 +13,7 @@ const plain = Object.fromEntries(IDS.map((c) => [c, war('human', c)])), full = (
 const S = CONFIG.WORLD_SPEED;
 
 // ---- everybody else's castle is as it was
-if (want('rest')) { const off = []; for (const race of ['human', 'lily', 'drowned']) for (const c of IDS) { const g = war(race, c); if (g.breached.size || Object.keys(g.patched).length || g.gold !== CONFIG.START_GOLD || g.castle.segments.some((s) => s.maxHp !== CASTLES.getCastle(c).segments.find((q) => q.id === s.id).maxHp || g.segmentHp[s.id] !== s.maxHp)) off.push(`${race} ${c}`); } ok('the other armies hold a castle that is whole and as strong as ever', off); }
+if (want('rest')) { const off = []; for (const race of ['human']) for (const c of IDS) { const g = war(race, c); if (g.breached.size || Object.keys(g.patched).length || g.gold !== CONFIG.START_GOLD || g.castle.segments.some((s) => s.maxHp !== CASTLES.getCastle(c).segments.find((q) => q.id === s.id).maxHp || g.segmentHp[s.id] !== s.maxHp)) off.push(`${race} ${c}`); } ok('the Castle Garrison holds a castle that is whole and as strong as ever', off); }
 
 // ---- the Orks
 if (want('ork')) { const R = CONFIG.GARRISONS.ork.castle, off = [], seen = new Set();
@@ -70,8 +70,8 @@ if (want('undead')) { const R = CONFIG.GARRISONS.undead.castle, off = [], sizes 
   }
   ok('Undead walls are weaker, and in every stretch that falls the dead stand up, inside the gap and spread along it, and stay there', off, Object.entries(sizes).map(([k, v]) => `${k} ${[...v].sort().join('/')}`).join(', ') + ' ');
   const g = war('undead'), s = g.segmentById.get('S520'); g.gold = 9999; still(g); damageSegment(g, s.id, 1e6); run(g, 4); const n = dead(g, s).length;
-  DEF.tryStation(g, 'defender_undead_gravedigger'); let begun = 0, lay = 0, one = 0; run(g, 60, () => { const k = dead(g, s).length; if (!begun && g.rebuildProgress[s.id] > 0) { begun = g.time; lay = k; } if (k && k < n) one++; });
-  ok('... until a Gravedigger begins on it: at his first blow all of them are stones again', begun && lay === 0 && !one && !g.breached.has(s.id) && !dead(g, s).length, `${n} stood`);
+  DEF.tryStation(g, 'defender_undead_gravedigger'); let begun = 0, gone = 0, left = 0; run(g, 60, () => { const k = dead(g, s).length; if (!begun && g.rebuildProgress[s.id] > 0) begun = g.time; if (g.breached.has(s.id) ? k !== n : k) left++; if (!gone && !k) gone = g.time; });
+  ok('... while a Gravedigger works on it, and till it is shut: then all of them are stones again', begun && gone > begun && !left && !g.breached.has(s.id) && !dead(g, s).length, `${n} stood`);
   damageSegment(g, s.id, 1e6); let again = 0; run(g, 3, () => { again = Math.max(again, dead(g, s).length); }); ok('... and every time it falls they stand up again', again === n, again);
   const f = war('undead'), q = f.segmentById.get('S520'), foes = []; still(f); damageSegment(f, q.id, 1e6); run(f, 3); const men = dead(f, q); // six knights come through that gap
   for (let i = 0; i < 6; i++) { const u = f.spawnInvader('invader_knight', f.castle.approachRoads[0].id, 'assault'); Object.assign(u, { x: q.x + 10 + i * 12, y: q.y + q.h + 34, layer: 0, entered: true, inCourt: false }); foes.push(u); }
@@ -91,7 +91,28 @@ if (want('dwarf')) { const R = CONFIG.GARRISONS.dwarf.castle, off = [], order = 
   { const g = war('dwarf'), s = g.segmentById.get('S520'), was = s.maxHp; g.gold = 9999; Object.assign(g.commander, { x: 540, y: 440 }); DEF.tryStation(g, 'defender_dwarf_mason'); damageSegment(g, s.id, was * 0.6); let k = 0; run(g, 40, () => { if (k++ % 60 === 0) damageSegment(g, s.id, 8); }); ok('... while it is being struck, too', s.maxHp > was * 1.1, `${was} -> ${s.maxHp.toFixed(0)}`); }
   { const g = war('dwarf'); g.gold = 9999; DEF.tryStation(g, 'defender_dwarf_mason'); damageSegment(g, 'N520', 1e6); let early = false; run(g, 60, () => { if (g.breached.size && Object.keys(g.bettered).length) early = true; }); ok('... and a gap comes before any of that', !early && !g.breached.size); } }
 
+// ---- the Lily
+if (want('lily')) { const R = CONFIG.GARRISONS.lily.castle.banners, A = CONFIG.AURA_RADIUS * R.circle, off = [], up = [];
+  for (const c of IDS) { const g = war('lily', c), k = g.commander, go = (t) => { Object.assign(k, { x: t.x, y: t.y, layer: 1 }); run(g, 0.2); }; g.gold = 9999; if (g.castle.segments.some((s) => s.maxHp !== full(c, s.id))) off.push(`${c}: walls`); if (g.banners.length) off.push(`${c}: begins with one`);
+    for (const t of g.castle.towers) { go(t); if (g.banners.at(-1) !== t.id || g.banners.length > R.n) off.push(`${c} ${t.id}: ${g.banners}`); } up.push(g.castle.towers.length); go(g.castle.towers[0]); const n = g.banners.join(); go(g.castle.towers[0]); if (g.banners.join() !== n) off.push(`${c}: twice on one tower`); }
+  ok('Lady Marshal plants a banner on every tower she steps onto, the last two stay, on every castle', off, `${up.join()} towers `);
+  const g = war('lily'), k = g.commander, [t, t2] = g.castle.towers, tw = g.castle.segments.find((s) => s.takes?.tower === t.id), yard = () => { Object.assign(k, { x: 640, y: 440, layer: 0 }); };
+  g.gold = 9999; DEF.tryStation(g, 'defender_lily_knight'); const d = g.defenders.at(-1), helped = (x, y) => { Object.assign(d, { x, y, ward: 0 }); STEP.stepGameSeconds(g, DT); return d.buffed; };
+  yard(); run(g, 1); ok('... her own circle is a quarter smaller than the others\'', helped(k.x + A - 5, k.y) && !helped(k.x + A + 6, k.y) && Math.abs(g.auraRadius - A) < 1, g.auraRadius.toFixed(0));
+  const before = helped(t.x + 60, t.y); Object.assign(k, { x: t.x, y: t.y, layer: 1 }); run(g, 0.2); yard(); run(g, 0.5); const near = helped(t.x + A - 6, t.y), far = helped(t.x + A + 8, t.y); let ward = 0; run(g, 7, () => { Object.assign(d, { x: t.x + 50, y: t.y }); ward = Math.max(ward, d.ward || 0); });
+  ok('... a banner has a circle as large as her own, with all she does in it, and keeps it when she has gone', !before && near && !far && ward === CONFIG.GARRISONS.lily.auraWard.ward && d.speedMul > 1, `ward ${ward}`);
+  k.dead = true; k.respawnT = 99; run(g, 0.2); ok('... and when she is down', helped(t.x + 60, t.y)); k.dead = false; k.hp = k.maxHp;
+  damageSegment(g, tw.id, 1e6); run(g, 0.2); ok('... it falls with its tower', !g.banners.length && !helped(t.x + 60, t.y)); g.defenders = []; yard(); DEF.tryStation(g, 'defender_lily_mason'); let shut = 0, back = 0, early = false;
+  run(g, 400, () => { if (g.breached.has(tw.id) || back) return; shut ||= g.time; Object.assign(k, { x: t.x, y: t.y, layer: 1 }); if (g.banners.includes(t.id)) { back = g.time; early = !!g.patched[tw.id]; } }); ok('... and she can plant one there again when it is stone again, not before', shut > 0 && back > shut && !early, `shut ${shut.toFixed(0)} s, planted ${back.toFixed(0)} s`); }
+
+// ---- the Black Court
+if (want('drowned')) { const R = CONFIG.GARRISONS.drowned.castle, off = []; for (const c of IDS) for (const s of war('drowned', c).castle.segments) if (s.maxHp !== Math.round(full(c, s.id) * R.wall)) off.push(`${c} ${s.id}`); ok('Court walls, gates and towers are weaker', off);
+  const climb = (race, type, director = 'skabnatch') => { const g = G.createGame({ castleId: 'stonekeep', difficultyId: 'siege', directorId: director, seed: 4, defenderRace: race }), out = {}; const seen = new Map(); run(g, 150, () => { g.keepHp = g.keepMaxHp; for (const k of g.keeps) k.hp = k.maxHp; g.commander.hp = g.commander.maxHp; Object.assign(g.commander, { x: 640, y: 440, layer: 0 }); for (const u of g.invaders) { const w = seen.get(u.id); if (w && w.up && !u.climbing && u.layer === 1 && u.state !== 'death') { const k = w.tower ? 'tower' : 'ladder'; (out[k] ||= []).push((w.hp - u.hp) / u.maxHp); } const s = u.ladderId && g.siegeById.get(u.ladderId); seen.set(u.id, { up: !!u.climbing, hp: u.hp, tower: !!s && s.kind === 'tower' }); } }); return out; };
+  const mean = (a) => (a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : -1), a = climb('drowned'), b = climb('human');
+  ok('... who comes over them by ladder loses a quarter of his health', a.ladder?.length > 3 && Math.min(...a.ladder) >= 0.249 && mean(a.ladder) < 0.3 && mean(b.ladder) < 0.05, `${a.ladder?.length} men: ${mean(a.ladder).toFixed(3)}; from a castle without blades ${mean(b.ladder).toFixed(3)}`);
+  const T = ['gorgrak', 'ironmaw', 'vesper'].flatMap((d) => climb('drowned', 'x', d).tower || []); ok('... and so does who comes by siege tower', T.length > 3 && Math.min(...T) >= 0.249 && mean(T) < 0.35, `${T.length} men: ${mean(T).toFixed(3)}`); }
+
 // ---- a whole siege each
 if (want('siege')) { const off = [], play = (race, c) => { const g = G.createGame({ castleId: c, difficultyId: 'siege', directorId: 'gorgrak', seed: 9, defenderRace: race }), order = CONFIG.GARRISONS[race].order; let i = 0; run(g, 90, () => { if (g.tick % 240 === 0) { g.gold += 100; DEF.tryStation(g, order[i++ % order.length]); } }); return [g.gold, g.keepHp, g.stats.slain, g.breached.size, ...g.castle.segments.map((s) => g.segmentHp[s.id])].join(); };
-  for (const race of ['ork', 'tomb', 'grove', 'undead', 'dwarf']) for (const c of ['stonekeep', 'greyhorn']) if (play(race, c) !== play(race, c)) off.push(`${race} ${c}`); ok('the same siege plays out the same twice', off); }
+  for (const race of ['ork', 'tomb', 'grove', 'undead', 'dwarf', 'lily', 'drowned']) for (const c of ['stonekeep', 'greyhorn']) if (play(race, c) !== play(race, c)) off.push(`${race} ${c}`); ok('the same siege plays out the same twice', off); }
 console.log(bad ? `${bad} FAILED` : 'ALL CASTLE RULES HOLD'); process.exit(bad ? 1 : 0);

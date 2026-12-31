@@ -1,18 +1,20 @@
 // KEEP & RAMPART - the Black Court's animals.
 //
-// DRAGONS (`fly.pass` in js/drownedMeta.js) hunt the Commander, and the player leads them. They circle outside, out of
-// bowshot, until it is time; then a lane follows the Commander wherever he goes, along the wall he is on or nearest to.
-// It stops, and a moment later they fly down it, one behind the other, and everybody in it is poisoned: his men, theirs,
-// and the Commander if he is still there. Then they circle again. g.flight is the one flight they all make together.
+// PRINCE NERION on his DRAGON (`fly.pass` in js/drownedMeta.js) hunts the Commander, and the player leads him. He circles
+// outside; nothing can hurt him up there, and nobody aims at him. When it is time a lane follows the Commander wherever
+// he goes, along the wall he is on or nearest to. It stops, and a moment later the dragon flies down it, and whoever is
+// in it dies as it passes over him: men of either side, and the Commander if he is still there. The big ones (BIG) lose
+// half their health. Then it circles again. g.flight: how far it is with all that.
 //
 // DRAKES (`scales`) run up a bare wall, no ladder needed.
+import { cutClimber } from './castleRules.js';
 import { WORLD_W, WORLD_H, besideDrop, isOnRampartSurface } from '../castles.js';
 import { WORLD_SPEED, bodyRadius } from '../config.js';
 import { clamp, dist, dirVec } from '../utils.js';
-import { emitBurst, emitRing } from '../particles.js';
+import { emitBurst } from '../particles.js';
 import { sfxAt, setFacing, toast } from './state.js';
-import { invaderSolidAt, layer1Walkable, inCourtyard } from './movement.js';
-import { endAttack } from './combat.js';
+import { layer1Walkable } from './movement.js';
+import { damageCommander, damageDefender, damageInvader, endAttack } from './combat.js';
 import { throwAside, under } from './knock.js';
 import { worthClimbing } from './walkways.js';
 
@@ -21,21 +23,16 @@ export const FOLLOW = 6 * WORLD_SPEED;  // the lane follows him
 export const LOCKED = 3 * WORLD_SPEED;  // it has stopped: time to step out
 export const AGAIN = 26 * WORLD_SPEED;  // from one flight to the next
 export const LANE = 33;                 // px to each side of its middle line
-const LONGEST = 640, OUT = 60, FILE = 66; // px: of a lane; before and after it; from one dragon to the next
-const POISON = { dps: 7.5, dur: 8 };
+const LONGEST = 640, OUT = 60; // px: of a lane; before and after it
+export const BIG = 13; // px, half his width: from here on he is no man on foot, but a rider or a giant, and lives
 const AIR = 2;
 
 const alive = (u) => u && !u.remove && !u.dead && u.state !== 'death';
 const apart = (r, x, y) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
-export const dragonsOf = (g) => g.invaders.filter((u) => u.cfg.fly && u.cfg.fly.pass && alive(u) && !u.routing);
-const start = () => ({ state: 'wait', t: 0, nextAt: 0, lane: null, wall: null, told: false });
+export const dragonOf = (g) => g.invaders.find((u) => u.cfg.fly && u.cfg.fly.pass && alive(u) && !u.routing);
+const start = () => ({ state: 'wait', t: 0, nextAt: 0, lane: null, wall: null, told: false, hit: new Set() }); // (hit: whom it has passed over, this time)
 
-/** Prince Nerion's own dragon shot from under him: he goes on on foot. */
-export function initNightRules(g) {
-  g.flight = start();
-  g.unhorsed = [];
-  g.events.on('invaderDeath', ({ inv }) => { if (inv.cfg.rides) g.unhorsed.push({ x: inv.x, y: inv.y, type: inv.cfg.rides, roadId: inv.roadId, at: g.time + 0.7 }); });
-}
+export function initNightRules(g) { g.flight = start(); }
 
 /** The lane through (x, y): along the wall-walk he is on, or through him along the nearest one; from end `a` to end `b`. */
 function laneAt(g, x, y, was) {
@@ -47,7 +44,7 @@ function laneAt(g, x, y, was) {
   return { wall, flat, a: flat ? { x: from, y: c } : { x: c, y: from }, b: flat ? { x: from + len, y: c } : { x: c, y: from + len }, len };
 }
 
-/** Where they circle: well clear of the walls, and of the HUD in the corners of the screen. The nearest of those to (x, y). */
+/** Where it circles: well clear of the walls, and of the HUD in the corners of the screen. The nearest of those to (x, y). */
 function ringBy(g, x, y) {
   const all = [[104, 360], [1176, 360], [330, 38], [950, 38], [330, 684], [950, 684]].map(([px, py]) => ({ x: px, y: py, free: Math.min(...g.castle.ramparts.map((r) => apart(r, px, py))) }));
   const most = Math.max(...all.map((p) => p.free));
@@ -55,42 +52,39 @@ function ringBy(g, x, y) {
 }
 
 export function tickNight(g, dt) {
-  for (const f of g.unhorsed.splice(0)) if (g.time < f.at) g.unhorsed.push(f); else onFoot(g, f);
-  const F = g.flight, all = dragonsOf(g);
-  if (!all.length) { if (F.state !== 'wait') Object.assign(F, start(), { told: F.told }); return; }
+  const F = g.flight, u = dragonOf(g);
+  if (!u) { if (F.state !== 'wait') Object.assign(F, start(), { told: F.told }); return; }
   F.t += dt;
   if (F.state === 'wait') {
-    if (g.time < F.nextAt || !all.some((u) => u._ring && !u._run)) return;
+    if (g.time < F.nextAt || !u._ring) return;
     Object.assign(F, { state: 'follow', t: 0, wall: null });
     sfxAt(g, g.commander, 'takeWing', 'drowned_dragon');
-    if (!F.told) { F.told = true; toast(g, 'THE DRAGONS FOLLOW YOUR COMMANDER', 'Lead them to your bowmen, or to where nobody stands', '#e0b8ff'); }
+    if (!F.told) { F.told = true; toast(g, 'THE DRAGON FOLLOWS YOUR COMMANDER', 'It kills whoever is in its lane. Lead it to where nobody stands, then step out', '#e0b8ff'); }
   }
   if (F.state === 'follow') {
-    const c = g.commander, lane = laneAt(g, c.x, c.y, F.wall), lead = all.find((u) => u._ring) || all[0];
+    const c = g.commander, lane = laneAt(g, c.x, c.y, F.wall);
     F.wall = lane.wall;
-    // (down it from the end nearer to them)
-    if (dist(lead.x, lead.y, lane.b.x, lane.b.y) + (F.lane && F.lane.turned ? -30 : 30) < dist(lead.x, lead.y, lane.a.x, lane.a.y)) { [lane.a, lane.b] = [lane.b, lane.a]; lane.turned = true; }
+    // (down it from the end nearer to it)
+    if (dist(u.x, u.y, lane.b.x, lane.b.y) + (F.lane && F.lane.turned ? -30 : 30) < dist(u.x, u.y, lane.a.x, lane.a.y)) { [lane.a, lane.b] = [lane.b, lane.a]; lane.turned = true; }
     lane.ux = (lane.b.x - lane.a.x) / lane.len; lane.uy = (lane.b.y - lane.a.y) / lane.len;
     F.lane = lane;
     if (F.t < FOLLOW) return;
-    F.state = 'locked'; F.t = 0;
-    all.sort((p, q) => dist(p.x, p.y, lane.a.x, lane.a.y) - dist(q.x, q.y, lane.a.x, lane.a.y)).forEach((u, i) => {
-      const back = OUT + i * FILE, x = lane.a.x - lane.ux * back, y = lane.a.y - lane.uy * back;
-      u._run = { x, y, v: clamp(dist(u.x, u.y, x, y) / LOCKED, 60, 330), on: false };
-      u._ring = null;
-    });
+    F.state = 'locked'; F.t = 0; F.hit.clear();
+    const x = lane.a.x - lane.ux * OUT, y = lane.a.y - lane.uy * OUT;
+    u._run = { x, y, v: clamp(dist(u.x, u.y, x, y) / LOCKED, 60, 330), on: false };
+    u._ring = null;
     sfxAt(g, g.commander, 'takeWing', 'drowned_dragon');
     return;
   }
-  if (F.state === 'locked' && F.t >= LOCKED && all.every((u) => !u._run || dist(u.x, u.y, u._run.x, u._run.y) < 14)) {
+  if (F.state === 'locked' && F.t >= LOCKED && dist(u.x, u.y, u._run.x, u._run.y) < 14) {
     F.state = 'dive';
-    for (const u of all) if (u._run) Object.assign(u._run, { on: true, x: F.lane.b.x + F.lane.ux * OUT, y: F.lane.b.y + F.lane.uy * OUT });
+    Object.assign(u._run, { on: true, x: F.lane.b.x + F.lane.ux * OUT, y: F.lane.b.y + F.lane.uy * OUT });
   }
-  if (F.state !== 'dive' || all.some((u) => u._run)) return;
+  if (F.state !== 'dive' || u._run) return;
   Object.assign(F, { state: 'wait', lane: null, nextAt: g.time + AGAIN });
 }
 
-/** One tick of a dragon: round and round outside, or on its way down the lane. */
+/** One tick of the dragon: round and round outside, or on its way down the lane. */
 export function passFlight(g, u, dt) {
   const fly = u.cfg.fly, a = u.air || (u.air = { t: 1, h: fly.high, k: 1, breath: 0, to: { x: u.x, y: u.y } });
   a.t += dt;
@@ -127,39 +121,22 @@ export function passFlight(g, u, dt) {
   a.to.x = to.x; a.to.y = to.y;
 }
 
-/** Everybody in the lane below its mouth, friend or foe, on any floor. */
+/** It is over everybody in the lane below its mouth, friend or foe, on any floor. */
 function breathe(g, u, L, s) {
-  const at = s + 30, poison = (d) => {
-    if (!alive(d) || d.layer === AIR || d.insideTower) return;
+  const at = s + 30, { hit } = g.flight, over = (d) => {
+    if (!alive(d) || d.layer === AIR || d.insideTower || hit.has(d)) return false;
     const x = d.x - L.a.x, y = d.y - L.a.y;
-    if (Math.abs(x * L.ux + y * L.uy - at) > 30 || Math.abs(x * L.uy - y * L.ux) > LANE) return;
-    d.poisonT = POISON.dur;
-    d.poisonDps = POISON.dps * g.diff.dmgMul;
-  };
-  for (const d of g.defenders) poison(d);
-  for (const d of g.invaders) poison(d);
-  poison(g.commander);
+    if (Math.abs(x * L.ux + y * L.uy - at) > 30 || Math.abs(x * L.uy - y * L.ux) > LANE) return false;
+    hit.add(d);
+    emitBurst(g.fx, d.x, d.y - 12, { count: 7, kind: 'smoke', color: '#a45fd0', speed: 46, life: 0.9, size: 6, gravity: -20 });
+    return true;
+  }, harm = (d) => (bodyRadius(d) < BIG ? 1e5 : d.maxHp / 2);
+  for (const d of g.defenders.slice()) if (over(d)) damageDefender(g, d, harm(d), 'poison');
+  for (const d of g.invaders.slice()) if (over(d)) damageInvader(g, d, harm(d), 'poison');
+  if (over(g.commander)) damageCommander(g, 1e5);
   if (g.time < (u._puffAt || 0)) return;
   u._puffAt = g.time + 0.07;
   if (s > 0 && s < L.len) emitBurst(g.fx, L.a.x + L.ux * at, L.a.y + L.uy * at - 6, { count: 2, kind: 'smoke', color: '#a988c9', speed: 34, life: 1.5, size: 8, gravity: -6 });
-}
-
-/** On his feet where his dragon came down, or as near to it as there is floor. */
-function onFoot(g, f) {
-  const u = g.spawnInvader(f.type, f.roadId, 'assault');
-  if (!u) return;
-  const R = bodyRadius(u);
-  for (let r = 0; r < 200; r += 8) for (let k = 0; k < (r ? 12 : 1); k++) {
-    const x = clamp(f.x, 30, WORLD_W - 30) + Math.cos(k * 0.5236) * r, y = clamp(f.y, 30, WORLD_H - 30) + Math.sin(k * 0.5236) * r;
-    const up = layer1Walkable(g, x, y) && besideDrop(g.castle, x, y) >= R;
-    if (!up && (invaderSolidAt(g, x, y) || x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20)) continue;
-    Object.assign(u, { x, y, _x0: x, _y0: y, layer: up ? 1 : 0, onRampart: up, entered: true, inCourt: !up && inCourtyard(g, x, y) });
-    if (up) u.rampartRaidUntil = g.time + 12;
-    throwAside(g, u, under(g, u));
-    emitRing(g.fx, x, y, { r0: 8, r1: 46, life: 0.6, color: 'rgba(200, 140, 255, 0.95)', width: 3.5 });
-    g.events.emit('unhorsed', { u });
-    return;
-  }
 }
 
 // ------------------------------------------------------------------ the drakes
@@ -198,6 +175,7 @@ export function stepScale(g, u, dt) {
   u.scale = null; u.climbing = false; u.climbT = 0;
   if (fell) return;
   u.layer = 1; u.onRampart = true; u.rampartRaidUntil = g.time + 12;
+  cutClimber(g, u);
   throwAside(g, u, under(g, u));
   emitBurst(g.fx, u.x, u.y, { count: 8, kind: 'dust', color: '#d8cba6', speed: 80, life: 0.5, size: 3.5, gravity: 40 });
   sfxAt(g, u, 'landing', u.type);

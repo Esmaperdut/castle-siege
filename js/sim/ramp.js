@@ -6,6 +6,7 @@
 //   laid / need   blocks in it, and how many it takes;  state 'earth' until it is done, then 'docked'
 // A block whose carrier falls lies where it fell (g.blocks) till the next man with free hands takes it on. It is only mud
 // brick: one that nobody comes for crumbles.
+import { cutClimber } from './castleRules.js';
 import { WORLD_W, WORLD_H } from '../castles.js';
 import { bodyRadius } from '../config.js';
 import { clamp, dist, dirVec, lerp } from '../utils.js';
@@ -196,6 +197,7 @@ export function updateRamp(g, s, dt) {
     if (c.climbT < 1) continue;
     if (!layer1Walkable(g, c.x, c.y)) { c.x = s.rampartX; c.y = s.rampartY; }
     c.climbing = false; c.ladderId = null; c.layer = 1; c.onRampart = true; c.state = 'idle';
+    cutClimber(g, c);
     drop();
   }
   if (worth && !lineAt(g, s).length) g.invaderGrid.forEachInRadius(s.foot.x, s.foot.y, RAMP_W + 8, (u) => {

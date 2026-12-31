@@ -1,9 +1,10 @@
 // tests/black-court-audit.mjs
 // The Black Court's own rules, on every castle, in plain Node, seven processes each:
 //   N1  the lane follows the Commander for 6 seconds and then stays where it is; 3 seconds later they are at its start
-//   N2  one flight poisons whoever is in the lane, theirs and yours, and nobody else. A Longbowman lives, a Spite Blade does not
-//   N3  how near to a post they circle (told, not judged: Ironcrag leaves them little room)
-//   N4  Nerion's dragon shot down, he stands on real floor and fights on
+//   N2  one flight kills whoever is on foot in the lane, theirs and yours, and the Commander, as the dragon passes; riders and
+//       giants lose half; nobody beside it is hurt
+//   N3  how near to a post it circles (told, not judged: Ironcrag leaves them little room)
+//   N4  nobody aims at Nerion on his dragon, and nothing hurts him
 //   N5  a drake runs up every wall that is worth it, onto floor with room for it; not up a wall that fell
 //   N6  the Headsman finishes whoever is badly hurt, never the Commander
 //   N7  a whole match: nobody is left in the air, half way up a wall or in masonry; those who run get away
@@ -36,7 +37,7 @@ import { engineSolidAt } from '../js/sim/movement.js';
 import { isOnCourtyardFloor, isOnRampartSurface } from '../js/castles.js';
 import { spawnSiege } from '../js/sim/sieges.js';
 import { dist } from '../js/utils.js';
-import { FOLLOW, LOCKED, LANE, dragonsOf } from '../js/sim/nightflight.js';
+import { FOLLOW, LOCKED, LANE, dragonOf } from '../js/sim/nightflight.js';
 
 const DT = 1 / 60;
 const CASTLE_IDS = ['stonekeep', 'ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn'];
@@ -73,7 +74,7 @@ const close = [];
 if (does('flight')) for (const p of spots(field()).filter((_, i, a) => i % Math.ceil(a.length / 5) === 0)) {
   const g = field();
   put(g, p);
-  const d = come(g, 'drowned_dragon', { x: 640, y: 40 });
+  const d = come(g, 'drowned_nerion', { x: 640, y: 40 });
   check('N1', run(g, 20, () => g.flight.state === 'follow'), 'no flight starts');
   const t0 = g.time;
   check('N1', run(g, 8, () => g.flight.state === 'locked') && Math.abs(g.time - t0 - FOLLOW) < 0.1, `the lane stops after ${(g.time - t0).toFixed(2)}`);
@@ -86,26 +87,31 @@ if (does('flight')) for (const p of spots(field()).filter((_, i, a) => i % Math.
   put(g, spots(g).reduce((a, b) => (side(b) > side(a) ? b : a)));
   const at = men.map((m) => [m.x, m.y]);
   const foe = come(g, 'drowned_blade', { x: lane.a.x + lane.ux * lane.len / 2, y: lane.a.y + lane.uy * lane.len / 2 }, { layer: 1, onRampart: true, dmg: 0 });
-  const fx = foe.x, fy = foe.y, wet = new Set();
-  let early = false, moved = false;
+  const fx = foe.x, fy = foe.y, rider = come(g, 'drowned_drake', { x: fx + lane.ux * 40, y: fy + lane.uy * 40 }, { layer: 1, onRampart: true, dmg: 0 }), rx = rider.x, ry = rider.y;
+  let early = false, moved = false, late = 0, put1 = false, fell = false;
+  // (each at the moment it is over him, and not before)
+  const passed = (q) => (d.x - q.x) * lane.ux + (d.y - q.y) * lane.uy;
   const over = run(g, 25, () => {
     if (g.flight.state === 'locked' && JSON.stringify(g.flight.lane) !== L) moved = true;
     if (g.flight.state === 'dive' && g.time - t1 < LOCKED - 0.05) early = true;
-    men.forEach((m, i) => { if (alive(m)) { [m.x, m.y] = at[i]; m.fireCd = 9; m.reload = 9; } if (m.poisonT > 0) wet.add(m); });
+    men.forEach((m, i) => { if (alive(m)) { [m.x, m.y] = at[i]; m.fireCd = 9; m.reload = 9; } else if (!m._seen) { m._seen = 1; if (Math.abs(passed({ x: at[i][0], y: at[i][1] })) > 70) late++; } });
     if (alive(foe)) { foe.x = fx; foe.y = fy; }
-    d.hp = d.maxHp;
+    if (alive(rider)) { rider.x = rx; rider.y = ry; }
+    if (g.commander.dead) fell = true; // (he is back in five seconds)
+    if (g.flight.state === 'dive' && !put1) { put1 = true; Object.assign(g.commander, { x: fx - lane.ux * 40, y: fy - lane.uy * 40, layer: 1, hp: g.commander.maxHp }); }
     return g.flight.state === 'wait' && g.flight.nextAt > g.time;
   });
-  run(g, 9, () => { d.hp = d.maxHp; men.forEach((m, i) => { if (alive(m)) [m.x, m.y] = at[i]; }); if (alive(foe)) { foe.x = fx; foe.y = fy; } return false; });
   flights++;
   check('N1', over && !early && !moved, `over ${over}, early ${early}, moved ${moved}`);
   men.forEach((m, i) => {
     const q = { x: at[i][0], y: at[i][1] }, inside = side(q) < LANE - 3 && along(q) > 12 && along(q) < lane.len - 12, outside = side(q) > LANE + 3 || along(q) < -40 || along(q) > lane.len + 40;
-    if (inside) check('N2', wet.has(m), `a man in the lane at ${q.x | 0},${q.y | 0} is not poisoned`);
-    if (inside) check('N2', alive(m), 'one flight killed a Longbowman');
-    if (outside) check('N2', !wet.has(m), `a man beside the lane at ${q.x | 0},${q.y | 0} is poisoned`);
+    if (inside) check('N2', !alive(m), `a man in the lane at ${q.x | 0},${q.y | 0} lives`);
+    if (outside) check('N2', alive(m) && m.hp === m.maxHp, `a man beside the lane at ${q.x | 0},${q.y | 0} is hurt`);
   });
+  check('N2', !late, `${late} died before or after it was over them`);
   check('N2', !alive(foe), `the Spite Blade in the lane lives (${foe.hp | 0})`);
+  check('N2', alive(rider) && Math.abs(rider.hp - rider.maxHp / 2) < 1, `the Drake Rider has ${rider.hp | 0} of ${rider.maxHp}`);
+  check('N2', fell, `the Commander in the lane lives (${g.commander.hp | 0})`);
   // N3
   let near = Infinity;
   const all = spots(g);
@@ -114,19 +120,11 @@ if (does('flight')) for (const p of spots(field()).filter((_, i, a) => i % Math.
   if (near < reach) close.push(near | 0);
 }
 
-if (does('walls')) { // N4: over the yard, over a wall, over open ground
-  for (const p of [{ x: 640, y: 360 }, spots(field())[0], { x: 60, y: 60 }, { x: 1240, y: 300 }]) {
-    const g = field(), n = come(g, 'drowned_nerion', p);
-    run(g, 0.3);
-    Object.assign(n, p);
-    damageInvader(g, n, 1e6, 'defender_longbowman');
-    let him = null;
-    run(g, 2, () => (him = g.invaders.find((u) => u.type === 'drowned_prince')));
-    check('N4', him, 'no Prince after his dragon fell');
-    if (him) check('N4', him.layer === 1 ? layer1Walkable(g, him.x, him.y) : !invaderSolidAt(g, him.x, him.y), `the Prince stands in masonry at ${him.x | 0},${him.y | 0}`);
-    run(g, 6);
-    check('N4', him && (alive(him) && g.invaders.filter((u) => u.type === 'drowned_prince').length === 1), 'not one Prince');
-  }
+if (does('walls')) { // N4
+  const g = field(), n = come(g, 'drowned_nerion', { x: 640, y: 40 }), q = spots(g)[0];
+  g.gold = 999; put(g, q); tryStation(g, 'defender_longbowman'); const m = Object.assign(g.defenders.at(-1), { x: q.x, y: q.y, layer: 1 });
+  let aimed = false; run(g, 5, () => { Object.assign(n, { x: q.x + 60, y: q.y }); Object.assign(m, { x: q.x, y: q.y }); if (m.attacking || m.targetId || g.projectiles.length) aimed = true; });
+  damageInvader(g, n, 1e6, 'defender_longbowman'); check('N4', !aimed, 'a bowman aims at him'); check('N4', alive(n) && n.hp === n.maxHp, 'he was hurt');
 }
 
 if (does('walls')) { // N5
@@ -176,13 +174,13 @@ if (does('match')) for (const seed of [11]) { // N7
       if (alive(u) && g.time - born.get(u.id) > 26) damageInvader(g, u, 1e6, 'defender_longbowman');
       if (u.scale && u.scale.k > 1) bad++;
     }
-    if (dragonsOf(g).length > 4) bad++;
+    if (g.invaders.filter((u) => u.cfg.fly).length > 1 || (g.time > 60 && !dragonOf(g) && g.time < 200)) bad++;
     if (!Number.isFinite(g.gold)) bad++;
   }
   check('N7', !bad, `${bad} faults in the match`);
   check('N7', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}, ${g.invaders.filter(alive).map((u) => `${u.type}@${u.x | 0},${u.y | 0},${u.layer}`).slice(0, 5)}`);
 }
-if (does('match')) { const g = field(), d = come(g, 'drowned_dragon', { x: 640, y: 40 }); run(g, 1); d.routing = true; check('N7', run(g, 25, () => !g.invaders.includes(d)), 'a dragon that runs does not leave'); }
+if (does('match')) { const g = field(), d = come(g, 'drowned_nerion', { x: 640, y: 40 }); run(g, 1); d.routing = true; check('N7', run(g, 25, () => !g.invaders.includes(d)), 'a dragon that runs does not leave'); }
 
 if (does('anchor')) {
   const cast = (g, n = 1) => { const S = []; for (const r of g.castle.approachRoads) { if (S.length < n) { const s = spawnSiege(g, 'anchor', r.id, { side: r.side }); if (s) S.push(s); } } return S; };

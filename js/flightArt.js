@@ -70,10 +70,9 @@ export function drawFlight(ctx, u, now, time) {
     drawAnyUnit(ctx, ALOFT, u.x, u.y + (dead ? 0 : 44 * s - o.h), { state: dead ? 'death' : breath > 0.5 ? 'attack' : 'walk', phase: dead ? u.phase : breath > 0.5 ? 0.5 + 0.2 * Math.sin(time * 9) : (time * 1.1) % 1, facing: u.facing, time, seed: u.id, flash: u.flash, scale: 1 });
     return;
   }
-  if (fly.pass) { // (one of the Black Court's dragons; its neck goes down as it breathes)
-    if (u.state === 'death') return void drawAnyUnit(ctx, 'drowned_dragon', u.x, u.y, { state: 'death', phase: u.phase, facing: u.facing, time, seed: u.id, scale: 1 });
+  if (fly.pass) { // (Prince Nerion's dragon; its neck goes down as it breathes)
     const b = a ? a.breath || 0 : 0, along = u._run && Math.abs(u._run.y - u.y) > Math.abs(u._run.x - u.x) ? -22 * b * u.facing : 0; // (flying up or down the screen: its mouth over the lane)
-    drawDrownedDragon(ctx, u.x + along, u.y, { h: o.h + Math.sin(time * 2 + u.id) * 2, facing: u.facing, time: time + u.id, breath: b, aim: b, glide: b * 0.6, len: 34, pitch: (u.flash || 0) * -0.1, crew: fly && u.cfg.rides ? nerionUp : true });
+    drawDrownedDragon(ctx, u.x + along, u.y, { h: o.h + Math.sin(time * 2 + u.id) * 2, facing: u.facing, time: time + u.id, breath: b, aim: b, glide: b * 0.6, len: 34, pitch: (u.flash || 0) * -0.1, crew: nerionUp });
     return;
   }
   if (fly.sows) { // (an Owl Rider, with an acorn in its claws or without)

@@ -135,7 +135,7 @@ export const DEFENDERS = {
     hp: 145, dmg: 11, range: 168, atkDur: 1.75, ranged: true, proj: 'bolt',
     arrowArc: 0.16,
     rangeDecay: { fullFrac: 0.25, minMul: 0.70 },
-    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6, drowned_dragon: 2.4, drowned_nerion: 2.4, drowned_drake: 2.6, drowned_headsman: 1.7, drowned_prince: 2.4, drowned_corvane: 2.4, drowned_velka: 2.4, drowned_sisters: 2.6, anchor: 1.8, grove_fox: 2.6, grove_birch: 2.5, grove_lady: 2.4, grove_yew: 2.5, grove_hern: 2.4 },
+    pierce: { invader_knight: 3.6, tower: 3.0, ram: 3.0, ork_black: 3.0, ork_troll: 2.6, ork_giant: 2.5, ork_boyz: 2.1, undead_rider: 3.0, undead_hulk: 2.6, undead_lord: 2.5, lily_knight: 3.0, lily_tourney: 3.0, lily_pegasus: 2.4, lily_griffin: 2.6, dwarf_hammer: 3.0, dwarf_copter: 2.4, dwarf_ancestor: 2.6, dwarf_king: 2.4, tomb_lidbearer: 1.7, tomb_chariot: 2.6, tomb_colossus: 2.6, tomb_queen: 2.4, tomb_beetle: 1.6, drowned_drake: 2.6, drowned_headsman: 1.7, drowned_corvane: 2.4, drowned_velka: 2.4, drowned_sisters: 2.6, anchor: 1.8, grove_fox: 2.6, grove_birch: 2.5, grove_lady: 2.4, grove_yew: 2.5, grove_hern: 2.4 },
     blurb: 'Armor-piercing bolts (168px, 100%→70% dmg over live reach): 3.6x Knights, 3x Black Orks/Dread Riders/Towers/Rams, 2.6x Trolls/Hulks, 2.1x Boyz. Towers grant -25% ranged cover.',
   },
   defender_halberdier: {
@@ -167,8 +167,8 @@ export const GARRISONS = {
   undead: { id: 'undead', name: 'Undead Host', commander: 'defender_lateking', order: HOST_ORDER.undead,
     raises: { type: 'defender_undead_skeleton', health: 0.5 }, blade: 20, // (whoever the Late King himself kills serves him for good; he pays with a weaker blow than the others' 30)
     desc: 'Skeletons get up once, and whoever a zombie kills fights for you a while. Those the Late King himself kills serve him for good. The king strikes softer than other Commanders.',
-    castle: { wall: 0.85, dead: { type: 'defender_undead_skeleton', apart: 20, most: 7, after: 1.2 }, // (px between two of them; after: s till the stones lie still)
-      says: 'THE DEAD ARE IN THE WALLS: walls, gates and towers are 15% weaker, but whenever one falls the dead in it stand up in the gap, more of them the bigger it is. They never leave it, and hold it until they are cut down or a builder starts to close it.' } },
+    castle: { wall: 0.8, dead: { type: 'defender_undead_skeleton', apart: 20, most: 7, after: 1.2 }, // (px between two of them; after: s till the stones lie still)
+      says: 'THE DEAD ARE IN THE WALLS: walls, gates and towers are 20% weaker, but whenever one falls the dead in it stand up in the gap, more of them the bigger it is. They never leave it, and hold it until they are cut down or the gap is shut.' } },
   dwarf: { id: 'dwarf', name: 'Grudge Hold', commander: 'defender_keywarden', order: HOST_ORDER.dwarf,
     cmdHp: 720, cmdSpeed: 135, cmdRegen: 9, wallDmgMul: 0.80, repairMul: 1.35,
     aura: 'Soldiers inside your aura strike 20% faster and earn 20% more gold. Walls in it take 20% less damage, and masons mend 35% faster',
@@ -177,7 +177,9 @@ export const GARRISONS = {
       says: 'NEVER FINISHED: whatever your Hold Masons mend comes out stronger than it was, up to 30%, and with nothing to mend they build on. Bronze bands show it; a wall that falls loses it. In return you begin with 40 less gold.' } },
   lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily,
     cmdSpeed: 205, cmdRespawn: 3.5, auraSpeedMul: 1.20, auraWard: { every: 6, ward: 12 },
-    desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 12-HP ward.' },
+    desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 12-HP ward.',
+    castle: { banners: { n: 2, circle: 0.75 }, // (circle: her own and theirs, of the size other Commanders have)
+      says: 'TWO BANNERS: when Lady Marshal steps onto a tower her banner goes up there, and her circle stays with it when she leaves. She has two: a third takes down the oldest. A tower that falls loses its banner, and gets none until it is stone again. In return every circle of hers is a quarter smaller than another Commander has.' } },
   tomb: { id: 'tomb', name: 'Patient Dynasty', commander: 'defender_unsealed', order: HOST_ORDER.tomb,
     castle: { wall: 1.25, close: 0.625, seal: true, // (close: 1.25 times the wall at 0.625 of the pace is twice the time)
       says: 'BUILT ONCE: walls, gates and towers are 25% stronger, but a fallen stretch takes twice as long to close. A north gate, where the castle has another one, is walled up: as strong as a wall.' },
@@ -186,7 +188,9 @@ export const GARRISONS = {
   drowned: { id: 'drowned', name: 'Black Court', commander: 'defender_queen', order: HOST_ORDER.drowned,
     mercy: 1 / 3, auraRate: 1, // (whoever near her has less than this left of his health dies: js/sim/courtGuard.js; and nobody strikes faster for her)
     aura: 'MERCY: an enemy inside your circle with less than a third of his health left dies at once (not the great ones). Your soldiers do not strike faster in it, but earn 20% more gold',
-    desc: 'Quick, deadly, and easily killed. They wound a crowd, and the Merciful Queen finishes it: near her, whoever is under a third of his health dies. Walk her to where the wounded are.' },
+    desc: 'Quick, deadly, and easily killed. They wound a crowd, and the Merciful Queen finishes it: near her, whoever is under a third of his health dies. Walk her to where the wounded are.',
+    castle: { wall: 0.8, blades: { share: 0.25, most: 70 }, // (of his full health; and no more than that many)
+      says: 'THE WALL CUTS: its battlements are blades. Whoever comes over them, by ladder, siege tower, ramp or by hand, loses a quarter of his health (the great ones 70 at most; it never kills). In return walls, gates and towers are 20% weaker.' } },
   grove: { id: 'grove', name: 'Walking Wood', commander: 'defender_keeper', order: HOST_ORDER.grove,
     castle: { wall: 0.8, grows: 0.01, // (of its full strength, each s of the player's)
       says: 'THE WALL IS ALIVE: walls, gates and towers are 20% weaker, but never stop growing back, even while they are struck. A few enemies get nowhere; a crowd is soon through. Where no enemy stands in it, a gap grows shut with a hedge in 30 seconds.' },
@@ -389,7 +393,7 @@ export const INVADERS = {
 };
 
 /** Types whose kills count toward "heavy" heuristics (defender priorities, crowding). */
-export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen', 'drowned_headsman', 'drowned_drake', 'drowned_dragon', 'drowned_nerion', 'drowned_prince', 'drowned_corvane', 'drowned_velka', 'drowned_sisters', 'grove_fox', 'grove_birch', 'grove_lady', 'grove_yew', 'grove_hern']);
+export const HEAVY_INVADERS = new Set(['invader_knight', 'ork_black', 'ork_troll', 'ork_giant', 'undead_rider', 'undead_hulk', 'undead_lord', 'lily_knight', 'lily_tourney', 'lily_pegasus', 'lily_griffin', 'dwarf_hammer', 'dwarf_copter', 'dwarf_ancestor', 'dwarf_king', 'tomb_chariot', 'tomb_colossus', 'tomb_queen', 'drowned_headsman', 'drowned_drake', 'drowned_corvane', 'drowned_velka', 'drowned_sisters', 'grove_fox', 'grove_birch', 'grove_lady', 'grove_yew', 'grove_hern']);
 
 export const ORK_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'ork');
 export const UNDEAD_TYPES = Object.keys(INVADERS).filter((k) => INVADERS[k].faction === 'undead');
@@ -500,6 +504,7 @@ export const SIEGE = {
     id: 'ladder', hp: 230, bounty: 8, carrySpeed: 62, climbDur: 5.0, radius: 18,
     // a ladder hooked on the wall keeps a fifth of its life: easy to push off once up
     dockedHpMul: 1 / 5,
+    holdsOut: 1.5, // ... for the Commander; his men need this many times as long
     // every ladder a warlord sends comes with a second one (a slot's other ladder spot),
     // 1.8 s behind: ~105-125 px at carrying pace, so the two read as two ladders (a carried
     // ladder is ~52 px long with its carriers beside and behind it)
@@ -751,14 +756,13 @@ export const DIRECTORS = [
   },
   {
     id: 'nerion', name: 'Prince Nerion', short: 'NERION', tag: 'Black Court · The Night Flight', faction: 'drowned',
-    desc: 'Thrown out of his own kingdom for cruelty, and he took it as a compliment. He has come for one crown, and his dragons go wherever it goes. So lead them.',
+    desc: 'Thrown out of his own kingdom for cruelty, and he took it as a compliment. He has come for one crown, and his dragon goes wherever it goes. So lead it.',
     lore: [
-      'THE DRAGONS circle outside. Then a violet lane FOLLOWS YOUR COMMANDER for 6 seconds, along the wall he is on. It stops, and 3 seconds later they fly down it and poison everybody in it.',
-      'Lead them to your bowmen: about six on that wall, with the Commander among them, bring a dragon down in one flight. Then step out.',
-      'Or to where nobody stands. Nobody is hurt, but the dragons live, and they are back in half a minute.',
-      'Or over HIS OWN MEN. The poison does not choose.',
+      'HE CIRCLES outside on his dragon, and no arrow reaches him. Then a violet lane FOLLOWS YOUR COMMANDER for 6 seconds, along the wall he is on. It stops, and 3 seconds later the dragon flies down it.',
+      'WHOEVER IS ON FOOT in the lane dies at once, your Commander too, however much health he has. Riders and giants lose half of theirs.',
+      'So lead it to where nobody stands, and step out when it stops. It is back in half a minute.',
+      'Or over HIS OWN MEN. The dragon does not choose.',
       'DRAKES run up the bare wall FARTHEST from your Commander, without a ladder. Keep a few swords on every wall.',
-      'In the last assault he flies with them himself. Shoot his dragon down, and he comes for your Commander on foot.',
     ],
   },
   {
@@ -1081,7 +1085,7 @@ export const BODY_RADIUS = {
   tomb_lidbearer: 9.5, tomb_mummy: 7.5, tomb_bowman: 7.5, tomb_beetle: 13, tomb_embalmer: 8, tomb_chariot: 16.5,
   tomb_soulbird: 11, tomb_colossus: 21, tomb_queen: 10, tomb_mason: 8,
   drowned_wright: 8, drowned_wyrm: 19,
-  drowned_velka: 10, drowned_corvane: 10, drowned_blade: 9, drowned_spiner: 7.5, drowned_dancer: 8, drowned_headsman: 9.5, drowned_drake: 15, drowned_dragon: 16, drowned_nerion: 16, drowned_prince: 10, drowned_sisters: 21,
+  drowned_velka: 10, drowned_corvane: 10, drowned_blade: 9, drowned_spiner: 7.5, drowned_dancer: 8, drowned_headsman: 9.5, drowned_drake: 15, drowned_nerion: 16, drowned_sisters: 21,
   grove_guard: 9, grove_archer: 7.5, grove_twigling: 7, grove_gardener: 8, grove_fox: 15, grove_owl: 13, grove_sapling: 11, grove_birch: 20, grove_lady: 10, grove_yew: 22, grove_stag: 15, grove_hern: 10, grove_hern_up: 15,
   invader_raider: 9.5, invader_archer: 8.5, invader_knight: 11,
   defender_shieldbearer: 9, defender_halberdier: 8.5, defender_longbowman: 7.5,
@@ -1095,7 +1099,7 @@ const WINGS = 1.8; // in the air (layer 2) its wings are out: it takes this much
 export const MAN_HEIGHT = 36;
 const BODY_HEIGHT = {
   undead_rider: 60, lily_knight: 48, lily_tourney: 67, dwarf_ancestor: 67, dwarf_king: 67, tomb_chariot: 52, tomb_queen: 56,
-  drowned_headsman: 56, drowned_drake: 55, drowned_prince: 57, drowned_corvane: 56, drowned_velka: 61,
+  drowned_headsman: 56, drowned_drake: 55, drowned_corvane: 56, drowned_velka: 61,
   grove_fox: 55, grove_hern: 73, grove_lady: 47,
 };
 export const bodyHeight = (u) => BODY_HEIGHT[u.type] || MAN_HEIGHT;
@@ -1115,7 +1119,7 @@ export const UNIT_MASS = {
   dwarf_ancestor: 7, dwarf_king: 5,
   tomb_lidbearer: 1.8, tomb_mummy: 1.1, tomb_bowman: 1.2, tomb_beetle: 2.5, tomb_embalmer: 1.3, tomb_chariot: 4,
   tomb_soulbird: 2, tomb_colossus: 8, tomb_queen: 4, drowned_wyrm: 6,
-  drowned_velka: 4, drowned_corvane: 4, drowned_blade: 1.4, drowned_spiner: 1.2, drowned_dancer: 1.3, drowned_headsman: 2.3, drowned_drake: 3, drowned_dragon: 4, drowned_nerion: 4, drowned_prince: 4, drowned_sisters: 8,
+  drowned_velka: 4, drowned_corvane: 4, drowned_blade: 1.4, drowned_spiner: 1.2, drowned_dancer: 1.3, drowned_headsman: 2.3, drowned_drake: 3, drowned_nerion: 4, drowned_sisters: 8,
   grove_guard: 1.6, grove_archer: 1.2, grove_twigling: 1, grove_gardener: 1.2, grove_fox: 3, grove_owl: 2, grove_sapling: 20, grove_birch: 8, grove_lady: 4, grove_yew: 9, grove_stag: 7, grove_hern: 4, grove_hern_up: 7,
   invader_raider: 1.5, invader_archer: 1.2, invader_knight: 2.5,
   defender_shieldbearer: 3, defender_halberdier: 2.5, defender_longbowman: 1.5,

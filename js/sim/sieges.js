@@ -1,6 +1,7 @@
 // js/sim/sieges.js
 // Siege engine spawning and state machines (assault ladders, siege towers, battering rams).
 
+import { cutClimber } from './castleRules.js';
 import { SIEGE_TYPES } from '../siegeArt.js';
 import { HUNT, SIEGE, ORK_SIEGE, UNDEAD_SIEGE, LILY_SIEGE, DWARF_SIEGE, TOMB_SIEGE, DROWNED_SIEGE, GROVE_SIEGE, TOWER_CREW, TOWER_OPENS, INVADER_SPEED_MUL, bodyRadius } from '../config.js';
 
@@ -92,6 +93,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       c.onRampart = true;
       c.state = 'idle';
       s.climberIds.splice(s.climberIds.indexOf(id), 1);
+      cutClimber(g, c);
       continue;
     }
     const gap = Math.max(1 / capacity, ahead ? (bodyRadius(ahead) + bodyRadius(c)) / long : 0);
@@ -135,6 +137,7 @@ function stepBridgeClimbers(g, s, gp, rp, dur, dt, boardRadius = 26, opts = {}) 
       c.onRampart = true;
       c.state = 'idle';
       s.climberIds.splice(s.climberIds.indexOf(id), 1);
+      cutClimber(g, c);
     }
   }
   if (worth && !lineAt(g, s).length) g.invaderGrid.forEachInRadius(gp.x, gp.y, boardRadius, (inv) => {

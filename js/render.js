@@ -16,7 +16,7 @@ import {
 import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
 import { styleOf } from './castleStyles.js';
-import { growsFor } from './sim/castleRules.js';
+import { bannerTowers, growsFor } from './sim/castleRules.js';
 import { unitArtHalfWidth, canAim } from './woodcutArt.js';
 import { drawProjectile } from './siegeArt.js';
 import { UNIT_TYPES } from './unitArt.js';
@@ -1270,6 +1270,7 @@ export function renderWorld(ctx, g, uiState = null) {
     drawStationBeacon(ctx, p.x, p.y, t);
     ctx.restore();
   }
+  for (const tw of bannerTowers(g)) drawCommanderAura(ctx, tw.x, tw.y, g.auraRadius, t, false);
   const c = g.commander;
   if (!c.dead) {
     drawCommanderAura(ctx, c.x, c.y, g.auraRadius, t, false);
@@ -1366,6 +1367,7 @@ export function renderWorld(ctx, g, uiState = null) {
   const all = towers;
   for (const e of ground) all.push(e);
   for (const e of upper) all.push(e);
+  for (const tw of bannerTowers(g)) all.push({ _ry: tw.y - tw.r * 0.6, paint: () => styleOf(g.castle).banner(ctx, tw.x, tw.y, tw.r, t) });
   wakeThings(g, all);
   tombThings(g, all);
   const smallBar = (c2, x, y, pct) => drawBar(c2, x, y, 26, 4, pct, hpColor(pct), 0.95);

@@ -27,6 +27,8 @@ const LOOK_PAL = {
   tomb: { stone: '#ecdcb0', stoneL: '#faf0d2', stoneD: '#d2ba86', face: '#c5a96e', dust: '#dcc28a', wood: '#7a5a3a', woodL: '#a88250' },
   undead: { stone: '#8388a0', stoneL: '#999eb5', stoneD: '#676b84', face: '#454960', dust: '#7c7b62', wood: '#4f4a52', woodL: '#736c74' },
   dwarf: { stone: '#99948b', stoneL: '#b8b2a7', stoneD: '#79746b', face: '#5f5a51', dust: '#8f8877', wood: '#6f4b2a', woodL: '#9c7040' },
+  lily: { stone: '#e2dccd', stoneL: '#f7f3e8', stoneD: '#c9c0ae', face: '#b5ab98', dust: '#a9a678', wood: '#8a5b33', woodL: '#a97745' },
+  drowned: { stone: '#6d677e', stoneL: '#8f89a0', stoneD: '#4b465a', face: '#282431', dust: '#938d9f', wood: '#46384a', woodL: '#66526c' },
   grove: { stone: '#987a60', stoneL: '#b39475', stoneD: '#7a5f4b', face: '#4b382d', dust: '#8a7b4e', wood: '#7a5f4b', woodL: '#dcb77e' },
 };
 /** What the dwarfs do to a stretch they make stronger: bronze bands across it, two when half is done and four when all is (`times` 1, 2; js/sim/castleRules.js). */
@@ -50,6 +52,7 @@ export function drawWallDead(ctx, castle, u, since, gone, body) {
   const out = Math.max(0, Math.min(1, since / 0.7)), deep = 11 + (1 - out * out * (3 - 2 * out)) * 34 + Math.min(1, gone / 0.45) * 34, pal = breachPalette(castle);
   ctx.save(); ctx.globalAlpha = 0.34 * out * (1 - Math.min(1, gone / 0.45)); ctx.fillStyle = '#86efd0'; ctx.beginPath(); ctx.ellipse(u.x, u.y - 1, 17, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   if (since > 0 && deep < 44) { ctx.save(); ctx.beginPath(); ctx.rect(u.x - 70, u.y - 90, 140, 91); ctx.clip(); ctx.translate(0, deep); try { body(); } finally { ctx.restore(); } }
+  if (gone > 0.45) return;
   const rng = mulberry32((u.id * 7919) >>> 0); // the stones he stands in
   for (const [a, b, r] of [[-10, 0, 5.4], [9.5, 0.6, 5.8], [-4.4, 3, 5.2], [3.6, 3.6, 5.6], [-0.6, 0.4, 3.6]]) { const p = []; for (let i = 0; i < 6; i++) { const q = (i + rng() * 0.5) / 6 * Math.PI * 2, s = r * (0.85 + rng() * 0.3); p.push(u.x + a + Math.cos(q) * s, u.y + b + Math.sin(q) * s * 0.76); } trace(ctx, p); ctx.fillStyle = [pal.stone, pal.stoneL, pal.stoneD][Math.floor(rng() * 3)]; ctx.fill(); ctx.strokeStyle = '#17110a'; ctx.lineWidth = 1.3; ctx.stroke(); }
 }

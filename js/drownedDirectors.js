@@ -2,9 +2,8 @@
 // The Black Court's warlords, plugged into the shared Siege Director like all the others.
 //
 //   PRINCE NERION - "The Night Flight"
-//     Everything he does turns on where your Commander stands. His dragons fly at him, so the player leads them
-//     (js/sim/nightflight.js); his drakes run up the wall farthest from him. In the last assault he flies too, and
-//     once his dragon is shot down he comes for the crown on foot.
+//     Everything he does turns on where your Commander stands. Nerion's dragon flies at him, so the player leads it
+//     (js/sim/nightflight.js); his drakes run up the wall farthest from him.
 //
 //   ADMIRAL CORVANE - "Anchors Away"
 //     Great Anchors (js/sim/anchor.js) wind walls down on several sides at once: the Commander and the swordsmen cut
@@ -14,13 +13,11 @@
 //     Before each assault but the first her cage tower comes to the wall where your men stand closest together, and its chains
 //     take 12 of them at most (js/sim/captives.js). Then it docks there, with them in it: no bow aims at it, the Commander and the swordsmen break
 //     it, and they come home. Space them out and she takes few.
-import { WORLD_W, WORLD_H } from './castles.js';
-import { bark, toast, sfx } from './sim/state.js';
-import { emitPopup } from './particles.js';
-import { clamp, dist } from './utils.js';
+import { bark, toast } from './sim/state.js';
+import { dist } from './utils.js';
 import { realSeconds } from './config.js';
 import { court as sharedCourt, SIDE, alive } from './court.js';
-import { AGAIN, dragonsOf } from './sim/nightflight.js';
+import { AGAIN, dragonOf } from './sim/nightflight.js';
 import { startCaptives, sendCage, letRoll, towerIsOut, fullest, inCircle, SLAY, MARK, TAKES } from './sim/captives.js';
 import { worthClimbing } from './sim/walkways.js';
 import { engineEntry } from './sim/freeRoads.js';
@@ -28,7 +25,6 @@ import { engineEntry } from './sim/freeRoads.js';
 const court = (director, g, rand, host, lines) => sharedCourt(director, g, rand, host, lines, ['drowned_spiner']);
 const weak = (director, intel) => director.rankedSides('weakest', intel || director.analyzeSides()).map((r) => r.side);
 const VIOLET = '#d9b0ff';
-const MOST = 3; // dragons at a time, Nerion's own apart
 
 function nerionPersona(director, g, rand) {
   const c = court(director, g, rand, 1.6, {
@@ -36,9 +32,8 @@ function nerionPersona(director, g, rand) {
       'What a sweet little castle. And somebody in it has a CROWN.',
       'They threw me out for cruelty. I should like to show you what they meant.',
     ],
-    flight: ['There. The one with the crown. Follow him.', 'Up, my darlings. He runs so prettily.', 'Look up, little king.'],
+    flight: ['There. The one with the crown. Follow him.', 'Up, my darling. He runs so prettily.', 'Look up, little king.'],
     drakes: ['He is over there. So go up over HERE.', 'That wall is empty. How careless of him.'],
-    shot: ['You SHOT her? She was four hundred years old!', 'I had that one from an egg.'],
     engine: ['It was only wood. The next one is only wood too.'],
     breach: ['A door. How thoughtful.', 'In, all of you. Alive, if it is no trouble.'],
     cmd: ['Down already? Get him up. I was not finished.', 'Do not touch the crown. It is mine.'],
@@ -50,14 +45,6 @@ function nerionPersona(director, g, rand) {
       'Stay on the wall a moment longer. It is such a nice straight wall.',
     ],
     late: ['It will be light soon. I detest that.'],
-    himself: ['Enough. I shall fetch it myself.'],
-    fallen: ['You have made me WALK.', 'My boots. In THIS.'],
-  });
-  g.events.on('invaderDeath', ({ inv }) => { if (inv.type === 'drowned_dragon') c.say('shot', { force: true, mood: 'grumble' }); });
-  g.events.on('unhorsed', ({ u }) => {
-    c.say('fallen', { force: true, mood: 'rage', dur: 5 });
-    emitPopup(g.fx, clamp(u.x, 60, WORLD_W - 60), clamp(u.y - 50, 40, WORLD_H - 40), 'PRINCE NERION', '#ecd6ff', 14, { priority: true });
-    toast(g, 'THE PRINCE IS ON FOOT', 'He is coming for your Commander', VIOLET);
   });
   let flew = null;
 
@@ -92,15 +79,14 @@ function nerionPersona(director, g, rand) {
       { id: 'nerion_3', name: 'The Hunt', at: 140, tier: 3 },
       { id: 'nerion_4', name: 'For the Crown', at: 190, tier: 4 },
     ],
-    /** How long till they fly again, and how many. */
+    /** How long till it flies again. */
     meter() {
-      const F = g.flight, n = dragonsOf(g).length;
-      if (!n) return { label: 'NO DRAGONS', pct: 0, hot: false };
-      const many = n > 1 ? `${n} DRAGONS` : 'DRAGON';
-      if (F.state === 'follow') return { label: `${many} · THEY FOLLOW HIM`, pct: 1, hot: true };
-      if (F.state !== 'wait') return { label: `${many} · THEY DIVE`, pct: 1, hot: true };
+      const F = g.flight;
+      if (!dragonOf(g)) return { label: 'THE DRAGON IS COMING', pct: 0, hot: false };
+      if (F.state === 'follow') return { label: 'DRAGON · IT FOLLOWS HIM', pct: 1, hot: true };
+      if (F.state !== 'wait') return { label: 'DRAGON · IT DIVES', pct: 1, hot: true };
       const left = Math.max(0, F.nextAt - g.time);
-      return { label: `${many} · ${Math.ceil(realSeconds(left))}s`, pct: 1 - left / AGAIN, hot: false };
+      return { label: `DRAGON · ${Math.ceil(realSeconds(left))}s`, pct: 1 - left / AGAIN, hot: false };
     },
     open() { c.say('open', { force: true, dur: 5 }); },
     update(dt) {
@@ -118,19 +104,15 @@ function nerionPersona(director, g, rand) {
     },
     resolveSurge(surge, intel) {
       const [s0, s1 = s0, s2 = s1] = weak(director, intel);
-      const waves = c.waves({
-        1: [[s0, 'drowned_dragon', 1], [s0, 'drowned_blade', 5, 0.45], [s0, 'ladder', 1], [s0, 'drowned_spiner', 2, 0.8], [s1, 'drowned_blade', 3, 0.5], [s1, 'ladder', 1]],
-        2: [[s1, 'drowned_dragon', 1], [s0, 'ram', 1], [s0, 'drowned_blade', 8, 0.35], [s0, 'drowned_dancer', 3, 0.6], [s0, 'drowned_spiner', 4, 0.6], [s1, 'ladder', 1], [s1, 'drowned_blade', 6, 0.35]],
-        3: [[s0, 'drowned_dragon', 2, 1.2], [s0, 'tower', 1], [s0, 'ram', 1], [s0, 'drowned_blade', 13, 0.28], [s0, 'drowned_headsman', 5, 0.7], [s0, 'drowned_spiner', 5, 0.6], [s1, 'ladder', 1], [s1, 'drowned_blade', 10, 0.3], [s1, 'drowned_dancer', 5, 0.5], [s2, 'ladder', 1], [s2, 'drowned_blade', 6, 0.4]],
-        4: [[s0, 'drowned_nerion', 1], [s0, 'drowned_dragon', 2, 1.2], [s0, 'tower', 1], [s0, 'ram', 1], [s0, 'drowned_blade', 16, 0.24], [s0, 'drowned_headsman', 7, 0.6], [s0, 'drowned_spiner', 6, 0.5], [s1, 'ladder', 1], [s1, 'ram', 1], [s1, 'drowned_blade', 13, 0.26], [s1, 'drowned_dancer', 7, 0.4], [s2, 'ladder', 1], [s2, 'drowned_blade', 8, 0.35], [s2, 'drowned_headsman', 3, 0.7]],
-      }[surge.tier]);
-      const more = waves.find((w) => w.type === 'drowned_dragon');
-      if (more) more.count = Math.max(0, Math.min(more.count, MOST - dragonsOf(g).length));
-      c.set(surge, waves);
+      c.set(surge, c.waves({
+        1: [[s0, 'drowned_nerion', 1], [s0, 'drowned_blade', 5, 0.45], [s0, 'ladder', 1], [s0, 'drowned_spiner', 2, 0.8], [s1, 'drowned_blade', 3, 0.5], [s1, 'ladder', 1]],
+        2: [[s0, 'ram', 1], [s0, 'drowned_blade', 8, 0.35], [s0, 'drowned_dancer', 3, 0.6], [s0, 'drowned_spiner', 4, 0.6], [s1, 'ladder', 1], [s1, 'drowned_blade', 6, 0.35]],
+        3: [[s0, 'tower', 1], [s0, 'ram', 1], [s0, 'drowned_blade', 13, 0.28], [s0, 'drowned_headsman', 5, 0.7], [s0, 'drowned_spiner', 5, 0.6], [s1, 'ladder', 1], [s1, 'drowned_blade', 10, 0.3], [s1, 'drowned_dancer', 5, 0.5], [s2, 'ladder', 1], [s2, 'drowned_blade', 6, 0.4]],
+        4: [[s0, 'tower', 1], [s0, 'ram', 1], [s0, 'drowned_blade', 16, 0.24], [s0, 'drowned_headsman', 7, 0.6], [s0, 'drowned_spiner', 6, 0.5], [s1, 'ladder', 1], [s1, 'ram', 1], [s1, 'drowned_blade', 13, 0.26], [s1, 'drowned_dancer', 7, 0.4], [s2, 'ladder', 1], [s2, 'drowned_blade', 8, 0.35], [s2, 'drowned_headsman', 3, 0.7]],
+      }[surge.tier]));
     },
     beforeLaunch(surge) {
       if (surge.tier > 1) drakes([0, 0, 2, 4, 5][surge.tier], 5);
-      if (surge.tier === 4) { sfx(g, 'takeWing', 'drowned_dragon'); director.at(6, () => c.say('himself', { force: true, mood: 'rage', dur: 5 })); }
       bark(g, [
         'Just the one dragon to begin with. One does not serve everything at once.',
         'He knows they follow him. That is what makes it SPORT.',

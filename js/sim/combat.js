@@ -11,7 +11,7 @@ import { newPostNear } from './defenders.js';
 import { toppleOnFoes } from './garrisonOrks.js';
 import { fallsToBones, burstOpen } from './garrisonHosts.js';
 import { wakeTheWall } from './wallDead.js';
-import { hasFallen } from './castleRules.js';
+import { cutClimber, hasFallen } from './castleRules.js';
 import { raiseDefender } from './defenders.js';
 import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
@@ -319,6 +319,7 @@ function armorMul(cfg, sourceType) {
 export function damageInvader(g, inv, amount, sourceType = null, auraBonus = false) {
   if (inv.state === 'death' || inv.remove) return;
   if (inv.insideTower) return; // on a siege tower: only the tower can be hit
+  if (inv.cfg && inv.cfg.fly && inv.cfg.fly.pass) return; // (Prince Nerion on his dragon: nothing hurts him)
   if (inv.cfg) {
     amount *= armorMul(inv.cfg, sourceType);
     if (sourceType === 'oil' && inv.cfg.burnStops) {
@@ -515,6 +516,8 @@ export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) 
   if (resist && (isArrow(shotOf(sourceType)) || shotOf(sourceType) === 'tombarrow' || sourceType === 'invader_archer')) {
     amount *= (1 - resist);
   }
+  // (hooked, a ladder is easy work for the Commander and half as much again for his men)
+  if (s.kind === 'ladder' && !s.root && s.state === 'docked' && sourceType !== 'defender_commander') amount /= SIEGE.ladder.holdsOut;
   g.stats.damageDealt += Math.min(Math.max(0, s.hp), Math.max(0, amount));
   s.hp -= amount;
   s.flash = 1;
@@ -604,6 +607,7 @@ export function destroySiege(g, s, how, sourceType = null, auraBonus = false) {
           inv.y = rp.y;
           inv.layer = 1;
           inv.onRampart = true;
+          cutClimber(g, inv);
         } else {
           inv.layer = 0;
           const o = getOuterRects(g.castle).find((r) =>
