@@ -942,7 +942,7 @@ export function layer1FlowTo(g, u, tx, ty, speed, dt) {
 }
 
 /** The broken ends of the wall-walk at every breach, and where one who climbs down there lands (worked out anew when a wall changes). */
-function brokenEnds(g) {
+export function brokenEnds(g) {
   if (g._ends && g._ends.version === g.nav.version) return g._ends.all;
   const ends = [];
   const gaps = [];

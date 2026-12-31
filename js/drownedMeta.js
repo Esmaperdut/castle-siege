@@ -5,7 +5,7 @@
 // Dragons are the only animals in this army.
 //
 // Led by Prince Nerion (dragons and drakes: js/sim/nightflight.js), Admiral Corvane (Great Anchors: js/sim/anchor.js;
-// the Three Sisters) and Mistress Velka (prisoners and the Cage Tower: js/sim/captives.js), all in js/drownedDirectors.js.
+// the Three Sisters) and Mistress Velka (her chains and the Cage Tower: js/sim/captives.js), all in js/drownedDirectors.js.
 
 const F = 'drowned';
 export const DROWNED_UNIT_TYPES = {

@@ -18,9 +18,9 @@ import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { nid, sfx, sfxAt, blowOf, getSegment, registerDefender, toast, setFacing, syncKeepTotals, nearestLiveKeep, reachBonus, fightBackReach, homeOf, onWallTop, struckOnes } from './state.js';
 import { bodyGap } from './bodies.js';
 import { driveThrough } from './tomb.js';
-import { haul } from './captives.js';
+import { haul, cageSafe } from './captives.js';
 import { tickDrake, tickDragon, onTheWay } from './courtGuard.js';
-import { askOut, birchHas, flankMul, gated, goesRound, tickBirch, tickOwl } from './rings.js';
+import { askOut, birchHas, flankMul, freeSeat, gated, goesRound, tickBirch, tickOwl } from './rings.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
 import { STAND_IN, isHost } from '../garrisons.js';
 import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
@@ -361,7 +361,7 @@ function fallsIn(g, s) {
  * there. Distance only decides who goes. A wall that still stands gets men only if it is about to
  * fall, and only men to spare: whoever is inside and every breach has his man first. At his front a soldier fights whoever he can
  * get at; one held up behind his friends takes another enemy close by, or goes where men are
- * short; and with nobody to fight he guards its mouth, at the nearest free place to it (guardSpot).
+ * short; and with nobody to fight he guards its mouth, where that is least manned (guardSpot).
  */
 function assignFronts(g, Z, defs, all) {
   const fronts = new Map();
@@ -404,6 +404,7 @@ function assignFronts(g, Z, defs, all) {
   }
 
   const live = [...fronts.values()].filter((q) => q.live);
+  for (const q of live) { const s = g.segmentById.get(q.key), M = s && mouthOf(g, Z, s); if (M) { q.x = M.x; q.y = M.y; } } // (how far it is: to the middle of the hole)
   const cost = (d, q) => dist(d.x, d.y, q.x, q.y);
   const send = (d, q) => {
     const was = d._front && fronts.get(d._front);
@@ -468,7 +469,7 @@ function assignFronts(g, Z, defs, all) {
       if (bt) { set(d, bt); continue; }
       guards.push(d);
     }
-    // the rest wait in a loose half circle round the mouth. Shieldbearers choose first, and the
+    // the rest wait before the mouth, all along it. Shieldbearers choose first, and the
     // man furthest back closes up when a place much nearer comes free
     const spotFor = (d) => guardSpot(g, Z, q, d);
     for (const d of guards) if (d._guard && (d._guard.key !== q.key || !isFree(g, d, d._guard, posted(g, Z)))) d._guard = null;
@@ -521,16 +522,65 @@ function freeNear(g, d, x, y) {
 }
 const isFree = (g, d, p, others) => !others.some((o) => o.who !== d && dist(p.x, p.y, o.x, o.y) < postGap(g, d, o.type));
 
+/** Everybody a new guard keeps clear of. */
+function guardsAnd(g, Z) {
+  const out = posted(g, Z);
+  for (const o of g.defenders) if (o._guard && !o.cfg.repair && o.state !== 'death' && !o.remove) out.push({ who: o, type: o.type, x: o._guard.x, y: o._guard.y });
+  return out;
+}
+
+const ROW = 22;       // px from one row of guards to the next
+const BARE = 52;      // px from the nearest guard: that stretch of the edge has nobody
+const FROM_EDGE = 26; // px from the edge the first row stands
 /**
- * The nearest free place to a front's mouth for one more guard: outward from GUARD_R in half
- * circles facing it, anywhere on open yard floor, as far from the others as two posts are (postGap).
- * (Masons wait there too, behind the soldiers: `from` further out.)
+ * The hole wall `s` leaves, or would leave: the edge along which it opens on yard Z, whatever its shape. { x, y } the
+ * middle of it, `edge` points all along it, `places` the floor before it, row by row and each row from the middle out.
  */
-function guardSpot(g, Z, q, d, from = GUARD_R) {
-  const s = g.castle.segments.find((e) => e.id === q.key);
+export function mouthOf(g, Z, s) {
+  const at = g._mouths?.v === g.nav.version ? g._mouths : (g._mouths = { v: g.nav.version, of: {} }), id = `${Z.id}|${s.id}`;
+  if (id in at.of) return at.of[id];
+  const foot = [s, s.bulge, ...(s.corner ? s.corner.foot : [])].filter(Boolean);
+  const off = (x, y) => Math.min(...foot.map((r) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h))));
+  const x0 = Math.min(...foot.map((r) => r.x)), x1 = Math.max(...foot.map((r) => r.x + r.w)), y0 = Math.min(...foot.map((r) => r.y)), y1 = Math.max(...foot.map((r) => r.y + r.h));
+  const edge = [], floor = [], far = 170, step = 6;
+  for (let x = x0 - far; x <= x1 + far; x += step) for (let y = y0 - far; y <= y1 + far; y += step) {
+    const o = off(x, y);
+    if (o < 1 || o > far || !isOnCourtyardFloor(g.castle, x, y, 9) || !isPointInZone(g.castle, Z, x, y, 4)) continue;
+    floor.push({ x, y });
+    if (o < 15) edge.push({ x, y });
+  }
+  if (!edge.length) return (at.of[id] = null);
+  const nearest = (p) => edge.reduce((n, e) => Math.min(n, dist(p.x, p.y, e.x, e.y)), Infinity), all = (p) => edge.reduce((n, e) => n + dist(p.x, p.y, e.x, e.y), 0);
+  const mid = edge.map((p) => ({ p, k: all(p) })).reduce((a, b) => (b.k < a.k ? b : a)).p;
+  const places = [];
+  for (const { x, y } of floor) {
+    const r = nearest({ x, y }), row = Math.floor((r - FROM_EDGE) / ROW);
+    if (row >= 0) places.push({ x, y, row, r: GUARD_R + r - FROM_EDGE, k: row * 1e4 + dist(x, y, mid.x, mid.y) + r });
+  }
+  places.sort((a, b) => a.k - b.k);
+  return (at.of[id] = { x: mid.x, y: mid.y, edge, places });
+}
+
+/**
+ * A place for one more guard at a front. At a hole: the first in the middle of its edge, the next wherever the edge is
+ * barest, and once all of it is manned a second row. At the foot of a stair (and wherever a hole has no edge on this
+ * yard): outward from GUARD_R in half circles. Always on open yard floor, as far from the others as two posts are
+ * (postGap). Masons wait there too, behind the soldiers: `from` further out.
+ */
+export function guardSpot(g, Z, q, d, from = GUARD_R) {
+  const s = g.castle.segments.find((e) => e.id === q.key), M = s && mouthOf(g, Z, s), others = guardsAnd(g, Z);
+  if (M) {
+    const free = (p) => isFree(g, d, p, others), give = (p) => p && { key: q.key, x: p.x, y: p.y, r: p.r };
+    const mates = from > GUARD_R ? [] : g.defenders.filter((o) => o !== d && o._guard?.key === q.key && !o.cfg.repair && o.state !== 'death' && !o.remove);
+    if (mates.length) {
+      let bare = null, most = BARE, at = null, near = 60;
+      for (const e of M.edge) { const k = mates.reduce((n, o) => Math.min(n, dist(e.x, e.y, o._guard.x, o._guard.y)), Infinity); if (k > most) { most = k; bare = e; } }
+      if (bare) for (const p of M.places) { if (p.row) break; const k = dist(p.x, p.y, bare.x, bare.y); if (k < near && free(p)) { near = k; at = p; } }
+      if (at) return give(at);
+    }
+    return give(M.places.find((p) => p.r >= from && free(p))) || null;
+  }
   const mid = s ? Math.atan2(s.entryPoint.y - s.dockPoint.y, s.entryPoint.x - s.dockPoint.x) : Math.PI / 2;
-  const others = posted(g, Z);
-  for (const o of g.defenders) if (o._guard && !o.cfg.repair && o.state !== 'death' && !o.remove) others.push({ who: o, type: o.type, x: o._guard.x, y: o._guard.y });
   for (let r = from; r < GUARD_MAX; r += 4) {
     const step = 6 / r, n = Math.floor(Math.PI / 2 / step);
     for (let k = 0; k <= 2 * n; k++) {
@@ -841,7 +891,7 @@ export function tryStation(g, typeKey) {
     return false;
   }
 
-  const isMason = !!cfg.repair, flies = !!cfg.fly?.follows; // (over the Commander: it needs no post)
+  const isMason = !!cfg.repair, flies = !!cfg.fly?.roosts, seat = flies && freeSeat(g); // (on the Keep's roof: it needs no post)
   const zoneMode = !cfg.ranged;
   const homeDoor = nearestLiveKeep(g, c.x, c.y).def.door;
   // a mason works the whole castle, or, where the ground is split into courtyards, the
@@ -869,7 +919,12 @@ export function tryStation(g, typeKey) {
       if (n >= Math.max(2, Math.floor(area / g.__exp.areaPer))) { toast(g, 'NO ROOM', 'This stretch is fully manned', '#e8735c'); return false; }
     }
   }
-  const spot = flies ? { x: c.x, y: c.y } : zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY, null, typeKey)
+  if (flies && !seat) {
+    toast(g, 'THE ROOF IS FULL', `No room for another ${cfg.name} on your Keep`, '#e8735c');
+    sfx(g, 'error');
+    return false;
+  }
+  const spot = flies ? seat : zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY, null, typeKey)
     : findPostSpot(g, c.x, c.y, c.layer, getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId), typeKey);
   if (!spot) {
     toast(g, 'NO ROOM TO STAND', 'Every post where the commander stands is taken', '#e8735c');
@@ -889,7 +944,7 @@ export function tryStation(g, typeKey) {
   }
 
   // muster at the living hold whose door is closest (by marching path) to the new post
-  const muster = musterDoor(g, x, y, flies ? c.layer : layer);
+  const muster = musterDoor(g, x, y, flies ? 0 : layer);
   const door = muster.door;
   const d = {
     id: nid(g), type: typeKey, cfg,
@@ -912,8 +967,10 @@ export function tryStation(g, typeKey) {
     const post = g.posts[g.posts.length - 1];
     if (post) post.ownerId = d.id;
   }
+  if (flies) d.seat = seat.i;
   registerDefender(g, d);
   g.stats.stationed++;
+  if (layer === 1 && (!d.route || d.route.target)) toast(g, 'NO WAY UP TO THAT WALL', cfg.ranged ? 'He waits in the yard until there is one' : 'He fights in the yard until there is one', '#e8a838');
   g.lastStationPreview = flies ? null : zoneMode
     ? { isZone: true, zoneId: zone.id, fullCastle: isMason && !splitGround, x, y, layer, type: typeKey, t: 1.8, max: 1.8 }
     : { isZone: false, x, y, layer, type: typeKey, t: 1.4, max: 1.4 };
@@ -1312,7 +1369,7 @@ function acquireTarget(g, d, range) {
     if (s.state === 'destroyed' || s.remove || s.earth) continue;
     if (s.kind !== 'chain' && !isOnBattlefield(s.x, s.y, 4)) continue;
     if (cfg.ranged && s.kind === 'ladder') continue; // (nobody shoots a ladder to pieces: they shoot who carries it and who climbs it)
-    if (cfg.ranged && s.cage && s.cage.length) continue; // (their own men are in it)
+    if (cfg.ranged && s.caged && cageSafe(g, s)) continue; // (their own men are in it)
     const p = siegeStrikePoint(s);
     let customMaxDist = null;
     if (!cfg.ranged) {
@@ -1669,7 +1726,7 @@ function doRepair(g, d, seg) {
     g.stats.repairs++;
 
     // (our own men walk through an inner gate, and the Commander through any gap: the last plank waits till they are out of it)
-    const inWay = (u) => u.layer === 0 && u.state !== 'death' && !u.dead && inGap(seg, u.x, u.y, 6);
+    const inWay = (u) => u.state !== 'death' && !u.dead && (u.rubble ? inGap(seg, u.rubble.x1, u.rubble.y1, 6) : u.layer === 0 && inGap(seg, u.x, u.y, 6));
     const him = nextProg >= shut && inWay(g.commander);
     if (him && g.time > (g._asideT || 0)) { g._asideT = g.time + 3; emitPopup(g.fx, g.commander.x, g.commander.y - 40, 'THE MASONS WAIT FOR YOU', '#7dd3fc', 12, { priority: true }); }
     if (nextProg < shut || him || askOut(g, seg) || (seg.inner && g.defenders.some(inWay))) {
@@ -1786,7 +1843,7 @@ export function updateDefender(g, d, dt) {
     tickGarrisonHost(g, d, dt);
     if (d.state === 'death') return;
     if (d.cfg.drive && !(d.route && d.route.length && d.route[0].stair) && driveThrough(g, d, dt)) return;
-    if (d.cfg.fly && d.cfg.fly.follows) { tickOwl(g, d, dt); return; }
+    if (d.cfg.fly && d.cfg.fly.roosts) { tickOwl(g, d, dt); return; }
     if (d.cfg.gate && tickBirch(g, d, dt)) return;
     if ((d.cfg.climbs && tickDrake(g, d, dt)) || (d.cfg.fly && tickDragon(g, d, dt))) return;
   }

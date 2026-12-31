@@ -9,9 +9,9 @@
 
 import { drawInnerGateLeaves } from './gorgeTerrain.js';
 import { drawWallBar } from './breachArt.js';
-import { groundZoneBelow, isOnStair, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
+import { groundZoneBelow, getStairCorridorAt, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
 import {
-  drawCastleDynamic, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
+  drawCastleDynamic, drawKeepBar, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
 import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
@@ -28,7 +28,7 @@ import { drawLane, drawLaneCount } from './nightView.js';
 import { SIEGE, TOWER_CREW } from './config.js';
 import { drawLilyBlessing } from './lilyArt.js';
 import { bomb, keg } from './dwarfArt.js';
-import { drawFlight, drawLandingMark, heightOf, onTheWing } from './flightArt.js';
+import { drawFlight, drawLandingMark, heightOf, onTheWing, overOwl } from './flightArt.js';
 import { drawSiegeEngine, engineGroundOffset } from './siegeEngineArt.js';
 import { ENGINE_SIZE, deckSpot } from './towerDeck.js';
 import { onLadder } from './sim/invaders.js';
@@ -45,7 +45,7 @@ import { drawLeaves } from './groveGarrisonArt.js';
 import { drawRent, drawTombGround, tombThings, load } from './tombView.js';
 import { TURN } from './sim/hourglass.js';
 import { headsOf } from './sim/invaders.js';
-import { drawHauled } from './captiveView.js';
+import { drawHauled, drawChainsMark } from './captiveView.js';
 import { SLAY } from './sim/captives.js';
 import { anchorThings, anchorPose } from './anchorView.js';
 import { groveThings, rootPose, drawRootUp, drawWood, drawGaze, drawHunt } from './groveView.js';
@@ -137,7 +137,7 @@ function unitOccluders(g) {
       const y = horiz ? r.y : a;
       const w = horiz ? b - a : r.w;
       const h = (horiz ? r.h : b - a) + faceH;
-      list.push({ kind: 'rect', x: x - INK, y: y - INK, w: w + INK * 2, h: h + INK, frontY: y + h, height: WALL_FACE_H });
+      list.push({ kind: 'rect', x: x - INK, y: y - INK, w: w + INK * 2, h: h + INK, frontY: y + h - faceH, height: WALL_FACE_H }); // (nobody stands on its face: below its edge he is before it)
     }
   }
   for (const tw of c.towers) {
@@ -220,8 +220,8 @@ function drawUnitEntity(ctx, g, u, t) {
     return;
   }
   // a ground unit is hidden where the masonry it stands behind or beside is in front of it
-  // (one on a stair is on the masonry, not behind it)
-  if (u.layer === 0 && !u.climbing && !u.scale && !u.bridgeOf && !u.descending && !isOnStair(g.castle, u.x, u.y, 0) && clipUnitBehindMasonry(ctx, g, u)) {
+  // (one on a stair, or on its edge along the wall, is on the masonry, not behind it)
+  if (u.layer === 0 && !u.climbing && !u.scale && !u.bridgeOf && !u.descending && !getStairCorridorAt(g.castle, u.x, u.y) && clipUnitBehindMasonry(ctx, g, u)) {
     try { drawUnitBody(ctx, g, u, t); } finally { ctx.restore(); }
     return;
   }
@@ -352,7 +352,7 @@ function drawUnitBody(ctx, g, u, t) {
   const isCmd = u.type === 'defender_commander';
   if (g.defenderRace === 'grove' && !isCmd && u.type.startsWith('defender_')) {
     const n = u.rings || 0, bud = u.buffed && n < garrisonOf(g).rings.most && g.timeLeft > 0 ? budOf(g, u) : 0;
-    if (n || bud) drawLeaves(ctx, u.x, u.y + orkMeta.barY - 5 - (u.air ? u.air.h - 42 : 0), n, bud, g.time - (u.ringAt ?? -9));
+    if (n || bud) drawLeaves(ctx, u.x, u.y - 5 - (u.cfg.fly ? overOwl(u) : -orkMeta.barY), n, bud, g.time - (u.ringAt ?? -9));
   }
   const pct = u.hp / u.maxHp;
   if (pct >= 0.999) return;
@@ -361,7 +361,7 @@ function drawUnitBody(ctx, g, u, t) {
   const w = orkMeta ? orkMeta.barW : isCmd ? 30 : (isDefender || isKnight ? 20 : 16);
   const h = isCmd ? 4 : (orkMeta && orkMeta.barW >= 28) ? 4.5 : (isDefender || isKnight || (orkMeta && orkMeta.barW >= 18) ? 3.5 : 3);
   const alpha = (!isDefender && pct > 0.85) ? 0.72 : 0.96;
-  const barY = (orkMeta ? orkMeta.barY : (isCmd ? -40 : -34)) - (u.type === 'defender_grove_owl' ? heightOf(u) - 42 : heightOf(u)); // (it is painted in the air)
+  const barY = u.type === 'defender_grove_owl' ? -overOwl(u) : (orkMeta ? orkMeta.barY : (isCmd ? -40 : -34)) - heightOf(u);
   drawBar(ctx, u.x, u.y + barY, w, h, pct, hpColor(pct), alpha);
   const mercy = !isDefender && !isCmd && u.maxHp <= GREAT && mercyAt(g, u.x, u.y);
   if (mercy) drawMercyPart(ctx, u.x, u.y + barY, w, h, pct, mercy);
@@ -559,7 +559,7 @@ function drawSiegeEntity(ctx, g, s, t) {
   if (s.state === 'destroyed') return;
   const pct = s.hp / s.maxHp;
   // towers stand tall (deck, poles, a raised bridge): keep their bar and squad above all that
-  const barY = s.y - (s.caged ? 76 : s.kind === 'tower' ? 62 : s.kind === 'hourglass' || s.kind === 'root' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
+  const barY = s.y - (s.caged ? 83 : s.kind === 'tower' ? 62 : s.kind === 'hourglass' || s.kind === 'root' ? 58 : s.kind === 'ram' || s.kind === 'anchor' ? 38 : 34) * ENGINE_SIZE[s.kind];
   if (pct < 0.999) drawBar(ctx, s.x, barY, 30, 4, pct, hpColor(pct), 0.95);
 
   if (s.kind === 'tower' && (s.squadLeft > 0 || (s.climberIds && s.climberIds.length > 0))) {
@@ -877,7 +877,7 @@ function collectActiveZoneHighlights(g, uiState) {
         }
         return list;
       }
-      if (cfg.fly && cfg.fly.follows) return list; // (it goes where he goes)
+      if (cfg.fly && cfg.fly.roosts) return list; // (it waits on the Keep)
       let zone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
       if (cfg.yard) zone = groundZoneBelow(g.castle, zone) || zone; // (too heavy for the stairs)
       list.push({
@@ -1234,7 +1234,6 @@ export function renderWorld(ctx, g, uiState = null) {
     rebuildProgress: g.rebuildProgress,
     patched: g.patched, hedges: !!garrisonOf(g).rings,
     keepHpPct: g.keepHp / g.keepMaxHp,
-    keepHit: !!g.keepHit,
   });
   drawFalls(ctx, g, (x, y) => dustAt(g, x, y));
   drawWake(ctx, g, WORLD_W, WORLD_H);
@@ -1378,11 +1377,13 @@ export function renderWorld(ctx, g, uiState = null) {
   air.sort(byRenderY);
   for (const e of air) drawUnitEntity(ctx, g, e, t);
   drawLaneCount(ctx, g);
+  drawChainsMark(ctx, g, t);
   drawTowerBadges(ctx, g);
   for (const zh of zoneHighlights) {
     drawZoneBanner(ctx, zh.zone, zh.label, zh.stroke, zh.alpha);
   }
   drawWallBars(ctx, g);
+  drawKeepBar(ctx, g.castle.keep, g.keepHp / g.keepMaxHp, g.keepHit);
 
   // ---- 6. projectiles, particles, popups, surge arrows -----------------
   for (const p of g.projectiles) {

@@ -7,7 +7,8 @@
 
 import { drawAnyPortrait, drawAnyUnit } from './artStyle.js';
 import { wearBlue } from './woodcutArt.js';
-import { isHost } from './garrisons.js';
+import { isHost, onCard } from './garrisons.js';
+import { freeSeat } from './sim/rings.js';
 import { DEFENDERS, garrisonOf, FINAL_WAVE_SECONDS, MATCH_SECONDS, ROUT_THRESHOLD, MORALE, realSeconds, GAME_SPEEDS } from './config.js';
 import { fmtClock, fmtGold, clamp } from './utils.js';
 import { WORLD_W } from './castles.js';
@@ -59,7 +60,7 @@ export function paintPortraitCanvas(cv, type, size = 34) {
   cv.height = size * dpr;
   const cx = cv.getContext('2d');
   cx.scale(dpr, dpr);
-  drawAnyPortrait(cx, type, size / 2, size / 2, size);
+  drawAnyPortrait(cx, onCard(type), size / 2, size / 2, size);
   if (isHost(type)) wearBlue(cx, cv, type);
 }
 
@@ -72,7 +73,7 @@ export function paintFigureCanvas(cv, type, w, h) {
   const k = 2, R = 150, big = document.createElement('canvas');
   big.width = big.height = R * 2;
   const bx = big.getContext('2d', { willReadFrequently: true });
-  drawAnyUnit(bx, type, R, R * 1.72, { state: 'idle', phase: 0, facing: 1, time: 0.6, scale: 1.7, seed: 3 });
+  drawAnyUnit(bx, onCard(type), R, R * 1.72, { state: 'idle', phase: 0, facing: 1, time: 0.6, scale: 1.7, seed: 3 });
   const p = bx.getImageData(0, 0, R * 2, R * 2).data, rows = [], solid = (x, y) => p[(y * R * 2 + x) * 4 + 3] > 200;
   for (let y = 0; y < R * 2; y++) { let n = 0; for (let x = 0; x < R * 2; x++) if (solid(x, y)) n++; rows.push(n); }
   const wide = Math.max(...rows) * 0.2, top = rows.findIndex((n) => n > wide), foot = R * 2 - 1 - [...rows].reverse().findIndex((n) => n > 0);
@@ -544,7 +545,7 @@ export function updateHud(g, uiState = {}) {
   garrisonOf(g).order.forEach((type) => {
     const cfg = DEFENDERS[type];
     const card = refs.cards[type];
-    const afford = g.gold >= cfg.cost;
+    const afford = g.gold >= cfg.cost && (!cfg.fly?.roosts || !!freeSeat(g)); // (no room on the roof: no more owls)
     setClass(`cardCls${type}`, card.btn, `recruit-card ${afford ? 'affordable' : 'unaffordable'}${playing ? '' : ' disabled'}`);
     setStyle(`cardProg${type}`, card.progEl, 'transform', `scaleX(${afford ? 1 : clamp(g.gold / cfg.cost, 0, 1).toFixed(2)})`);
   });

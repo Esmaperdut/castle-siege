@@ -944,6 +944,7 @@ const PORTRAIT_FRAME = {
   grove_gardener: { s: 0.78, dx: 0, dy: 0.06 },
   grove_fox: { s: 0.54, dx: 0.1, dy: 0.1 },
   grove_owl: { s: 0.56, dx: 0.16, dy: 0.48 },
+  grove_perch: { s: 0.72, dx: 0, dy: 0.1 },
   grove_birch: { s: 0.46, dx: 0.02, dy: 0.44 },
   grove_lady: { s: 0.7, dx: 0, dy: 0.08 },
   grove_sapling: { s: 0.62, dx: 0, dy: 0.32 },

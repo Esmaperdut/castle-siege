@@ -13,10 +13,11 @@
 //   C4  three at once have a wall each
 //   C5  the Three Sisters bite as many men in one swing as she has heads up
 //   C6  a whole match of Corvane's: nobody in masonry, every chain has its engine
-//   V1  whoever falls on an outer wall is taken, over an edge and to open ground outside; nobody from the yard, never a seventh
+//   V1  from the fullest place on the walls she takes the twelve nearest its middle; never the Commander nor the yard; few from men spaced out
 //   V2  her next tower brings them; no bow aims at it with one of them inside, and they do once it is empty
 //   V3  its bridge down, one dies every 5 real seconds
 //   V4  broken, whoever is left comes home at half his health, on real floor, and gets back to his post; also if its wall falls
+//   V6  her tower comes to the wall by the fullest place, waits near it, and her circle is within reach of it
 //   V5  a whole match of hers: every man taken is dead, home, or still hers; nobody stands in masonry
 //
 //   node tests/black-court-audit.mjs [castle] [flight|walls|anchor|match|sail|cage|keep]
@@ -29,7 +30,7 @@ import { tryStation } from '../js/sim/defenders.js';
 import { worthClimbing } from '../js/sim/walkways.js';
 import { WIND, RELOAD, AIM } from '../js/sim/anchor.js';
 import { damageSiege } from '../js/sim/combat.js';
-import { SLAY } from '../js/sim/captives.js';
+import { SLAY, TAKES, CIRCLE, REACH, BACK, MARK, sendCage, fullest, inCircle } from '../js/sim/captives.js';
 import { damageDefender } from '../js/sim/combat.js';
 import { engineSolidAt } from '../js/sim/movement.js';
 import { isOnCourtyardFloor, isOnRampartSurface } from '../js/castles.js';
@@ -275,28 +276,53 @@ if (does('sail')) { // C6
 }
 
 if (does('cage')) {
+  const men = (g) => g.defenders.filter(alive), S = spots(field(5, 'velka'));
   const standing = (d) => Object.assign(d, { x: d.postX, y: d.postY, layer: d.postLayer, route: [] }); // (at his post at once)
   const post = (g, p, who = 'defender_longbowman') => { g.gold = 999; put(g, p); return tryStation(g, who) ? standing(g.defenders[g.defenders.length - 1]) : null; };
-  const far = (g, s) => put(g, spots(g).reduce((a, b) => (dist(b.x, b.y, s.rampartX, s.rampartY) > dist(a.x, a.y, s.rampartX, s.rampartY) ? b : a)));
-  const S = spots(field(5, 'velka')), outer = (g, p) => Math.min(...g.castle.dockSlots.filter((k) => !k.inner).map((k) => dist(k.rampartPt.x, k.rampartPt.y, p.x, p.y))) < 60;
-  let taken = 0, tried = 0;
-  for (const p of S) { // V1
-    const g = field(5, 'velka'), d = post(g, p);
-    if (!d || !outer(g, p)) continue;
-    Object.assign(d, { x: d.postX, y: d.postY });
-    damageDefender(g, d, 1e6, 'drowned_blade');
-    tried++;
-    if (!d.hauled) continue;
-    taken++;
-    const h = d.hauled;
-    check('V1', g.captor.held.length === 1 && !isOnRampartSurface(g.castle, h.x1, h.y1, g.breached, 0) && !isOnCourtyardFloor(g.castle, h.x1, h.y1, 0), `lands badly at ${h.x1 | 0},${h.y1 | 0} from ${p.x | 0},${p.y | 0}`);
-    run(g, 2);
-    check('V1', !g.defenders.includes(d), 'he is still lying there');
+  const takes = (g) => { sendCage(g, null); run(g, 30, () => g.captor.phase === 'holds'); return g.captor.held.length; }; // (with no tower: over the edge of the map)
+  const crowd = (g, at, n, step) => { for (let k = 0; k < n; k++) { const a = k * 2.4, r = step * Math.sqrt(k); man(g, at.x + Math.cos(a) * r, at.y + Math.sin(a) * r); } };
+  const man = (g, x, y) => { const d = post(g, S[0]); if (d) Object.assign(d, { x, y, postX: x, postY: y, route: [], layer: 1 }); return d; };
+  { // V1: twenty close together: the twelve nearest the middle; the Commander and the yard never
+    const g = field(5, 'velka'), at = S[S.length >> 1];
+    crowd(g, at, 20, 6);
+    put(g, at);
+    const f = fullest(g), want = inCircle(g, f).map((d) => d.id), all = men(g), yard = post(g, S[0]);
+    if (yard) Object.assign(yard, { x: at.x, y: at.y, layer: 0, postLayer: 0, route: [] });
+    check('V1', all.length === 20 && f.n === TAKES && want.length === TAKES, `${all.length} men, she sees ${f.n}, takes ${want.length}`);
+    const far = Math.max(...all.filter((d) => want.includes(d.id)).map((d) => dist(d.x, d.y, f.x, f.y))), near = Math.min(...all.filter((d) => !want.includes(d.id)).map((d) => dist(d.x, d.y, f.x, f.y)));
+    check('V1', far <= near, 'not the nearest to the middle');
+    const n = takes(g);
+    check('V1', n === TAKES && g.stats.defendersLost === n, `${n} taken, ${g.stats.defendersLost} counted`);
+    check('V1', !g.commander.dead && (!yard || alive(yard)), 'the Commander or a man in the yard is taken');
+    run(g, 3);
+    check('V1', !g.defenders.some((d) => d.hauled), 'one still hangs in the air');
   }
-  check('V1', taken >= tried * 0.9, `${taken} of ${tried} who fall by the outer wall are taken`);
-  const caught = (n) => { const g = field(5, 'velka'); for (let i = 0; g.captor.held.length < n && i < S.length * 4; i++) { const d = post(g, S[(i * 3) % S.length]); if (d) damageDefender(g, d, 1e6, 'drowned_blade'); } run(g, 2); g.defenders.length = 0; g.posts.length = 0; return g; };
-  { const g = caught(6), d = post(g, S[0]); check('V1', g.captor.held.length === 6, `only ${g.captor.held.length} caught`); damageDefender(g, d, 1e6, 'drowned_blade'); check('V1', g.captor.held.length === 6, 'a seventh is taken'); }
-  { const g = field(5, 'velka'); g.gold = 999; const y = g.castle.zones.find((z) => z.layer === 0 && (z.guardPts || []).length); Object.assign(g.commander, { x: y.guardPts[0].x, y: y.guardPts[0].y, layer: 0 }); if (tryStation(g, 'defender_shieldbearer')) { damageDefender(g, g.defenders[0], 1e6, 'drowned_blade'); check('V1', !g.captor.held.length, 'one from the yard is taken'); } }
+  { // V1: spaced out, she takes few
+    const g = field(5, 'velka'), far = [];
+    for (const p of S) if (far.every((q) => dist(p.x, p.y, q.x, q.y) >= CIRCLE)) { far.push(p); man(g, p.x, p.y); }
+    const n = takes(g);
+    check('V1', far.length >= 6 && n <= 2, `${n} of ${far.length} men a circle apart are taken`);
+  }
+  { const g = field(5, 'velka'); check('V1', takes(g) === 0, 'she takes somebody from empty walls'); }
+  for (const at of S.filter((_, i, a) => i % Math.ceil(a.length / 6) === 0)) { // V6: a crowd here: her tower comes here
+    const g = field(5, 'velka');
+    crowd(g, at, 10, 8);
+    const free = g.director.freeSlots(['tower']), off = (s) => dist(s.rampartPt.x, s.rampartPt.y, at.x, at.y), near = Math.min(...free.map(off));
+    sendCage(g, (p) => g.spawnSiege('tower', g.director.pickRoad('N').id, { side: 'N', near: p }));
+    const t0 = g.time, V = g.captor, ok = run(g, 12, () => V.phase === 'marks'), s = g.sieges.find((q) => q.id === V.tower), where = `a crowd at ${at.x | 0},${at.y | 0}`;
+    check('V6', ok && s, `${where}: no tower or no circle`);
+    if (!ok || !s) continue;
+    check('V6', off(g.castle.dockSlots.find((q) => q.id === s.slotId)) < near + 25, `${where}: her tower goes to ${s.slotId}`);
+    const far = dist(s.x, s.y, V.at.x, V.at.y), back = dist(s.x, s.y, s.groundX, s.groundY);
+    check('V6', far <= REACH && back <= BACK + 1, `${where}: the circle is ${far | 0} px from the tower, which waits ${back | 0} px out`);
+    run(g, MARK + 3, () => V.phase === 'holds');
+    check('V6', s.cage.length >= 8 && g.time - t0 < 17, `${where}: ${s.cage.length} in the cage after ${(g.time - t0).toFixed(1)} s`);
+    const x = s.x, y = s.y;
+    run(g, 2);
+    check('V6', dist(x, y, s.x, s.y) < 4, `${where}: the tower does not wait`);
+  }
+  const caught = (n) => { const g = field(5, 'velka'); crowd(g, S[S.length >> 1], n, 6); takes(g); g.captor.phase = ''; run(g, 2); g.defenders.length = 0; return g; };
+  const far = (g, s) => put(g, spots(g).reduce((a, b) => (dist(b.x, b.y, s.rampartX, s.rampartY) > dist(a.x, a.y, s.rampartX, s.rampartY) ? b : a)));
   const docks = (g) => { for (const r of g.castle.approachRoads) { const s = spawnSiege(g, 'tower', r.id, { side: r.side }); if (!s) continue; s.squadQueue.length = 0; s.squadLeft = 0; for (const u of g.invaders) u.remove = true; far(g, s); if (run(g, 90, () => { far(g, s); return s.state === 'docked' && s.phase >= 1; })) return s; } return null; };
   { // V2, V3
     const g = caught(3), s = docks(g);
@@ -328,7 +354,7 @@ if (does('cage')) {
 if (does('keep')) { // V5
   const g = G.createGame({ castleId: castle, difficultyId: 'siege', directorId: 'velka', seed: 11, garrison: 'ready' });
   const Z = g.castle.zones.filter((z) => (z.guardPts || []).length), born = new Map(), N = { taken: 0, home: 0, slain: 0 };
-  g.events.on('manTaken', () => N.taken++); g.events.on('menHome', ({ n }) => { N.home += n; }); g.events.on('captiveSlain', () => N.slain++);
+  g.events.on('menTaken', ({ n }) => { N.taken += n; }); g.events.on('menHome', ({ n }) => { N.home += n; }); g.events.on('captiveSlain', () => N.slain++);
   let k = 0, stone = 0, most = 0;
   for (let t = 0; t < 330 && g.phase === 'playing'; t += DT) {
     for (const q of g.keeps) q.hp = q.maxHp;
@@ -345,7 +371,7 @@ if (does('keep')) { // V5
   }
   const still = g.captor.held.length + g.sieges.reduce((n, s) => n + (s.cage ? s.cage.length : 0), 0);
   check('V5', N.taken === N.home + N.slain + still, `${N.taken} taken: ${N.home} home, ${N.slain} dead, ${still} still hers`);
-  check('V5', stone < 30 && most <= 1, `${stone} steps in masonry, ${most} cages at once`);
+  check('V5', stone < 30 && most <= 2, `${stone} steps in masonry, ${most} cages at once`);
   check('V5', g.phase === 'victory', `the match ends in ${g.phase} at ${g.time | 0}`);
 }
 

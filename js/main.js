@@ -114,7 +114,7 @@ window.addEventListener('resize', resize);
 function legendItems() {
   const order = garrisonOf(game || { defenderRace: selectedRace }).order;
   return [
-    ['WASD', 'Move the Commander: yard, stairs, walls and towers'],
+    ['WASD', 'Move the Commander: yard, stairs, walls and towers. At the broken end of a wall, keep going and he climbs down the rubble'],
     [`1 to ${order.length}`, `Post a ${order.map((t) => DEFENDERS[t].name).join(', ').replace(/, ([^,]*)$/, ' or $1')} where the Commander stands`],
     ['Shift', 'Hold to see how far your soldiers reach'],
     ['[ ]', 'Slower and faster, down to a standstill in which you can still give orders'],
@@ -276,7 +276,7 @@ function renderCodexTab(tabId) {
       title.innerHTML = `<span>[${c.hotkey}] ${c.name}</span><span class="codex-badge">${c.cost}g</span>`;
       const stats = document.createElement('div');
       stats.className = 'codex-stats';
-      stats.innerHTML = figures(`HP ${c.hp} · DMG ${c.dmg} · RNG ${c.ranged || c.fly?.follows ? `${c.range}px` : 'Melee'} · ${c.atkDur.toFixed(2)}s`);
+      stats.innerHTML = figures(c.fly?.roosts ? `HP ${c.hp} · Kills with one blow · Sleeps ${c.fly.sleep}s` : `HP ${c.hp} · DMG ${c.dmg} · RNG ${c.ranged ? `${c.range}px` : 'Melee'} · ${c.atkDur.toFixed(2)}s`);
       const desc = document.createElement('div');
       desc.className = 'codex-desc';
       desc.textContent = c.blurb;

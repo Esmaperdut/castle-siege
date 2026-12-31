@@ -21,13 +21,17 @@ const mix = (a, b, k) => a + (b - a) * k;
 export const onTheWing = (u, now) => !!(u.cfg && u.cfg.fly) && (!!u.air || now - (u.landT ?? -9) < LAND_S);
 
 /** Px its picture is above its place on the ground. */
+/** Is this owl of yours on its seat? */
+const roosting = (u) => u.state !== 'death' && (u.owl === 'waits' || u.owl === 'sleeps');
+/** px over its ground point where the bar of an Owl Rider of yours goes. */
+export const overOwl = (u) => (roosting(u) ? 60 : 54 + heightOf(u));
 export const heightOf = (u) => (u.air ? u.air.h : 0);
 
 const WARN_S = 2.2; // s before it comes down that its mark shows
 /** Where it is about to come down: a shadow that closes in; as wide as its landing hits, if it does. */
 export function drawLandingMark(ctx, u, time) {
   const a = u.air, fly = u.cfg.fly;
-  if (!a || a.home || a.t < 0 || fly.bombs || fly.carries || fly.pass || fly.sows || fly.sweep || fly.follows || u.state === 'death') return;
+  if (!a || a.home || a.t < 0 || fly.bombs || fly.carries || fly.pass || fly.sows || fly.sweep || fly.roosts || u.state === 'death') return;
   const left = Math.hypot(a.to.x - u.x, a.to.y - u.y) / (fly.speed * 0.8);
   if (left > WARN_S) return;
   const k = sm(1 - left / WARN_S), r = fly.slam ? fly.slam.r : 24;
@@ -53,9 +57,11 @@ export function drawFlight(ctx, u, now, time) {
     drawSoulBird(ctx, u.x, u.y, { h: o.h + (dead ? 0 : Math.sin(time * 2 + u.id) * 3), facing: u.facing, scale: 1.06, time: time + u.id, pitch: dead ? 0.8 * cl(u.deathT * 3) : (u.flash || 0) * -0.12, claws: u.soul ? 1 : 0, glide: sm(Math.sin((a ? a.t : 0) * 0.8 + u.id) * 2 - 0.4) });
     return;
   }
-  if (fly.follows) { // (an Owl Rider of yours: painted 42 px up)
-    const dead = u.state === 'death', shoots = u.state === 'attack';
-    drawAnyUnit(ctx, u.type, u.x, u.y + (dead ? 0 : 42 - o.h), { state: dead ? 'death' : shoots ? 'attack' : 'walk', phase: dead || shoots ? u.phase : (time * 0.75 + u.id * 0.37) % 1, facing: u.facing, time, seed: u.id, flash: u.flash, scale: 1 });
+  if (fly.roosts) { // (an Owl Rider of yours: on the Keep's roof, or on its way)
+    const dead = u.state === 'death';
+    if (roosting(u)) return void drawAnyUnit(ctx, 'defender_grove_perch', u.x, u.y, { state: u.owl === 'sleeps' ? 'walk' : 'idle', phase: (time * 0.3 + u.id * 0.37) % 1, facing: 1, time, seed: u.id, flash: u.flash, scale: 1 });
+    if (!dead) { ctx.fillStyle = `rgba(23, 17, 10, ${(0.3 * (1 - o.h / 160)).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(u.x, u.y, 20, 5.6, 0, 0, 7); ctx.fill(); }
+    drawAnyUnit(ctx, 'defender_grove_stoop', u.x, u.y - o.h, { state: dead ? 'death' : u.owl === 'strikes' || (u.owl === 'goes' && o.h < 20 && u.owlT > 0.2) ? 'attack' : 'walk', phase: dead ? u.phase : (time * 1.3 + u.id * 0.37) % 1, facing: u.facing, time, seed: u.id, flash: u.flash, scale: 1 });
     return;
   }
   if (fly.sweep) { // (the Court Dragon along the player's own wall: its picture is painted 44 px up, times its size)

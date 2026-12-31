@@ -4,7 +4,8 @@
 import { registerWoodcutUnit, WOODCUT_KIT } from './woodcutArt.js';
 import { disc, gait, arm, along, pole } from './leanKit.js';
 import { UNIT_TYPES } from './unitArt.js';
-import { leaf, clump, marks, head, MOSS, MOSS_L, MOSS_D, GOLD, GOLD_L, GOLD_D, BIRCH, BARK, BARK_L, BARK_D } from './groveArt.js';
+import { GROVE_UNIT_TYPES } from './groveMeta.js';
+import { leaf, clump, marks, head, blob, capped, owlBody, MOSS, MOSS_L, MOSS_D, GOLD, GOLD_L, GOLD_D, BIRCH, BARK, BARK_L, BARK_D } from './groveArt.js';
 const { TAU, A_INK, seg, aFill, aHatch, aLimb, aSlash, hBoots } = WOODCUT_KIT;
 const AZ = '#33558c', AZ_D = '#223a63', AZ_L = '#7f9fd0', SKIN = '#e9c49d';
 /** Bare branches: curves [x0, y0, cx, cy, x1, y1] inked together, so that they join without a seam. */
@@ -27,6 +28,38 @@ function keeper(ctx, k) {
   arm(ctx, 3.4, -17.4, 6.4, -15, a[0], a[1], 2.1, AZ_L, SKIN); arm(ctx, -3.4, -17.4, -3.4, -12, b[0], b[1], 2.1, AZ_L, SKIN); ctx.restore();
 }
 registerWoodcutUnit('defender_keeper', { meta: UNIT_TYPES.defender_keeper, paint: keeper, shadow: [9, 4.4], reach: [32, -12], wide: true, box: { w: 150, h: 134, ax: 66, ay: 104 } });
+
+// OWL RIDER, when it is yours: on the roof (standing: awake, its eyes open; walking: asleep), and in the air (walking: flying; striking: its claws first).
+const OWL = '#a98a68', OWL_D = '#7a5f48';
+function perch(ctx, k) {
+  const { time, seed, phase } = k, sleeps = k.isWalk, breath = Math.sin(sleeps ? phase * TAU : time * 1.6 + seed) * (sleeps ? 0.8 : 0.4), nod = sleeps ? 3 : 0;
+  ctx.save(); ctx.translate(0, -3); ctx.save(); ctx.translate(-0.6, -27 + breath + nod * 0.6); if (sleeps) ctx.rotate(0.12); capped(ctx, 0);
+  for (const s of [-1, 1]) arm(ctx, s * 2.4, -8.4, s * 4.8, -4, s * 4, 1, 2, MOSS_L, SKIN); ctx.restore();
+  aFill(ctx, [-5, 0, 5, 0, 6.4, 9, 2, 7.6, 0, 10, -2, 7.6, -6.4, 9], OWL_D, 1.4); // the tail
+  aFill(ctx, [-9, -18, 9, -18, 11 + breath * 0.4, -8, 8, 2, 3, 5, -3, 5, -8, 2, -11 - breath * 0.4, -8], OWL, 1.7); aFill(ctx, [-5.4, -14, 5.4, -14, 6.4, -6, 3.4, 2.4, -3.4, 2.4, -6.4, -6], BIRCH, 0.9);
+  for (const [x, y] of [[-3, -9], [2, -9], [-0.6, -5.6], [3.6, -5], [-3.6, -3.4], [0.6, -1.6]]) seg(ctx, x - 1.2, y, x + 1.2, y + 0.7, 1.2, BARK_D, 'butt');
+  for (const s of [-1, 1]) { // wings folded, claws on the edge
+    aFill(ctx, [s * 7, -19, s * 13, -13, s * 14.4, -3, s * 11, 8, s * 8.6, 4, s * 7.4, 5, s * 6.4, -4], s < 0 ? OWL_D : OWL, 1.6);
+    for (const y of [-9, -3.4]) seg(ctx, s * 8.8, y, s * 13.2, y + 1, 2, s < 0 ? BARK_D : OWL_D, 'butt');
+    for (const q of [-1.6, 1, 3.4]) seg(ctx, s * (3.4 + q * 0.7), 4.4, s * (3.4 + q), 7, 1.5, A_INK);
+  }
+  ctx.translate(sleeps ? 0 : Math.sin(time * 0.7 + seed) * 1.6, -22 + breath * 0.6 + nod); aFill(ctx, [-8, -4, -9.6, -12.4, -3, -8.6, 3, -8.6, 9.6, -12.4, 8, -4], OWL, 1.4); disc(ctx, 0, 0, 9.4, OWL, 1.8);
+  aFill(ctx, [0, -5.6, 4, -6.8, 7.4, -3, 7, 2, 3.6, 5.8, 0, 7.2, -3.6, 5.8, -7, 2, -7.4, -3, -4, -6.8], BIRCH, 1.1);
+  for (const e of [-3.4, 3.4]) {
+    if (sleeps) { ctx.strokeStyle = A_INK; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(e, -1.8, 2.4, 0.3, 2.84); ctx.stroke(); }
+    else { disc(ctx, e, -0.8, 2.7, GOLD, 1.1); blob(ctx, e, -0.8, 1.3, A_INK); }
+  }
+  aFill(ctx, [-1.2, 0.8, 1.2, 0.8, 0, 4.4], BARK_D, 0.8); ctx.restore();
+}
+function stoop(ctx, k) {
+  const { isAtk, phase, time, seed } = k, beat = (d = 0) => Math.sin(phase * TAU - d); ctx.save();
+  if (k.state === 'death') { ctx.translate(0, -9 - 20 * (1 - Math.min(1, phase / 0.6)) ** 2); ctx.rotate(0.4); owlBody(ctx, { flap: () => -0.4, limp: 1, bow: false }); ctx.restore(); return; }
+  if (!isAtk) { ctx.translate(0, -20); owlBody(ctx, { flap: beat, lag: Math.sin(time * 3 + seed), bow: false }); ctx.restore(); return; }
+  ctx.translate(-6, -24); ctx.save(); ctx.rotate(0.72); for (const [a, l] of [[-7, 26], [2, 34], [10, 24]]) aFill(ctx, [-24, a - 1.6, -24 - l, a, -24, a + 1.6], BIRCH, 0.9); ctx.restore();
+  ctx.rotate(0.62); for (const e of [2, 8]) { aLimb(ctx, e, 6, e + 8, 12, 2, BIRCH); for (const q of [-3, 0.4, 3.6]) seg(ctx, e + 8, 12, e + 12.6, 14 + q, 1.9, A_INK); }
+  owlBody(ctx, { flap: () => 1.15, lag: 3, bow: false }); ctx.restore();
+}
+for (const [id, paint] of [['grove_perch', perch], ['grove_stoop', stoop]]) registerWoodcutUnit(id, { meta: GROVE_UNIT_TYPES[id], paint, shadow: id === 'grove_perch' ? [12, 4] : [18, 5], customDeath: true, wide: true, box: { w: 150, h: 130, ax: 76, ay: 96 } });
 
 // ------------------------------------------------------------------ painted once
 const stamps = new Map(), RES = 3;
