@@ -78,8 +78,11 @@ show('p-grove', [376, 130, 280, 180], (ctx, t) => {
 document.getElementById('men').onchange = (e) => { troops = e.target.checked; if (still !== null) for (const s of shows) s.paint(+still); };
 if (still !== null) { for (const s of shows) s.paint(+still); document.title = 'ready'; } else { let last = 0; const loop = (ms) => { if (ms - last > 40) { last = ms; for (const s of shows) if (s.on) s.paint(ms / 1000); } requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
 
+// ---- the Undead and the dwarfs
+for (const look of ['undead', 'dwarf']) { const c = document.getElementById(`n-${look}`); c.width = 1050; c.height = 840; c.getContext('2d').drawImage(bakeAnyCastleBase({ ...plan, look }, 2), 580, 160, 1400, 1120, 0, 0, 1050, 840); }
+
 // ---- the other castles
-for (const id of ['ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn']) for (const look of ['ork', 'tomb', 'grove']) {
+for (const id of ['ironcrag', 'riverwatch', 'emberhold', 'frostmarch', 'greyhorn']) for (const look of ['ork', 'tomb', 'grove', 'undead', 'dwarf']) {
   const c = document.createElement('canvas'), v = id === 'greyhorn' ? [0, 0, 1280, 720] : [290, 80, 700, 560]; c.width = v[2] * 1.5; c.height = v[3] * 1.5;
   c.getContext('2d').drawImage(bakeAnyCastleBase({ ...getCastle(id), look }, 2), ...v.map((n) => n * 2), 0, 0, c.width, c.height);
   document.getElementById('others').appendChild(c);

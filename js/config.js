@@ -166,11 +166,15 @@ export const GARRISONS = {
     desc: 'From a cheap goblin to a Giant. Warboss cleaves 2 and whips nearby melee into a +30% WAAAGH! (+20% gold on melee kills only). Trolls and Giants stand in the yard.' },
   undead: { id: 'undead', name: 'Undead Host', commander: 'defender_lateking', order: HOST_ORDER.undead,
     raises: { type: 'defender_undead_skeleton', health: 0.5 }, blade: 20, // (whoever the Late King himself kills serves him for good; he pays with a weaker blow than the others' 30)
-    desc: 'Skeletons get up once, and whoever a zombie kills fights for you a while. Those the Late King himself kills serve him for good. The king strikes softer than other Commanders.' },
+    desc: 'Skeletons get up once, and whoever a zombie kills fights for you a while. Those the Late King himself kills serve him for good. The king strikes softer than other Commanders.',
+    castle: { wall: 0.85, dead: { type: 'defender_undead_skeleton', apart: 20, most: 7, after: 1.2 }, // (px between two of them; after: s till the stones lie still)
+      says: 'THE DEAD ARE IN THE WALLS: walls, gates and towers are 15% weaker, but whenever one falls the dead in it stand up in the gap, more of them the bigger it is. They never leave it, and hold it until they are cut down or a builder starts to close it.' } },
   dwarf: { id: 'dwarf', name: 'Grudge Hold', commander: 'defender_keywarden', order: HOST_ORDER.dwarf,
     cmdHp: 720, cmdSpeed: 135, cmdRegen: 9, wallDmgMul: 0.80, repairMul: 1.35,
     aura: 'Soldiers inside your aura strike 20% faster and earn 20% more gold. Walls in it take 20% less damage, and masons mend 35% faster',
-    desc: 'Slow, stubborn and well armoured. Keywarden is slower and tougher: walls in his aura take 20% less damage and Hold Masons repair 35% faster.' },
+    desc: 'Slow, stubborn and well armoured. Keywarden is slower and tougher: walls in his aura take 20% less damage and Hold Masons repair 35% faster.',
+    castle: { gold: -40, better: { by: 0.3, most: 2 },
+      says: 'NOTHING FALLS THE SAME WAY TWICE: a stretch that has fallen and been mended whole is 30% stronger than it was built, and 60% after the second time. Bronze bands show it. In return you begin with 40 less gold.' } },
   lily: { id: 'lily', name: 'Lily Kingdom', commander: 'defender_ladymarshal', order: HOST_ORDER.lily,
     cmdSpeed: 205, cmdRespawn: 3.5, auraSpeedMul: 1.20, auraWard: { every: 6, ward: 12 },
     desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 12-HP ward.' },

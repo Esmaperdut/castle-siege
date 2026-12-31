@@ -8,7 +8,7 @@
 //   6 projectiles, particles, popups, surge arrows
 
 import { drawInnerGateLeaves } from './gorgeTerrain.js';
-import { drawWallBar } from './breachArt.js';
+import { drawWallBar, drawWaking, drawWallDead } from './breachArt.js';
 import { groundZoneBelow, getStairCorridorAt, WORLD_W, WORLD_H, WALL_FACE_H, INNER_NORTH_FACE_H, getTowerBonusAt, getZoneAt, getZoneById, getOuterRects, hasSplitGround, towerDrumH, isInCourtyardArea } from './castles.js';
 import {
   drawCastleDynamic, drawKeepBar, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
@@ -209,6 +209,7 @@ function drawUnitEntity(ctx, g, u, t) {
       return;
     }
   }
+  if (u.gate?.dead) { drawWallDead(ctx, g.castle, u, g.time - u.gate.t0, u.state === 'death' ? u.deathT + 0.001 : 0, () => drawUnitBody(ctx, g, u.state === 'death' ? { ...u, state: 'idle', animState: 'idle', phase: 0 } : u, t)); return; }
   if (u.insideTower && !u.bridgeOf) return; // on the inner stair (those on the deck and bridge show)
   if (u.bridgeOf && u.rise < 1) { // coming up through a siege tower's trapdoor
     ctx.save();
@@ -1233,11 +1234,12 @@ export function renderWorld(ctx, g, uiState = null) {
     segmentHp: g.segmentHp,
     breached: g.breached,
     rebuildProgress: g.rebuildProgress,
-    patched: g.patched, hedges: !!garrisonOf(g).rings,
+    patched: g.patched, bettered: g.bettered, hedges: !!garrisonOf(g).rings,
     keepHpPct: g.keepHp / g.keepMaxHp,
     flag: styleOf(g.castle)?.flag,
   });
   drawFalls(ctx, g, (x, y) => dustAt(g, x, y));
+  for (const b of g.buried) drawWaking(ctx, g.segmentById.get(b.id), 1 - Math.max(0, b.t - g.time) / garrisonOf(g).castle.dead.after, t);
   drawWake(ctx, g, WORLD_W, WORLD_H);
   // inner gates (Greyhorn Deep): open until attacked, then shut
   if (g.castle.innerWard) {

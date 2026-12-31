@@ -6,7 +6,7 @@ p{margin:4px 0 12px;max-width:78ch}.grid{display:grid;grid-template-columns:repe
 .small{color:#b9ab8d;font-size:15px}label{display:inline-block;margin:8px 0 16px;cursor:pointer}b{color:#fff3d6}li{margin:4px 0}ul{margin:6px 0;padding-left:20px;max-width:78ch}.pick{color:#a9d27a}
 </style><main>
 <h1>Every army its own castle</h1>
-<p>Stonekeep, painted for whoever holds it. Walls, towers, stairs, gates and Keep stand where they stand today, to the pixel. These looks and the three starting rules below are in the game, on all six castles.</p>
+<p>Stonekeep, painted for whoever holds it. Walls, towers, stairs, gates and Keep stand where they stand today, to the pixel. These looks and the castle rules below are in the game, on all six castles.</p>
 <label><input type="checkbox" id="men" checked> Show the soldiers</label>
 <div class="grid">
 <div><canvas id="c-human"></canvas><h3>Today, and still the Castle Garrison's</h3><p class="small">For comparison.</p></div>
@@ -26,6 +26,11 @@ p{margin:4px 0 12px;max-width:78ch}.grid{display:grid;grid-template-columns:repe
 <div><canvas id="p-ork"></canvas><h3>Orks: nobody ever mended it</h3><p>The siege begins with <b>one tower down, one stretch of wall open and two shut with planks</b> at half strength. Which ones changes every match; never the gates. In return you begin with <b>120 more gold</b>: what the orks saved on masons.</p><p>First choice of the match: a mason, or more Boyz to stand in the hole?</p></div>
 <div><canvas id="p-tomb"></canvas><h3>Dynasty: built once</h3><p>Walls and towers are <b>25% stronger</b>, but blocks this size are slow to replace: a fallen stretch takes <b>twice as long to close</b>. It fits an army whose soldiers you buy only once.</p><p>And <b>the sealed door</b> (in the picture), on castles with another gate: the north gate was walled up after the funeral and is as strong as a wall.</p></div>
 <div><canvas id="p-grove"></canvas><h3>Wood: the wall heals</h3><p>Walls begin <b>20% weaker</b>, but a stretch nobody has struck for 15 seconds <b>grows back slowly by itself</b>. What has fallen stays fallen until a Gardener closes it.</p><p>So you gain by driving them off one side for a while, as with the rings of your soldiers.</p></div>
+</div>
+<h2>Undead Host and Grudge Hold</h2>
+<div class="grid">
+<div><canvas id="n-undead"></canvas><h3>Undead: one great grave</h3><p>Gravestones for battlements, coffin lids in the wall-walk, shelves of skulls in the outer wall. Two hooded watchers keep the gate; the Keep is a chapel over the vault of the Late King.</p><p><b>The dead are in the walls:</b> walls, gates and towers are 15% weaker, but whenever one falls the dead in it stand up in the gap, waist-deep in its stones, two to seven by its size. They never leave it, and hold it until they are cut down or a builder starts to close it.</p></div>
+<div><canvas id="n-dwarf"></canvas><h3>Dwarfs: cut to last, and kept in repair</h3><p>Great blocks held by bronze, towers with eight corners, a vault wheel with a keyhole on every gate. The Keep is a hall under copper, its forge always lit.</p><p><b>Nothing falls the same way twice:</b> what fell and is mended whole is 30% stronger than it was built, 60% after the second time. Bronze bands show it. They begin with 40 less gold.</p></div>
 </div>
 <h2>The other five castles</h2>
 <div class="grid" id="others"></div>

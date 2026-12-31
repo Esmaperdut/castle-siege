@@ -356,6 +356,8 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     mercies: [], // where the Merciful Queen or a Headsman has just finished somebody (js/sim/courtGuard.js)
     patched: {}, // breaches the masons shut with timber, until mended whole
     segDmg,
+    bettered: {}, // how often each stretch has been built better than it was
+    buried: [], // the fallen stretches whose dead are about to stand up (js/sim/wallDead.js)
     struckAt: {}, // when each stretch was last struck
     breached: new Set(),
     // every hold (one Keep on most maps): own HP, door and income; g.keepHp/keepMaxHp are the totals

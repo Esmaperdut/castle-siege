@@ -4,6 +4,8 @@
 
 import { hedgeBefore } from './grove.js';
 import { joinGaps, asItStands } from './collapse.js';
+import { buildBetter } from './castleRules.js';
+import { layToRest, tickWallDead } from './wallDead.js';
 import {
   resolveDefenderMovement, isWalkableForDefender, getTowerBonusAt,
   isOnCourtyardFloor, isOnRampartSurface, isOnStair, pointInRect,
@@ -1046,10 +1048,18 @@ export function raiseDefender(g, by, type, x, y, layer, life) {
   if (layer === 0 ? !isOnCourtyardFloor(g.castle, x, y, 8) : !isOnRampartSurface(g.castle, x, y, g.breached, 5)) return null;
   const spot = findZoneGuardSpot(g, zone, x, y, null, type);
   if (!spot) return null;
+  const d = standUp(g, type, { x, y, layer, post: spot, zoneId: zone.id, facing: by.facing || 1, life });
+  sfxAt(g, d, 'riseOurs');
+  return d;
+}
+
+/** ... or wherever he is wanted. */
+export function standUp(g, type, { x, y, layer, post, zoneId, facing, life }) {
+  const cfg = DEFENDERS[type];
   const d = {
     id: nid(g), type, cfg, x, y, layer,
-    postX: spot.x, postY: spot.y, postLayer: layer, zoneId: zone.id, zoneTarget: null, zoneTargetKey: null,
-    facing: by.facing || 1, state: 'death', phase: 1, animT: g.rng.next(),
+    postX: post.x, postY: post.y, postLayer: layer, zoneId, zoneTarget: null, zoneTargetKey: null,
+    facing, state: 'death', phase: 1, animT: g.rng.next(),
     atkT: 0, atkDur: cfg.atkDur, hitFired: false, attacking: false,
     hp: cfg.hp, maxHp: cfg.hp, flash: 0, buffed: false, buffRate: 1, deathT: 0, remove: false,
     route: [], routeNavVer: g.nav ? g.nav.version : 0, oilCd: 0,
@@ -1057,7 +1067,6 @@ export function raiseDefender(g, by, type, x, y, layer, life) {
     lifeT: life, risingT: 0.7, whole: true, risen: true, // (he has got up once already)
   };
   registerDefender(g, d);
-  sfxAt(g, d, 'riseOurs');
   return d;
 }
 
@@ -1710,6 +1719,7 @@ function consumeRepairStep(g, bucketKey, baseAmt, d, targetId) {
 export function madeWhole(g, seg) {
   delete g.patched[seg.id];
   if (seg.takes?.tower) g.castle.towers.find((t) => t.id === seg.takes.tower).timber = false;
+  buildBetter(g, seg);
 }
 
 function doRepair(g, d, seg) {
@@ -1720,6 +1730,7 @@ function doRepair(g, d, seg) {
     if (!g.rebuildProgress) g.rebuildProgress = {};
     const step = consumeRepairStep(g, `${seg.id}:rebuild`, cfg.rebuildStep || 55, d, seg.id) * (garrisonOf(g).castle?.close || 1);
     if (step <= 0.05) return;
+    layToRest(g, seg);
     const shut = seg.maxHp * BREACH_SHUT;
     const nextProg = Math.min(shut, (g.rebuildProgress[seg.id] || 0) + step);
     g.rebuildProgress[seg.id] = nextProg;
@@ -1765,6 +1776,7 @@ function doRepair(g, d, seg) {
     const step = consumeRepairStep(g, `${seg.id}:repair`, cfg.repairAmount, d, seg.id);
     if (step <= 0.05) return;
     g.segmentHp[seg.id] = Math.min(seg.maxHp, cur + step);
+    if (g.patched[seg.id] === true && g.segmentHp[seg.id] >= seg.maxHp * SCRATCHED) g.segmentHp[seg.id] = seg.maxHp; // (a mason called away now would not come back for the last scratches, and it would stay of planks)
     if (g.segmentHp[seg.id] >= seg.maxHp && g.patched[seg.id]) madeWhole(g, seg);
     else if (g.patched[seg.id]?.thorns && g.segmentHp[seg.id] >= seg.maxHp * SCRATCHED) g.patched[seg.id] = true; // (the last thorns come out)
     const gained = Math.round(g.segmentHp[seg.id] - before);
@@ -1838,6 +1850,7 @@ export function updateDefender(g, d, dt) {
     if (d.deathT > 1.6) d.remove = true;
     return;
   }
+  if (d.gate?.dead) { tickWallDead(g, d, dt); return; }
   if (isHost(d.type)) {
     tickGarrisonOrk(g, d, dt);
     tickGarrisonHost(g, d, dt);

@@ -5,12 +5,17 @@
 //   Patient Dynasty   wall, close: built once. Stronger walls, but a fallen one takes long to close, whoever does it.
 //                     seal: the north gate, where there is another one, was walled up: a stretch of wall like the others.
 //   Walking Wood      wall, heal: it is alive. Weaker walls, but a stretch that has been left alone for a while mends itself.
+//   Undead Host       wall, dead: it is a grave. Weaker walls, but whenever a stretch falls the dead in it stand up in the
+//                     gap and hold it (js/sim/wallDead.js).
+//   Grudge Hold       better, gold: they learn. A stretch that fell and is whole again is stronger than it was built (bronze
+//                     bands show it: js/breachArt.js); and such masons cost them some of the gold they begin with.
 // How the castle looks is no part of this: js/castleStyles.js.
 import { WORLD_SPEED, garrisonOf } from '../config.js';
 import { faceOf } from '../wholeCastle.js';
 import { asItStands, joinGaps, touch } from './collapse.js';
 import { cornerSpace, pictureOf } from '../ruinArt.js';
 import { madeWhole } from './defenders.js';
+import { emitPopup } from '../particles.js';
 
 /** Before anything is worked out from it: the match's own copy of the castle, as strong as those who hold it build. */
 export function fitCastle(castle, rules) {
@@ -61,4 +66,14 @@ export function healWalls(g, dt) {
     g.segmentHp[s.id] = Math.min(s.maxHp, hp + H.rate * s.maxHp * dt / WORLD_SPEED);
     if (g.segmentHp[s.id] >= s.maxHp && g.patched[s.id]) madeWhole(g, s);
   }
+}
+
+/** Whole again: and the dwarfs have seen where it gave way. */
+export function buildBetter(g, seg) {
+  const B = garrisonOf(g).castle?.better, n = g.bettered[seg.id] || 0;
+  if (!B || seg.inner || n >= B.most) return;
+  const built = seg.maxHp / (1 + n * B.by);
+  g.bettered[seg.id] = n + 1;
+  g.segmentHp[seg.id] = seg.maxHp = Math.round(built * (1 + (n + 1) * B.by));
+  emitPopup(g.fx, seg.x + seg.w / 2, seg.y + seg.h / 2 - 20, 'BUILT BETTER!', '#e6b364', 13, { priority: true });
 }

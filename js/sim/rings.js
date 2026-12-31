@@ -192,7 +192,7 @@ function stepTo(g, d, p, dt) {
   return false;
 }
 /** Whoever is within its reach, the nearest first. */
-function inReach(g, d) {
+export function inReach(g, d) {
   let best = null, bd = Infinity;
   g.invaderGrid.forEachInRadius(d.x, d.y, d.cfg.range + 20, (u) => {
     if (!alive(u) || u.layer !== 0 || u.insideTower || u.climbing) return;
@@ -251,7 +251,7 @@ export function tickBirch(g, d, dt) {
   tickLocomotion(d, dt, false, 0);
   return true;
 }
-function strike(g, d, u, dt) {
+export function strike(g, d, u, dt) {
   if (Math.abs(u.x - d.x) > 2) setFacing(g, d, u.x < d.x ? -1 : 1);
   d.targetId = u.id;
   beginAttack(d);

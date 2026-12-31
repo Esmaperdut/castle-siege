@@ -23,6 +23,7 @@ import { tickCaptor } from './captives.js';
 import { tickGrove } from './grove.js';
 import { tickRings } from './rings.js';
 import { healWalls } from './castleRules.js';
+import { raiseBuried } from './wallDead.js';
 import { tickCollector } from './rent.js';
 
 /**
@@ -150,6 +151,7 @@ export function stepGame(g, dt) {
   updateBuffs(g, cmdDt);
   tickRings(g, simDt);
   healWalls(g, simDt);
+  raiseBuried(g);
 
   assignZoneThreats(g);
   rememberStarts(g);

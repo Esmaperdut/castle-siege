@@ -6,7 +6,7 @@ import { drawTimberTower, drawTimberSteps } from './ruinArt.js';
 import { WALL_FACE_H } from './castles.js';
 import { faceOf } from './wholeCastle.js';
 import { BREACH_SHUT } from './config.js';
-import { drawBreachRubble, drawTimberPatch } from './breachArt.js';
+import { drawBreachRubble, drawTimberPatch, drawBands } from './breachArt.js';
 
 const _rubbleCache = new WeakMap();
 /** The breach art (js/breachArt.js) baked once per segment; the masons' timber is drawn over it. */
@@ -182,6 +182,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
   const {
     time = 0, segmentHp = {}, breached = null, rebuildProgress = {}, patched = {},
     keepHpPct = 1, hedges = false, // (hedges: those of this garrison close a gap with one)
+    bettered = {}, // (how often the dwarfs have built each stretch better: js/sim/castleRules.js)
     flag = null, // (the banner of an army that has made the castle its own: js/castleStyles.js)
   } = state;
   const kindOf = (p) => (p && (p.thorns ? true : p.hedge ? 'hedge' : false)) || (hedges && p === undefined ? 'hedge' : false);
@@ -195,6 +196,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
       drawTimberTower(ctx, castle, seg, k, isBreached ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT)), kindOf(patched[seg.id]));
       continue;
     }
+    if (bettered[seg.id] && !isBreached && !patched[seg.id]) drawBands(ctx, castle, seg, bettered[seg.id]);
     if (!isBreached && pct >= 0.99) continue;
 
     if (patched[seg.id] && !isBreached && seg.takes?.stair) drawTimberSteps(ctx, castle, seg, 1); // (its stair stays of planks till the wall is whole)

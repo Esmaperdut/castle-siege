@@ -387,6 +387,177 @@ export function bakeStyled(castle, S, scale = 2) {
   return cv;
 }
 
+/** Is this place on a wall-walk clear, r round it: no tower, gate or stair-head over it, and not across the end of the wall? */
+const inSight = (castle, x, y, r) => !castle.towers.some((t) => Math.hypot(t.x - x, t.y - y) < t.r + r) && !castle.segments.some((g) => isGate(g) && x > g.x - r && x < g.x + g.w + r && y > g.y - r && y < g.y + g.h + r);
+
+// =================================================================== THE UNDEAD: a castle that is one great grave
+const U = { stone: '#8388a0', stoneL: '#999eb5', stoneD: '#676b84', face: '#454960', slate: '#3f4a6b', slateL: '#556187', slateD: '#2c3450', bone: '#e9e2cc', boneD: '#c4bb9d', iron: '#33353f', ghost: '#86efd0', ghostL: '#d8fff0', dark: '#161b2b', earth: '#7c7b62', earthD: '#66654f', earthL: '#8d8c71', gold: '#d9a83a' };
+/** A gravestone, upright: (x, y) is the middle of its foot. k: 0 round, 1 pointed, 2 broken, 3 a cross. */
+function grave(ctx, x, y, w, h, k, c = U.stoneL) {
+  const p = k === 3 ? [x - w * 0.17, y, x - w * 0.17, y - h * 0.5, x - w / 2, y - h * 0.5, x - w / 2, y - h * 0.76, x - w * 0.17, y - h * 0.76, x - w * 0.17, y - h, x + w * 0.17, y - h, x + w * 0.17, y - h * 0.76, x + w / 2, y - h * 0.76, x + w / 2, y - h * 0.5, x + w * 0.17, y - h * 0.5, x + w * 0.17, y]
+    : k === 2 ? [x - w / 2, y, x - w / 2, y - h * 0.72, x - w * 0.12, y - h * 0.5, x + w * 0.12, y - h * 0.66, x + w / 2, y - h * 0.4, x + w / 2, y]
+      : k === 1 ? [x - w / 2, y, x - w / 2, y - h * 0.62, x, y - h * 1.06, x + w / 2, y - h * 0.62, x + w / 2, y]
+        : [x - w / 2, y, x - w / 2, y - h * 0.66, x - w * 0.33, y - h * 0.92, x, y - h, x + w * 0.33, y - h * 0.92, x + w / 2, y - h * 0.66, x + w / 2, y];
+  inkPoly(ctx, p, c, 1.4); if (k !== 3) hatch(ctx, clipX(p, x + w * 0.12, true), 1.8, 0.35, 1);
+  if (k < 2 && w > 9) { seg(ctx, x - w * 0.22, y - h * 0.5, x + w * 0.22, y - h * 0.5, 1, INK, 'butt'); seg(ctx, x - w * 0.22, y - h * 0.3, x + w * 0.14, y - h * 0.3, 1, INK, 'butt'); }
+}
+/** The lid of a coffin let into the floor, along (across: false: up and down). */
+function lid(ctx, x, y, l, w, across, c) {
+  const q = (a, b) => (across ? [x + a * l, y + b * w] : [x + b * w, y + a * l]), p = [...q(-0.5, -0.28), ...q(-0.2, -0.5), ...q(0.5, -0.3), ...q(0.5, 0.3), ...q(-0.2, 0.5), ...q(-0.5, 0.28)];
+  inkPoly(ctx, p, c, 1.2); seg(ctx, ...q(-0.38, 0), ...q(0.38, 0), 1.1, 'rgba(23,17,10,0.55)', 'butt'); seg(ctx, ...q(-0.16, -0.24), ...q(-0.16, 0.24), 1.1, 'rgba(23,17,10,0.55)', 'butt');
+}
+/** A light with nobody to light it. */
+function ghostlight(ctx, x, y, s) {
+  ctx.save(); ctx.globalAlpha = 0.28; disc(ctx, x, y - 3 * s, 9 * s, U.ghost, 0); ctx.restore();
+  inkPoly(ctx, [x - 4 * s, y + s, x - 4.6 * s, y - 4 * s, x - 1.6 * s, y - 3 * s, x, y - 11 * s, x + 2 * s, y - 4 * s, x + 4.6 * s, y - 6 * s, x + 4 * s, y + s, x, y + 3 * s], U.ghost, 1.3); flat(ctx, [x - 1.8 * s, y + s, x - 1.6 * s, y - 2 * s, x + 0.2 * s, y - 6 * s, x + 2 * s, y - s, x + 1.4 * s, y + 1.4 * s], U.ghostL);
+}
+/** One who stands and waits, in stone: a hood, a robe, both hands on a sword. (x, y): the middle of his foot. */
+function watcher(ctx, x, y, h) {
+  const w = h * 0.34; flat(ctx, circlePts(x + 4, y + 2, w * 1.05, 14, 0.4), 'rgba(23,17,10,0.25)');
+  inkPoly(ctx, rectPts(x - w - 1, y - 4, w * 2 + 2, 7), U.stoneD, 1.5);
+  const p = [x - w, y - 3, x - w * 0.92, y - h * 0.62, x - w * 0.52, y - h * 0.8, x, y - h, x + w * 0.52, y - h * 0.8, x + w * 0.92, y - h * 0.62, x + w, y - 3]; inkPoly(ctx, p, U.stoneL, 1.8); hatch(ctx, clipX(p, x + w * 0.2, true), 2, 0.4, 1);
+  inkPoly(ctx, [x - w * 0.42, y - h * 0.62, x - w * 0.36, y - h * 0.79, x, y - h * 0.9, x + w * 0.36, y - h * 0.79, x + w * 0.42, y - h * 0.62, x, y - h * 0.53], U.dark, 1.3); ctx.fillStyle = U.ghost; ctx.fillRect(x - w * 0.24, y - h * 0.71, 2.4, 2); ctx.fillRect(x + w * 0.24 - 2.4, y - h * 0.71, 2.4, 2);
+  beam(ctx, x, y - h * 0.42, x, y - 4, 2, U.bone); beam(ctx, x - w * 0.36, y - h * 0.4, x + w * 0.36, y - h * 0.4, 1.8, U.gold);
+}
+/** The Late King's sign: a skull that still wears its crown. */
+function lateSign(ctx, x, y, s) { skull(ctx, x, y, s, U.bone); inkPoly(ctx, [x - 4.6 * s, y - 4 * s, x - 5.2 * s, y - 9.4 * s, x - 2.4 * s, y - 6.8 * s, x, y - 10.4 * s, x + 2.4 * s, y - 6.8 * s, x + 5.2 * s, y - 9.4 * s, x + 4.6 * s, y - 4 * s], U.gold, 1.5); }
+export const BARROW = {
+  id: 'undead', floor: U.earth, mouth: { frame: U.stoneD, leaf: U.iron, dark: U.dark },
+  court(ctx, castle, rng) {
+    const c = castle.courtyard; ctx.fillStyle = U.earth; ctx.fillRect(c.x - 70, c.y - 70, c.w + 140, c.h + 140);
+    for (let i = 0; i < 16; i++) flat(ctx, blob(c.x + rng() * c.w, c.y + rng() * c.h, 20 + rng() * 30, 9, rng, 0.3, 0.6), rng() < 0.5 ? U.earthD : U.earthL);
+    ctx.strokeStyle = 'rgba(40,40,28,0.42)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = 0; i < 110; i++) { const x = c.x + rng() * c.w, y = c.y + rng() * c.h; ctx.moveTo(x - 2.4, y - 3); ctx.lineTo(x, y); ctx.lineTo(x + 1.6, y - 4); } ctx.stroke();
+  },
+  props(ctx, castle, rng) {
+    const plot = (c, x, y, _, i) => { flat(c, blob(x, y + 9, 10, 9, rng, 0.12, 0.9), '#5f5c45'); hatch(c, circlePts(x, y + 9, 9, 12, 0.9), 3, 0.2, 1); grave(c, x, y + 2, 13, 17, [0, 1, 3, 2, 0, 3, 1, 0][i % 8]); };
+    const open = (c, x, y) => { inkPoly(c, blob(x + 19, y + 2, 11, 9, rng, 0.2, 1.3), '#5a563f', 1.4); hatch(c, circlePts(x + 20, y + 4, 9, 12, 1.2), 2.4, 0.3, 1); inkPoly(c, rectPts(x - 11, y - 15, 21, 34), '#2a2a20', 1.8); inkPoly(c, rectPts(x - 7, y - 11, 13, 26), U.dark, 0.8); grave(c, x - 0.5, y - 15, 16, 19, 1); beam(c, x + 15, y + 12, x + 26, y - 12, 2, '#6f5a3e'); inkPoly(c, [x + 12, y + 9, x + 18, y + 12, x + 15, y + 20, x + 10, y + 16], U.iron, 1.2); };
+    const tree = (c, x, y) => { flat(c, circlePts(x + 7, y + 20, 15, 14, 0.4), 'rgba(23,17,10,0.22)'); const T1 = '#4a4650', b = (a, d, e, f, w) => beam(c, x + a, y + d, x + e, y + f, w, T1); b(0, -4, -13, -16, 3); b(0, -6, 12, -20, 3.4); b(-7, -11, -18, -9, 2); b(-10, -14, -9, -25, 2); b(7, -15, 18, -13, 2); b(9, -17, 7, -28, 2); tusk(c, x, y + 20, x - 2, y + 4, x + 1, y - 12, 12, T1); seg(c, x - 6, y + 20, x + 7, y + 20, 3, T1); };
+    furnish(ctx, castle, [{ r: 22, h: 22, n: 1, at: [[738, 414]], draw: tree }, { r: 24, h: 26, n: 1, at: [[528, 440]], draw: open }, { r: 12, h: 18, n: 9, at: [[508, 318], [536, 318], [508, 362], [536, 362], [736, 292], [764, 292], [736, 338], [764, 338]], draw: plot }, { r: 8, h: 10, n: 2, at: [[604, 462], [676, 462]], draw: (c, x, y) => { inkPoly(c, rectPts(x - 5, y, 10, 8), U.stoneD, 1.4); ghostlight(c, x, y - 1, 1); } }], rng);
+  },
+  bones(ctx, x, y, w, h, s, step) { // shelves of them
+    ctx.fillStyle = U.face; ctx.fillRect(x, y, w, h); for (let u = x + step * 0.6, i = 0; u < x + w - step * 0.4; u += step, i++) skull(ctx, u, y + h * 0.56, s, i % 3 ? U.bone : U.boneD);
+    ctx.fillStyle = U.stoneD; ctx.fillRect(x, y, w, 2); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+  },
+  inner(ctx, x, y, w, h) { BARROW.bones(ctx, x, y, w, h, 0.95, 21); },
+  face(ctx, x, y, w, h) { BARROW.bones(ctx, x, y, w, h, 1.35, 12.6); },
+  stair(ctx, castle, s) { fanOf(ctx, castle, s, 6, (k, p) => { inkPoly(ctx, p, k === 0 ? U.stoneL : k % 2 ? U.stoneD : U.stone, 1.3); if (k > 1) hatch(ctx, p, 3.2, 0.05 + k * 0.014, 1); }); },
+  wall(ctx, castle, r, rng) {
+    const h = horizontal(r), L = h ? r.w : r.h, M = h ? r.h : r.w; ctx.fillStyle = U.stone; ctx.fillRect(r.x, r.y, r.w, r.h); stoneCourses(ctx, r.x, r.y, r.w, r.h, h, rng, { stoneL: '#8c91a8', stoneD: '#777c94' }, 20.7, 34);
+    for (let u = 30; u < L - 28;) { const x = h ? r.x + u : r.x + M * 0.5, y = h ? r.y + M * 0.5 : r.y + u, end = !h && L > 200 && (u < M + 10 || u > L - M - 10); if (end || !inSight(castle, x, y, 23)) { u += 6; continue; } lid(ctx, x, y, 40, 21, h, U.stoneL); u += 100 + rng() * 26; }
+  },
+  parapet(ctx, castle, r) { outerEdge(castle, r, 15.5, (x, y, nx, ny, i) => grave(ctx, x - nx * 5, y + (ny < 0 ? 9 : ny > 0 ? 3 : 7), 12.4, 15 + (i * 7 % 4), [0, 0, 1, 0, 2, 0, 3, 1, 0][(i * 5 + (nx ? 3 : 0)) % 9], (i * 3) % 4 ? U.stoneL : '#a9aec2')); },
+  tower(ctx, castle, t, rng, i) {
+    // a round tomb: niches with a light in them, stones round the edge, and a grating over what is below
+    const d = drumPts(castle, t), n = t.r < 34 ? 10 : 13; shade(ctx, d); inkPoly(ctx, d, U.face, 2.2); clipTo(ctx, d, () => { for (let x = t.x - t.r + 7; x < t.x + t.r; x += 13) { const y = t.y + Math.sqrt(Math.max(0, t.r ** 2 - (x - t.x) ** 2)) + 3; inkPoly(ctx, [x - 3, y + 10, x - 3, y + 3, x, y - 1, x + 3, y + 3, x + 3, y + 10], U.ghost, 1.1); } }); hatch(ctx, clipX(d, t.x + 8, true), 2.1, 0.35, 1);
+    const at = []; for (let k = 0; k < n; k++) at.push(k / n * TAU + 0.12); at.sort((a, b) => Math.sin(a) - Math.sin(b)); const row = (s) => at.forEach((a, k) => { if ((Math.sin(a) > 0.02 ? 1 : -1) === s) grave(ctx, t.x + Math.cos(a) * (t.r - 5), t.y + Math.sin(a) * (t.r - 5) + (s > 0 ? 7 : 5), t.r < 34 ? 9 : 12, (t.r < 34 ? 13 : 16) * (s > 0 ? 0.72 : 1), [0, 1, 0, 3, 0, 2][(k + i) % 6], k % 3 ? U.stoneL : '#a9aec2'); });
+    disc(ctx, t.x, t.y, t.r - 1, U.stoneD, 2); row(-1); disc(ctx, t.x, t.y, t.r - 8, U.stone, 1.8); ctx.strokeStyle = 'rgba(23,17,10,0.4)'; ctx.lineWidth = 1; ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; ctx.moveTo(t.x + Math.cos(a) * t.r * 0.42, t.y + Math.sin(a) * t.r * 0.42); ctx.lineTo(t.x + Math.cos(a) * (t.r - 9), t.y + Math.sin(a) * (t.r - 9)); } ctx.stroke();
+    const g = t.r * 0.3; disc(ctx, t.x, t.y, g + 3, U.iron, 1.5); disc(ctx, t.x, t.y, g, '#4fae98', 1); for (let q = -g + 4; q < g; q += 4.6) { const w = Math.sqrt(g * g - q * q); seg(ctx, t.x + q, t.y - w, t.x + q, t.y + w, 1.6, U.iron, 'butt'); } seg(ctx, t.x - g, t.y, t.x + g, t.y, 1.8, U.iron, 'butt'); hatch(ctx, clipX(circlePts(t.x, t.y, t.r - 9), t.x + 12, true), 2.4, 0.2, 1); row(1);
+  },
+  gate(ctx, castle, g) {
+    const across = horizontal(g), gw = Math.min(56, g.w * 0.52), m = g.x + g.w / 2, gx = m - gw / 2; inkPoly(ctx, rectPts(g.x, g.y, g.w, g.h), U.stone, 2.4); stoneCourses(ctx, g.x + 2, g.y + 2, g.w - 4, g.h - 4, across, mulberry32(g.x), { stoneL: U.stoneL, stoneD: U.stoneD }, 18, 26);
+    const bars = (y, h) => { inkPoly(ctx, rectPts(gx - 4, y - 1, gw + 8, h + 2), U.dark, 1.8); ctx.save(); ctx.globalAlpha = 0.45; flat(ctx, rectPts(gx + 5, y + h * 0.5, gw - 10, h * 0.5), U.ghost); ctx.restore(); for (let u = gx + 1; u <= gx + gw; u += 6.7) { seg(ctx, u, y + 1, u, y + h, 2.6, '#8b90a2', 'butt'); } seg(ctx, gx - 2, y + h * 0.36, gx + gw + 2, y + h * 0.36, 2, '#8b90a2', 'butt'); };
+    if (g.side === 'S') { bars(g.y + g.h, 16); inkPoly(ctx, [gx - 9, g.y + g.h + 1, m, g.y + g.h - 13, gx + gw + 9, g.y + g.h + 1], U.stoneL, 1.8); lateSign(ctx, m, g.y + g.h - 26, 2.9); }
+    else if (g.side === 'N') { bars(g.y + 1, 14); inkPoly(ctx, rectPts(gx - 6, g.y + 14, gw + 12, 4.6), U.stoneL, 1.5); lateSign(ctx, m, g.y + 44, 2.6); }
+    else { const k = g.side === 'W' ? 1 : -1, o = g.side === 'W' ? g.x : g.x + g.w; inkPoly(ctx, sideStrip(g, -1, 14, 0.25, 0.75), U.dark, 1.8); ctx.save(); ctx.globalAlpha = 0.45; flat(ctx, sideStrip(g, -1, 6, 0.3, 0.7), U.ghost); ctx.restore(); for (let y = g.y + g.h * 0.28; y < g.y + g.h * 0.74; y += 6.7) seg(ctx, o, y, o + k * 13, y, 2.6, '#8b90a2', 'butt'); inkPoly(ctx, sideStrip(g, 14, 18.6, 0.22, 0.78), U.stoneL, 1.5); lateSign(ctx, g.x + g.w / 2 + k * 6, g.y + g.h / 2 + 8, 2.2); }
+    if (g.hasTurrets) for (const [x, y] of turretsOf(g)) watcher(ctx, x, across ? g.y + g.h + (g.side === 'S' ? 14 : -4) : y + 15, across && g.side === 'S' ? 58 : 42);
+  },
+  spire(ctx, x, y, h) { inkPoly(ctx, rectPts(x - 6, y - h * 0.5, 12, h * 0.5), U.stoneL, 1.6); hatch(ctx, rectPts(x + 1, y - h * 0.5, 5, h * 0.5), 2, 0.4, 1); const p = [x - 8, y - h * 0.48, x, y - h * 1.25, x + 8, y - h * 0.48]; inkPoly(ctx, p, U.slateL, 1.7); hatch(ctx, clipX(p, x, true), 2, 0.5, 1); disc(ctx, x, y - h * 1.27, 2.2, U.bone, 1.1); },
+  keep(ctx, castle) {
+    const { x, y, w, h } = castle.keep, m = x + w / 2, rd = y + h * 0.3, ev = y + h - 24; shade(ctx, rectPts(x, y, w, h), 9, 11); // a chapel over the vault where they laid the king
+    BARROW.spire(ctx, x + 5, y + 14, 30); BARROW.spire(ctx, x + w - 5, y + 14, 30);
+    inkPoly(ctx, rectPts(x + 3, ev - 3, w - 6, 27), U.stone, 2); for (let u = x + 14; u < x + w - 6; u += 13) if (Math.abs(u - m) > 24) inkPoly(ctx, [u - 3, y + h - 3, u - 3, ev + 9, u, ev + 4, u + 3, ev + 9, u + 3, y + h - 3], U.ghost, 1.2);
+    const back = [x + 9, y + 2, x + w - 9, y + 2, x + w - 1, rd, x + 1, rd], front = [x + 1, rd, x + w - 1, rd, x + w + 2, ev, x - 2, ev]; inkPoly(ctx, back, U.slateD, 2); inkPoly(ctx, front, U.slate, 2);
+    clipTo(ctx, front, () => { ctx.strokeStyle = 'rgba(12,16,30,0.75)'; ctx.lineWidth = 1; ctx.beginPath(); for (let q = rd + 8, j = 0; q < ev; q += 8, j++) { ctx.moveTo(x - 4, q); ctx.lineTo(x + w + 4, q); for (let u = x + (j % 2) * 5; u < x + w; u += 10) { ctx.moveTo(u, q - 8); ctx.lineTo(u, q); } } ctx.stroke(); }); hatch(ctx, clipX(front, x + w * 0.72, true), 2.4, 0.35, 1);
+    beam(ctx, x + 1, rd, x + w - 1, rd, 3.6, U.bone); for (let u = x + 9; u < x + w - 4; u += 11) disc(ctx, u, rd, 3.4, U.bone, 1.2); // a spine for a ridge
+    const p = [m - 23, y + h + 2, m - 23, ev - 6, m, ev - 38, m + 23, ev - 6, m + 23, y + h + 2]; inkPoly(ctx, p, U.stoneL, 2); hatch(ctx, clipX(p, m + 12, true), 2.2, 0.35, 1); beam(ctx, m - 25, ev - 4, m, ev - 39, 2.6, U.stoneD); beam(ctx, m + 25, ev - 4, m, ev - 39, 2.6, U.stoneD);
+    disc(ctx, m, ev - 11, 8.6, U.dark, 1.6); disc(ctx, m, ev - 11, 6.6, U.ghost, 1); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; seg(ctx, m, ev - 11, m + Math.cos(a) * 7, ev - 11 + Math.sin(a) * 7, 1.3, U.dark, 'butt'); }
+    inkPoly(ctx, [m - 9, y + h + 2, m - 9, y + h - 13, m, y + h - 21, m + 9, y + h - 13, m + 9, y + h + 2], U.dark, 1.8); flat(ctx, [m - 5, y + h + 1, m - 4, y + h - 10, m, y + h - 14, m + 4, y + h - 10, m + 5, y + h + 1], '#3f8f80');
+    BARROW.spire(ctx, x + 1, y + h + 1, 38); BARROW.spire(ctx, x + w - 1, y + h + 1, 38);
+  },
+  horn(ctx, k) { // the bell tower: it rings when somebody dies, and they come
+    const [cx, y, r, b] = hornBody(ctx, k, U.stoneD, (cx, y, r, b) => { stoneCourses(ctx, cx - r, y, r * 2, b - y, true, () => 0.5, { stoneL: U.stone, stoneD: U.face }, 7, 13); });
+    for (const s of [-1, 1]) inkPoly(ctx, [cx + s * r * 0.55 - 3, y + r + 14, cx + s * r * 0.55 - 3, y + r + 6, cx + s * r * 0.55, y + r + 2, cx + s * r * 0.55 + 3, y + r + 6, cx + s * r * 0.55 + 3, y + r + 14], U.ghost, 1.2);
+    disc(ctx, cx, y, r, U.stoneL, 2); const p = circlePts(cx, y, r - 3, 8); inkPoly(ctx, p, U.slate, 1.8); hatch(ctx, clipX(p, cx + 2, true), 2, 0.4, 1); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; seg(ctx, cx, y - 8, cx + Math.cos(a) * (r - 3), y + Math.sin(a) * (r - 3), 1.2, INK, 'butt'); } beam(ctx, cx, y - 6, cx, y - 20, 2, U.bone); ghostlight(ctx, cx, y - 4, 0.9);
+    inkPoly(ctx, [cx - 6.4, b - 1, cx - 6.4, b - 9, cx, b - 16, cx + 6.4, b - 9, cx + 6.4, b - 1], U.dark, 1.6);
+  },
+  flag(ctx, x, y, t) { const w = Math.sin(t * 2.4) * 2; y -= 4; beam(ctx, x, y, x, y - 36, 2.4, U.boneD); beam(ctx, x - 9, y - 32, x + 9, y - 32, 2, U.boneD); inkPoly(ctx, [x - 8, y - 31, x + 8, y - 31, x + 7 + w, y - 12, x + 4 + w, y - 16, x + 1.5 + w, y - 8, x - 2 + w, y - 14, x - 5 + w, y - 9, x - 7 + w, y - 15], AZ, 1.4, AZ_D); skull(ctx, x + w * 0.4, y - 23, 1.1, U.bone); },
+};
+
+// =================================================================== THE DWARFS: cut to last, and kept in repair
+const D = { stone: '#99948b', stoneL: '#b8b2a7', stoneD: '#79746b', face: '#5f5a51', deep: '#4c4539', bronze: '#c1823a', bronzeL: '#e6b364', bronzeD: '#86521f', copper: '#b0623a', copperL: '#cc7f50', copperD: '#7c4227', rock: '#8f8877', rockD: '#7d7666', rockL: '#9d9684', blue: '#2f62a8', dark: '#211b16', fire: '#f08a2c', fireL: '#ffe08a', iron: '#5a5d63' };
+/** A block with its edges cut off, lit from the upper left. */
+function block(ctx, x, y, w, h, c, e = 2.4) {
+  ctx.fillStyle = c; ctx.fillRect(x, y, w, h); flat(ctx, [x, y, x + w, y, x + w - e, y + e, x + e, y + e, x + e, y + h - e, x, y + h], 'rgba(255,246,224,0.34)'); flat(ctx, [x + w, y + h, x, y + h, x + e, y + h - e, x + w - e, y + h - e, x + w - e, y + e, x + w, y], 'rgba(23,17,10,0.26)');
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.1; ctx.strokeRect(x, y, w, h);
+}
+/** A bronze cramp that holds two blocks together. */
+const cramp = (ctx, x, y, across) => { const q = (a, b) => (across ? [x + a, y + b] : [x + b, y + a]); inkPoly(ctx, [...q(-7, -4), ...q(0, -1.6), ...q(7, -4), ...q(7, 4), ...q(0, 1.6), ...q(-7, 4)], D.bronze, 1.2); };
+const octagon = (x, y, r) => circlePts(x, y, r / Math.cos(Math.PI / 8), 8).map((v, i, a) => { const k = i >> 1, an = (k + 0.5) / 8 * TAU; return i % 2 ? y + Math.sin(an) * r / Math.cos(Math.PI / 8) : x + Math.cos(an) * r / Math.cos(Math.PI / 8); });
+const rivet = (ctx, x, y) => { ctx.fillStyle = INK; ctx.fillRect(x - 1, y - 1, 2.2, 2.2); };
+/** The Keywarden's sign: a wheel of bronze with a keyhole in it. */
+function vault(ctx, x, y, r) {
+  const p = []; for (let i = 0; i < 40; i++) { const a = i / 40 * TAU, q = (i % 4 < 2) ? r : r * 0.84; p.push(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  inkPoly(ctx, p, D.bronze, 1.8); hatch(ctx, clipX(p, x + r * 0.3, true), 2, 0.35, 1); disc(ctx, x, y, r * 0.64, D.blue, 1.5); disc(ctx, x, y, r * 0.44, D.bronzeL, 1.3); const s = r / 20; inkPoly(ctx, [x - 1.6 * s, y - 0.4 * s, x - 3 * s, y + 6 * s, x + 3 * s, y + 6 * s, x + 1.6 * s, y - 0.4 * s], INK, 0.5); disc(ctx, x, y - 2 * s, 3 * s, INK, 0.5);
+}
+function flame(ctx, x, y, s) { inkPoly(ctx, [x - 6 * s, y + 2 * s, x - 6.6 * s, y - 5 * s, x - 3 * s, y - 3 * s, x, y - 13 * s, x + 3 * s, y - 4 * s, x + 6.6 * s, y - 7 * s, x + 6 * s, y + 2 * s, x, y + 4 * s], D.fire, 1.4); flat(ctx, [x - 2.8 * s, y + s, x - 2 * s, y - 3 * s, x + 0.4 * s, y - 7 * s, x + 2.8 * s, y, x, y + 2 * s], D.fireL); }
+export const HOLD = {
+  id: 'dwarf', floor: D.rock, mouth: { frame: D.bronze, leaf: D.bronzeD, dark: D.dark, flat: true },
+  court(ctx, castle, rng) { // the living rock, cut flat
+    const c = castle.courtyard; ctx.fillStyle = D.rock; ctx.fillRect(c.x - 70, c.y - 70, c.w + 140, c.h + 140);
+    for (let i = 0; i < 13; i++) flat(ctx, blob(c.x + rng() * c.w, c.y + rng() * c.h, 24 + rng() * 34, 6, rng, 0.3, 0.7), rng() < 0.5 ? D.rockD : D.rockL);
+    ctx.strokeStyle = 'rgba(40,33,22,0.3)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = 0; i < 46; i++) { const x = c.x + rng() * c.w, y = c.y + rng() * c.h; ctx.moveTo(x, y); ctx.lineTo(x + 7 + rng() * 8, y - 3); if (i % 3 === 0) ctx.lineTo(x + 18, y + 3); } ctx.stroke();
+  },
+  props(ctx, castle, rng) {
+    const forge = (c, x, y) => { block(c, x - 24, y - 17, 34, 32, D.stoneD, 3); inkPoly(c, rectPts(x - 18, y - 11, 22, 20), D.dark, 1.5); for (let i = 0; i < 7; i++) inkPoly(c, blob(x - 7 + (rng() - 0.5) * 15, y + (rng() - 0.5) * 12, 3.4, 5, rng, 0.2), i % 2 ? '#d9541e' : D.fire, 1); flame(c, x - 7, y, 0.9);
+      flat(c, circlePts(x + 26, y + 11, 10, 12, 0.4), 'rgba(23,17,10,0.25)'); inkPoly(c, [x + 14, y - 1, x + 32, y - 1, x + 38, y + 1, x + 30, y + 5, x + 28, y + 9, x + 32, y + 13, x + 18, y + 13, x + 22, y + 9, x + 20, y + 5, x + 14, y + 4], D.iron, 1.6); };
+    const cart = (c, x, y) => { for (const q of [6, 12]) seg(c, x - 27, y + q, x + 27, y + q, 2, D.iron, 'butt'); for (let u = -23; u < 26; u += 9) seg(c, x + u, y + 3, x + u, y + 15, 2.4, '#5d432b', 'butt'); for (let i = 0; i < 8; i++) inkPoly(c, blob(x - 11 + i * 3.2, y - 9 - (i % 3) * 3, 5, 6, rng, 0.2), i % 3 ? '#77706a' : D.bronzeL, 1.2); inkPoly(c, [x - 17, y - 8, x + 17, y - 8, x + 13, y + 8, x - 13, y + 8], D.bronzeD, 1.8); seg(c, x - 15, y - 3, x + 15, y - 3, 1.6, D.bronzeL, 'butt'); for (const s of [-8, 8]) disc(c, x + s, y + 9, 4.4, D.iron, 1.4); };
+    const kegs = (c, x, y) => { for (const [a, b] of [[-8, -5], [8, -5], [0, 4]]) { inkPoly(c, [x + a - 6, y + b - 8, x + a + 6, y + b - 8, x + a + 8, y + b, x + a + 6, y + b + 9, x + a - 6, y + b + 9, x + a - 8, y + b], '#8a5c33', 1.5); inkPoly(c, circlePts(x + a, y + b - 8, 6, 14, 0.5), '#b98850', 1.2); for (const q of [-3, 5]) seg(c, x + a - 7, y + b + q, x + a + 7, y + b + q, 1.5, D.iron, 'butt'); } };
+    const bars = (c, x, y) => { for (const [a, b] of [[-8, 5], [8, 5], [0, -2]]) { inkPoly(c, [x + a - 8, y + b + 3, x + a - 5.6, y + b - 3, x + a + 5.6, y + b - 3, x + a + 8, y + b + 3], D.bronzeL, 1.3); inkPoly(c, rectPts(x + a - 8, y + b + 3, 16, 4), D.bronze, 1.2); } };
+    furnish(ctx, castle, [{ r: 38, h: 20, n: 1, at: [[738, 318]], draw: forge }, { r: 28, h: 20, n: 1, at: [[528, 430]], draw: cart }, { r: 17, h: 15, n: 2, at: [[528, 318], [772, 402]], draw: kegs }, { r: 17, h: 10, n: 2, at: [[722, 452]], draw: bars }], rng);
+  },
+  inner(ctx, x, y, w, h) { ctx.fillStyle = D.face; ctx.fillRect(x, y, w, h); ctx.strokeStyle = 'rgba(23,17,10,0.55)'; ctx.lineWidth = 1; ctx.beginPath(); for (let u = x + 26; u < x + w; u += 40) { ctx.moveTo(u, y); ctx.lineTo(u, y + h); } ctx.stroke(); ctx.fillStyle = D.bronze; ctx.fillRect(x, y + h - 4, w, 2.4); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h); },
+  face(ctx, x, y, w, h) { ctx.fillStyle = D.face; ctx.fillRect(x, y, w, h); const n = Math.max(1, Math.round(w / 40)); for (let i = 0; i < n; i++) block(ctx, x + i * w / n, y + 1, w / n, h - 1, i % 2 ? D.face : '#6a655b', 2.6); ctx.strokeStyle = D.bronzeL; ctx.lineWidth = 1.7; ctx.lineJoin = 'miter'; ctx.beginPath(); const y0 = y + h * 0.68, y1 = y + h * 0.36; for (let u = x + 5, i = 0; u <= x + w - 5; u += 7, i++) i ? ctx.lineTo(u, i % 2 ? y1 : y0) : ctx.moveTo(u, y0); ctx.stroke(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h); },
+  stair(ctx, castle, s) { fanOf(ctx, castle, s, 5, (k, p) => { inkPoly(ctx, p, k === 0 ? D.bronze : k % 2 ? D.stone : D.stoneL, 1.5); if (k > 1) hatch(ctx, p, 3.2, 0.05 + k * 0.012, 1); }); },
+  wall(ctx, castle, r, rng) { // two courses of blocks no other people could lift, cramped with bronze
+    const h = horizontal(r), L = h ? r.w : r.h, M = h ? r.h : r.w, d = M / 2, n = Math.max(1, Math.round(L / 46)), l = L / n, C = [D.stone, D.stone, '#a29d93', '#908b82'];
+    for (let j = 0; j < 2; j++) for (let i = -1; i < n; i++) { const a = Math.max(0, (i + (j ? 0.5 : 0)) * l), b = Math.min(L, (i + 1 + (j ? 0.5 : 0)) * l); if (b - a < 1) continue; const c = C[Math.floor(rng() * 4)]; h ? block(ctx, r.x + a, r.y + j * d, b - a, d, c, 3) : block(ctx, r.x + j * d, r.y + a, d, b - a, c, 3); }
+    for (let i = 1; i < n; i++) { const u = (i % 2 ? i : i - 0.5) * l, v = d * (i % 2 ? 0.5 : 1.5), x = h ? r.x + u : r.x + v, y = h ? r.y + v : r.y + u; if (u > 9 && u < L - 9 && inSight(castle, x, y, 9)) cramp(ctx, x, y, h); }
+  },
+  parapet(ctx, castle, r) { outerEdge(castle, r, 31, (x, y, nx, ny) => { const w = nx ? 14 : 21, h = nx ? 21 : 14, X = x - w / 2 - nx * 4, Y = y - h / 2 - ny * 4; block(ctx, X, Y, w, h, D.stoneL, 3); inkPoly(ctx, nx ? rectPts(X + w / 2 + nx * 3.4 - 1.8, Y + 1, 3.6, h - 2) : rectPts(X + 1, Y + h / 2 + ny * 3.4 - 1.8, w - 2, 3.6), D.bronze, 1); }); },
+  tower(ctx, castle, t) { // eight sides, because a corner is a corner
+    const d = drumPts(castle, t), R = t.r, o = octagon(t.x, t.y, R - 1); shade(ctx, d); inkPoly(ctx, d, D.face, 2.2); clipTo(ctx, d, () => { for (const a of [0.383, 0.924]) for (const s of [-1, 1]) { const x = t.x + s * a * R; seg(ctx, x, t.y, x, t.y + R + 20, 1.6, INK, 'butt'); } ctx.fillStyle = D.bronze; ctx.fillRect(t.x - R * 0.383, t.y + R + 6, R * 0.766, 2.6); }); hatch(ctx, clipX(d, t.x + 8, true), 2.1, 0.35, 1);
+    inkPoly(ctx, o, D.stoneD, 2.2); const q = octagon(t.x, t.y, R - 10); inkPoly(ctx, q, D.stone, 1.8); ctx.strokeStyle = 'rgba(23,17,10,0.55)'; ctx.lineWidth = 1.1; ctx.beginPath(); for (let i = 0; i < 16; i += 2) { ctx.moveTo(t.x, t.y); ctx.lineTo(q[i], q[i + 1]); } ctx.stroke();
+    const s = R < 34 ? 0.7 : 1; for (let i = 0; i < 8; i++) { ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(i / 8 * TAU); const w = 13 * s, l = R * 0.46; inkPoly(ctx, rectPts(R - 1 - w * 0.86, -l / 2, w, l), D.stoneL, 1.6); inkPoly(ctx, rectPts(R - 1 - w * 0.3, -l / 2 + 1, 3.4 * s, l - 2), D.bronze, 1); ctx.restore(); }
+    inkPoly(ctx, octagon(t.x, t.y, R * 0.36), D.bronze, 1.5); inkPoly(ctx, octagon(t.x, t.y, R * 0.25), D.stoneL, 1.3); inkPoly(ctx, octagon(t.x, t.y, R * 0.11), D.blue, 1.1); hatch(ctx, clipX(q, t.x + 10, true), 2.4, 0.2, 1);
+  },
+  gate(ctx, castle, g) {
+    const across = horizontal(g), gw = Math.min(58, g.w * 0.54), m = g.x + g.w / 2, gx = m - gw / 2, n = across ? 3 : 2, k = across ? 2 : 3; for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) block(ctx, g.x + i * g.w / n, g.y + j * g.h / k, g.w / n, g.h / k, (i + j) % 2 ? D.stoneL : '#aaa499', 3.4); inkPoly(ctx, rectPts(g.x, g.y, g.w, g.h), null, 2.4);
+    const leaves = (y, h) => { for (const s of [0, 1]) { inkPoly(ctx, rectPts(gx + s * gw / 2, y, gw / 2, h), D.bronze, 1.6); hatch(ctx, rectPts(gx + s * gw / 2 + gw * 0.34, y, gw * 0.16, h), 2, 0.35, 1); for (const u of [4, gw / 2 - 4]) for (const v of [3.4, h - 3.4]) rivet(ctx, gx + s * gw / 2 + u, y + v); } seg(ctx, gx, y + h / 2, gx + gw, y + h / 2, 2.2, D.bronzeD, 'butt'); };
+    if (g.side === 'S') { inkPoly(ctx, rectPts(gx - 6, g.y + g.h - 1, gw + 12, 18), D.deep, 1.8); leaves(g.y + g.h + 2, 14); block(ctx, gx - 12, g.y + g.h - 8, gw + 24, 10, D.stoneL, 2.4); vault(ctx, m, g.y + g.h * 0.48 - 1, 22); }
+    else if (g.side === 'N') { leaves(g.y + 1, 14); block(ctx, gx - 10, g.y + 15, gw + 20, 8, D.stoneL, 2); vault(ctx, m, g.y + g.h * 0.6, 18); }
+    else { const s = g.side === 'W' ? 1 : -1; for (const [a, b] of [[0.25, 0.5], [0.5, 0.75]]) { inkPoly(ctx, sideStrip(g, 1, 15, a, b), D.bronze, 1.6); const o = g.side === 'W' ? g.x : g.x + g.w; for (const u of [4.4, 11.6]) for (const v of [a + 0.035, b - 0.035]) rivet(ctx, o + s * u, g.y + g.h * v); } inkPoly(ctx, sideStrip(g, 15, 21, 0.2, 0.8), D.stoneL, 1.6); vault(ctx, g.x + g.w / 2 + s * 6, g.y + g.h / 2, 16); }
+    if (g.hasTurrets) for (const [x, y] of turretsOf(g)) { // a fire on either side that is never let go out
+      const f = g.side === 'S' ? g.y + g.h + 15 : y + 19, w = 15; inkPoly(ctx, rectPts(x - w, y + 8, w * 2, f - y - 8), D.face, 1.9); hatch(ctx, rectPts(x + 3, y + 8, w - 3, f - y - 8), 2, 0.4, 1); if (g.side === 'S') { ctx.fillStyle = D.bronze; ctx.fillRect(x - w + 1, f - 9, w * 2 - 2, 2.6); } block(ctx, x - w - 1, y - 19, w * 2 + 2, 29, D.stoneL, 4); inkPoly(ctx, rectPts(x - w - 1, y - 19, w * 2 + 2, 29), null, 1.9);
+      inkPoly(ctx, octagon(x, y - 4, 9.4), D.bronze, 1.5); inkPoly(ctx, octagon(x, y - 4, 6.4), D.dark, 1.1); flame(ctx, x, y - 4, 0.86);
+    }
+  },
+  keep(ctx, castle) {
+    const { x, y, w, h } = castle.keep, m = x + w / 2, f = 21; shade(ctx, rectPts(x, y, w, h), 9, 11); // the hall: stone below, copper above, and the forge under it always lit
+    inkPoly(ctx, rectPts(x, y, w, h), D.stoneD, 2.2); const n = 5; for (let i = 0; i < n; i++) block(ctx, x + i * w / n, y + h - f, w / n, f, i % 2 ? D.stone : '#8b867d', 3); block(ctx, x, y, w, h - f, D.stone, 5);
+    const X0 = x + 9, X1 = x + w - 9, Y0 = y + 8, Y1 = y + h - f - 7, a = X0 + 25, b = X1 - 25, c = (Y0 + Y1) / 2 - 2; for (const [p, q] of [[[X0, Y0, X1, Y0, b, c, a, c], D.copperD], [[X0, Y0, a, c, X0, Y1], D.copper], [[X1, Y0, b, c, X1, Y1], D.copperD], [[X0, Y1, a, c, b, c, X1, Y1], D.copperL]]) inkPoly(ctx, p, q, 1.8);
+    ctx.strokeStyle = 'rgba(40,18,8,0.65)'; ctx.lineWidth = 1.1; ctx.beginPath(); for (let u = X0 + 9; u < X1 - 4; u += 9) { const k = Math.min(1, Math.min(u - X0, X1 - u) / 25); ctx.moveTo(u, Y1); ctx.lineTo(u, Y1 + (c - Y1) * k); ctx.moveTo(u, Y0); ctx.lineTo(u, Y0 + (c - Y0) * k); } ctx.stroke(); hatch(ctx, [X1, Y0, b, c, X1, Y1], 2.2, 0.4, 1); beam(ctx, a, c, b, c, 3.4, D.bronzeL);
+    for (const s of [-1, 1]) { const u = m + s * (w * 0.2); inkPoly(ctx, rectPts(u - 7, c - 14, 14, 23), D.face, 1.7); hatch(ctx, rectPts(u + 1, c - 14, 6, 23), 2, 0.4, 1); block(ctx, u - 8.5, c - 20, 17, 13, D.stoneL, 2.4); inkPoly(ctx, rectPts(u - 4.5, c - 16.6, 9, 6), D.fire, 1.2); flat(ctx, rectPts(u - 2.4, c - 15, 4.8, 3), D.fireL); }
+    for (const [u, v] of [[x + 3, y + 3], [x + w - 3, y + 3], [x + 3, y + h - f], [x + w - 3, y + h - f]]) { if (v > y + 9) inkPoly(ctx, rectPts(u - 9, v, 18, f + 1), D.stone, 1.8); block(ctx, u - 10, v - 10, 20, 19, D.stoneL, 3.4); inkPoly(ctx, octagon(u, v - 0.6, 4.6), D.bronze, 1.2); }
+    inkPoly(ctx, [m - 19, y + h + 2, m - 19, y + h - 21, m - 12, y + h - 29, m + 12, y + h - 29, m + 19, y + h - 21, m + 19, y + h + 2], D.stoneL, 2); inkPoly(ctx, [m - 12, y + h + 2, m - 12, y + h - 16, m - 7, y + h - 22, m + 7, y + h - 22, m + 12, y + h - 16, m + 12, y + h + 2], D.bronze, 1.8); seg(ctx, m, y + h - 21, m, y + h + 1, 1.5, INK, 'butt'); for (const s of [-1, 1]) for (const v of [15, 8, 2]) rivet(ctx, m + s * 8.6, y + h - v); disc(ctx, m, y + h - 9, 4.4, D.blue, 1.2); disc(ctx, m, y + h - 9, 1.6, INK, 0.4);
+  },
+  horn(ctx, k) { // a chimney of the deep forges, with a fire on it that three valleys can see
+    const [cx, y, r, b] = hornBody(ctx, k, D.stoneD, (cx, y, r, b) => { for (const a of [-1, -0.383, 0.383]) block(ctx, cx + a * r, y, (a === -0.383 ? 0.766 : 0.617) * r, b - y + 6, a === -1 ? D.stone : a < 0 ? D.stoneL : D.stoneD, 2.6); ctx.fillStyle = D.bronze; ctx.fillRect(cx - r, y + r + 2, r * 2, 3.4); });
+    inkPoly(ctx, octagon(cx, y, r), D.stoneL, 2.2); inkPoly(ctx, octagon(cx, y, r - 5), D.bronze, 1.5); inkPoly(ctx, octagon(cx, y, r - 9), D.dark, 1.4); flame(ctx, cx, y + 1, 1.25);
+    inkPoly(ctx, [cx - 7, b - 1, cx - 7, b - 11, cx - 4, b - 15, cx + 4, b - 15, cx + 7, b - 11, cx + 7, b - 1], D.bronze, 1.7); seg(ctx, cx, b - 14, cx, b - 2, 1.2, INK, 'butt');
+  },
+  flag(ctx, x, y, t) { const w = Math.sin(t * 2.8) * 1.8; y -= 4; beam(ctx, x, y, x, y - 36, 3, D.bronze); inkPoly(ctx, octagon(x, y - 38, 4.4), D.bronzeL, 1.3); beam(ctx, x - 11, y - 31, x + 11, y - 31, 2.4, D.bronze); inkPoly(ctx, [x - 10, y - 30, x + 10, y - 30, x + 9.4 + w, y - 9, x - 9.4 + w, y - 9], AZ, 1.5, AZ_D); const e = x + w * 0.5; disc(ctx, e, y - 23, 3.4, D.bronzeL, 1.1); disc(ctx, e, y - 23, 1.2, AZ_D, 0.3); seg(ctx, e, y - 19.6, e, y - 12, 2.2, D.bronzeL, 'butt'); seg(ctx, e, y - 13, e + 3.6, y - 13, 1.8, D.bronzeL, 'butt'); },
+};
+
 /** A square walled platform in the yard (Greyhorn's, under the Horn Tower): a wall-walk with a parapet all round, open where a stair arrives. */
 export function platform(ctx, castle, S, p, stairs, rng) {
   const own = { outerRects: [p], segments: [], towers: stairs.map((s) => ({ x: s.fan.cx, y: s.fan.cy, r: s.fan.r + 5 })), courtyardRects: [], ramparts: [] };
@@ -396,7 +567,7 @@ export function platform(ctx, castle, S, p, stairs, rng) {
   inkPoly(ctx, rectPts(p.x, p.y, p.w, p.h), null, 2.6);
 }
 
-const LOOKS = { ork: ORK, tomb: TOMB, grove: GROVE };
+const LOOKS = { ork: ORK, tomb: TOMB, grove: GROVE, undead: BARROW, dwarf: HOLD };
 /** How a castle looks when `race` holds it: a style's id, or undefined for its own stone. */
 export const lookOf = (race) => (LOOKS[race] ? race : undefined);
 export const styleOf = (castle) => LOOKS[castle.look];

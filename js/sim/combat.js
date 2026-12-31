@@ -10,6 +10,7 @@ import { tryReassemble } from './undead.js';
 import { newPostNear } from './defenders.js';
 import { toppleOnFoes } from './garrisonOrks.js';
 import { fallsToBones, burstOpen } from './garrisonHosts.js';
+import { wakeTheWall } from './wallDead.js';
 import { raiseDefender } from './defenders.js';
 import { isHost, artOf } from '../garrisons.js';
 import { blastWall } from './dwarfs.js';
@@ -772,6 +773,7 @@ export function damageSegment(g, segId, amount, from = null) {
     sfxAt(g, { x: cx, y: cy }, 'breach', seg.kind === 'tower' || seg.corner ? 'tower' : 'wall');
     g.hitstop = Math.max(g.hitstop, 0.05);
     g.events.emit('breach', { seg });
+    wakeTheWall(g, seg);
     // a ladder or tower falls only if it leans on the stretch of wall that came down
     for (const s of g.sieges) {
       if (!s.remove && s.state !== 'destroyed' && s.segId === segId && engineOnBreach(g, s)) destroySiege(g, s, 'fell');
