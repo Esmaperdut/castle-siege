@@ -4,7 +4,9 @@ import { damageDefender, damageInvader, damageSegment, fireProjectile } from '..
 import { pricked } from '../js/sim/courtGuard.js';
 import { groundZoneBelow, isOnCourtyardFloor } from '../js/castles.js';
 import { inGap } from '../js/sim/holdGap.js';
+import { roofSeats } from '../js/sim/rings.js';
 let bad = 0;
+const alive = (u) => u && !u.remove && u.state !== 'death';
 const ok = (name, yes, note = '') => { if (!yes) bad++; console.log(`${yes ? 'ok  ' : 'FAIL'} ${name}${note !== '' ? `  (${note})` : ''}`); };
 const war = (race, castleId = 'stonekeep', seed = 5) => {
   const g = G.createGame({ castleId, difficultyId: 'siege', directorId: 'ironmaw', seed, defenderRace: race });
@@ -56,11 +58,20 @@ if (!ONLY || ONLY === 'grove') {
     ok('the gap a Gardener closes is a hedge that mends itself', t && g.patched[s.id]?.hedge && p > 0.4, p.toFixed(2)); run(g, 130); ok('... until it is stone again', !g.patched[s.id] && g.segmentHp[s.id] === s.maxHp); }
 
   // the owl
-  { const off = []; for (const c of CASTLES) { const g = war('grove', c), ow = [0, 1, 2].map(() => post(g, 'owl')), O = g.castle.outerRects || [g.castle.outerRect]; run(g, 6); let out = 0, far = 0;
-      for (const z of g.castle.zones) for (const p of (z.guardPts || []).filter((_, i) => i % 3 === 0)) { Object.assign(g.commander, { x: p.x, y: p.y, layer: z.layer, zoneId: z.id }); run(g, 3); for (const o of ow) { if (!O.some((q) => o.x > q.x - 2 && o.x < q.x + q.w + 2 && o.y > q.y - 2 && o.y < q.y + q.h + 2)) out++; far = Math.max(far, Math.hypot(o.x - p.x, o.y - p.y)); } }
-      if (out || far > 60 || ow.some((o) => o.layer !== 2)) off.push(`${c}: outside ${out}, far ${far.toFixed(0)}`); }
-    ok('the Owls follow the Commander everywhere, and never leave the castle', !off.length, off.join('; ')); }
-  { const g = war('grove'); wall(g); const d = post(g, 'owl'); run(g, 5); const u = foe(g, { x: g.commander.x, y: g.commander.y, layer: 1 }, 'ork_giant', 60), hp = u.hp; run(g, 4); ok('... and shoot whoever comes near', u.hp < hp); }
+  { const off = []; for (const c of CASTLES) {
+      const g = war('grove', c), O = g.castle.outerRects || [g.castle.outerRect], room = roofSeats(g.castle).length, ow = []; for (let i = 0; i < room + 3; i++) { const d = post(g, 'owl'); if (d) ow.push(d); }
+      run(g, 5); if (ow.length !== room || new Set(ow.map((o) => `${o.x} ${o.y}`)).size !== room || ow.some((o) => o.owl !== 'waits')) off.push(`${c}: ${ow.length} of ${room}`);
+      g.gold = 9999; DEF.tryStation(g, 'defender_grove_owl'); if (g.gold !== 9999) off.push(`${c}: paid for one with no room`);
+      ow[0].hp = 0; ow[0].state = 'death'; run(g, 3); if (!post(g, 'owl')) off.push(`${c}: the seat of the dead stays taken`);
+      const out = foe(g, { x: g.castle.segments.find((s) => !s.inner).dockPoint?.x ?? 640, y: 40, layer: 0 }, 'invader_archer', 0); out.inCourt = false; out.cfg = { ...out.cfg, speed: 0, dmg: 0 }; out.speed = 0; let left = 0;
+      run(g, 6, () => { for (const o of ow) if (alive(o) && o.owl !== 'waits') left++; }); if (left || out.hp < out.maxHp) off.push(`${c}: they go outside`);
+      let far = 0; for (const z of g.castle.zones) { const p = (z.guardPts || [])[(z.guardPts || []).length >> 1]; if (!p) continue; const u = foe(g, { ...p, layer: z.layer }, 'invader_knight', 0); u.cfg = { ...u.cfg, dmg: 0 }; run(g, 9, () => { for (const o of g.defenders) if (o.owl === 'strikes' && !O.some((q) => o.x > q.x - 3 && o.x < q.x + q.w + 3 && o.y > q.y - 3 && o.y < q.y + q.h + 3)) far++; }); if (alive(u) && u.hp > 0) off.push(`${c}: a knight lives on in ${z.id}`); }
+      if (far) off.push(`${c}: it strikes outside ${far}`);
+    } ok('as many Owls as the roof has room for; they kill whoever gets in, and nobody outside', !off.length, off.slice(0, 4).join('; ')); }
+  { const g = war('grove'); g.commander.x = 640; const d = post(g, 'owl'); run(g, 5); const y = g.castle.zones.find((q) => q.layer === 0).guardPts, w = g.castle.zones.find((q) => q.layer === 1).guardPts[0], calm = (u) => { u.cfg = { ...u.cfg, dmg: 0, stomp: 0, speed: 0 }; u.speed = 0; return u; };
+    const G1 = calm(foe(g, { x: y[0].x, y: y[0].y, layer: 0 }, 'ork_giant', 0)), up = calm(foe(g, { x: w.x, y: w.y, layer: 1 }, 'invader_archer', 0)), k = calm(foe(g, { x: y[2].x, y: y[2].y, layer: 0 }, 'invader_knight', 0)); Object.assign(g.commander, { x: 40, y: 40 });
+    run(g, 2.2); const first = !alive(k) && alive(up) && G1.hp === G1.maxHp; let t = 0; run(g, 12, () => { if (!t && G1.hp < G1.maxHp) t = g.time; }); ok('... first who is in the yard and falls to one blow, then the big ones', first && t, `${first} ${t}`); ok('... which lose 120', Math.abs(G1.maxHp - G1.hp - 120) < 1 || Math.abs(G1.maxHp - G1.hp - 240) < 1, G1.maxHp - G1.hp);
+    const hp = d.hp = 100; run(g, 12); ok('... and sleep does not heal it', d.hp <= hp, d.hp); }
 
   // the fox
   { const g = war('grove'), y = g.castle.zones.find((q) => q.layer === 0).guardPts[0]; Object.assign(g.commander, { x: y.x, y: y.y, layer: 0 }); const d = post(g, 'fox'), l = post(g, 'guard'); run(g, 8); alone(g, d);

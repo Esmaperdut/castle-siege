@@ -158,18 +158,30 @@ function drawHornDamage(ctx, k, kPct, time) {
   ctx.restore();
 }
 
+/** The Keep's health bar (hidden until it is hit for the first time), over whoever stands on it or before it. */
+export function drawKeepBar(ctx, k, pct, hit) {
+  if (!hit && pct >= 0.999) return;
+  const w = 54, h = 4, x = k.x + k.w * 0.5 - w * 0.5, y = k.style === 'horn' ? k.y + 10 - k.w / 2 - 8 : k.y - 8, p = Math.max(0, Math.min(1, pct));
+  ctx.fillStyle = 'rgba(20, 16, 12, 0.78)';
+  ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+  if (p > 0) {
+    ctx.fillStyle = p > 0.5 ? '#5cb85c' : p > 0.25 ? '#e8a838' : '#d9483b';
+    ctx.fillRect(x, y, w * p, h);
+  }
+}
+
 /**
  * Draws dynamic per-frame castle visuals on top of the baked map:
  * - Waving royal blue Keep flag
  * - Progressive wall/gate cracks (<70% and <35% HP)
  * - Collapsed rubble section (js/breachArt.js) when segment HP === 0, the timber masons lay
  *   over it, and the stone that replaces the timber
- * (Health bars are drawn over the units: see drawWallBars in js/render.js)
+ * (Health bars are drawn over the units: see drawWallBars in js/render.js, and drawKeepBar)
  */
 export function drawCastleDynamic(ctx, castle, state = {}) {
   const {
     time = 0, segmentHp = {}, breached = null, rebuildProgress = {}, patched = {},
-    keepHpPct = 1, keepHit = false, hedges = false, // (hedges: those of this garrison close a gap with one)
+    keepHpPct = 1, hedges = false, // (hedges: those of this garrison close a gap with one)
   } = state;
   const kindOf = (p) => (p && (p.thorns ? true : p.hedge ? 'hedge' : false)) || (hedges && p === undefined ? 'hedge' : false);
   // 1. Segment cracks and open breaches
@@ -344,22 +356,6 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
       ctx.beginPath();
       ctx.arc(sx, sy, rad, 0, Math.PI * 2);
       ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  // Keep health bar (hidden until first hit, then matches wall/gate HP bar style without text/numbers)
-  if (keepHit || kPct < 0.999) {
-    const bw = 54;
-    const bh = 4;
-    const bx = k.x + k.w * 0.5 - bw * 0.5;
-    const by = horn ? k.y + 10 - k.w / 2 - 8 : k.y - 8;
-    ctx.save();
-    ctx.fillStyle = 'rgba(20, 16, 12, 0.78)';
-    ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-    if (kPct > 0) {
-      ctx.fillStyle = kPct > 0.5 ? '#5cb85c' : kPct > 0.25 ? '#e8a838' : '#d9483b';
-      ctx.fillRect(bx, by, bw * kPct, bh);
     }
     ctx.restore();
   }

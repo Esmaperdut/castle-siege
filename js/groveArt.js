@@ -126,18 +126,22 @@ function wing(ctx, x, y, up, tip, side, s, c, bar) {
   for (const q of [-4, -11]) { const a = P(6, q), b = P(20, q + 1), e = P(33, q + 1.5); seg(ctx, ...a, ...b, 2.2, bar, 'butt'); seg(ctx, ...b, ...e, 2.2, bar, 'butt'); }
 }
 /** The owl around (0, 0), flying to +X with its round face turned to you. o: { flap, crew, lag, aim 0..1 (the rider draws), shot } */
-function owlBody(ctx, { flap = wingBeat(0), crew = true, lag = 0, aim = 0, shot = 0, limp = 0 }) {
+export function owlBody(ctx, { flap = wingBeat(0), crew = true, bow = true, lag = 0, aim = 0, shot = 0, limp = 0 }) {
   const up = flap() * 0.7 + 0.2, tip = flap(0.8) * 0.85; ctx.save(); ctx.translate(0, flap(0.5) * 1.6);
   wing(ctx, 0, -4, up, tip, -1, 0.86, OWL_D, BARK_D); aFill(ctx, [-9, -4, -21, -6, -25, -1, -22, 2, -24, 6, -17, 6.4, -8, 5], OWL_D, 1.5); for (const y of [-2, 2.6]) seg(ctx, -12, y - 0.4, -21.6, y - 0.4, 1.7, BARK_D, 'butt');
   const b = [-12, -2, -8, -8, 3, -9.4, 11, -6, 12, 2, 6, 8, -4, 8.6, -10, 4]; aFill(ctx, b, OWL, 1.8); flat(ctx, [-4, 7.4, -1, 1.4, 8, -1, 11, 1.8, 5.6, 7], BIRCH); for (const [x, y] of [[0, 4], [4, 2.4], [3, 5.8], [7.4, 3.6]]) seg(ctx, x - 1.2, y, x + 1.2, y + 0.8, 1.2, BARK_D, 'butt');
   for (const e of [-1, 4]) { aLimb(ctx, e, 7, e - 1, 10, 1.7, BIRCH); for (const q of [-2.4, 0, 2.4]) seg(ctx, e - 1, 10.4, e - 1 + q, 13.4, 1.5, A_INK); }
   ctx.save(); ctx.translate(13.4, -6.4 + limp * 4); ctx.rotate(limp * 0.5); aFill(ctx, [-7, -6, -8.4, -12, -2, -9, 3, -9, 8.6, -12.4, 7.6, -5.6], OWL, 1.4); disc(ctx, 0, 0, 8.6, OWL, 1.8); aFill(ctx, [0.8, -5.4, 4.4, -6.6, 7.4, -3, 7, 2, 4, 5.6, 0.8, 7, -2.6, 5.4, -5.6, 1.6, -5.6, -3.4, -2.6, -6.6], BIRCH, 1.1);
   for (const e of [-2.4, 4]) { if (limp > 0.5) seg(ctx, e - 1.6, -0.6, e + 1.6, -0.2, 1.3, A_INK); else { disc(ctx, e, -0.8, 2.5, GOLD, 1.1); blob(ctx, e + 0.3, -0.8, 1.2, A_INK); } } aFill(ctx, [-0.2, 0.6, 2, 0.6, 1, 4], BARK_D, 0.8); ctx.restore();
-  if (crew) { ctx.save(); ctx.translate(-2, -8.6); aFill(ctx, [-5, -0.4, 5, -0.4, 5.4, 4, -5.4, 4], MOSS, 1.2); aLimb(ctx, 0, 0, 4, 2.4, 2.3, BARK); aLimb(ctx, 4, 2.4, 2, 6.4, 1.9, BARK); bowman(ctx, lag, aim, shot); ctx.restore(); }
+  if (crew) { ctx.save(); ctx.translate(-2, -8.6); aFill(ctx, [-5, -0.4, 5, -0.4, 5.4, 4, -5.4, 4], MOSS, 1.2); aLimb(ctx, 0, 0, 4, 2.4, 2.3, BARK); aLimb(ctx, 4, 2.4, 2, 6.4, 1.9, BARK); bow ? bowman(ctx, lag, aim, shot) : reins(ctx, lag); ctx.restore(); }
   wing(ctx, -2, -3, up, tip, 1, 1, OWL, OWL_D); ctx.restore();
 }
+/** The rider in his pointed cap, his arms left out. */
+export function capped(ctx, lag) { rider(ctx, lag, () => { const h = [-4.6, 5, -6, 0, -5.6, -4, -10 - lag * 0.4, -7, -3, -8.2, 3, -7.4, 5.4, -3.6, 1.2, -3.6, -1.2, -0.6, -1.2, 4.6]; aFill(ctx, h, MOSS, 1.5); aHatch(ctx, h, -2.4, 1.4, 0.4); }); }
+/** ... both hands on the owl's neck. */
+function reins(ctx, lag) { capped(ctx, lag); arm(ctx, -1.6, -8.4, 2, -5, 8, -3.4, 2, MOSS_L, SKIN); arm(ctx, 2.6, -8.4, 5.6, -6, 10, -3, 2, MOSS_L, SKIN); }
 function bowman(ctx, lag, aim, shot) {
-  rider(ctx, lag, () => { const h = [-4.6, 5, -6, 0, -5.6, -4, -10 - lag * 0.4, -7, -3, -8.2, 3, -7.4, 5.4, -3.6, 1.2, -3.6, -1.2, -0.6, -1.2, 4.6]; aFill(ctx, h, MOSS, 1.5); aHatch(ctx, h, -2.4, 1.4, 0.4); });
+  capped(ctx, lag);
   ctx.save(); ctx.translate(7.4, -7); ctx.rotate(0.5); const s = -2 - aim * 7; seg(ctx, -2, -10, s, 0, 0.8, A_INK); seg(ctx, -2, 10, s, 0, 0.8, A_INK); inkCurve(ctx, () => { ctx.beginPath(); ctx.moveTo(-2.4, -10.6); ctx.quadraticCurveTo(3.4, 0, -2.4, 10.6); }, 1.7, BIRCH); if (aim > 0) { aLimb(ctx, s, 0, 8, 0, 0.8, BARK_L); leaf(ctx, 7, 0, 0, 4, 1.4, STEEL, 0.9); } if (shot > 0) for (const e of [0, 6]) seg(ctx, 12 + shot * 12 + e, 0, 15 + shot * 12 + e, 0, 1.2, A_INK); ctx.restore();
   const a = 0.5, hx = 7.4 + Math.cos(a) * (-2 - aim * 7), hy = -7 + Math.sin(a) * (-2 - aim * 7); arm(ctx, -1.6, -8.4, -3 - aim * 1.6, -6.4, hx, hy, 2, MOSS_L, SKIN); arm(ctx, 2.6, -8.4, 5, -7, 7.4, -7, 2, MOSS_L, SKIN);
 }

@@ -12,6 +12,8 @@ export const GROVE_UNIT_TYPES = {
   grove_gardener: { id: 'grove_gardener', name: 'Gardener', faction: F, hitPhase: 0.50, baseScale: 1.02, barY: -42, barW: 17 },
   grove_fox: { id: 'grove_fox', name: 'Fox Rider', faction: F, hitPhase: 0.50, baseScale: 1.04, barY: -54, barW: 26 },
   grove_owl: { id: 'grove_owl', name: 'Owl Rider', faction: F, hitPhase: 0.55, baseScale: 1.0, barY: -82, barW: 28 },
+  grove_perch: { id: 'grove_perch', name: 'Owl Rider', faction: F, hitPhase: 0.5, baseScale: 1.0, barY: -60, barW: 28 }, // (the garrison's own: on the roof, and in the air)
+  grove_stoop: { id: 'grove_stoop', name: 'Owl Rider', faction: F, hitPhase: 0.5, baseScale: 1.0, barY: -60, barW: 28 },
   grove_birch: { id: 'grove_birch', name: 'Old Birch', faction: F, hitPhase: 0.54, baseScale: 1.1, barY: -102, barW: 42 },
   grove_sapling: { id: 'grove_sapling', name: 'Sapling', faction: F, hitPhase: 0.5, baseScale: 1, barY: -64, barW: 26 },
   grove_stag: { id: 'grove_stag', name: 'The White Stag', faction: F, hitPhase: 0.5, baseScale: 1.1, barY: -70, barW: 34 },

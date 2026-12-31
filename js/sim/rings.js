@@ -5,16 +5,17 @@
 // HEDGE       what a Gardener closes is a hedge until it is stone again, and mends itself (g.patched[id].hedge).
 // FOX         stands in the yard. It goes round whoever is fighting to those behind them, the bowmen first, and hits harder
 //             whoever has his mind on somebody else.
-// OWL         flies over the Commander, wherever he goes: so it never leaves the castle. Bows can reach it.
+// OWL         waits on the Keep's roof. Whoever has got into the castle, it comes down upon, once: that kills anybody who is not
+//             big. Then it goes back and sleeps. It never leaves the castle, and there are as many as the roof has room for.
 // BIRCH       stands in the yard, and when a wall is down, in the gap, like a gate: its roots hold whoever comes into it, and the
 //             Gardeners close the gap behind it. When it falls, it falls to the side where more of them are.
-import { getZoneById, isPointInZone, isOnCourtyardFloor } from '../castles.js';
-import { WORLD_SPEED, bodyRadius, garrisonOf } from '../config.js';
+import { getZoneAt, getZoneById, isPointInZone, isOnCourtyardFloor } from '../castles.js';
+import { WORLD_SPEED, bodyRadius, garrisonOf, worthOf } from '../config.js';
 import { clamp, dist } from '../utils.js';
 import { emitBurst, emitPopup } from '../particles.js';
-import { getSegment, setFacing, sfxAt } from './state.js';
-import { beginAttack, endAttack, fireProjectile, tickAttack, tickLocomotion } from './combat.js';
-import { isOnBattlefield, isReachableGroundInvader } from './movement.js';
+import { getInvader, getSegment, setFacing, sfxAt } from './state.js';
+import { beginAttack, damageInvader, endAttack, tickAttack, tickLocomotion } from './combat.js';
+import { isReachableGroundInvader } from './movement.js';
 import { findDefenderPath } from './nav.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { defenderStrike, madeWhole, marchDefender } from './defenders.js';
@@ -86,39 +87,71 @@ export function goesRound(g, d) {
 }
 
 // ------------------------------------------------------------------ the owl
-const AIR = 2, WHEEL = 0.5; // how fast they circle over him (radians a second)
-const overCastle = (g, x, y) => (g.castle.outerRects || [g.castle.outerRect]).some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-/** The nearest of them under it; one in the air sooner. */
-function under(g, d) {
-  let best = null, bd = d.cfg.range;
-  g.invaderGrid.forEachInRadius(d.x, d.y, bd, (u) => {
-    if (!alive(u) || u.insideTower || !isOnBattlefield(u.x, u.y, 4)) return;
-    const q = dist(d.x, d.y, u.x, u.y) - (u.layer === AIR ? 40 : 0);
-    if (q < bd) { bd = q; best = u; }
-  });
-  return best;
+const AIR = 2, SEAT_W = 44, SEAT_H = 41; // px of roof for each owl
+/** The places on the Keep's roof where an owl can sit: as many as its size has room for. */
+export function roofSeats(castle) {
+  const K = castle.keep, cols = 1 + Math.floor(K.w / SEAT_W), rows = Math.max(1, Math.floor(K.h / SEAT_H)), out = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out.push({ x: K.x + 2 + (K.w - 4) * c / (cols - 1), y: K.y + 3 + (rows > 1 ? r / (rows - 1) * (K.h * 0.7 - 3) : 0) }); // (the eaves are at 0.7 of it)
+  return out.sort((a, b) => hidesFlag(K, a) - hidesFlag(K, b));
 }
-/** An Owl Rider's whole turn. */
+const hidesFlag = (K, s) => +(Math.abs(s.x - K.bannerX) < 14 && s.y > K.bannerY); // (that place is the last to be taken)
+const owls = (g) => g.defenders.filter((o) => o.cfg.fly?.roosts && alive(o));
+/** The first seat nobody has, or null: the roof is full. */
+export function freeSeat(g) {
+  const taken = new Set(owls(g).map((o) => o.seat)), all = roofSeats(g.castle), i = all.findIndex((_, k) => !taken.has(k));
+  return i < 0 ? null : { ...all[i], i };
+}
+/** Does one blow of it do for `u`? Everybody who is not big (they begin at 340, the rest end at 230). */
+const falls = (g, d, u) => u.maxHp <= d.cfg.dmg * g.diff.hpMul;
+/** Is he inside the castle, on his feet in a yard or up on the walls? */
+const gotIn = (g, u) => alive(u) && u.entered && !u.insideTower && !u.climbing && (u.layer === 1 || (u.layer === 0 && isOnCourtyardFloor(g.castle, u.x, u.y, 4)));
+/** Whom it goes for: in the yards, or else on the part of the walls where most of them are. The best it can kill. */
+function prey(g, d) {
+  const taken = new Set(owls(g).map((o) => o._prey)), yard = [], walls = new Map();
+  for (const u of g.invaders) {
+    if (taken.has(u.id) || !gotIn(g, u)) continue;
+    if (u.layer === 0) yard.push(u);
+    else { const z = getZoneAt(g.castle, u.x, u.y, 1)?.id; walls.set(z, [...(walls.get(z) || []), u]); }
+  }
+  const from = yard.length ? yard : [...walls.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
+  const worth = (u) => (falls(g, d, u) ? 1000 : 0) + worthOf(u) * 100 - dist(d.x, d.y, u.x, u.y) * 0.1;
+  return from.length ? from.reduce((a, b) => (worth(b) > worth(a) ? b : a)) : null;
+}
+/** An Owl Rider's whole turn. d.owl: 'waits' on its seat, 'goes', 'strikes', 'returns', 'sleeps'; d.owlT: s of it. */
 export function tickOwl(g, d, dt) {
-  const fly = d.cfg.fly, a = d.air || (d.air = { t: 0, h: 0 }), c = g.commander;
-  if (!a.t) sfxAt(g, d, 'takeWing', 'grove_owl');
-  a.t += dt;
-  a.h += (fly.high - a.h) * Math.min(1, dt * 2.6);
-  const all = g.defenders.filter((o) => o.cfg.fly && o.cfg.fly.follows && alive(o)), R = 16 + 8 * Math.min(5, all.length), w = g.time * WHEEL + all.indexOf(d) / all.length * Math.PI * 2;
-  let k = 1;
-  while (k > 0 && !overCastle(g, c.x + Math.cos(w) * R * k, c.y + Math.sin(w) * R * 0.6 * k)) k -= 0.25;
-  const tx = c.x + Math.cos(w) * R * k, ty = c.y + Math.sin(w) * R * 0.6 * k, l = dist(d.x, d.y, tx, ty), v = Math.min(fly.speed, l * 4) * dt;
-  if (l > 0.01) { d.x += (tx - d.x) / l * v; d.y += (ty - d.y) / l * v; }
-  d.speed = fly.speed;
-  const m = under(g, d);
-  if (m || l > 30) { const to = m ? m.x : tx; if (Math.abs(to - d.x) > 4) setFacing(g, d, to < d.x ? -1 : 1); }
-  d.targetId = m ? m.id : null;
-  if (!m) { endAttack(d); d.state = 'walk'; return; }
-  beginAttack(d);
-  if (!tickAttack(d, dt, UNIT_TYPES[d.type].hitPhase)) return;
-  fireProjectile(g, d, { x: m.x, y: m.y, entity: m, kind: 'unit' }, 'arrow', d.cfg.dmg * (d.might || 1), { faction: 'defender', ownerType: d.type, auraBonus: !!d.buffed, arc: 0 });
-  sfxAt(g, d, 'bowTwang');
+  const fly = d.cfg.fly, a = d.air || (d.air = { h: 0 }), seat = roofSeats(g.castle)[d.seat], is = (s) => { d.owl = s; d.owlT = 0; };
+  if (!d.owl) { is('returns'); sfxAt(g, d, 'takeWing', 'grove_owl'); }
+  d.owlT += dt; d.attacking = false; d.targetId = null;
+  const fliesTo = (x, y, h) => {
+    const l = dist(d.x, d.y, x, y), v = Math.min(l, fly.speed * dt);
+    if (l > 0.01) { d.x += (x - d.x) / l * v; d.y += (y - d.y) / l * v; }
+    if (Math.abs(x - d.x) > 4) setFacing(g, d, x < d.x ? -1 : 1);
+    a.h += (Math.min(h, l * 1.1 + (h === fly.high ? h : 0)) - a.h) * Math.min(1, dt * 7);
+    d.state = 'walk'; d.speed = fly.speed;
+    return l <= v + 0.01;
+  };
+  if (d.owl === 'goes') {
+    let u = getInvader(g, d._prey);
+    if (!u || !gotIn(g, u)) { d._prey = null; u = prey(g, d); d._prey = u ? u.id : null; if (!u) { is('returns'); return; } }
+    if (!fliesTo(u.x, u.y - 1, dist(d.x, d.y, u.x, u.y) < 70 ? 0 : fly.high)) return;
+    is('strikes'); d._prey = null;
+    emitBurst(g.fx, u.x, u.y - 14, { count: 10, kind: 'spark', color: '#fff3c4', speed: 120, life: 0.35, size: 3 });
+    emitBurst(g.fx, u.x, u.y - 18, { count: 5, kind: 'dust', color: '#a98a68', speed: 60, life: 0.8, size: 3.4, gravity: 26 });
+    sfxAt(g, d, 'owlStrikes');
+    damageInvader(g, u, falls(g, d, u) ? 1e4 : d.cfg.great * (d.might || 1), d.type, !!d.buffed);
+  } else if (d.owl === 'strikes') { if (d.owlT > 0.16) is('returns'); }
+  else if (d.owl === 'returns') { if (fliesTo(seat.x, seat.y, dist(d.x, d.y, seat.x, seat.y) < 60 ? 0 : fly.high)) { d.x = seat.x; d.y = seat.y; a.h = 0; is('sleeps'); } }
+  else {
+    d.state = 'idle';
+    if (d.owl === 'sleeps' && d.owlT < owlSleep(d)) return;
+    if (d.owl === 'sleeps') is('waits');
+    if ((g.tick + d.seat) % 6) return; // (it looks round ten times a second)
+    const u = prey(g, d);
+    if (u) { d._prey = u.id; is('goes'); sfxAt(g, d, 'takeWing', 'grove_owl'); }
+  }
 }
+/** s it sleeps after a blow: each golden leaf makes it shorter. */
+export const owlSleep = (d) => d.cfg.fly.sleep * WORLD_SPEED / (1 + 0.2 * (d.rings || 0));
 
 // ------------------------------------------------------------------ the birch
 const ROOTS = 0.35;  // s they still hold one who has come out from between them

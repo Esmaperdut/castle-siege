@@ -90,6 +90,7 @@ export const CUES = {
   // the Lily Kingdom's flyers: heard as they take wing, from where they will land; then as they land
   takeWing: { s: (type) => (type === 'lily_griffin' || type === 'drowned_dragon' ? 'griffinCry' : type === 'grove_owl' ? 'owlWing' : 'takeWing'), k: 'heavy', gap: 0.35, far: 4 },
   landing: { s: (type) => (type === 'lily_griffin' ? 'griffinLand' : 'landWing'), k: 'heavy', gap: 0.2, far: 5 },
+  owlStrikes: { s: () => 'landWing', k: 'heavy', gap: 0.12, far: 4 }, // an Owl Rider of yours comes down on somebody
   shotDown: { s: (type) => (type === 'dwarf_copter' ? 'engineBreak' : type === 'tomb_soulbird' ? null : 'stomp'), k: 'heavy', db: -5, gap: 0.2, far: 5 },
   blessing: { s: () => 'blessing', k: 'magic', gap: 1.5 },
   crowdRuns: { s: () => 'crowdRuns', k: 'voices', gap: 7, far: 5 },

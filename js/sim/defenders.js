@@ -20,7 +20,7 @@ import { bodyGap } from './bodies.js';
 import { driveThrough } from './tomb.js';
 import { haul } from './captives.js';
 import { tickDrake, tickDragon, onTheWay } from './courtGuard.js';
-import { askOut, birchHas, flankMul, gated, goesRound, tickBirch, tickOwl } from './rings.js';
+import { askOut, birchHas, flankMul, freeSeat, gated, goesRound, tickBirch, tickOwl } from './rings.js';
 import { holdsGap, inGap, driveOut } from './holdGap.js';
 import { STAND_IN, isHost } from '../garrisons.js';
 import { tickGarrisonOrk, mobMul, stomp, upOnTheWall } from './garrisonOrks.js';
@@ -841,7 +841,7 @@ export function tryStation(g, typeKey) {
     return false;
   }
 
-  const isMason = !!cfg.repair, flies = !!cfg.fly?.follows; // (over the Commander: it needs no post)
+  const isMason = !!cfg.repair, flies = !!cfg.fly?.roosts, seat = flies && freeSeat(g); // (on the Keep's roof: it needs no post)
   const zoneMode = !cfg.ranged;
   const homeDoor = nearestLiveKeep(g, c.x, c.y).def.door;
   // a mason works the whole castle, or, where the ground is split into courtyards, the
@@ -869,7 +869,12 @@ export function tryStation(g, typeKey) {
       if (n >= Math.max(2, Math.floor(area / g.__exp.areaPer))) { toast(g, 'NO ROOM', 'This stretch is fully manned', '#e8735c'); return false; }
     }
   }
-  const spot = flies ? { x: c.x, y: c.y } : zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY, null, typeKey)
+  if (flies && !seat) {
+    toast(g, 'THE ROOF IS FULL', `No room for another ${cfg.name} on your Keep`, '#e8735c');
+    sfx(g, 'error');
+    return false;
+  }
+  const spot = flies ? seat : zoneMode ? findZoneGuardSpot(g, zone, nearX, nearY, null, typeKey)
     : findPostSpot(g, c.x, c.y, c.layer, getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId), typeKey);
   if (!spot) {
     toast(g, 'NO ROOM TO STAND', 'Every post where the commander stands is taken', '#e8735c');
@@ -889,7 +894,7 @@ export function tryStation(g, typeKey) {
   }
 
   // muster at the living hold whose door is closest (by marching path) to the new post
-  const muster = musterDoor(g, x, y, flies ? c.layer : layer);
+  const muster = musterDoor(g, x, y, flies ? 0 : layer);
   const door = muster.door;
   const d = {
     id: nid(g), type: typeKey, cfg,
@@ -912,6 +917,7 @@ export function tryStation(g, typeKey) {
     const post = g.posts[g.posts.length - 1];
     if (post) post.ownerId = d.id;
   }
+  if (flies) d.seat = seat.i;
   registerDefender(g, d);
   g.stats.stationed++;
   g.lastStationPreview = flies ? null : zoneMode
@@ -1786,7 +1792,7 @@ export function updateDefender(g, d, dt) {
     tickGarrisonHost(g, d, dt);
     if (d.state === 'death') return;
     if (d.cfg.drive && !(d.route && d.route.length && d.route[0].stair) && driveThrough(g, d, dt)) return;
-    if (d.cfg.fly && d.cfg.fly.follows) { tickOwl(g, d, dt); return; }
+    if (d.cfg.fly && d.cfg.fly.roosts) { tickOwl(g, d, dt); return; }
     if (d.cfg.gate && tickBirch(g, d, dt)) return;
     if ((d.cfg.climbs && tickDrake(g, d, dt)) || (d.cfg.fly && tickDragon(g, d, dt))) return;
   }

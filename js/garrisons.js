@@ -262,9 +262,9 @@ const GROVE = {
     blurb: 'Goes round the fight in your yard to those behind it, bowmen first. Hits 1.8x whoever is busy with somebody else. Always stands in the yard.',
   },
   defender_grove_owl: {
-    name: 'Owl Rider', short: 'Owl', role: 'Flies with your Commander', cost: 130, like: BOW, weight: 1.6,
-    hp: 180, dmg: 20, range: 150, atkDur: 1.2, ranged: false, fly: { follows: true, high: 52, speed: 300 },
-    blurb: 'Always in the air over your Commander, wherever you go, shooting whoever comes near. So it always grows. Only bows can reach it.',
+    name: 'Owl Rider', short: 'Owl', role: 'Kills whoever gets in', cost: 200, like: BOW, weight: 1.6,
+    hp: 180, dmg: 240, great: 120, range: 0, atkDur: 1, ranged: false, fly: { roosts: true, high: 34, speed: 330, sleep: 6 },
+    blurb: 'Waits on the roof of your Keep. It comes down on whoever gets into the castle and kills him with one blow; big ones only lose 120 health. Then it goes back and sleeps, less with every golden leaf. The roof has room for six at most.',
   },
   defender_grove_birch: {
     name: 'Old Birch', short: 'Birch', role: 'Stands in a gap like a gate', cost: 280, like: HALBERD, weight: 4.5, yard: true,
@@ -291,6 +291,9 @@ for (const [race, list] of Object.entries(HOSTS)) {
   HOST_ORDER[race].forEach((id, i) => { HOST_DEFENDERS[id] = Object.assign(list[id], { id, hotkey: String(i + 1) }); ART[id] = id.slice(9); });
 }
 ART.defender_drowned_aloft = 'drowned_aloft'; // (how the Court Dragon is drawn in the air)
+ART.defender_grove_perch = 'grove_perch'; ART.defender_grove_stoop = 'grove_stoop'; // (... and an Owl Rider on the roof, and off it)
+/** How his picture on a card is drawn, where that is not as he fights. */
+export const onCard = (type) => (type === 'defender_grove_owl' ? 'defender_grove_perch' : type);
 /** The attacker he is drawn, sized and heard as ('defender_ork_boyz' -> 'ork_boyz'); others as they are. */
 export const artOf = (type) => ART[type] || type;
 /** Is it a soldier of one of these armies, in the player's service? */
