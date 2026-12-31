@@ -2,6 +2,7 @@
 // How masonry comes down: the picture of what stood there breaks into big jagged pieces that drop
 // one after another, each into its own dust, and leave the rubble that was under them all along.
 import { drawBush } from './groveGarrisonArt.js';
+import { drawJunkStand } from './orkMend.js';
 import { WORLD_W, WORLD_H } from './castles.js';
 import { bakeAnyCastleBase } from './artStyle.js';
 import { mulberry32 } from './terrain.js';
@@ -181,6 +182,8 @@ export function drawTimberTower(ctx, castle, s, k, stone = 0, thorns = false) {
   drawTimberSteps(ctx, castle, s, part(0.7, 1));
   for (const a of arms(castle, s)) drawTimberPatch(ctx, castle, a, part(0.1, 0.75), 0, thorns);
   if (t.bare) { ctx.restore(); return; }
+  const way = (c, z) => (beside ? c * (w ? 1 : -1) > 0.62 || z * (n ? 1 : -1) > 0.62 || inn(c, z) > 0.7 : inn(c, z) > -0.2); // (on to the walls and down to the yard)
+  if (castle.look === 'ork') { drawJunkStand(ctx, cx, cy, r, (s.x * 3 + s.y) | 0, k, way); ctx.restore(); return; }
   // the frame: posts set in the old drum, braced crosswise, open to look through
   const up = part(0, 0.35), N = 14, P = (i, rr, dy = 0) => [cx + Math.cos(i / N * Math.PI * 2) * rr, cy + Math.sin(i / N * Math.PI * 2) * rr + dy];
   if (up > 0) {
@@ -208,7 +211,7 @@ export function drawTimberTower(ctx, castle, s, k, stone = 0, thorns = false) {
   const stakes = part(0.75, 1), M = 30;
   for (let i = 0; i < M * stakes; i++) {
     const a = i / M * Math.PI * 2 - Math.PI / 2, c = Math.cos(a), z = Math.sin(a);
-    if (beside ? c * (w ? 1 : -1) > 0.62 || z * (n ? 1 : -1) > 0.62 || inn(c, z) > 0.7 : inn(c, z) > -0.2) continue;
+    if (way(c, z)) continue;
     const x = cx + c * (r - 2.5), y = cy + z * (r - 2.5), L = 10 + (i * 7 % 3);
     if (thorns === 'hedge') { if (i % 2) drawBush(ctx, x, y + 6, i, 0.95); continue; }
     inkPoly(ctx, [x - 3.2, y + 4, x - 3.2, y - L + 5, x, y - L, x + 3.2, y - L + 5, x + 3.2, y + 4], i % 2 ? pal.wood : pal.woodL, 1.3);

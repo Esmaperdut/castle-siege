@@ -7,6 +7,7 @@
 import { WALL_FACE_H, breachInsets } from './castles.js';
 import { faceOf } from './wholeCastle.js';
 import { drawBush } from './groveGarrisonArt.js';
+import { drawJunkPatch } from './orkMend.js';
 
 const INK = '#17110a';
 const TAU = Math.PI * 2;
@@ -28,7 +29,7 @@ const LOOK_PAL = {
   dwarf: { stone: '#99948b', stoneL: '#b8b2a7', stoneD: '#79746b', face: '#5f5a51', dust: '#8f8877', wood: '#6f4b2a', woodL: '#9c7040' },
   grove: { stone: '#987a60', stoneL: '#b39475', stoneD: '#7a5f4b', face: '#4b382d', dust: '#8a7b4e', wood: '#7a5f4b', woodL: '#dcb77e' },
 };
-/** What the dwarfs do to a stretch that has fallen once: bronze bands across it, two for each time (js/sim/castleRules.js). */
+/** What the dwarfs do to a stretch they make stronger: bronze bands across it, two when half is done and four when all is (`times` 1, 2; js/sim/castleRules.js). */
 export function drawBands(ctx, castle, seg, times) {
   const t = seg.takes?.tower && castle.towers.find((q) => q.id === seg.takes.tower), band = (x, y, w, h) => { ctx.fillStyle = '#17110a'; ctx.fillRect(x - 1.2, y - 1.2, w + 2.4, h + 2.4); ctx.fillStyle = '#c1823a'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#e6b364'; if (w > h) ctx.fillRect(x, y, w, 1.6); else ctx.fillRect(x, y, 1.6, h); ctx.fillStyle = '#17110a'; for (const k of [0.12, 0.5, 0.88]) ctx.fillRect(x + (w > h ? w * k : w / 2) - 1.1, y + (w > h ? h / 2 : h * k) - 1.1, 2.2, 2.2); };
   ctx.save();
@@ -108,7 +109,7 @@ function hatch(ctx, pts, gap = 2.4, alpha = 0.35, d = 1, lw = 0.7) {
 }
 
 // ------------------------------------------------------------------ local frame
-function frameFor(seg) {
+export function frameFor(seg) {
   const face = faceOf(seg);
   if (face === 'N') return { L: seg.w, T: seg.h, face: 0, m: [1, 0, 0, 1, seg.x, seg.y] };
   if (face === 'S') return { L: seg.w, T: seg.h + WALL_FACE_H, face: WALL_FACE_H, m: [1, 0, 0, -1, seg.x, seg.y + seg.h + WALL_FACE_H] };
@@ -315,6 +316,7 @@ export function drawBreachRubble(ctx, castle, seg) {
  */
 export function drawTimberPatch(ctx, castle, seg, k, stone = 0, thorns = false) {
   if (k <= 0) return;
+  if (castle.look === 'ork') { drawJunkPatch(ctx, seg, k); return; }
   const pal = breachPalette(castle);
   const { L, T, face, m } = frameFor(seg);
   const rng = mulberry32(seg.x * 13 + seg.y * 7 + 3);
