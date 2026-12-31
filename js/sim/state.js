@@ -4,6 +4,8 @@
 
 import { WORLD_W, WORLD_H, getCastle, ownCopy, getZoneAt, getKeeps, setClosedGates, inBreachCut } from '../castles.js';
 import { bakeAnyCastleBase } from '../artStyle.js';
+import { lookOf } from '../castleStyles.js';
+import { fitCastle } from './castleRules.js';
 import {
   FINAL_WAVE_SECONDS, START_GOLD, COMMANDER, AURA_RADIUS, SIEGE,
   BUFF_ATK_SPEED, SURGE_BADGE_TIME, SURGE_TELEGRAPH,
@@ -284,6 +286,9 @@ export function endMatch(g, result) {
  */
 export function createGameState({ castleId, difficultyId, directorId = 'random', seed, faction: factionFilter, worldPace = 1, garrison = 'empty', defenderRace = 'human', rules = null }, { spawnInvaderFn, spawnSiegeFn }) {
   const castle = getCastle(castleId).whole ? ownCopy(getCastle(castleId)) : getCastle(castleId);
+  if (castle.plan) castle.look = lookOf(defenderRace); // (only the paint)
+  const own = GARRISONS[defenderRace]?.castle; // what this army's castle is like (js/sim/castleRules.js)
+  fitCastle(castle, own);
   const battleRules = { ...BATTLE_RULES, ...(rules || {}) };
   setClosedGates(castle, null); // inner gates start open
   const diff = getDifficulty(difficultyId);
@@ -344,13 +349,14 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     routT: 0,
     remainingAttackers: 0,
 
-    gold: START_GOLD,
+    gold: START_GOLD + (own?.gold || 0),
     segmentHp,
     rebuildProgress,
     repairBuckets: {},
     mercies: [], // where the Merciful Queen or a Headsman has just finished somebody (js/sim/courtGuard.js)
     patched: {}, // breaches the masons shut with timber, until mended whole
     segDmg,
+    struckAt: {}, // when each stretch was last struck
     breached: new Set(),
     // every hold (one Keep on most maps): own HP, door and income; g.keepHp/keepMaxHp are the totals
     keeps: getKeeps(castle).map((k) => ({ def: k, id: k.id, hp: k.maxHp, maxHp: k.maxHp, fallen: false, hitT: 0 })),

@@ -11,7 +11,7 @@ import {
   musterPointOf,
 } from '../castles.js';
 import { UNIT_TYPES } from '../unitArt.js';
-import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf, partOf } from '../config.js';
+import { DEFENDERS, POST_LEASH, HEAVY_INVADERS, BUFF_ATK_SPEED, BREACH_SHUT, SCRATCHED, bodyRadius, worthOf, partOf, garrisonOf } from '../config.js';
 import { artOf } from '../garrisons.js';
 import { clamp, lerp, dist, rectDist, pointInRectPad, nearestPointOnRect } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
@@ -1718,7 +1718,7 @@ function doRepair(g, d, seg) {
   const np = nearestPointOnRect(d.x, d.y, seg);
   if (g.breached.has(seg.id) || cur <= 0) {
     if (!g.rebuildProgress) g.rebuildProgress = {};
-    const step = consumeRepairStep(g, `${seg.id}:rebuild`, cfg.rebuildStep || 55, d, seg.id);
+    const step = consumeRepairStep(g, `${seg.id}:rebuild`, cfg.rebuildStep || 55, d, seg.id) * (garrisonOf(g).castle?.close || 1);
     if (step <= 0.05) return;
     const shut = seg.maxHp * BREACH_SHUT;
     const nextProg = Math.min(shut, (g.rebuildProgress[seg.id] || 0) + step);

@@ -182,6 +182,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
   const {
     time = 0, segmentHp = {}, breached = null, rebuildProgress = {}, patched = {},
     keepHpPct = 1, hedges = false, // (hedges: those of this garrison close a gap with one)
+    flag = null, // (the banner of an army that has made the castle its own: js/castleStyles.js)
   } = state;
   const kindOf = (p) => (p && (p.thorns ? true : p.hedge ? 'hedge' : false)) || (hedges && p === undefined ? 'hedge' : false);
   // 1. Segment cracks and open breaches
@@ -373,6 +374,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     ctx.rotate(0.24);
     ctx.translate(-bx, -by);
   }
+  if (flag) { flag(ctx, bx, by, kDestroyed ? 0 : time); ctx.restore(); return; }
   // Pole shadow
   ctx.strokeStyle = 'rgba(30, 24, 16, 0.35)';
   ctx.lineWidth = 2.5;

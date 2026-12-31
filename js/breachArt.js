@@ -20,7 +20,13 @@ const PAL = {
   frost: { stone: '#c3cbd2', stoneL: '#dbe2e8', stoneD: '#a3adb6', face: '#828f9b', dust: '#b4bac0', wood: '#6b4a2e', woodL: '#8f6a48' },
   gorge: { stone: '#bdbab1', stoneL: '#d3d0c7', stoneD: '#a19e95', face: '#7f7c75', dust: '#a8a397', wood: '#6b4a2e', woodL: '#8f6a48' },
 };
-export function breachPalette(biome) { return PAL[biome] || PAL.plains; }
+// ... and of an army that has made the castle its own (js/castleStyles.js)
+const LOOK_PAL = {
+  ork: { stone: '#b9a47d', stoneL: '#cdb98f', stoneD: '#947f5c', face: '#7f6a4c', dust: '#94794f', wood: '#80582f', woodL: '#a67a48' },
+  tomb: { stone: '#ecdcb0', stoneL: '#faf0d2', stoneD: '#d2ba86', face: '#c5a96e', dust: '#dcc28a', wood: '#7a5a3a', woodL: '#a88250' },
+  grove: { stone: '#987a60', stoneL: '#b39475', stoneD: '#7a5f4b', face: '#4b382d', dust: '#8a7b4e', wood: '#7a5f4b', woodL: '#dcb77e' },
+};
+export function breachPalette(castle) { return LOOK_PAL[castle.look] || PAL[castle.biome] || PAL.plains; }
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -179,7 +185,7 @@ function splinter(ctx, u, v, ang, len, pal) {
 export const RUBBLE_KIT = { block, merlonBlock, inkPoly, hatch };
 
 export function drawBreachRubble(ctx, castle, seg) {
-  const pal = PAL[castle.biome] || PAL.plains;
+  const pal = breachPalette(castle);
   const { L, T, face, m } = frameFor(seg);
   const rng = mulberry32(seg.x * 31 + seg.y * 17 + 7);
   const gate = seg.kind === 'gate';
@@ -282,7 +288,7 @@ export function drawBreachRubble(ctx, castle, seg) {
  */
 export function drawTimberPatch(ctx, castle, seg, k, stone = 0, thorns = false) {
   if (k <= 0) return;
-  const pal = PAL[castle.biome] || PAL.plains;
+  const pal = breachPalette(castle);
   const { L, T, face, m } = frameFor(seg);
   const rng = mulberry32(seg.x * 13 + seg.y * 7 + 3);
   const ins = breachInsets(seg), W = 8, n = Math.max(2, Math.round((L - ins[0] - ins[1] + 6) / W)), w = (L - ins[0] - ins[1] + 6) / n, u0 = ins[0] - 3;

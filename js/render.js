@@ -15,6 +15,7 @@ import {
 } from './terrain.js';
 import { findPostSpot } from './game.js';
 import { drawAnyUnit } from './artStyle.js';
+import { styleOf } from './castleStyles.js';
 import { unitArtHalfWidth, canAim } from './woodcutArt.js';
 import { drawProjectile } from './siegeArt.js';
 import { UNIT_TYPES } from './unitArt.js';
@@ -119,7 +120,7 @@ function unitOccluders(g) {
   // the wall-walks, and the gatehouses (drawn on their own rectangles, which stand a few
   // pixels proud of the wall on some maps). Not an inner gate (Greyhorn's citadel gate): that
   // is a passage at ground level with two wooden leaves, nothing to stand behind
-  const gates = c.segments.filter((sg) => sg.kind === 'gate' && !sg.inner && !(g.breached && g.breached.has(sg.id)));
+  const gates = c.segments.filter((sg) => (sg.kind === 'gate' || sg.sealed) && !sg.inner && !(g.breached && g.breached.has(sg.id)));
   for (const r of [...(c.ramparts || []), ...gates]) {
     const horiz = r.w >= r.h;
     // its visible south face: the inner north wall's is shorter
@@ -1234,6 +1235,7 @@ export function renderWorld(ctx, g, uiState = null) {
     rebuildProgress: g.rebuildProgress,
     patched: g.patched, hedges: !!garrisonOf(g).rings,
     keepHpPct: g.keepHp / g.keepMaxHp,
+    flag: styleOf(g.castle)?.flag,
   });
   drawFalls(ctx, g, (x, y) => dustAt(g, x, y));
   drawWake(ctx, g, WORLD_W, WORLD_H);

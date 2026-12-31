@@ -20,7 +20,7 @@ const drumOf = (castle, seg) => (castle.plan || castle).towers.find((t) => t.id 
 
 /** The heap a tower leaves. */
 export function drawCornerRuin(ctx, castle, seg) {
-  const pal = breachPalette(castle.biome), rng = mulberry32((seg.x * 13 + seg.y * 29) | 0), { block, merlonBlock, inkPoly, hatch } = RUBBLE_KIT;
+  const pal = breachPalette(castle), rng = mulberry32((seg.x * 13 + seg.y * 29) | 0), { block, merlonBlock, inkPoly, hatch } = RUBBLE_KIT;
   const t = drumOf(castle, seg), cx = t.x, cy = t.y, R = t.r, inn = yardward(seg);
   // dust and gravel, further in towards the yard than out
   const ring = [];
@@ -153,7 +153,7 @@ export function pictureOf(base, s) {
 
 /** The stair of stretch `s` in planks, `steps` 0..1 of it (its lowest step last). */
 export function drawTimberSteps(ctx, castle, s, steps) {
-  const st = steps > 0 && s.takes?.stair && castle.plan.stairs.find((q) => q.id === s.takes.stair), pal = breachPalette(castle.biome);
+  const st = steps > 0 && s.takes?.stair && castle.plan.stairs.find((q) => q.id === s.takes.stair), pal = breachPalette(castle);
   if (st && st.fan) TERRAIN_KIT.drawStairs(ctx, { ...st, fan: { ...st.fan, r: st.fan.r * (0.35 + 0.65 * steps) } }, { ...pal, stone: pal.woodL, stoneL: '#b58c5a', stoneD: pal.wood }, null);
 }
 
@@ -163,7 +163,7 @@ export function drawTimberSteps(ctx, castle, s, steps) {
  */
 export function drawTimberTower(ctx, castle, s, k, stone = 0, thorns = false) {
   if (k <= 0) return;
-  const { inkPoly, hatch } = RUBBLE_KIT, { circlePts } = TERRAIN_KIT, pal = breachPalette(castle.biome);
+  const { inkPoly, hatch } = RUBBLE_KIT, { circlePts } = TERRAIN_KIT, pal = breachPalette(castle);
   const beside = s.corner && !s.corner.joint; // (a joint is mended as a bastion is)
   const t = drumOf(castle, s), w = beside ? s.corner.w : true, n = beside ? s.corner.n : s.approachDir === 'down', b = s.space, cx = t.x, cy = t.y, r = t.r - 1, inn = yardward(s), FACE = 15, rng = mulberry32((s.x * 3 + s.y) | 0);
   const rect = (x, y, rw, h) => [x, y, x + rw, y, x + rw, y + h, x, y + h];

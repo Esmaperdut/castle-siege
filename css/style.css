@@ -217,6 +217,8 @@ h3 { font-size: 2rem; }
 .codex-body > .legend, .codex-note { margin-bottom: 1.4rem; }
 .codex-note { max-width: 62rem; }
 .codex-race { margin: 0 0 .8rem; font: 600 1.6rem/1.2 'Barlow Condensed', sans-serif; color: var(--gold); }
+.codex-castle { margin: -.3rem 0 1rem; max-width: 90ch; }
+#castleRule { color: var(--gold); }
 .codex-grid + .codex-race { margin-top: 2.4rem; }
 .codex-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 2.4rem; }
 .codex-card { display: flex; gap: 1.2rem; padding: 1.2rem 0; border-top: 1px solid var(--raised-2); }

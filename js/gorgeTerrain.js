@@ -7,7 +7,8 @@
 
 import { WORLD_W, WORLD_H, isInOuterFootprint, getCourtyardRects, towerDrumH } from './castles.js';
 import { mulberry32 } from './terrain.js';
-import { TERRAIN_KIT } from './woodcutTerrain.js';
+import { TERRAIN_KIT, gateMouth } from './woodcutTerrain.js';
+import { platform } from './castleStyles.js';
 
 const {
   TAU, INK, OR, trace, inkPoly, rectPts, blob, clipX, hatch, polyline, distToSeg, circlePts,
@@ -19,7 +20,7 @@ const P = {
   grass: '#5e6544', grassD: '#4a5136',
   rock: '#6e6d69', rockL: '#878580', rockD: '#555450', rockDD: '#3c3b38',
   stone: '#bdbab1', stoneL: '#d3d0c7', stoneD: '#a19e95', face: '#7f7c75', faceD: '#64625c',
-  flag: '#aaa79e', flagD: '#928f87', court: '#7a7262', courtD: '#6c6456', cobble: '#8c8574',
+  flag: '#aaa79e', flagD: '#928f87', court: '#7a7262', courtD: '#6c6456',
   water: '#58788a', waterL: '#a7c2cf', waterD: '#3d5867',
   wood: '#6b4a2c', woodL: '#987049', roof: '#4c5560', roofL: '#5f6a76',
   shrub: '#2d3a2b', shrubL: '#41523b', bloom: '#dfe3dc',
@@ -295,6 +296,7 @@ function drawCauseway(ctx, cw) {
 }
 
 // ------------------------------------------------------------------ masonry pieces
+let S = null; // (the style of the army that holds the castle, while it is being painted: js/castleStyles.js)
 function faceStrip(ctx, x, y, w, h, slits = true) {
   if (w <= 1) return;
   ctx.fillStyle = P.face;
@@ -369,22 +371,6 @@ function roundTop(ctx, x, y, r, rng, northOnly = false) {
     ctx.restore();
   }
   void rng;
-}
-function cobblePath(ctx, pts, rng, half = 11) {
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    if (len < 1) continue;
-    const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, nx = -uy, ny = ux;
-    for (let d = 0; d < len; d += 8) {
-      for (let off = -half; off <= half; off += 8) {
-        const o = off + ((Math.round(d / 8) % 2) ? 4 : 0);
-        if (Math.abs(o) > half + 1) continue;
-        const q = blob(a.x + ux * d + nx * o, a.y + uy * d + ny * o, 3.8, 5, rng, 0.2);
-        inkPoly(ctx, q, rng() < 0.3 ? P.courtD : P.cobble, 0.6, 'rgba(23, 17, 10, 0.5)');
-      }
-    }
-  }
 }
 function prop(ctx, kind, x, y, rng) {
   const shadow = (rx, ry) => { trace(ctx, circlePts(x + 2.5, y + 3, rx, 14, ry / rx)); ctx.fillStyle = 'rgba(23, 17, 10, 0.22)'; ctx.fill(); };
@@ -473,27 +459,19 @@ function drawCitadel(ctx, castle, rng) {
   ctx.beginPath();
   ctx.rect(yard.x, yard.y, yard.w, yard.h);
   ctx.clip();
-  for (let i = 0; i < 5; i++) {
+  if (S) S.court(ctx, castle, mulberry32(castle.seed + 13));
+  for (let i = 0; i < (S ? 0 : 5); i++) {
     const p = blob(yard.x + rng() * yard.w, yard.y + rng() * yard.h, 26 + rng() * 34, 9, rng, 0.3, 0.6);
     trace(ctx, p); ctx.fillStyle = rng() < 0.5 ? P.courtD : '#857c69'; ctx.fill();
   }
   ctx.strokeStyle = 'rgba(23, 17, 10, 0.2)';
   ctx.lineWidth = 0.8;
   ctx.beginPath();
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < (S ? 0 : 220); i++) {
     const x = yard.x + rng() * yard.w, y = yard.y + rng() * yard.h;
     ctx.moveTo(x, y); ctx.lineTo(x + 3 + rng() * 3, y);
   }
   ctx.stroke();
-  // cobbled lanes round the Horn Tower's platform and the ways in from both gates
-  const kp = castle.keepPlatform;
-  const loop = [
-    { x: kp.x - 18, y: kp.y - 18 }, { x: kp.x + kp.w + 18, y: kp.y - 18 }, { x: kp.x + kp.w + 18, y: kp.y + kp.h + 22 },
-    { x: kp.x - 18, y: kp.y + kp.h + 22 }, { x: kp.x - 18, y: kp.y - 18 },
-  ];
-  cobblePath(ctx, loop, rng, 8);
-  cobblePath(ctx, [{ x: gate.entryPoint.x, y: yard.y + 4 }, { x: gate.entryPoint.x, y: kp.y - 18 }], rng, 10);
-  cobblePath(ctx, [{ x: kp.x + kp.w + 18, y: kp.y + kp.h + 22 }, { x: pass.x - 20, y: pass.y + pass.h / 2 }, { x: pass.x + pass.w + 4, y: pass.y + pass.h / 2 }], rng, 10);
   ctx.restore();
 
   // the citadel stands taller than the Long Wall: it throws a deep shadow onto the run that abuts it
@@ -510,12 +488,15 @@ function drawCitadel(ctx, castle, rng) {
   shadowFill(ctx, rectPts(we.x - 10, Math.max(we.y, wn.y + wn.h), 10, we.y + we.h - Math.max(we.y, wn.y + wn.h)), 0.12);
 
   // inner faces seen from behind: the tall north wall, and the foot of the east wall
-  faceStrip(ctx, wn.x, wn.y + wn.h, Math.min(we.x - wn.x, wn.w), wn.faceH);
+  if (S) S.inner(ctx, wn.x, wn.y + wn.h, Math.min(we.x - wn.x, wn.w), wn.faceH, rng);
+  else faceStrip(ctx, wn.x, wn.y + wn.h, Math.min(we.x - wn.x, wn.w), wn.faceH);
 
   // wall-walks
   const joined = we.y === wn.y, top = joined ? wn.y + wn.h : we.y; // (not joined: the corner tower is down)
   const outlines = joined ? [[wn.x, wn.y, we.x + we.w, wn.y, we.x + we.w, we.y + we.h, we.x, we.y + we.h, we.x, wn.y + wn.h, wn.x, wn.y + wn.h]] : [rectPts(wn.x, wn.y, wn.w, wn.h), rectPts(we.x, we.y, we.w, we.h)];
+  if (S) for (const r of [wn, we]) if (r.w > 0) S.wall(ctx, castle, r, rng);
   for (const outline of outlines) {
+    if (S) { trace(ctx, outline); ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.stroke(); continue; }
     inkPoly(ctx, outline, P.stone, 0);
     ctx.save();
     trace(ctx, outline);
@@ -528,8 +509,9 @@ function drawCitadel(ctx, castle, rng) {
 
   // battlements: along the north face (not over towers or the gate) and down the east face
   const skip = (x, y) => towers.some((t) => Math.hypot(x - t.x, y - t.y) < t.r + 4) || inRect(gate, x, y, 2);
-  merlonRun(ctx, wn.x, wn.y, joined ? we.x + we.w : wn.x + wn.w, wn.y, skip);
-  merlonRun(ctx, we.x + we.w, we.y, we.x + we.w, we.y + we.h, skip);
+  if (S) for (const r of [wn, we]) { if (r.w > 0) S.parapet(ctx, castle, r, rng); }
+  else merlonRun(ctx, wn.x, wn.y, joined ? we.x + we.w : wn.x + wn.w, wn.y, skip);
+  if (!S) merlonRun(ctx, we.x + we.w, we.y, we.x + we.w, we.y + we.h, skip);
 
   // where the lower Long Wall butts against the citadel: a tall end face and a heavy edge
   for (const st of castle.wallSteps || []) {
@@ -551,6 +533,7 @@ function drawKeepPlatform(ctx, castle, rng) {
   const p = castle.keepPlatform;
   const sts = (castle.keepStairs || []).map((id) => castle.stairs.find((s) => s.id === id)).filter(Boolean);
   shadowFill(ctx, rectPts(p.x + 9, p.y + 10, p.w, p.h + 12), 0.2);
+  if (S) { platform(ctx, castle, S, p, sts, rng); return; }
   faceStrip(ctx, p.x, p.y + p.h, p.w, p.faceH);
   inkPoly(ctx, rectPts(p.x, p.y, p.w, p.h), P.stone, 2.6);
   stoneCourses(ctx, p.x + 1, p.y + 1, p.w - 2, p.h - 2, true, rng, P, 10, 17);
@@ -564,8 +547,9 @@ function drawKeepPlatform(ctx, castle, rng) {
   trace(ctx, rectPts(p.x, p.y, p.w, p.h)); ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.stroke();
 }
 
-function drawGatehouse(ctx, seg, rng) {
+function drawGatehouse(ctx, castle, seg, rng) {
   const { x, y, w, h } = seg;
+  if (S) { S.gate(ctx, castle, seg); gateMouth(ctx, seg, S.mouth, 14); return; }
   inkPoly(ctx, rectPts(x, y, w, h), P.stoneL, 2.4);
   stoneCourses(ctx, x + 2, y + 2, w - 4, h - 4, true, rng, P, 9, 14);
   // murder-hole grate over the gate passage
@@ -719,7 +703,7 @@ function drawLongWall(ctx, castle, rng) {
   // inner faces (seen from behind) with timber hoardings
   for (const r of runs) {
     const y = r.y + r.h;
-    faceStrip(ctx, r.x, y, r.w, r.faceH);
+    if (S) S.inner(ctx, r.x, y, r.w, r.faceH, rng); else faceStrip(ctx, r.x, y, r.w, r.faceH);
   }
   // timber hoardings and scaffold walks against the inner face, clear of stairs and wall runs
   const stairsX = castle.stairs.map((st) => st.fan ? st.fan.cx : st.x + st.w / 2);
@@ -752,6 +736,7 @@ function drawLongWall(ctx, castle, rng) {
   }
   // walkways
   for (const r of runs) {
+    if (S) { S.wall(ctx, castle, r, rng); continue; }
     ctx.fillStyle = P.stone;
     ctx.fillRect(r.x, r.y, r.w, r.h);
     stoneCourses(ctx, r.x, r.y, r.w, r.h, true, rng, P, 10, 17);
@@ -777,16 +762,24 @@ function drawLongWall(ctx, castle, rng) {
   }
   // battlements on the enemy side
   const skip = (x, y) => castle.towers.some((t) => Math.hypot(x - t.x, y - t.y) < t.r + 4);
-  for (const r of runs) merlonRun(ctx, r.x, r.y, r.x + r.w, r.y, skip);
+  for (const r of runs) if (S) S.parapet(ctx, castle, r, rng); else merlonRun(ctx, r.x, r.y, r.x + r.w, r.y, skip);
   // bastions covering the steps
   for (const b of bastions) {
+    if (S) { S.tower(ctx, castle, b, rng, +b.id.slice(-1)); continue; }
     shadowFill(ctx, circlePts(b.x + 4, b.y + 5, b.r, 30), 0.18);
     roundTop(ctx, b.x, b.y, b.r, rng, true);
   }
 }
 
 // ------------------------------------------------------------------ main bake
-export function bakeGorgeBase(castle, scale = 2) {
+/** `style`, `tint`: how the army that holds it has painted it, and its stone and timber for what the style leaves alone. */
+export function bakeGorgeBase(castle, scale = 2, style = null, tint = null) {
+  if (!style) return bakeGorge(castle, scale);
+  const was = { ...P };
+  S = style; Object.assign(P, tint, { faceD: tint.stoneD, court: style.floor, banner: '#2b5ea8' });
+  try { return bakeGorge(castle, scale); } finally { S = null; Object.assign(P, was); }
+}
+function bakeGorge(castle, scale) {
   const off = document.createElement('canvas');
   off.width = Math.round(WORLD_W * scale);
   off.height = Math.round(WORLD_H * scale);
@@ -833,21 +826,19 @@ export function bakeGorgeBase(castle, scale = 2) {
   ctx.beginPath();
   for (const cr of land.courtyardRects.filter((r) => r.x >= 470)) ctx.rect(cr.x, cr.y, cr.w, cr.h);
   ctx.clip();
-  for (let i = 0; i < 10; i++) {
+  if (S) S.court(ctx, castle, mulberry32(castle.seed + 12));
+  for (let i = 0; i < (S ? 0 : 10); i++) {
     const p = blob(480 + rng() * 680, 380 + rng() * 220, 30 + rng() * 50, 9, rng, 0.3, 0.6);
     trace(ctx, p); ctx.fillStyle = rng() < 0.5 ? P.courtD : '#857c69'; ctx.fill();
   }
   ctx.strokeStyle = 'rgba(23, 17, 10, 0.2)';
   ctx.lineWidth = 0.8;
   ctx.beginPath();
-  for (let i = 0; i < 340; i++) {
+  for (let i = 0; i < (S ? 0 : 340); i++) {
     const x = 470 + rng() * 700, y = 334 + rng() * 276;
     ctx.moveTo(x, y); ctx.lineTo(x + 3 + rng() * 3, y);
   }
   ctx.stroke();
-  // cobbled way from the inner gate along the back of the Long Wall
-  const ig = castle.segments.find((sg) => sg.inner);
-  if (ig) cobblePath(ctx, [{ x: ig.x + ig.w, y: ig.y + ig.h / 2 }, { x: 600, y: 470 }, { x: 760, y: 452 }, { x: 990, y: 456 }, { x: 1150, y: 480 }], rng, 9);
   ctx.restore();
 
   // the shallow stream: field, under the Culvert, across the Deep and out through a cleft in the rocks
@@ -868,19 +859,20 @@ export function bakeGorgeBase(castle, scale = 2) {
   // citadel ring, Long Wall, stairs, towers, gate
   drawLongWall(ctx, castle, mulberry32(castle.seed + 1));
   drawCitadel(ctx, castle, mulberry32(castle.seed + 2));
-  for (const s of castle.stairs) drawStairs(ctx, s, PAL_STAIRS, castle);
+  for (const s of castle.stairs) if (S) S.stair(ctx, castle, s, rng); else drawStairs(ctx, s, PAL_STAIRS, castle);
   for (const t of castle.towers) {
     if (t.id.startsWith('bastion')) continue;
+    if (S) { S.tower(ctx, castle, t, rng, castle.towers.indexOf(t)); continue; }
     // the citadel's towers stand taller than the Long Wall's bastions; the gate turret is squat
     towerDrum(ctx, castle, t, towerDrumH(castle, t));
     roundTop(ctx, t.x, t.y, t.r, rng, false);
   }
   const gate = castle.segments.find((s) => s.kind === 'gate');
-  if (gate) drawGatehouse(ctx, gate, rng);
+  if (gate) drawGatehouse(ctx, castle, gate, rng);
 
   // the inner gate and the Horn Tower
   for (const sg of castle.segments) if (sg.inner) drawInnerGate(ctx, sg, rng);
-  drawHornTower(ctx, castle.keep, rng);
+  if (S) S.horn(ctx, castle.keep, rng); else drawHornTower(ctx, castle.keep, rng);
 
   // props: benches and stores along the yard walls, carts and racks in the Deep
   const props = [
@@ -888,7 +880,7 @@ export function bakeGorgeBase(castle, scale = 2) {
     ['cart', 590, 584], ['barrels', 640, 590], ['crates', 690, 590], ['rack', 760, 594], ['barrels', 950, 590],
     ['crates', 1155, 590], ['bench', 1140, 430], ['brazier', 486, 400], ['brazier', 1150, 402],
   ];
-  for (const [kind, x, y] of props) prop(ctx, kind, x, y, rng);
+  if (S) S.props(ctx, land, rng); else for (const [kind, x, y] of props) prop(ctx, kind, x, y, rng);
 
   // dark edges
   ctx.save();

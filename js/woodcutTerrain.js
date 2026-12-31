@@ -22,7 +22,7 @@ const PAL = {
   plains: {
     ground: '#dccb98', ground2: '#cfbb84', ground3: '#e6d8ac', tuft: '#7d6a35',
     road: '#c7a66b', roadEdge: '#8f7140',
-    court: '#cdb98d', flag: '#dccfae', flagD: '#bfae88',
+    court: '#cdb98d', flag: '#dccfae',
     stone: '#d8c8a0', stoneL: '#e8dcbc', stoneD: '#b7a47c', face: '#a99470',
     roof: '#a5532f', roofL: '#c06a42', wood: '#7a5530', woodL: '#a0784a',
     leaf: '#8a9a4c', leafD: '#66753a',
@@ -30,7 +30,7 @@ const PAL = {
   highlands: {
     ground: '#a6ad7b', ground2: '#959e6c', ground3: '#b5bb8a', tuft: '#4e5a2e',
     road: '#bba47a', roadEdge: '#7d6c4a',
-    court: '#aca386', flag: '#bfbcab', flagD: '#9f9b88',
+    court: '#aca386', flag: '#bfbcab',
     stone: '#adafa8', stoneL: '#c5c7c0', stoneD: '#8f918a', face: '#7b7e78',
     roof: '#4b5562', roofL: '#5f6b79', wood: '#6b4a2a', woodL: '#8f6a42',
     leaf: '#46664a', leafD: '#2f4a35', rock: '#8b8d86', rockL: '#a8aaa2', rockD: '#64665f',
@@ -38,7 +38,7 @@ const PAL = {
   river: {
     ground: '#a3b98f', ground2: '#93ab80', ground3: '#b3c69d', tuft: '#4b6640',
     road: '#cdb88e', roadEdge: '#8a7754',
-    court: '#c6bda2', flag: '#dad6c8', flagD: '#bab5a4',
+    court: '#c6bda2', flag: '#dad6c8',
     stone: '#dbdacf', stoneL: '#ebeae2', stoneD: '#bcbbb0', face: '#a3a69f',
     roof: '#3d5c7c', roofL: '#517494', wood: '#6e4c2a', woodL: '#94704a',
     leaf: '#7f9d5a', leafD: '#5b7a40', water: '#4f8395', waterD: '#3a6676', waterL: '#a9d0d6',
@@ -46,7 +46,7 @@ const PAL = {
   volcanic: {
     ground: '#5d4d47', ground2: '#504139', ground3: '#6b5a52', tuft: '#2a1f1c',
     road: '#806a5c', roadEdge: '#2e2420',
-    court: '#665a55', flag: '#7d726e', flagD: '#5f5551',
+    court: '#665a55', flag: '#7d726e',
     stone: '#7a757d', stoneL: '#928d95', stoneD: '#5f5a63', face: '#4b4650',
     roof: '#3a2c2c', roofL: '#523d3a', wood: '#4f3520', woodL: '#6e4c30',
     leaf: '#3b3438', leafD: '#2a2428',
@@ -54,7 +54,7 @@ const PAL = {
   frost: {
     ground: '#e4ebf0', ground2: '#d3dee7', ground3: '#f1f5f8', tuft: '#8aa0b2',
     road: '#cbc1ae', roadEdge: '#8d8676',
-    court: '#d6dfe6', flag: '#c7cfd6', flagD: '#a9b3bc',
+    court: '#d6dfe6', flag: '#c7cfd6',
     stone: '#c3cbd2', stoneL: '#dbe2e8', stoneD: '#a3adb6', face: '#828f9b',
     roof: '#526579', roofL: '#687d93', wood: '#6b4a2e', woodL: '#8f6a48',
     leaf: '#3f5e57', leafD: '#2b4640', ice: '#b9d3e2', iceD: '#8fb1c6',
@@ -565,6 +565,29 @@ function drawStairs(ctx, s, pal, castle) {
   } else inkPoly(ctx, rectPts(s.x, s.y + s.h - 5, s.w, 5), pal.face, 1.2);
 }
 
+/**
+ * The way through a gate, as seen from the yard: without it a gate is only a paler piece of wall from inside.
+ * On the north side one looks straight into the passage: an arch in the wall's inner face, its leaves folded back.
+ * The other gates turn that face away or sideways: there the opening is the dark slot at the yard's edge, as the
+ * outer door is on the roof. c: { frame, leaf, dark, flat: a lintel instead of an arch }
+ */
+export function gateMouth(ctx, seg, c, faceH = INNER_NORTH_FACE_H) {
+  const { x, y, w, h, side } = seg;
+  if (side === 'N') {
+    const m = x + w / 2, r = Math.min(20, w * 0.23), top = y + h - 11, bot = y + h + faceH - 2;
+    const arch = (e) => { if (c.flat) return [m - r - e, bot, m - r - e, top - e, m + r + e, top - e, m + r + e, bot]; const p = [m - r - e, bot]; for (let i = 0; i <= 12; i++) { const a = Math.PI * (1 + i / 12); p.push(m + Math.cos(a) * (r + e), top + 8 + Math.sin(a) * (8 + e)); } return [...p, m + r + e, bot]; };
+    inkPoly(ctx, arch(4), c.frame, 1.8);
+    inkPoly(ctx, arch(0), c.dark, 1.6);
+    for (const s of [-1, 1]) { const q = [m + s * r, bot, m + s * r, top + (c.flat ? 0 : 7), m + s * (r - 7), top + (c.flat ? 3 : 5), m + s * (r - 7), bot + 2]; inkPoly(ctx, q, c.leaf, 1.3); hatch(ctx, q, 2.2, 0.3, 1); }
+    return;
+  }
+  const S = side === 'S', L = S ? w : h, half = L * 0.21, d = 9, mid = (S ? x : y) + L / 2;
+  const R = (a, b, u, v) => (S ? rectPts(a, y + u, b - a, v - u) : side === 'W' ? rectPts(x + w - v, a, v - u, b - a) : rectPts(x + u, a, v - u, b - a));
+  inkPoly(ctx, R(mid - half - 4, mid + half + 4, 0, d + 4), c.frame, 1.8);
+  inkPoly(ctx, R(mid - half, mid + half, 0, d), c.dark, 1.6);
+  for (const s of [-1, 1]) inkPoly(ctx, s < 0 ? R(mid - half, mid - half + 4, 0, d + 1) : R(mid + half - 4, mid + half, 0, d + 1), c.leaf, 1.2);
+}
+
 function drawGate(ctx, seg, pal, castle) {
   inkPoly(ctx, rectPts(seg.x, seg.y, seg.w, seg.h), pal.stoneL, 2.4);
   stoneCourses(ctx, seg.x + 2, seg.y + 2, seg.w - 4, seg.h - 4, seg.side === 'N' || seg.side === 'S', mulberry32(seg.x * 7 + seg.y), pal, 9, 14);
@@ -599,6 +622,7 @@ function drawGate(ctx, seg, pal, castle) {
     ctx.fillRect(gx + 9, gy, 1.6, gh);
     heater(ctx, seg.x + seg.w / 2 + (seg.side === 'W' ? 6 : -6), seg.y + seg.h / 2, 1.3, AZURE, 'tower');
   }
+  gateMouth(ctx, seg, { frame: pal.stoneD, leaf: pal.woodL, dark: '#241b14' });
   if (seg.hasTurrets) {
     const pos = horiz ? [[seg.x + 8, seg.y + seg.h * 0.52, 16], [seg.x + seg.w - 8, seg.y + seg.h * 0.52, 16]]
       : [[seg.x + seg.w * 0.48, seg.y + 8, 17], [seg.x + seg.w * 0.48, seg.y + seg.h - 8, 17]];
@@ -760,35 +784,9 @@ function courtyard(ctx, castle, pal, rng) {
     ctx.moveTo(x, y); ctx.lineTo(x + 3 + rng() * 3, y);
   }
   ctx.stroke();
-  // flagstone roads: keep door -> every gate / breach entry point
-  const k = castle.keep;
-  const kd = castle.keepDoor;
-  const paths = castle.segments.map((s) => s.entryPoint).filter(Boolean);
-  for (const ep of paths) {
-    const pts = [kd, { x: ep.x, y: kd.y }, ep];
-    if (Math.abs(ep.x - kd.x) < Math.abs(ep.y - kd.y)) pts[1] = { x: kd.x, y: ep.y };
-    flagPath(ctx, pts, pal, rng);
-  }
   ctx.restore();
-  return paths;
-}
-function flagPath(ctx, pts, pal, rng) {
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    if (len < 1) continue;
-    const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
-    const nx = -uy, ny = ux;
-    for (let d = -9; d < len + 9; d += 9) {
-      for (let l = -1; l <= 1; l++) {
-        const off = l * 9 + ((Math.round(d / 9) % 2) ? 4.5 : 0) - 0;
-        if (Math.abs(off) > 13) continue;
-        const cx = a.x + ux * d + nx * off, cy = a.y + uy * d + ny * off;
-        const q = blob(cx, cy, 4.6, 5, rng, 0.18);
-        inkPoly(ctx, q, rng() < 0.3 ? pal.flagD : pal.flag, 0.7, 'rgba(23, 17, 10, 0.55)');
-      }
-    }
-  }
+  // (the ways from the Keep's door to every wall are left bare: no props on them)
+  return castle.segments.map((s) => s.entryPoint).filter(Boolean);
 }
 function courtProps(ctx, castle, pal, rng, avoid) {
   const rects = getCourtyardRects(castle);

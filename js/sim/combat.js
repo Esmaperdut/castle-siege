@@ -752,6 +752,7 @@ export function damageSegment(g, segId, amount, from = null) {
   const next = Math.max(0, cur - amount * (seg.dmgTakenMul || 1) * auraWallMul);
   g.segmentHp[segId] = next;
   g.segDmg[segId] += cur - next;
+  g.struckAt[segId] = g.time;
   if (next <= 0) {
     g.breached.add(segId);
     if (g.rebuildProgress) g.rebuildProgress[segId] = 0;

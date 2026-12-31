@@ -154,11 +154,14 @@ export const DEFENDERS = {
   ...HOST_DEFENDERS,
 };
 /** The races the player can defend with: who each has, in the order of the number keys, and how their Commander fights. */
+// castle: what is their own about the castle they hold (js/sim/castleRules.js), and `says`, that in words
 export const GARRISONS = {
   human: { id: 'human', name: 'Castle Garrison', commander: 'defender_commander', order: DEFENDER_ORDER,
     desc: 'Steady men with one job each. Longbows and boiling oil do the killing. Balanced Commander aura (+20% attack speed & gold).' },
   ork: { id: 'ork', name: 'Ork Horde', commander: 'defender_warboss', order: HOST_ORDER.ork,
     cleave: 2, auraRate: 1.30, auraMeleeOnly: true,
+    castle: { ruins: { towers: 1, open: 1, planks: 2, left: 0.5 }, gold: 120, // (left: how much of a planked stretch stands)
+      says: 'NOBODY EVER MENDED IT: you begin with one tower down, one stretch of wall open and two shut with planks at half strength, others every siege. In return you begin with 120 more gold.' },
     aura: 'Brawlers inside your aura strike 30% faster and earn 20% more gold. Bows get nothing from it',
     desc: 'From a cheap goblin to a Giant. Warboss cleaves 2 and whips nearby melee into a +30% WAAAGH! (+20% gold on melee kills only). Trolls and Giants stand in the yard.' },
   undead: { id: 'undead', name: 'Undead Host', commander: 'defender_lateking', order: HOST_ORDER.undead,
@@ -172,6 +175,8 @@ export const GARRISONS = {
     cmdSpeed: 205, cmdRespawn: 3.5, auraSpeedMul: 1.20, auraWard: { every: 6, ward: 12 },
     desc: 'Cheap crowds behind good shields, Maidens to ward them, and knights in the yard. Lady Marshal rides fast (3.5s regroup), hastens nearby defenders (+20% speed) and refreshes a 12-HP ward.' },
   tomb: { id: 'tomb', name: 'Patient Dynasty', commander: 'defender_unsealed', order: HOST_ORDER.tomb,
+    castle: { wall: 1.25, close: 0.625, seal: true, // (close: 1.25 times the wall at 0.625 of the pace is twice the time)
+      says: 'BUILT ONCE: walls, gates and towers are 25% stronger, but a fallen stretch takes twice as long to close. A north gate, where the castle has another one, is walled up: as strong as a wall.' },
     tomb: true, // (whoever falls is mended under the Keep and comes back: js/sim/tomb.js)
     desc: 'The dearest soldiers there are, and you buy each only once. Whoever falls goes to the TOMB under the Keep, which mends them one at a time, the dearer the longer. Then he walks back to his post.' },
   drowned: { id: 'drowned', name: 'Black Court', commander: 'defender_queen', order: HOST_ORDER.drowned,
@@ -179,6 +184,8 @@ export const GARRISONS = {
     aura: 'MERCY: an enemy inside your circle with less than a third of his health left dies at once (not the great ones). Your soldiers do not strike faster in it, but earn 20% more gold',
     desc: 'Quick, deadly, and easily killed. They wound a crowd, and the Merciful Queen finishes it: near her, whoever is under a third of his health dies. Walk her to where the wounded are.' },
   grove: { id: 'grove', name: 'Walking Wood', commander: 'defender_keeper', order: HOST_ORDER.grove,
+    castle: { wall: 0.8, heal: { after: 15, rate: 0.005 }, // (s of the player's; of its full strength, each s)
+      says: 'THE WALL HEALS: walls, gates and towers are 20% weaker, but a stretch nobody has struck for 15 seconds grows back slowly by itself. What has fallen stays down until a Gardener closes it.' },
     rings: { every: 15, most: 3, health: 0.25, might: 0.2 }, auraRate: 1, // (s of the player's; each leaf: that much more of what he began with: js/sim/rings.js)
     aura: 'RINGS: every 15 seconds in your circle a soldier grows a golden leaf, three at most: 25% more health and 20% harder blows each, until he falls. Nobody strikes faster in it, but all earn 20% more gold',
     desc: 'Weak when they are new, strong when they have grown. Near the Keeper of Rings a soldier gains a golden leaf every 15 seconds, up to three, and keeps them until he falls. Use the quiet: whom do you raise, and who holds without you?' },

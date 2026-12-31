@@ -8,7 +8,7 @@ import { bakeRuined, pictureOf, cornerSpace } from '../ruinArt.js';
 const SHAKES = 0.1;        // of its full health each stretch beside it loses
 const SHAKES_TOWER = 0.15; // ... and a tower whose wall is gone
 
-const touch = (a, b) => a !== b && a.x <= b.x + b.w + 48 && b.x <= a.x + a.w + 48 && a.y <= b.y + b.h + 48 && b.y <= a.y + a.h + 48
+export const touch = (a, b) => a !== b && a.x <= b.x + b.w + 48 && b.x <= a.x + a.w + 48 && a.y <= b.y + b.h + 48 && b.y <= a.y + a.h + 48
   && (faceOf(a) === faceOf(b) || a.kind === 'tower' || b.kind === 'tower' || !!a.corner || !!b.corner);
 
 /** Which ends of each open stretch still have wall beside them. */
