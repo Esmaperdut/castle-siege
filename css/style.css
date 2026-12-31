@@ -125,7 +125,6 @@ h3 { font-size: 2rem; }
 
 .map-box { position: relative; flex: none; height: 28.4rem; border: 1px solid var(--line); overflow: hidden; }
 .map-box canvas, .map-box svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.map-key { position: absolute; left: 0; bottom: 0; padding: .3rem 1rem .4rem; font-size: 1.3rem; font-weight: 600; color: var(--army); background: rgba(13, 16, 20, .88); }
 .castle-info { padding: 1.2rem 0 1.4rem; }
 .castle-info h3 { font-size: 2.2rem; }
 .castle-info p { margin: .5rem 0 .9rem; color: var(--soft); line-height: 1.25; }

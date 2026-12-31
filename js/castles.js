@@ -103,7 +103,7 @@ export const CASTLES = {
     whole: true, // every wall and tower can fall (js/wholeCastle.js)
     name: 'Ironcrag Citadel',
     subtitle: 'Open Highland · 5-Tower Asymmetric Fortress',
-    description: 'Elongated citadel alone on a bare highland. Thick 60px walls, a North Great Bastion, and an off-center East Keep guard it, and the enemy may come from anywhere.',
+    description: 'Elongated citadel alone on a bare highland. Thick 60px walls, a North Great Bastion and an off-center East Keep guard it.',
     biome: 'highlands',
     seed: 20260819,
     hudSafeTop: 46,

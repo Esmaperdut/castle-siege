@@ -140,7 +140,6 @@ export function showCastle(id) {
 
   const sides = ['N', 'E', 'S', 'W'].filter((s) => c.approachRoads.some((r) => r.side === s));
   const keepHp = (c.keeps || [c.keep]).filter(Boolean).reduce((a, k) => a + (k.maxHp || 0), 0);
-  $('mapKey').textContent = sides.length === 4 ? 'The enemy comes from anywhere' : `The enemy comes from anywhere in the ${sides.map((s) => SIDES[s]).join(' and ').toLowerCase()}`;
   $('castleName').textContent = c.name;
   $('castleDesc').textContent = c.description;
   const facts = [
