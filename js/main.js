@@ -1783,6 +1783,9 @@ function boot() {
   selectRace(selectedRace);
   setWorldPace(selectedWorldPace);
   installDebugHook();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
   resize();
   requestAnimationFrame(frame);
 }
