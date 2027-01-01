@@ -1,0 +1,10 @@
+{
+  "name": "Keep & Rampart",
+  "short_name": "Keep & Rampart",
+  "description": "Real-time medieval castle-defense strategy game",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0d1014",
+  "theme_color": "#0d1014"
+}

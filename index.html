@@ -2,22 +2,40 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#0d1014" />
 <title>Keep &amp; Rampart — Real-Time Medieval Castle Defense</title>
+<link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20fill='%231a1409'/%3E%3Cpath%20d='M4%2026V12h4V8h4v4h4V8h4v4h4v14z'%20fill='%23c9c2b2'%20stroke='%23f0ca72'%20stroke-width='1.6'/%3E%3Crect%20x='13'%20y='18'%20width='6'%20height='8'%20fill='%235c3c22'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/mobile.css" />
 </head>
 <body>
 <div id="stage">
   <div id="frame">
-    <canvas id="cv" width="1280" height="720" aria-label="Keep and Rampart battlefield"></canvas>
+    <div id="cvWrap">
+      <canvas id="cv" width="1280" height="720" aria-label="Keep and Rampart battlefield"></canvas>
+      <button id="btnZoomReset" class="zoom-reset hidden" type="button" aria-label="Reset zoom to full battlefield">1&times; Fit</button>
+    </div>
 
     <!-- ============================ BATTLE HUD ======================== -->
     <div id="hud" class="hud hidden" aria-label="Battlefield HUD"></div>
 
+    <!-- ============================ ROTATE PROMPT (MOBILE PORTRAIT) === -->
+    <div id="rotatePrompt" class="rotate-prompt hidden" role="dialog" aria-label="Rotate device">
+      <div class="rotate-card">
+        <div class="rotate-icon" aria-hidden="true">&#8635;</div>
+        <h3>Rotate for the full battlefield</h3>
+        <p>Landscape gives you an unobstructed view of all walls and thumb-ready controls.</p>
+        <button id="btnPlayPortrait" class="btn-ghost" type="button">Play in portrait anyway</button>
+      </div>
+    </div>
+
     <!-- ============================ START ============================= -->
     <div id="titleScreen" class="overlay">
-      <div class="panel war-room">
+      <div class="panel war-room" data-mob-tab="fortress">
         <header class="wr-top">
           <h1>Keep <span class="amp">&amp;</span> Rampart</h1>
           <p class="tagline">Hold the walls until the final wave, then break it.</p>
@@ -27,14 +45,21 @@
           </nav>
         </header>
 
+        <div id="wrMobTabs" class="wr-mob-tabs" role="tablist" aria-label="War room sections">
+          <button type="button" class="wr-mob-tab active" data-mob-tab="fortress">Fortress</button>
+          <button type="button" class="wr-mob-tab" data-mob-tab="garrison">Garrison</button>
+          <button type="button" class="wr-mob-tab" data-mob-tab="warlord">Warlord</button>
+          <button type="button" class="wr-mob-tab" data-mob-tab="difficulty">Difficulty</button>
+        </div>
+
         <div class="wr-cols">
           <section class="wr-left">
-            <h2 class="wr-h">Fortress</h2>
+            <h2 class="wr-h wr-h-fort">Fortress</h2>
             <div id="castleRow" class="castle-row"></div>
-            <h2 class="wr-h">Your garrison <span id="raceName" class="race-name"></span></h2>
+            <h2 class="wr-h wr-h-gar">Your garrison <span id="raceName" class="race-name"></span></h2>
             <div id="raceRow" class="race-row"></div>
             <div id="raceUnits" class="race-units"></div>
-            <h2 class="wr-h">Difficulty</h2>
+            <h2 class="wr-h wr-h-diff">Difficulty</h2>
             <div id="diffRow" class="diff-row"></div>
             <p id="diffDesc" class="diff-desc"></p>
             <div id="diffFacts" class="facts"></div>

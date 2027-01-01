@@ -410,7 +410,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     },
     flipLog: [],
 
-    input: { up: false, down: false, left: false, right: false },
+    input: { up: false, down: false, left: false, right: false, ax: 0, ay: 0 },
     rules: battleRules,
     base: bakeAnyCastleBase(castle, 2),
     director: null,
@@ -428,6 +428,7 @@ export function createGameState({ castleId, difficultyId, directorId = 'random',
     flash: 0, buffed: false, buffRate: 1,
     dead: false, respawnT: 0, invulnT: 1.5,
     deathT: 0, remove: false,
+    moveRoute: null, moveGoal: null, routeNavVer: 0, queuedStation: null,
   };
 
   g.onSurgeTelegraph = (surge) => {

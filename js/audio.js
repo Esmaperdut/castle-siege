@@ -82,6 +82,17 @@ export function createAudio() {
       } catch (e) { failed = true; engine = null; return null; }
     }
     if (ac.state === 'suspended') ac.resume();
+    // iOS Safari requires playing a silent buffer inside the first user gesture to open the audio hardware path.
+    if (!ac._unlocked) {
+      ac._unlocked = true;
+      try {
+        const b = ac.createBuffer(1, 1, 22050);
+        const s = ac.createBufferSource();
+        s.buffer = b;
+        s.connect(ac.destination);
+        s.start(0);
+      } catch (e) { /* ignore */ }
+    }
     return engine;
   }
 

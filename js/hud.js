@@ -37,6 +37,7 @@ const ICONS = {
   sound: icon('M3 9h4l6-5v16l-6-5H3zM16 8c1.5 1 2.3 2.4 2.3 4s-.8 3-2.3 4v-2.200c.5-.5.8-1.1.8-1.800s-.3-1.3-.8-1.800zM16 4c3.3 1.2 5.5 4.3 5.5 8s-2.2 6.8-5.5 8v-2.200c2.1-1 3.5-3.2 3.5-5.800S18.1 7.2 16 6.200z'),
   mute: icon('M3 9h4l6-5v16l-6-5H3zM15.5 9.900l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.400L20.4 12l2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.100z'),
   book: icon('M4 3h6.500c.8 0 1.5.7 1.5 1.5 0-.8.7-1.5 1.5-1.500H20v16h-6.500c-.8 0-1.5.7-1.5 1.5 0-.8-.7-1.5-1.5-1.500H4zM6 5v12h4.900V5zm7.1 0v12H18V5z'),
+  range: icon('M12 2a10 10 0 100 20 10 10 0 000-20zm0 2a8 8 0 110 16 8 8 0 010-16zm0 3a5 5 0 100 10 5 5 0 000-10zm0 2a3 3 0 110 6 3 3 0 010-6zm0 2a1 1 0 100 2 1 1 0 000-2z'),
 };
 
 let rootEl = null;
@@ -106,7 +107,11 @@ export function initHud(callbacks = {}) {
   prev = {};
   shownGame = null;
   const none = () => {};
-  const { onStation = none, onSetSpeed = none, onToggleMute = none, onTogglePause = none, onOpenCodex = none, onHoverUnit = none } = callbacks;
+  const {
+    onStation = none, onSetSpeed = none, onToggleMute = none, onTogglePause = none,
+    onOpenCodex = none, onHoverUnit = none, onToggleRanges = none,
+    onBindCard = none, onBindMiniPlan = none, shouldIgnoreCardClick = () => false,
+  } = callbacks;
 
   const panels = {};
   const panel = (id) => {
@@ -157,6 +162,7 @@ export function initHud(callbacks = {}) {
   const keep = panel('keep');
   const plan = el('div', 'castle-plan');
   plan.title = 'Your walls: green whole, amber worn, red about to fall, flashing where they are open';
+  onBindMiniPlan(plan);
   const keepMain = el('div', 'keep-main');
   const row = (label, cls) => {
     const r = el('div', 'vital-row');
@@ -195,7 +201,15 @@ export function initHud(callbacks = {}) {
   purse.innerHTML = ICONS.coin;
   const goldVal = el('span', 'gold-val', '0');
   purse.appendChild(goldVal);
-  muster.appendChild(purse);
+  const mobCmdr = el('div', 'mob-cmdr');
+  const mobCmdrHp = el('span', 'mob-cmdr-hp', '520');
+  const mobCmdrAura = el('span', 'mob-cmdr-aura', '0/0');
+  mobCmdr.append(mobCmdrHp, mobCmdrAura);
+  const mobHead = el('div', 'mob-head');
+  mobHead.append(purse, mobCmdr);
+  muster.appendChild(mobHead);
+  const recruitGrid = el('div', 'recruit-grid');
+  muster.appendChild(recruitGrid);
   const cards = {};
   const buildCards = (order) => {
     for (const c of Object.values(cards)) c.btn.remove();
@@ -212,13 +226,29 @@ export function initHud(callbacks = {}) {
     side.append(el('span', 'recruit-key', cfg.hotkey), el('span', 'recruit-cost', String(cfg.cost)));
     btn.append(progEl, portrait, side, el('span', 'recruit-name', cfg.short || cfg.name.replace('Castle ', '')));
     btn.setAttribute('aria-label', `${cfg.name}, ${cfg.cost} gold, key ${cfg.hotkey}`);
-    btn.addEventListener('click', () => { btn.blur(); onStation(type); });
-    btn.addEventListener('mouseenter', () => onHoverUnit(type));
-    btn.addEventListener('mouseleave', () => onHoverUnit(null));
-    muster.appendChild(btn);
+    btn.addEventListener('click', () => { if (shouldIgnoreCardClick()) return; btn.blur(); onStation(type); });
+    btn.addEventListener('mouseenter', () => { if (!document.documentElement.classList.contains('mobile-ui')) onHoverUnit(type); });
+    btn.addEventListener('mouseleave', () => { if (!document.documentElement.classList.contains('mobile-ui')) onHoverUnit(null); });
+    onBindCard(btn, type);
+    recruitGrid.appendChild(btn);
     cards[type] = { btn, progEl };
     });
   };
+  let lastLiveSpeed = 1;
+  const mobTools = el('div', 'mob-tools');
+  const mobFreezeBtn = button('mob-tool mob-freeze', ICONS.pause, 'Freeze battle (0x) to plan orders', () => {
+    if (speed === 0) onSetSpeed(lastLiveSpeed || 1);
+    else { lastLiveSpeed = speed; onSetSpeed(0); }
+  });
+  const mobPaceBtn = button('mob-tool mob-pace', '1&times;', 'Cycle battle speed (0.5x / 1x / 2x)', () => {
+    const cycle = [0.5, 1, 2];
+    const next = speed === 0 ? 1 : cycle[(cycle.indexOf(speed) + 1) % cycle.length];
+    lastLiveSpeed = next;
+    onSetSpeed(next);
+  });
+  const mobRangeBtn = button('mob-tool mob-range', ICONS.range, 'Toggle unit ranges and zone guards', onToggleRanges);
+  mobTools.append(mobFreezeBtn, mobPaceBtn, mobRangeBtn);
+  muster.appendChild(mobTools);
 
   // ---------------- bottom right: the Commander, speed, tools ----------------
   const lord = panel('lord');
@@ -281,6 +311,7 @@ export function initHud(callbacks = {}) {
     cmdrRow, auraRow, cmdrDownVal, lordFace, lordMain,
     moraleRow: moraleBox, moraleBar, moraleFill, moraleSegs, moraleVal,
     speedVal, slower, faster, showSpeed: (v) => { speed = v; }, muteBtn, pauseBtn, cards, buildCards,
+    mobCmdrHp, mobCmdrAura, mobFreezeBtn, mobPaceBtn, mobRangeBtn,
     tooltip, ttName, ttRole, ttStats, ttDesc, refusal, toastEl, toastTitle, toastSub, debugEl,
     tomb, tombMen, tombWaitVal,
   };
@@ -516,6 +547,9 @@ export function updateHud(g, uiState = {}) {
   if (c.dead) setText('cmdrDownTxt', refs.cmdrDownVal, `${Math.ceil(c.respawnT)}`);
   setText('auraCnt', refs.auraRow.val, `${inAura}/${live}`);
   setStyle('auraW', refs.auraRow.fill, 'width', `${(live ? (inAura / live) * 100 : 0).toFixed(1)}%`);
+  setText('mobHp', refs.mobCmdrHp, c.dead ? `DOWN ${Math.ceil(c.respawnT)}s` : `♥ ${Math.ceil(c.hp)}`);
+  setClass('mobHpCls', refs.mobCmdrHp, `mob-cmdr-hp${c.dead || cmdPct <= 0.35 ? ' low' : ''}`);
+  setText('mobAura', refs.mobCmdrAura, `✦ ${inAura}/${live}`);
 
   // ---- speed and tools
   const curSpd = uiState.speed ?? 1;
@@ -526,6 +560,15 @@ export function updateHud(g, uiState = {}) {
     refs.speedVal.classList.toggle('changed', curSpd !== 1);
     refs.slower.disabled = curSpd <= GAME_SPEEDS[0];
     refs.faster.disabled = curSpd >= GAME_SPEEDS[GAME_SPEEDS.length - 1];
+    refs.mobFreezeBtn.classList.toggle('active', curSpd === 0);
+    refs.mobFreezeBtn.innerHTML = curSpd === 0 ? ICONS.play : ICONS.pause;
+    refs.mobPaceBtn.textContent = curSpd === 0 ? '0×' : `${curSpd}×`;
+    refs.mobPaceBtn.classList.toggle('changed', curSpd !== 1 && curSpd !== 0);
+  }
+  const showRng = !!uiState.showRanges;
+  if (prev.showRng !== showRng) {
+    prev.showRng = showRng;
+    refs.mobRangeBtn.classList.toggle('active', showRng);
   }
   const muted = !!g.muted;
   if (prev.muted !== muted) {
@@ -600,6 +643,7 @@ export function updateHud(g, uiState = {}) {
 /** A panel lets the field show through while enemies are under it (they come from anywhere). */
 let under = { at: 0, key: '', boxes: [] };
 function seeThrough(g) {
+  if (document.documentElement.classList.contains('mobile-ui')) return;
   const now = performance.now();
   if (now - under.at < 200) return;
   under.at = now;

@@ -8,9 +8,10 @@ import {
   getZoneAt, getZoneById, isPointInZone,
 } from './castles.js';
 import {
-  createGame, stepGame, stepGameSeconds, tryStation, buildSnapshot, devDamageSegment, spawnSiege, devDestroySiege, damageInvader,
+  createGame, stepGame, stepGameSeconds, tryStation, setCommanderTarget, clearCommanderRoute, buildSnapshot, devDamageSegment, spawnSiege, devDestroySiege, damageInvader,
   spawnInvader, invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, attachAudio, layer1Walkable, setBattleRule,
 } from './game.js';
+import { detectMobileMode, createMobileController } from './mobileInput.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
 import { engineOnBreach } from './sim/state.js';
 import { renderWorld, renderTitleBackdrop } from './render.js';
@@ -30,6 +31,10 @@ import { fmtClock, fmtGold } from './utils.js';
 
 // ---------------------------------------------------------------- dom
 const cv = document.getElementById('cv');
+const cvWrap = document.getElementById('cvWrap');
+const btnZoomReset = document.getElementById('btnZoomReset');
+const rotatePrompt = document.getElementById('rotatePrompt');
+const btnPlayPortrait = document.getElementById('btnPlayPortrait');
 const ctx = cv.getContext('2d', { alpha: false }); // the terrain covers it all: nothing to blend with the page
 const frameEl = document.getElementById('frame');
 const titleScreen = document.getElementById('titleScreen');
@@ -72,6 +77,10 @@ let gameSpeed = 1;
 let selectedWorldPace = 1;
 const VALID_PACES = [1.2, 1.15, 1.1, 1.05, 1, 0.95, 0.9, 0.85, 0.8];
 let hoverUnitType = null;
+let showRangesToggle = false;
+let isMobile = detectMobileMode();
+let portraitAllowed = false;
+let mobile = null;
 let codexOpen = false;
 let settingsOpen = false;               // the pause menu's settings, opened from the start screen
 let codexPausedMatch = false;
@@ -93,7 +102,41 @@ const LS_RULES = 'kr_battle_rules';
 let battleRules = { ...BATTLE_RULES };
 
 // ---------------------------------------------------------------- canvas sizing
+function syncMobileMode() {
+  isMobile = detectMobileMode();
+  const root = document.documentElement;
+  root.classList.toggle('mobile-ui', isMobile);
+  root.classList.toggle('in-battle', screen === 'playing' || screen === 'paused');
+  if (game) game.mobile = isMobile;
+  const inPortrait = window.innerHeight > window.innerWidth;
+  if (!inPortrait) portraitAllowed = false;
+  if (rotatePrompt) {
+    show(rotatePrompt, isMobile && inPortrait && screen === 'playing' && !portraitAllowed && !codexOpen);
+  }
+}
+
 function resize() {
+  syncMobileMode();
+  if (isMobile && cvWrap) {
+    const wr = cvWrap.getBoundingClientRect();
+    const fitW = Math.max(160, Math.min(wr.width, wr.height * (WORLD_W / WORLD_H)));
+    const fitH = fitW * (WORLD_H / WORLD_W);
+    cv.style.width = `${Math.round(fitW)}px`;
+    cv.style.height = `${Math.round(fitH)}px`;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75) * resScale.scale;
+    const w = Math.max(320, Math.round(fitW * dpr));
+    const h = Math.max(180, Math.round(fitH * dpr));
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
+      needDraw = true;
+    }
+    viewScale = cv.width / WORLD_W;
+    document.documentElement.style.fontSize = '10px';
+    return;
+  }
+  cv.style.width = '';
+  cv.style.height = '';
   const rect = frameEl.getBoundingClientRect();
   // the screen's resolution, times the share the adaptive scaler allows (1 = full)
   const dpr = (window.devicePixelRatio || 1) * resScale.scale;
@@ -109,10 +152,24 @@ function resize() {
   document.documentElement.style.fontSize = `${(10 * rect.width / WORLD_W).toFixed(3)}px`;
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 90));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- title UI
 function legendItems() {
   const order = garrisonOf(game || { defenderRace: selectedRace }).order;
+  if (isMobile) {
+    return [
+      ['Tap field', 'Walk the Commander there — climbs stairs automatically, snaps to towers, ladders and breaches'],
+      ['Drag field', 'Floating thumbstick for direct movement, dodging, and climbing down broken wall rubble'],
+      ['Tap recruit', 'Station that defender immediately where the Commander stands'],
+      ['Hold recruit', 'Inspect stats and preview range rings or melee patrol zones without spending gold'],
+      ['Drag recruit', 'Drop onto a tower or wall — the Commander walks there and stations the unit on arrival'],
+      ['Tap mini-plan', 'Jump the Commander straight to any damaged wall or breach'],
+      ['Pinch', 'Zoom in up to 1.8× for precision, tap 1× Fit to return'],
+      ['⏸ 0× · ½× · ◎', 'Freeze battle to plan orders, cycle speed, or lock range & zone indicators on'],
+    ];
+  }
   return [
     ['WASD', 'Move the Commander: yard, stairs, walls and towers. At the broken end of a wall, keep going and he climbs down the rubble'],
     [`1 to ${order.length}`, `Post a ${order.map((t) => DEFENDERS[t].name).join(', ').replace(/, ([^,]*)$/, ' or $1')} where the Commander stands`],
@@ -831,7 +888,10 @@ function startMatch() {
     seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
   };
   game = createGame(opts);
+  game.mobile = isMobile;
   moveBits = 0;
+  showRangesToggle = false;
+  if (mobile) { mobile.clearAll(); mobile.resetCamera(); mobile.acquireWakeLock(); mobile.tryLandscapeFullscreen(); }
   matchLog.start(game, opts, FIXED_DT);
   attachAudio(game, audio);
   game.muted = audio.isMuted();
@@ -842,7 +902,8 @@ function startMatch() {
   show(pauseScreen, false);
   show(endScreen, false);
   setHudVisible(true);
-  updateHud(game, { speed: gameSpeed, paused: false, hoverUnitType: null });
+  resize();
+  updateHud(game, { speed: gameSpeed, paused: false, hoverUnitType: null, showRanges: false });
   acc = 0;
 }
 
@@ -896,6 +957,8 @@ function togglePause(force) {
   if (wantPaused && screen === 'playing') {
     screen = 'paused';
     hudDirty = true;
+    if (mobile) { mobile.clearAll(); mobile.releaseWakeLock(); }
+    syncMobileMode();
     matchLog.mark(game, 'pause');
     showMatchId();
     describeSiege(game);
@@ -905,6 +968,8 @@ function togglePause(force) {
   } else if (!wantPaused && screen === 'paused') {
     screen = 'playing';
     hudDirty = true;
+    if (mobile) mobile.acquireWakeLock();
+    syncMobileMode();
     show(pauseScreen, false);
     acc = 0;
     audio.uiClick();
@@ -925,6 +990,8 @@ function toTitle() {
   closeCodex(true);
   screen = 'title';
   game = null;
+  showRangesToggle = false;
+  if (mobile) { mobile.clearAll(); mobile.resetCamera(); mobile.releaseWakeLock(); }
   resize();
   hoverUnitType = null;
   setHudVisible(false);
@@ -956,7 +1023,9 @@ function statCell(value, label, sub = '') {
 function onMatchEnd(result) {
   closeCodex(true);
   hoverUnitType = null;
+  if (mobile) { mobile.clearAll(); mobile.resetCamera(); mobile.releaseWakeLock(); }
   screen = 'ended';
+  syncMobileMode();
   const g = game;
   showMatchId();
   matchLog.end(g, result);
@@ -1148,6 +1217,8 @@ function syncInput() {
   i.down = keys.has('KeyS') || keys.has('ArrowDown');
   i.left = keys.has('KeyA') || keys.has('ArrowLeft');
   i.right = keys.has('KeyD') || keys.has('ArrowRight');
+  i.ax = mobile && mobile.stick.active ? mobile.stick.ax : 0;
+  i.ay = mobile && mobile.stick.active ? mobile.stick.ay : 0;
   const bits = (i.up ? 1 : 0) | (i.down ? 2 : 0) | (i.left ? 4 : 0) | (i.right ? 8 : 0);
   if (bits !== moveBits) { moveBits = bits; matchLog.act('move', { v: bits }); }
   game.muted = audio.isMuted();
@@ -1195,19 +1266,24 @@ function uiStateObj() {
     speed: gameSpeed,
     paused: screen === 'paused',
     hoverUnitType,
-    showRanges: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    showRanges: showRangesToggle || keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    dragPreview: mobile ? mobile.dragPreview : null,
   };
 }
 
 // What the last picture showed. The battle moves in fixed steps, and a screen usually refreshes
 // more often than that (240 Hz against 60 steps a second at 1x): a refresh with nothing new to
 // show keeps the picture it has. Every refresh that does have something new is drawn.
-const drawn = { game: null, time: -1, screen: '', hover: null, ranges: false, castle: '' };
+const drawn = { game: null, time: -1, screen: '', hover: null, ranges: false, castle: '', drag: '', stick: '', zoom: 1 };
 
 function pictureChanged(ui) {
   const time = game ? game.time : -1;
+  const dragKey = ui.dragPreview ? `${ui.dragPreview.type}:${Math.round(ui.dragPreview.x)},${Math.round(ui.dragPreview.y)}` : '';
+  const stickKey = mobile && mobile.stick.active ? `${Math.round(mobile.stick.x)},${Math.round(mobile.stick.y)}` : '';
+  const zoomKey = mobile ? `${mobile.cam.zoom.toFixed(2)}:${Math.round(mobile.cam.panX)},${Math.round(mobile.cam.panY)}` : '1';
   if (!needDraw && drawn.game === game && drawn.time === time && drawn.screen === screen
-    && drawn.hover === ui.hoverUnitType && drawn.ranges === ui.showRanges && drawn.castle === selectedCastle) return false;
+    && drawn.hover === ui.hoverUnitType && drawn.ranges === ui.showRanges && drawn.castle === selectedCastle
+    && drawn.drag === dragKey && drawn.stick === stickKey && drawn.zoom === zoomKey) return false;
   needDraw = false;
   drawn.game = game;
   drawn.time = time;
@@ -1215,6 +1291,9 @@ function pictureChanged(ui) {
   drawn.hover = ui.hoverUnitType;
   drawn.ranges = ui.showRanges;
   drawn.castle = selectedCastle;
+  drawn.drag = dragKey;
+  drawn.stick = stickKey;
+  drawn.zoom = zoomKey;
   return true;
 }
 
@@ -1225,18 +1304,59 @@ for (const ev of ['keydown', 'keyup', 'pointerdown', 'click', 'input', 'change',
 document.addEventListener('visibilitychange', redraw);
 cv.addEventListener('contextrestored', redraw);
 
+function drawFloatingThumbstick() {
+  if (!mobile || !mobile.stick.active) return;
+  const r = cv.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const sx = (mobile.stick.sx - r.left) * (cv.width / r.width);
+  const sy = (mobile.stick.sy - r.top) * (cv.height / r.height);
+  const kx = (mobile.stick.x - r.left) * (cv.width / r.width);
+  const ky = (mobile.stick.y - r.top) * (cv.height / r.height);
+  const pxScale = cv.width / r.width;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = 'rgba(14, 18, 24, 0.34)';
+  ctx.strokeStyle = 'rgba(238, 189, 87, 0.62)';
+  ctx.lineWidth = 2 * pxScale;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 44 * pxScale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(238, 189, 87, 0.72)';
+  ctx.strokeStyle = 'rgba(20, 24, 29, 0.85)';
+  ctx.lineWidth = 1.5 * pxScale;
+  ctx.beginPath();
+  ctx.arc(kx, ky, 17 * pxScale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawPicture(ui) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height); // (a clear, not a fill: filling the whole canvas costs the graphics card half a picture more)
-  ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
 
   if (game && screen !== 'title') {
+    const cam = mobile ? mobile.cam : null;
+    if (cam && cam.zoom > 1.02) {
+      ctx.setTransform(
+        viewScale * cam.zoom, 0, 0, viewScale * cam.zoom,
+        cv.width * 0.5 - cam.panX * viewScale * cam.zoom,
+        cv.height * 0.5 - cam.panY * viewScale * cam.zoom,
+      );
+    } else {
+      ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
+    }
     renderWorld(ctx, game, ui);
     if (screen === 'paused') {
+      ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
       ctx.fillStyle = 'rgba(10, 8, 5, 0.45)';
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
     }
+    drawFloatingThumbstick();
   } else {
+    ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
     renderTitleBackdrop(ctx, thumbs[selectedCastle] || thumbs.stonekeep);
   }
 }
@@ -1427,6 +1547,47 @@ function boot() {
     if (br) battleRules = cleanRules(JSON.parse(br));
   } catch (e) { /* private mode or bad JSON */ }
 
+  mobile = createMobileController({
+    cv,
+    getGame: () => game,
+    isPlaying: () => screen === 'playing' && !!game && game.phase === 'playing',
+    onUnlockAudio: () => audio.unlock(),
+    onTapTarget: (t) => { if (game) { setCommanderTarget(game, t.x, t.y, t.layer); needDraw = true; } },
+    onStation: (type) => { if (game && screen === 'playing') { station(type); hudDirty = true; needDraw = true; } },
+    onDragPost: (type, target) => { if (game && screen === 'playing') { setCommanderTarget(game, target.x, target.y, target.layer, { type }); hudDirty = true; needDraw = true; } },
+    onInspect: (type) => { hoverUnitType = type; hudDirty = true; needDraw = true; },
+    onRedraw: () => { needDraw = true; },
+    onZoomChange: (z) => { if (btnZoomReset) show(btnZoomReset, z > 1.04); },
+  });
+
+  if (btnZoomReset) {
+    btnZoomReset.addEventListener('click', () => { btnZoomReset.blur(); mobile.resetCamera(); audio.uiClick(); });
+  }
+  if (btnPlayPortrait) {
+    btnPlayPortrait.addEventListener('click', () => {
+      btnPlayPortrait.blur();
+      portraitAllowed = true;
+      syncMobileMode();
+      resize();
+      audio.unlock();
+      audio.uiClick();
+    });
+  }
+  const wrTabs = document.getElementById('wrMobTabs');
+  const warRoomPanel = document.querySelector('.war-room');
+  if (wrTabs && warRoomPanel) {
+    for (const tab of wrTabs.querySelectorAll('.wr-mob-tab')) {
+      tab.addEventListener('click', () => {
+        tab.blur();
+        const id = tab.dataset.mobTab;
+        warRoomPanel.dataset.mobTab = id;
+        for (const t of wrTabs.querySelectorAll('.wr-mob-tab')) t.classList.toggle('active', t === tab);
+        audio.unlock();
+        audio.uiClick();
+      });
+    }
+  }
+
   initHud({
     onStation: (type) => { if (game && screen === 'playing') { station(type); hudDirty = true; } },
     onSetSpeed: (spd) => setGameSpeed(spd),
@@ -1434,6 +1595,10 @@ function boot() {
     onTogglePause: () => togglePause(),
     onOpenCodex: () => openCodex(),
     onHoverUnit: (type) => { hoverUnitType = type; hudDirty = true; },
+    onToggleRanges: () => { showRangesToggle = !showRangesToggle; hudDirty = true; needDraw = true; audio.uiClick(); },
+    onBindCard: (btn, type) => mobile.bindRecruitCard(btn, type),
+    onBindMiniPlan: (planEl) => mobile.bindMiniPlan(planEl),
+    shouldIgnoreCardClick: () => mobile.shouldIgnoreClick(),
   });
   buildWarRoom();
   buildPauseTabs();

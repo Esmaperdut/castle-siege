@@ -3,19 +3,20 @@
 
 import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf, isOnCourtyardFloor } from '../castles.js';
 import { isReachableGroundInvader, isInBreachGap, floorOf } from './movement.js';
+import { findDefenderPath } from './nav.js';
 import { tickHold } from './holdGap.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { bannerTowers, tickBanners } from './castleRules.js';
 import { tickMercy } from './courtGuard.js';
 import { COMMANDER, AURA_RADIUS, BUFF_ATK_SPEED, garrisonOf } from '../config.js';
-import { dist, dist2, clamp } from '../utils.js';
+import { dist, dist2, clamp, lerp } from '../utils.js';
 import { emitBurst, emitRing, emitPopup } from '../particles.js';
 import { sfxAt, setFacing, reachBonus, nearestLiveKeep, onWallTop, struckOnes } from './state.js';
 import {
   beginAttack, endAttack, tickAttack, tickLocomotion,
   siegeStrikePoint, applyDamage,
 } from './combat.js';
-import { raiseDefender } from './defenders.js';
+import { raiseDefender, tryStation } from './defenders.js';
 import { kingRaises } from './garrisonHosts.js';
 import { blessUnit } from './lily.js';
 
@@ -120,12 +121,165 @@ function climbDown(g, c, dt) {
   c.zoneId = (getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId) || {}).id || c.zoneId;
 }
 
+export function clearCommanderRoute(g) {
+  if (!g || !g.commander) return;
+  const c = g.commander;
+  c.moveRoute = null;
+  c.moveGoal = null;
+  c.queuedStation = null;
+  c._routeStuckT = 0;
+}
+
+/**
+ * Sets a dual-layer A* walk destination for the Commander (used by mobile Tap-to-Move
+ * and Drag-to-Post). Optional `queuedStation` ({ type }) auto-stations on arrival.
+ */
+export function setCommanderTarget(g, x, y, layer, queuedStation = null) {
+  if (!g || !g.commander || g.phase !== 'playing') return false;
+  const c = g.commander;
+  if (c.dead) return false;
+  if (queuedStation && c.layer === layer && dist(c.x, c.y, x, y) <= 22) {
+    clearCommanderRoute(g);
+    return tryStation(g, queuedStation.type);
+  }
+  const route = findDefenderPath(g, c.x, c.y, c.layer, x, y, layer);
+  if (!route || !route.length) return false;
+  // Drop hold-here degenerate single waypoint if already standing right there
+  if (route.length === 1 && route[0].hold && dist(c.x, c.y, route[0].x, route[0].y) < 10) {
+    clearCommanderRoute(g);
+    return false;
+  }
+  c.moveRoute = route;
+  c.moveGoal = { x, y, layer };
+  c.routeNavVer = g.nav ? g.nav.version : 0;
+  c.queuedStation = queuedStation || null;
+  c._routeStuckT = 0;
+  return true;
+}
+
+/** Gently pulls analog thumbstick steering into a nearby staircase mouth when aligned. */
+function stairAssist(castle, c, mx, my) {
+  if (!castle.stairs || !castle.stairs.length) return [mx, my];
+  let best = null, bestD = 30;
+  for (const st of castle.stairs) {
+    const entry = c.layer === 0 ? st.botPt : st.topPt;
+    const exit = c.layer === 0 ? st.topPt : st.botPt;
+    const d = dist(c.x, c.y, entry.x, entry.y);
+    if (d < bestD) {
+      const dx = exit.x - entry.x, dy = exit.y - entry.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const dot = (mx * dx + my * dy) / len;
+      if (dot > 0.55) { bestD = d; best = { entry, exit, dx: dx / len, dy: dy / len }; }
+    }
+  }
+  if (!best) return [mx, my];
+  const tx = best.exit.x - c.x, ty = best.exit.y - c.y;
+  const tl = Math.hypot(tx, ty) || 1;
+  const bx = mx * 0.6 + (tx / tl) * 0.4;
+  const by = my * 0.6 + (ty / tl) * 0.4;
+  const bl = Math.hypot(bx, by) || 1;
+  return [bx / bl, by / bl];
+}
+
+function updateCommanderZone(g, c) {
+  const nextZone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
+  if (nextZone && nextZone.id !== c.zoneId) {
+    c.zoneId = nextZone.id;
+    if (g.time > 0.25) g.zoneEnterFlash = { zoneId: c.zoneId, t: 1.0, max: 1.0 };
+  }
+}
+
+function stepCommanderRoute(g, c, speed, dt) {
+  const route = c.moveRoute;
+  if (!route || !route.length) return false;
+  const wp = route[0];
+
+  if (g.nav && c.routeNavVer !== g.nav.version && !wp.stair && c.moveGoal) {
+    const next = findDefenderPath(g, c.x, c.y, c.layer, c.moveGoal.x, c.moveGoal.y, c.moveGoal.layer);
+    c.routeNavVer = g.nav.version;
+    if (next && next.length) { c.moveRoute = next; return true; }
+    clearCommanderRoute(g);
+    return false;
+  }
+
+  if (wp.stair) {
+    if (wp._totalDist === undefined) {
+      wp._startX = c.x;
+      wp._startY = c.y;
+      wp._totalDist = Math.max(1, dist(c.x, c.y, wp.stair.to.x, wp.stair.to.y));
+      wp._traveled = 0;
+    }
+    wp._traveled = Math.min(wp._totalDist, wp._traveled + speed * dt);
+    const t = wp._traveled / wp._totalDist;
+    const prevX = c.x;
+    c.x = lerp(wp._startX, wp.stair.to.x, t);
+    c.y = lerp(wp._startY, wp.stair.to.y, t);
+    c.layer = t >= 0.5 ? wp.layer : (wp.layer === 1 ? 0 : 1);
+    const vx = (c.x - prevX) / Math.max(0.001, dt);
+    if (vx < -10) setFacing(g, c, -1);
+    else if (vx > 10) setFacing(g, c, 1);
+    updateCommanderZone(g, c);
+    if (wp._traveled >= wp._totalDist - 0.5) {
+      c.x = wp.stair.to.x;
+      c.y = wp.stair.to.y;
+      c.layer = wp.layer;
+      route.shift();
+      updateCommanderZone(g, c);
+    }
+    return true;
+  }
+
+  const d = dist(c.x, c.y, wp.x, wp.y);
+  const stopR = route.length === 1 ? 8 : 11;
+  if (d <= stopR) {
+    route.shift();
+    c._routeStuckT = 0;
+    if (!route.length) {
+      const queued = c.queuedStation;
+      clearCommanderRoute(g);
+      if (queued && (!c.dead)) tryStation(g, queued.type);
+      return false;
+    }
+    return true;
+  }
+
+  const stepLen = Math.min(d, speed * dt);
+  const nx = c.x + ((wp.x - c.x) / d) * stepLen;
+  const ny = c.y + ((wp.y - c.y) / d) * stepLen;
+  const res = resolveDefenderMovement(floorOf(g, c), c.x, c.y, c.layer, nx, ny, g.breached);
+  const dx = res.x - c.x;
+  const dy = res.y - c.y;
+  const movedDist = Math.hypot(dx, dy);
+  c.x = res.x;
+  c.y = res.y;
+  c.layer = res.layer;
+  updateCommanderZone(g, c);
+
+  if (movedDist < stepLen * 0.15) {
+    c._routeStuckT = (c._routeStuckT || 0) + dt;
+    if (c._routeStuckT > 0.45) {
+      const queued = c.queuedStation;
+      const nearGoal = c.moveGoal && c.layer === c.moveGoal.layer && dist(c.x, c.y, c.moveGoal.x, c.moveGoal.y) < 34;
+      clearCommanderRoute(g);
+      if (queued && nearGoal) tryStation(g, queued.type);
+      return false;
+    }
+  } else {
+    c._routeStuckT = 0;
+    const vx = dx / Math.max(0.001, dt);
+    if (vx < -10) setFacing(g, c, -1);
+    else if (vx > 10) setFacing(g, c, 1);
+  }
+  return true;
+}
+
 export function updateCommander(g, dt) {
   const c = g.commander;
   c.flash = Math.max(0, c.flash - dt * 4);
 
   if (c.dead) {
     c.rubble = null;
+    clearCommanderRoute(g);
     c.respawnT -= dt;
     if (c.respawnT <= 0) respawnCommander(g);
     return;
@@ -139,25 +293,34 @@ export function updateCommander(g, dt) {
   const inp = g.input;
   let mx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
   let my = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
-  const mag = Math.hypot(mx, my);
-  if (mag > 0) { mx /= mag; my /= mag; }
+  let analog = false;
+  if (mx === 0 && my === 0 && (inp.ax || inp.ay)) {
+    mx = inp.ax || 0;
+    my = inp.ay || 0;
+    analog = true;
+  }
+  let mag = Math.hypot(mx, my);
+  const speedMul = analog ? Math.min(1, mag) : 1;
+  if (mag > 0.05) {
+    mx /= mag; my /= mag;
+    if (analog) [mx, my] = stairAssist(g.castle, c, mx, my);
+  } else {
+    mag = 0;
+  }
 
   const speed = (gar.cmdSpeed || COMMANDER.speed) * (c.layer === 0 ? waterSpeedMul(g.castle, c.x, c.y) : 1);
   let moved = false;
   if (mag > 0) {
-    const nx = c.x + mx * speed * dt;
-    const ny = c.y + my * speed * dt;
+    if (c.moveRoute) clearCommanderRoute(g);
+    const nx = c.x + mx * speed * speedMul * dt;
+    const ny = c.y + my * speed * speedMul * dt;
     const res = resolveDefenderMovement(floorOf(g, c), c.x, c.y, c.layer, nx, ny, g.breached);
     const dx = res.x - c.x;
     const dy = res.y - c.y;
     c.x = res.x;
     c.y = res.y;
     c.layer = res.layer;
-    const nextZone = getZoneAt(g.castle, c.x, c.y, c.layer, c.zoneId);
-    if (nextZone && nextZone.id !== c.zoneId) {
-      c.zoneId = nextZone.id;
-      if (g.time > 0.25) g.zoneEnterFlash = { zoneId: c.zoneId, t: 1.0, max: 1.0 };
-    }
+    updateCommanderZone(g, c);
     if (Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005) moved = true;
     const on = dx * mx + dy * my, down = on < speed * dt * 0.3 && rubbleBelow(g, c, mx, my);
     c.pushT = down ? (c.pushT || 0) + dt : 0;
@@ -171,6 +334,11 @@ export function updateCommander(g, dt) {
     const vx = dx / dt;
     if (vx < -10) setFacing(g, c, -1);
     else if (vx > 10) setFacing(g, c, 1);
+  } else if (c.moveRoute && c.moveRoute.length) {
+    c.pushT = 0;
+    moved = stepCommanderRoute(g, c, speed, dt);
+  } else {
+    c.pushT = 0;
   }
 
   tickHold(g);
