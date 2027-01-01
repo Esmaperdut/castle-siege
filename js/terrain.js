@@ -7,6 +7,7 @@ import { WALL_FACE_H } from './castles.js';
 import { faceOf } from './wholeCastle.js';
 import { BREACH_SHUT } from './config.js';
 import { drawBreachRubble, drawTimberPatch, drawBands } from './breachArt.js';
+import { drawWorks } from './worksArt.js';
 
 const _rubbleCache = new WeakMap();
 /** The breach art (js/breachArt.js) baked once per segment; the masons' timber is drawn over it. */
@@ -187,28 +188,27 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
     flag = null, // (the banner of an army that has made the castle its own: js/castleStyles.js)
   } = state;
   const kindOf = (p) => (p && (p.thorns ? true : p.hedge !== undefined ? 'hedge' : false)) || (hedges && p === undefined ? 'hedge' : false);
+  const doneOf = (seg) => Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT));
   // 1. Segment cracks and open breaches
   for (const seg of castle.segments) {
     const hp = segmentHp[seg.id] !== undefined ? segmentHp[seg.id] : seg.maxHp;
     const pct = Math.max(0, Math.min(1, hp / seg.maxHp));
     const isBreached = breached ? breached.has(seg.id) : pct <= 0;
     if ((seg.takes?.tower || seg.corner) && (isBreached || patched[seg.id])) { // (its ruin is in the picture of the land)
-      const k = isBreached ? Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT)) : 1;
-      drawTimberTower(ctx, castle, seg, k, isBreached || boards ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT)), kindOf(patched[seg.id]));
+      if (isBreached) drawWorks(ctx, castle, seg, doneOf(seg), kindOf());
+      else drawTimberTower(ctx, castle, seg, boards ? 0 : Math.max(0, (pct - BREACH_SHUT) / (1 - BREACH_SHUT)), kindOf(patched[seg.id]));
       continue;
     }
     if (bettered[seg.id] >= 0.5 && !isBreached && !patched[seg.id]) drawBands(ctx, castle, seg, Math.floor(bettered[seg.id] * 2));
     if (!isBreached && pct >= 0.99 && !(boards && patched[seg.id])) continue;
 
-    if (patched[seg.id] && !isBreached && seg.takes?.stair) drawTimberSteps(ctx, castle, seg, 1); // (its stair stays of planks till the wall is whole)
+    if (patched[seg.id] && !isBreached && seg.takes?.stair) drawTimberSteps(ctx, castle, seg); // (its stair stays of planks till the wall is whole)
     ctx.save();
     if (isBreached) {
-      // Collapsed section, with as much timber over it as the masons have laid
+      // Collapsed section, open until it is shut: what the masons have ready lies beside it
       const baked = getBakedRubble(castle, seg);
       ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
-      const k = Math.min(1, (rebuildProgress[seg.id] || 0) / (seg.maxHp * BREACH_SHUT));
-      drawTimberPatch(ctx, castle, seg, k, 0, kindOf());
-      drawTimberSteps(ctx, castle, seg, (k - 0.7) / 0.3);
+      drawWorks(ctx, castle, seg, doneOf(seg), kindOf());
     } else if (patched[seg.id]) {
       // shut with timber: the stronger it gets, the more of it is stone again, from both ends
       // (an inner gate is an opening with doors: it keeps its timber until it is whole)
@@ -222,7 +222,7 @@ export function drawCastleDynamic(ctx, castle, state = {}) {
       else ctx.rect(seg.x - baked.pad, seg.y + cut - spill, baked.w, seg.h - 2 * (cut - spill));
       ctx.clip();
       ctx.drawImage(baked.cv, seg.x - baked.pad, seg.y - baked.pad, baked.w, baked.h);
-      drawTimberPatch(ctx, castle, seg, 1, stone, kindOf(patched[seg.id]));
+      drawTimberPatch(ctx, castle, seg, stone, kindOf(patched[seg.id]));
     } else {
       // Progressive stone cracks
       const cx = seg.x + seg.w * 0.5;

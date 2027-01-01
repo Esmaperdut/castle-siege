@@ -22,7 +22,7 @@ export const BODY = {
   restart: 8,      // px that must open ahead before it walks on
   sweeps: 4,
   standPush: 0.3,  // px a tick a standing body gives way, at most
-  shoulder: 4,     // a walker this many times heavier shoulders a standing one aside (trolls and giants, among goblins)
+  shoulder: 4,     // a walker this many times heavier goes through the others, at rest or fighting (trolls and giants among goblins, an Old Birch among its Guards)
 };
 // The weight a crowd passes forward, body to body, onto its own fighters. Weights are UNIT_MASS.
 export const SHOVE = {
@@ -203,8 +203,9 @@ function settleSide(g, us, side, dt, presses) {
     }
   }
   for (let i = 0; i < n; i++) stand[i] = us[i]._held || !LEN[i] ? 1 : 0;
-  // who may shoulder j aside: a much heavier walker, and one let out of a crowd (below)
-  const shoulders = (i, j) => !us[j].attacking && (M[i] >= M[j] * B.shoulder || g.time < (us[i]._outUntil || 0));
+  // who may shoulder j aside: a much heavier walker, even where j fights (the front is where the great ones are wanted), and one let out of a crowd (below)
+  const great = (i, j) => M[i] >= M[j] * B.shoulder && !us[j].firm;
+  const shoulders = (i, j) => great(i, j) || (!us[j].attacking && g.time < (us[i]._outUntil || 0));
 
   // (one on its way through a knot of others at work passes them all, not only the first)
   const through = (i, j) => SQ[i] && us[i]._past != null && us[j].attacking;
@@ -358,6 +359,9 @@ function settleSide(g, us, side, dt, presses) {
       // a much heavier walker shoulders a standing one aside
       if (wj && LEN[i] && !us[i]._held && stand[j] && shoulders(i, j)) wj = Math.max(wj, 1 / M[j]);
       else if (wi && LEN[j] && !us[j]._held && stand[i] && shoulders(j, i)) wi = Math.max(wi, 1 / M[i]);
+      // (... and is not held up by it)
+      if (LEN[i] && !us[i]._held && great(i, j)) wi = 0; else if (LEN[j] && !us[j]._held && great(j, i)) wj = 0;
+      if (!wi && !wj) continue;
       const ov = (want - Math.sqrt(d2)) / d / (wi + wj);
       X[i] += dx * ov * wi; Y[i] += dy * ov * wi;
       X[j] -= dx * ov * wj; Y[j] -= dy * ov * wj;

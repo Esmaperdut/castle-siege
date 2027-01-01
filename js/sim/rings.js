@@ -14,7 +14,7 @@ import { WORLD_SPEED, bodyRadius, garrisonOf, worthOf } from '../config.js';
 import { clamp, dist } from '../utils.js';
 import { emitBurst, emitPopup } from '../particles.js';
 import { getInvader, getSegment, setFacing, sfxAt } from './state.js';
-import { beginAttack, damageInvader, endAttack, tickAttack, tickLocomotion } from './combat.js';
+import { beginAttack, damageInvader, endAttack, holdOf, tickAttack, tickLocomotion } from './combat.js';
 import { isReachableGroundInvader } from './movement.js';
 import { findDefenderPath } from './nav.js';
 import { UNIT_TYPES } from '../unitArt.js';
@@ -197,7 +197,7 @@ export function inReach(g, d) {
   g.invaderGrid.forEachInRadius(d.x, d.y, d.cfg.range + 20, (u) => {
     if (!alive(u) || u.layer !== 0 || u.insideTower || u.climbing) return;
     const q = dist(d.x, d.y, u.x, u.y) - bodyRadius(u);
-    if (q <= d.cfg.range && q < bd) { bd = q; best = u; }
+    if (q <= d.cfg.range + holdOf(d) && q < bd) { bd = q; best = u; }
   });
   return best;
 }

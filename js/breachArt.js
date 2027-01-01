@@ -314,27 +314,26 @@ export function drawBreachRubble(ctx, castle, seg) {
 
 /**
  * The masons' timber patch over a breach: palisade stakes on the outer face and a plank deck
- * behind them, laid from both broken ends to the middle. `k` 0..1 = how much is laid.
+ * behind them, from one broken end to the other, all of it there as soon as the gap is shut (till then: js/worksArt.js).
  * `stone` 0..1 = how much of it masonry has replaced since, again from the ends.
  */
-export function drawTimberPatch(ctx, castle, seg, k, stone = 0, thorns = false) {
-  if (k <= 0) return;
-  if (castle.look === 'ork') { drawJunkPatch(ctx, seg, k); return; }
+export function drawTimberPatch(ctx, castle, seg, stone = 0, thorns = false) {
+  if (castle.look === 'ork') { drawJunkPatch(ctx, seg); return; }
   const pal = breachPalette(castle);
   const { L, T, face, m } = frameFor(seg);
   const rng = mulberry32(seg.x * 13 + seg.y * 7 + 3);
   const ins = breachInsets(seg), W = 8, n = Math.max(2, Math.round((L - ins[0] - ins[1] + 6) / W)), w = (L - ins[0] - ins[1] + 6) / n, u0 = ins[0] - 3;
-  const laid = k * n / 2, gone = stone * n / 2;
+  const gone = stone * n / 2;
   ctx.save();
   ctx.transform(...m);
   const v0 = Math.max(4, face), v1 = T - 2;
   for (let i = 0; i < n; i++) {
     const e = Math.min(i, n - 1 - i);
     const j = [rng(), rng(), rng(), rng()];
-    if (e >= laid || e < gone) continue;
-    const u = u0 + i * w, last = k < 1 && e + 1 > laid ? laid - e : 1;
-    // deck plank across the wall's thickness (the one being laid is still short)
-    const a = v0 + j[0] * 3, b = a + (v1 + j[1] * 3 - a) * last;
+    if (e < gone) continue;
+    const u = u0 + i * w;
+    // deck plank across the wall's thickness
+    const a = v0 + j[0] * 3, b = v1 + j[1] * 3;
     ctx.fillStyle = 'rgba(23, 17, 10, 0.3)';
     ctx.fillRect(u + 1.4, a + 1.6, w - 0.6, b - a);
     const deck = rectPts(u + 0.3, a, w - 0.6, b - a);
@@ -347,7 +346,7 @@ export function drawTimberPatch(ctx, castle, seg, k, stone = 0, thorns = false) 
   }
   // iron thorns between the stakes, every other one long, hooked towards the middle (the Thorn Wright's: js/sim/courtGuard.js)
   if (thorns === true) for (let i = 0; i <= n; i++) {
-    if (Math.min(i, n - i) < gone || Math.min(i, n - i) > laid) continue;
+    if (Math.min(i, n - i) < gone) continue;
     const u = u0 + i * w, l = i % 2 ? 21 : 14, b = i * 2 < n ? 5 : -5;
     inkPoly(ctx, [u - 3.2, v0 + 5, u - 2 - b * 0.35, -l * 0.45, u + b, -l, u + 2 + b * 0.15, -l * 0.4, u + 3.2, v0 + 5], '#37323f', 1.3);
     ctx.fillStyle = '#c9ced8'; ctx.beginPath(); ctx.moveTo(u + b, -l + 0.6); ctx.lineTo(u + b * 0.2 - 1.4, -l * 0.5); ctx.lineTo(u + b * 0.2 + 1.2, -l * 0.46); ctx.fill();
@@ -361,20 +360,19 @@ export function drawTimberPatch(ctx, castle, seg, k, stone = 0, thorns = false) 
       for (let u = a + 4; u < b - 2; u += w * 2) ctx.fillRect(u, v - 0.8, 1.8, 1.8);
     }
   };
-  const p = Math.floor(laid) * w, q = gone * w, end = u0 + n * w;
-  if (k >= 1) beams(u0 + q, end - q);
-  else { beams(u0 + q, u0 + p); beams(end - p, end - q); }
+  const q = gone * w, end = u0 + n * w;
+  beams(u0 + q, end - q);
   ctx.restore();
   if (thorns !== 'hedge') return;
   // (a Gardener's: js/sim/rings.js) a hedge on both faces instead of the stakes, the deck between them
   const N = Math.max(3, Math.round((end - u0) / 11)), step = (end - u0) / N, at = [];
   for (const v of [v0 - 1, v1 + 1]) for (let i = 0; i < N; i++) {
-    const e = Math.min(i, N - 1 - i) / N * 2, u = u0 + (i + 0.5) * step, g = Math.min(1, (k - e * 0.7) / 0.3);
-    if (g <= 0 || e < stone) continue;
-    at.push([m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5], i, g]);
+    const e = Math.min(i, N - 1 - i) / N * 2, u = u0 + (i + 0.5) * step;
+    if (e < stone) continue;
+    at.push([m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5], i]);
   }
   at.sort((a, b) => a[1] - b[1]);
-  for (const [x, y, i, g] of at) drawBush(ctx, x, y + 5, i, 0.3 + g * 0.7);
+  for (const [x, y, i] of at) drawBush(ctx, x, y + 5, i);
 }
 
 /**

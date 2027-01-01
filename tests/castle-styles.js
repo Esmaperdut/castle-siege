@@ -33,7 +33,7 @@ function men(ctx, id, t) {
 
 // ---- pictures
 const fallen = (ctx, c, S, s) => drawBreachRubble(ctx, { ...c, look: S?.id }, s);
-const shut = (ctx, c, S, s) => { fallen(ctx, c, S, s); drawTimberPatch(ctx, { ...c, look: S?.id }, s, 1, 0, S?.id === 'grove' ? 'hedge' : false); };
+const shut = (ctx, c, S, s) => { fallen(ctx, c, S, s); drawTimberPatch(ctx, { ...c, look: S?.id }, s, 0, S?.id === 'grove' ? 'hedge' : false); };
 const shows = [];
 /** The land from (x, y), w by h, in canvas `id`. */
 function show(id, [x, y, w, h], paint, z = 2) {
