@@ -152,23 +152,21 @@ export function pictureOf(base, s) {
   return cv;
 }
 
-/** The stair of stretch `s` in planks, `steps` 0..1 of it (its lowest step last). */
-export function drawTimberSteps(ctx, castle, s, steps) {
-  const st = steps > 0 && s.takes?.stair && castle.plan.stairs.find((q) => q.id === s.takes.stair), pal = breachPalette(castle);
-  if (st && st.fan) TERRAIN_KIT.drawStairs(ctx, { ...st, fan: { ...st.fan, r: st.fan.r * (0.35 + 0.65 * steps) } }, { ...pal, stone: pal.woodL, stoneL: '#b58c5a', stoneD: pal.wood }, null);
+/** The stair of stretch `s` in planks. */
+export function drawTimberSteps(ctx, castle, s) {
+  const st = s.takes?.stair && castle.plan.stairs.find((q) => q.id === s.takes.stair), pal = breachPalette(castle);
+  if (st && st.fan) TERRAIN_KIT.drawStairs(ctx, st, { ...pal, stone: pal.woodL, stoneL: '#b58c5a', stoneD: pal.wood }, null);
 }
 
 /**
- * A tower the masons raise again: first in timber, `k` 0..1 of it, then in stone, `stone` 0..1 of it:
+ * A tower the masons have raised again: in timber, then in stone, `stone` 0..1 of it:
  * from both walls towards the outer corner, as in any mended stretch from its ends to the middle.
  */
-export function drawTimberTower(ctx, castle, s, k, stone = 0, thorns = false) {
-  if (k <= 0) return;
-  const { inkPoly, hatch } = RUBBLE_KIT, { circlePts } = TERRAIN_KIT, pal = breachPalette(castle);
+export function drawTimberTower(ctx, castle, s, stone = 0, thorns = false) {
+  const { inkPoly, hatch } = RUBBLE_KIT, pal = breachPalette(castle);
   const beside = s.corner && !s.corner.joint; // (a joint is mended as a bastion is)
   const t = drumOf(castle, s), w = beside ? s.corner.w : true, n = beside ? s.corner.n : s.approachDir === 'down', b = s.space, cx = t.x, cy = t.y, r = t.r - 1, inn = yardward(s), FACE = 15, rng = mulberry32((s.x * 3 + s.y) | 0);
   const rect = (x, y, rw, h) => [x, y, x + rw, y, x + rw, y + h, x, y + h];
-  const part = (a, z) => Math.max(0, Math.min(1, (k - a) / (z - a)));
   ctx.save(); ctx.lineJoin = 'round';
   if (stone > 0) { // (what is stone again shows the tower in the picture)
     const q = 1 - stone; ctx.beginPath();
@@ -177,39 +175,33 @@ export function drawTimberTower(ctx, castle, s, k, stone = 0, thorns = false) {
     else ctx.rect(b.x, b.y + b.h * stone / 2, b.w, b.h * q);
     ctx.clip();
   }
-  if (k >= 1 && s.ruin) ctx.drawImage(s.ruin, b.x, b.y, b.w, b.h);
+  if (s.ruin) ctx.drawImage(s.ruin, b.x, b.y, b.w, b.h);
   // steps of planks in the corner of the yard
-  drawTimberSteps(ctx, castle, s, part(0.7, 1));
-  for (const a of arms(castle, s)) drawTimberPatch(ctx, castle, a, part(0.1, 0.75), 0, thorns);
+  drawTimberSteps(ctx, castle, s);
+  for (const a of arms(castle, s)) drawTimberPatch(ctx, castle, a, 0, thorns);
   if (t.bare) { ctx.restore(); return; }
   const way = (c, z) => (beside ? c * (w ? 1 : -1) > 0.62 || z * (n ? 1 : -1) > 0.62 || inn(c, z) > 0.7 : inn(c, z) > -0.2); // (on to the walls and down to the yard)
-  if (castle.look === 'ork') { drawJunkStand(ctx, cx, cy, r, (s.x * 3 + s.y) | 0, k, way); ctx.restore(); return; }
+  if (castle.look === 'ork') { drawJunkStand(ctx, cx, cy, r, (s.x * 3 + s.y) | 0, way); ctx.restore(); return; }
   // the frame: posts set in the old drum, braced crosswise, open to look through
-  const up = part(0, 0.35), N = 14, P = (i, rr, dy = 0) => [cx + Math.cos(i / N * Math.PI * 2) * rr, cy + Math.sin(i / N * Math.PI * 2) * rr + dy];
-  if (up > 0) {
-    ctx.fillStyle = 'rgba(23, 17, 10, 0.55)'; ctx.beginPath(); ctx.ellipse(cx, cy + FACE * 0.6, r * 0.96, r * 0.98, 0, 0, Math.PI * 2); ctx.globalAlpha = part(0.3, 0.6); ctx.fill(); ctx.globalAlpha = 1;
-    for (let i = 0; i <= N / 2; i++) { // (the side that faces us)
-      const [x0, y0] = P(i, r - 2, FACE), [x1, y1] = P(i, r - 2, FACE * (1 - up));
-      if (i < N / 2 && k > 0.4) { const [ax, ay] = P(i, r - 3, FACE - 1), [bx, by] = P(i + 1, r - 3, 1); ctx.lineWidth = 3.4; ctx.strokeStyle = '#17110a'; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.lineWidth = 1.5; ctx.strokeStyle = pal.woodL; ctx.stroke(); }
-      inkPoly(ctx, rect(x1 - 2.4, y1 - 2, 4.8, y0 - y1 + 4), pal.wood, 1.3);
-    }
-    if (k < 0.75) for (let i = 0; i < N; i++) { const [x, y] = P(i, r - 2, FACE * (1 - up)); inkPoly(ctx, circlePts(x, y, 3.2, 8), pal.woodL, 1.2); }
+  const N = 14, P = (i, rr, dy = 0) => [cx + Math.cos(i / N * Math.PI * 2) * rr, cy + Math.sin(i / N * Math.PI * 2) * rr + dy];
+  ctx.fillStyle = 'rgba(23, 17, 10, 0.55)'; ctx.beginPath(); ctx.ellipse(cx, cy + FACE * 0.6, r * 0.96, r * 0.98, 0, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i <= N / 2; i++) { // (the side that faces us)
+    const [x0, y0] = P(i, r - 2, FACE), [x1, y1] = P(i, r - 2);
+    if (i < N / 2) { const [ax, ay] = P(i, r - 3, FACE - 1), [bx, by] = P(i + 1, r - 3, 1); ctx.lineWidth = 3.4; ctx.strokeStyle = '#17110a'; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.lineWidth = 1.5; ctx.strokeStyle = pal.woodL; ctx.stroke(); }
+    inkPoly(ctx, rect(x1 - 2.4, y1 - 2, 4.8, y0 - y1 + 4), pal.wood, 1.3);
   }
-  // the deck, plank by plank
-  const deck = part(0.35, 0.8);
-  if (deck > 0) {
-    const W = 8.2, m = Math.ceil((2 * r) / W);
-    for (let i = 0; i < m * deck; i++) {
-      const u = -r + i * W, uu = u + W - 0.7, h = (q) => Math.sqrt(Math.max(0, r * r - q * q)) - 3, j = rng();
-      const x = (q) => cx + (w ? q : -q);
-      const pl = [x(u), cy - h(u), x(uu), cy - h(uu), x(uu), cy + h(uu), x(u), cy + h(u)];
-      inkPoly(ctx, pl, j < 0.4 ? pal.wood : j < 0.8 ? pal.woodL : '#b58c5a', 1.2); hatch(ctx, pl, 3.6, 0.2, 0.12, 0.6);
-    }
-    if (deck >= 1) for (const v of [-0.42, 0.42]) { const hw = Math.sqrt(1 - v * v) * r - 5; inkPoly(ctx, rect(cx - hw, cy + v * r - 2.2, 2 * hw, 4.4), pal.wood, 1.2); ctx.fillStyle = '#3a3a3e'; for (let x = cx - hw + 5; x < cx + hw - 3; x += 16.4) ctx.fillRect(x, cy + v * r - 1, 2, 2); }
+  // the deck
+  const W = 8.2, m = Math.ceil((2 * r) / W);
+  for (let i = 0; i < m; i++) {
+    const u = -r + i * W, uu = u + W - 0.7, h = (q) => Math.sqrt(Math.max(0, r * r - q * q)) - 3, j = rng();
+    const x = (q) => cx + (w ? q : -q);
+    const pl = [x(u), cy - h(u), x(uu), cy - h(uu), x(uu), cy + h(uu), x(u), cy + h(u)];
+    inkPoly(ctx, pl, j < 0.4 ? pal.wood : j < 0.8 ? pal.woodL : '#b58c5a', 1.2); hatch(ctx, pl, 3.6, 0.2, 0.12, 0.6);
   }
+  for (const v of [-0.42, 0.42]) { const hw = Math.sqrt(1 - v * v) * r - 5; inkPoly(ctx, rect(cx - hw, cy + v * r - 2.2, 2 * hw, 4.4), pal.wood, 1.2); ctx.fillStyle = '#3a3a3e'; for (let x = cx - hw + 5; x < cx + hw - 3; x += 16.4) ctx.fillRect(x, cy + v * r - 1, 2, 2); }
   // sharpened stakes all round, but for the way on to the walls and down to the yard
-  const stakes = part(0.75, 1), M = 30;
-  for (let i = 0; i < M * stakes; i++) {
+  const M = 30;
+  for (let i = 0; i < M; i++) {
     const a = i / M * Math.PI * 2 - Math.PI / 2, c = Math.cos(a), z = Math.sin(a);
     if (way(c, z)) continue;
     const x = cx + c * (r - 2.5), y = cy + z * (r - 2.5), L = 10 + (i * 7 % 3);

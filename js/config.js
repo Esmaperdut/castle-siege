@@ -507,7 +507,7 @@ export const SIEGE = {
     next: 1.8,
     // a ladder hooked on the wall keeps a fifth of its life: easy to push off once up
     dockedHpMul: 1 / 5,
-    holdsOut: 1.5, // ... for the Commander; his men need this many times as long
+    holdsOut: 2.2, // ... for the Commander; his men need this many times as long: two of them no longer have it down before the first man is up
     // every ladder a warlord sends comes with a second one (a slot's other ladder spot),
     // 1.8 s behind: ~105-125 px at carrying pace, so the two read as two ladders (a carried
     // ladder is ~52 px long with its carriers beside and behind it)

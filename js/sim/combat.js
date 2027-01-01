@@ -40,6 +40,11 @@ export function atkDurOf(u) {
   return Math.max(0.1, (u.atkDur * chill) / (mult * (u.rage || 1))); // (rage: an Ork defender's, garrisonOrks.js)
 }
 
+/** px a foe may step back out of reach without a blow already begun being broken off: on both sides, or whoever fights at the edge of his reach does nothing but begin. */
+export const STRIKE_HOLD = 6;
+/** ... none for one who is not striking. */
+export const holdOf = (u) => (u.attacking ? STRIKE_HOLD : 0);
+
 export function beginAttack(u) {
   if (u.attacking) return;
   u.attacking = true;
@@ -518,7 +523,7 @@ export function damageSiege(g, s, amount, sourceType = null, auraBonus = false) 
   if (resist && (isArrow(shotOf(sourceType)) || shotOf(sourceType) === 'tombarrow' || sourceType === 'invader_archer')) {
     amount *= (1 - resist);
   }
-  // (hooked, a ladder is easy work for the Commander and half as much again for his men)
+  // (hooked, a ladder is easy work for the Commander, and more than twice as much for his men)
   if (s.kind === 'ladder' && !s.root && s.state === 'docked' && sourceType !== 'defender_commander') amount /= SIEGE.ladder.holdsOut;
   g.stats.damageDealt += Math.min(Math.max(0, s.hp), Math.max(0, amount));
   s.hp -= amount;

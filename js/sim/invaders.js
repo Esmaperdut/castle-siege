@@ -31,7 +31,7 @@ import {
 } from './nav.js';
 import { worthClimbing } from './walkways.js';
 import {
-  beginAttack, endAttack, tickAttack, tickLocomotion,
+  beginAttack, endAttack, holdOf, tickAttack, tickLocomotion,
   fireProjectile, applyDamage, damageSegment, damageKeep, finishInvaderDeath, stepFall,
 } from './combat.js';
 import {
@@ -1495,7 +1495,7 @@ function takeTurn(g, inv, dt) {
       inv.rampartRaidUntil = Math.max(inv.rampartRaidUntil, g.time + 8);
     }
     const dd = dist(inv.x, inv.y, melee.x, melee.y);
-    const meleeHold = inv.attacking ? 6 : 0;
+    const meleeHold = holdOf(inv);
     const bonus = reachBonus(g, melee.ref);
     if (dd <= inv.cfg.range + meleeHold + bonus) {
       inv.dbg = 'melee-unit';
@@ -1659,7 +1659,7 @@ function takeTurn(g, inv, dt) {
       }
       const k = invKeep(g, inv);
       const keepDist = rectDist(inv.x, inv.y, k);
-      const keepHold = inv.attacking ? 6 : 0;
+      const keepHold = holdOf(inv);
       if (keepDist <= inv.cfg.range + 4 + keepHold) {
         inv.dbg = 'keep-atk';
         inv._meleeAnchor = { kind: 'keep', maxR: inv.cfg.range + 3, rect: k };
@@ -1747,7 +1747,7 @@ function takeTurn(g, inv, dt) {
 function keepPlatformAssault(g, inv, dt) {
   const k = invKeep(g, inv);
   const keepDist = rectDist(inv.x, inv.y, k);
-  if (keepDist <= inv.cfg.range + 4 + (inv.attacking ? 6 : 0)) {
+  if (keepDist <= inv.cfg.range + 4 + holdOf(inv)) {
     inv.dbg = 'keep-atk';
     inv._meleeAnchor = { kind: 'keep', maxR: inv.cfg.range + 3, rect: k };
     const np = nearestPointOnRect(inv.x, inv.y, k);

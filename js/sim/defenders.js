@@ -34,7 +34,7 @@ import { ringRadius } from './slots.js';
 import { wayToFoe } from './crowd.js';
 import { inLineOfFire, unitHigh, siegeHigh } from './lineOfFire.js';
 import {
-  beginAttack, endAttack, tickAttack, tickLocomotion,
+  beginAttack, endAttack, holdOf, tickAttack, tickLocomotion,
   siegeStrikePoint, fireProjectile, applyDamage,
 } from './combat.js';
 
@@ -1159,6 +1159,7 @@ export function marchDefender(g, d, dt) {
     route[route.length - 1] = { ...freeNear(g, d, end.x, end.y), layer: d.layer, hold: true, free: true };
   }
   const wp = route[0];
+  if (d.attacking) endAttack(d); // (who walks is not striking: the others would push him about as one who stands and fights)
   const speed = ((d.cfg && d.cfg.marchSpeed) || 78) * (d.speedMul || 1);
 
   // held short of a target out of reach: it waits at the nearest point it can get to
@@ -1589,7 +1590,7 @@ function innerFacePoint(seg, lat = 0, dep = 18) {
  * the stair, first beside the walls; while the stair lies in ruins right up at the rubble, and out of
  * its way again before the new steps go up.
  */
-const STEPS_FROM = 0.62; // of a gap's timber (the picture starts on them at 0.7: js/ruinArt.js)
+const STEPS_FROM = 0.62; // of a gap's timber: from there on the masons leave them room
 const stairDown = (g, seg) => !!seg.takes?.stair && g.breached.has(seg.id) && (g.rebuildProgress?.[seg.id] || 0) < seg.maxHp * BREACH_SHUT * STEPS_FROM;
 /** (a corner with no stair in it: the quarter of the yard it opens to) */
 function cornerFan({ corner: c }) {
@@ -2103,7 +2104,7 @@ export function updateDefender(g, d, dt) {
     const strikeLimit = zt.kind === 'guard' ? -1 : zt.isSiege ? siegeMeleeReach(cfg, zt.ref) : unitReach(g, d, zt.ref, range + 6);
     const dd = dist(d.x, d.y, pt.x, pt.y);
 
-    if (dd <= strikeLimit) {
+    if (dd <= strikeLimit + (zt.kind === 'guard' ? 0 : holdOf(d))) {
       const strikeTarget = { ref: zt.ref, kind: zt.kind, x: pt.x, y: pt.y };
       d._combatTargetPt = { x: pt.x, y: pt.y, maxR: strikeLimit };
       d.targetId = zt.ref.id;
@@ -2114,7 +2115,7 @@ export function updateDefender(g, d, dt) {
       return;
     }
 
-    const oppRange = zt.uncovered ? Math.min(range, 22) : range;
+    const oppRange = (zt.uncovered ? Math.min(range, 22) : range) + holdOf(d);
     const opp = cfg.flanks && zt.kind === 'unit' && !d._held ? null : acquireTarget(g, d, oppRange); // (a Fox Rider stops for nobody on its way round)
     if (opp && (opp.kind !== 'siege' || dist(d.x, d.y, opp.x, opp.y) <= siegeMeleeReach(cfg, opp.ref))) {
       d._combatTargetPt = { x: opp.x, y: opp.y, maxR: opp.kind === 'siege' ? siegeMeleeReach(cfg, opp.ref) : (range + 6) };
@@ -2214,7 +2215,7 @@ export function updateDefender(g, d, dt) {
       }
     }
   } else {
-    const opp = acquireTarget(g, d, range);
+    const opp = acquireTarget(g, d, range + holdOf(d));
     if (opp) {
       d._combatTargetPt = { x: opp.x, y: opp.y, maxR: opp.kind === 'siege' ? siegeMeleeReach(cfg, opp.ref) : (range + 6) };
       d.targetId = opp.ref.id;
