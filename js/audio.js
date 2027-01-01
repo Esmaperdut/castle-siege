@@ -59,18 +59,27 @@ export function createAudio() {
       w.onerror = () => { w.terminate(); if (!any) renderHere(own); };
     } catch (e) { renderHere(own); }
   }
-  render();
+  let bankStarted = false;
+  function startBank() {
+    if (bankStarted) return;
+    bankStarted = true;
+    render();
+    if (side !== 'human') render(side);
+  }
+  const deferMobile = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if (!deferMobile) startBank();
   /** Another garrison: its own sounds come in, the last one's go. */
   function lead(id = 'human') {
     if (id === side) return;
     if (engine) engine.unload();
     for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i].own) waiting.splice(i, 1);
     side = id;
-    if (id !== 'human') render(id);
+    if (id !== 'human' && bankStarted) render(id);
   }
 
   function ensure() {
     if (failed) return null;
+    startBank();
     if (!ac) {
       try {
         ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });

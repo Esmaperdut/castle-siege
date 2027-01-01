@@ -10,6 +10,7 @@ import {
   WORLD_W, WORLD_H, isOnRampartSurface, isOnCourtyardFloor, getKeeps,
 } from './castles.js';
 import { inGap } from './sim/holdGap.js';
+import { floorOf } from './sim/movement.js';
 import { onWallTop, struckOnes } from './sim/state.js';
 import { clamp, dist, pointInRectPad, nearestPointOnRect } from './utils.js';
 
@@ -18,10 +19,21 @@ export function detectMobileMode() {
     const q = new URLSearchParams(location.search).get('mobile');
     if (q === '1' || q === 'true') return true;
     if (q === '0' || q === 'false') return false;
+    const t = new URLSearchParams(location.search).get('tablet');
+    if (t === '1' || t === 'true') return true;
   } catch (e) { /* ignore */ }
   const coarse = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const small = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 560;
   return !!(coarse || small);
+}
+
+export function detectTabletMode() {
+  try {
+    const t = new URLSearchParams(location.search).get('tablet');
+    if (t === '1' || t === 'true') return true;
+    if (t === '0' || t === 'false') return false;
+  } catch (e) { /* ignore */ }
+  return detectMobileMode() && typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) >= 600;
 }
 
 export function haptic(ms = 10) {
@@ -119,13 +131,14 @@ export function resolveTapTarget(g, wx, wy) {
 
   // 3. Breached wall segment -> snap into breach gap (layer 0) to hold gap for masons
   if (g.breached && g.breached.size) {
+    const cmdFloor = floorOf(g, g.commander);
     for (const seg of c.segments) {
       if (!g.breached.has(seg.id)) continue;
       if (inGap(seg, wx, wy, 20)) {
         const gx = seg.x + seg.w * 0.5;
         const gy = seg.y + seg.h * 0.5;
-        if (isOnCourtyardFloor(c, gx, gy, 8)) return { x: gx, y: gy, layer: 0, kind: 'breach', label: 'Hold breach' };
-        if (seg.entryPoint && isOnCourtyardFloor(c, seg.entryPoint.x, seg.entryPoint.y, 8)) {
+        if (isOnCourtyardFloor(cmdFloor, gx, gy, 8)) return { x: gx, y: gy, layer: 0, kind: 'breach', label: 'Hold breach' };
+        if (seg.entryPoint && isOnCourtyardFloor(cmdFloor, seg.entryPoint.x, seg.entryPoint.y, 8)) {
           return { x: seg.entryPoint.x, y: seg.entryPoint.y, layer: 0, kind: 'breach', label: 'Hold breach' };
         }
       }
@@ -197,14 +210,29 @@ export function createMobileController(opts) {
 
   const cam = { zoom: 1, panX: WORLD_W * 0.5, panY: WORLD_H * 0.5 };
   const stick = { active: false, sx: 0, sy: 0, x: 0, y: 0, ax: 0, ay: 0 };
-  let dragPreview = null; // { type, x, y, layer, kind, screenX, screenY }
+  const ripples = []; // { x, y, t0, color } ground tap feedback ripples
+  let dragPreview = null; // { type, x, y, layer, kind, clientX, clientY, cancel }
   let activePointers = new Map();
   let primaryId = null;
   let primaryStart = null; // { sx, sy, t, mode: 'pending' | 'stick' }
   let pinchStart = null;
+  let lastThreatPips = []; // screen-space threat pips when zoomed: { sx, sy, wx, wy, layer }
 
   const STICK_DEADZONE = 13;
   const STICK_MAX_R = 46;
+
+  function addRipple(x, y, color = '#eebd57') {
+    ripples.push({ x, y, t0: performance.now(), color });
+    if (ripples.length > 6) ripples.shift();
+  }
+
+  function panTo(wx, wy) {
+    if (cam.zoom <= 1.03) return;
+    cam.panX = wx;
+    cam.panY = wy;
+    clampCamera(cam);
+    onRedraw?.();
+  }
 
   function clearStick() {
     stick.active = false;
@@ -306,13 +334,26 @@ export function createMobileController(opts) {
       if (!canceled && primaryStart.mode === 'pending' && isPlaying()) {
         const g = getGame();
         if (g) {
-          const w = clientToWorld(cv, e.clientX, e.clientY, cam);
-          const target = resolveTapTarget(g, w.x, w.y);
-          if (target) {
-            haptic(8);
-            onTapTarget?.(target);
-            onRedraw?.();
+          // Check zoomed off-screen threat pips first: tapping one pans straight to that front!
+          const hitPip = cam.zoom > 1.04 && lastThreatPips.find((p) => dist(e.clientX, e.clientY, p.sx, p.sy) <= 28);
+          if (hitPip) {
+            haptic(10);
+            panTo(hitPip.wx, hitPip.wy);
+            const target = resolveTapTarget(g, hitPip.wx, hitPip.wy);
+            if (target) {
+              addRipple(target.x, target.y, '#ff6a4a');
+              onTapTarget?.(target);
+            }
+          } else {
+            const w = clientToWorld(cv, e.clientX, e.clientY, cam);
+            const target = resolveTapTarget(g, w.x, w.y);
+            if (target) {
+              haptic(8);
+              addRipple(target.x, target.y, target.kind === 'breach' ? '#7dd3fc' : '#eebd57');
+              onTapTarget?.(target);
+            }
           }
+          onRedraw?.();
         }
       }
       clearStick();
@@ -390,11 +431,11 @@ export function createMobileController(opts) {
         const w = clientToWorld(cv, e.clientX, e.clientY - 34, cam);
         const target = resolveTapTarget(g, w.x, w.y);
         if (target) {
-          dragPreview = { type: cardState.type, ...target, clientX: e.clientX, clientY: e.clientY - 34 };
+          dragPreview = { type: cardState.type, ...target, clientX: e.clientX, clientY: e.clientY - 34, cancel: false };
           onRedraw?.();
         }
       } else if (cardState.mode === 'drag' && !overCanvas) {
-        dragPreview = null;
+        dragPreview = { type: cardState.type, x: 0, y: 0, layer: 0, cancel: true, clientX: e.clientX, clientY: e.clientY };
         onRedraw?.();
       }
     }, { passive: false });
@@ -407,8 +448,9 @@ export function createMobileController(opts) {
       clearCardState();
       if (canceled || !isPlaying()) return;
       if (st.mode === 'drag') {
-        if (preview) {
+        if (preview && !preview.cancel) {
           haptic(12);
+          addRipple(preview.x, preview.y, '#7dd3fc');
           onDragPost?.(st.type, preview);
           onRedraw?.();
         }
@@ -482,8 +524,12 @@ export function createMobileController(opts) {
   return {
     cam,
     stick,
+    ripples,
     get dragPreview() { return dragPreview; },
-    clearAll() { clearStick(); clearCardState(); activePointers.clear(); primaryId = null; primaryStart = null; pinchStart = null; },
+    setThreatPips(list) { lastThreatPips = list || []; },
+    addRipple,
+    panTo,
+    clearAll() { clearStick(); clearCardState(); activePointers.clear(); primaryId = null; primaryStart = null; pinchStart = null; lastThreatPips = []; },
     resetCamera,
     bindRecruitCard,
     bindMiniPlan,

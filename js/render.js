@@ -14,7 +14,7 @@ import {
   drawCastleDynamic, drawKeepBar, drawCommanderAura, drawStationBeacon, drawDebugGeometry,
 } from './terrain.js';
 import { findPostSpot } from './game.js';
-import { drawAnyUnit } from './artStyle.js';
+import { drawAnyUnit, drawAnyPortrait } from './artStyle.js';
 import { styleOf } from './castleStyles.js';
 import { bannerTowers, growsFor } from './sim/castleRules.js';
 import { unitArtHalfWidth, canAim } from './woodcutArt.js';
@@ -147,7 +147,21 @@ function unitOccluders(g) {
     const drum = towerDrumH(c, tw);
     list.push({ kind: 'tower', x: tw.x, y: tw.y, r: tw.r + INK, drum, frontY: tw.y + drum, height: Math.max(drum, WALL_FACE_H) });
   }
-  g._unitOcc = { key, castle: c, list };
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const o of list) {
+    if (o.kind === 'rect') {
+      if (o.x < minX) minX = o.x;
+      if (o.y < minY) minY = o.y;
+      if (o.x + o.w > maxX) maxX = o.x + o.w;
+      if (o.y + o.h > maxY) maxY = o.y + o.h;
+    } else {
+      if (o.x - o.r < minX) minX = o.x - o.r;
+      if (o.y - o.r < minY) minY = o.y - o.r;
+      if (o.x + o.r > maxX) maxX = o.x + o.r;
+      if (o.y + o.drum + o.r > maxY) maxY = o.y + o.drum + o.r;
+    }
+  }
+  g._unitOcc = { key, castle: c, list, bounds: { minX, minY, maxX, maxY } };
   return list;
 }
 
@@ -162,9 +176,12 @@ function circleBelow(ctx, cx, cy, r, top) {
 
 /** Clips `ctx` so a ground unit at (ux, uy) is not painted over the masonry it stands behind. */
 function clipUnitBehindMasonry(ctx, g, u) {
-  const BIG = 600;
+  const occs = unitOccluders(g);
   const reach = unitArtHalfWidth(u.type, u.state === 'death'); // this unit's art, left and right of its feet
   const below = 12;  // how far unit art reaches below the feet (shields, blades, a stride)
+  const b = g._unitOcc && g._unitOcc.bounds;
+  if (b && (u.x + reach < b.minX || u.x - reach > b.maxX || u.y + below < b.minY || u.y >= b.maxY)) return false;
+  const BIG = 600;
   let clipped = false;
   const cut = (shape) => {
     if (!clipped) { ctx.save(); clipped = true; }
@@ -174,7 +191,7 @@ function clipUnitBehindMasonry(ctx, g, u) {
     ctx.clip('evenodd');
   };
   const tall = !!(u.cfg && u.cfg.towering);
-  for (const o of unitOccluders(g)) {
+  for (const o of occs) {
     if (u.y >= o.frontY) continue; // in front of it
     const top = tall ? u.y - o.height : -Infinity; // a towering unit clears the masonry above its height
     if (o.kind === 'rect') {
@@ -860,7 +877,7 @@ function collectActiveZoneHighlights(g, uiState) {
   if (g.phase !== 'playing') return list;
   const c = g.commander;
 
-  if (uiState && uiState.dragPreview && !c.dead) {
+  if (uiState && uiState.dragPreview && !uiState.dragPreview.cancel && !c.dead) {
     const dp = uiState.dragPreview;
     const cfg = DEFENDERS[dp.type];
     if (cfg && !cfg.ranged) {
@@ -1051,7 +1068,7 @@ function drawRangePreview(ctx, g, uiState) {
   const c = g.commander;
 
   let active = null;
-  if (uiState && uiState.dragPreview && !c.dead) {
+  if (uiState && uiState.dragPreview && !uiState.dragPreview.cancel && !c.dead) {
     const dp = uiState.dragPreview;
     const cfg = DEFENDERS[dp.type];
     if (cfg && cfg.ranged) {
@@ -1252,10 +1269,31 @@ let _towers = [];
 let _upper = [];
 const _air = [];
 
-/** Draws mobile Tap-to-Move dashed gold path, Walk & Post destination beacon, and rubble-climb progress. */
+/** Draws mobile Tap-to-Move dashed gold path, Walk & Post destination beacon, tap ripples, hold-gap cue, and rubble-climb progress. */
 function drawCommanderNavigation(ctx, g, uiState, t) {
   const c = g.commander;
-  if (c.dead || g.phase !== 'playing') return;
+  if (g.phase !== 'playing') return;
+
+  // Crisp expanding ground ripples from touch taps (animated in real time so they show even at 0x freeze)
+  if (uiState && uiState.ripples && uiState.ripples.length) {
+    const now = performance.now();
+    ctx.save();
+    for (let i = uiState.ripples.length - 1; i >= 0; i--) {
+      const rp = uiState.ripples[i];
+      const k = (now - rp.t0) / 420;
+      if (k >= 1) { uiState.ripples.splice(i, 1); continue; }
+      const r = 6 + k * 24;
+      ctx.globalAlpha = (1 - k) * 0.85;
+      ctx.strokeStyle = rp.color || '#eebd57';
+      ctx.lineWidth = 2.2 * (1 - k * 0.4);
+      ctx.beginPath();
+      ctx.ellipse(rp.x, rp.y + 1, r, r * 0.58, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (c.dead) return;
 
   // Subtle commander visibility beacon on small mobile screens
   if (g.mobile) {
@@ -1267,6 +1305,32 @@ function drawCommanderNavigation(ctx, g, uiState, t) {
     ctx.ellipse(c.x, c.y + 1, 15, 8.5, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
+  }
+
+  // Hold-gap tactical cue on touch devices (lets player time stepping out for the mason's last plank)
+  if (g.mobile && c.holds && g.time - c.holds.t < 1.6 && g.breached.has(c.holds.id)) {
+    const seg = g.segmentById.get(c.holds.id);
+    if (seg) {
+      const pct = (g.rebuildProgress[seg.id] || 0) / Math.max(1, seg.maxHp * BREACH_SHUT);
+      const almost = pct >= 0.84;
+      const lbl = almost ? 'STEP OUT TO SHUT!' : 'HOLDING GAP';
+      ctx.save();
+      ctx.font = '700 10.5px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(lbl).width + 14;
+      const bx = c.x, by = c.y - 54;
+      ctx.fillStyle = almost ? 'rgba(42, 24, 8, 0.94)' : 'rgba(14, 22, 32, 0.90)';
+      ctx.strokeStyle = almost ? '#f0ca72' : '#7dd3fc';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(bx - w * 0.5, by - 8.5, w, 17, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = almost ? '#ffe6a3' : '#d6f0ff';
+      ctx.fillText(lbl, bx, by + 0.5);
+      ctx.restore();
+    }
   }
 
   // Radial progress ring while holding against a broken wall edge to scramble down rubble
@@ -1328,8 +1392,8 @@ function drawCommanderNavigation(ctx, g, uiState, t) {
     ctx.restore();
   }
 
-  // Live Drag-to-Post ghost reticle while dragging a recruit card onto the battlefield
-  if (uiState && uiState.dragPreview) {
+  // Live Drag-to-Post ghost reticle + floating portrait badge while dragging a recruit card onto the battlefield
+  if (uiState && uiState.dragPreview && !uiState.dragPreview.cancel) {
     const dp = uiState.dragPreview;
     const cfg = DEFENDERS[dp.type];
     ctx.save();
@@ -1344,18 +1408,30 @@ function drawCommanderNavigation(ctx, g, uiState, t) {
       const onTower = dp.layer === 1 && cfg.ranged && getTowerBonusAt(g.castle, dp.x, dp.y).onTower;
       const lbl = `${cfg.short || cfg.name} · ${cfg.cost}g${onTower ? ' · TOWER' : ''}`;
       ctx.font = '700 12px "Barlow Condensed", sans-serif';
-      ctx.textAlign = 'center';
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      const w = ctx.measureText(lbl).width + 16;
-      ctx.fillStyle = 'rgba(14, 18, 24, 0.92)';
+      const textW = ctx.measureText(lbl).width;
+      const pSize = 24;
+      const boxW = pSize + textW + 18;
+      const bx = clamp(dp.x - boxW * 0.5, 10, WORLD_W - boxW - 10);
+      const by = clamp(dp.y - 44, 14, WORLD_H - 36);
+      ctx.fillStyle = 'rgba(14, 18, 24, 0.94)';
       ctx.strokeStyle = onTower ? '#38bdf8' : '#eebd57';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.roundRect(dp.x - w * 0.5, dp.y - 34, w, 20, 4);
+      ctx.roundRect(bx, by, boxW, 26, 13);
       ctx.fill();
       ctx.stroke();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(bx + 14, by + 13, 11, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = '#243040';
+      ctx.fillRect(bx + 2, by + 1, 24, 24);
+      drawAnyPortrait(ctx, dp.type, bx + 14, by + 13, 22);
+      ctx.restore();
       ctx.fillStyle = '#f5f2ea';
-      ctx.fillText(lbl, dp.x, dp.y - 24);
+      ctx.fillText(lbl, bx + pSize + 6, by + 13.5);
     }
     ctx.restore();
   }

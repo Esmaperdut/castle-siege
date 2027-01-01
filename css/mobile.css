@@ -5,7 +5,8 @@
 /* Desktop neutral defaults for wrapper elements added for mobile layout */
 #cvWrap { position: relative; width: 100%; height: 100%; }
 .mob-head, .recruit-grid { display: contents; }
-.mob-cmdr, .mob-tools, .zoom-reset, .rotate-prompt, .wr-mob-tabs, .race-details, .warlord-pick-bar { display: none; }
+.mob-cmdr, .mob-tools, .zoom-reset, .rotate-prompt, .wr-mob-tabs, .race-details, .warlord-pick-bar, .mob-only { display: none; }
+html.mobile-ui .mob-only { display: flex; }
 
 /* ================================================================ MOBILE BASE */
 html.mobile-ui {
@@ -28,7 +29,7 @@ html.mobile-ui #stage {
   background: #090c10;
 }
 html.mobile-ui #frame {
-  --top-h: 38px;
+  --top-h: 44px;
   --dock-w: 156px;
   width: 100%;
   height: 100%;
@@ -37,10 +38,10 @@ html.mobile-ui #frame {
   background: #090c10;
 }
 @media (max-width: 720px) and (orientation: landscape) {
-  html.mobile-ui #frame { --dock-w: 136px; --top-h: 36px; }
+  html.mobile-ui #frame { --dock-w: 136px; --top-h: 42px; }
 }
 @media (min-width: 880px) and (orientation: landscape) {
-  html.mobile-ui #frame { --dock-w: 168px; --top-h: 40px; }
+  html.mobile-ui #frame { --dock-w: 168px; --top-h: 46px; }
 }
 html.mobile-ui kbd { display: none !important; }
 
@@ -153,8 +154,23 @@ html.mobile-ui .hud-foe .timeline-node {
   margin: -3px 0 0 -3px !important;
 }
 html.mobile-ui .hud-foe .persona-row {
-  display: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 9px !important;
+  margin-top: 2px !important;
 }
+html.mobile-ui .hud-foe .persona-row.hidden { display: none !important; }
+html.mobile-ui .hud-foe .persona-label {
+  font-size: 9.5px !important;
+  line-height: 1;
+  transform: none;
+}
+html.mobile-ui .hud-foe .persona-bar {
+  height: 5px !important;
+  box-shadow: none !important;
+}
+html.mobile-ui .hud-foe .persona-bar::after { display: none; }
 html.mobile-ui .hud-foe .hud-bark {
   position: fixed;
   left: calc(8px + env(safe-area-inset-left));
@@ -212,7 +228,26 @@ html.mobile-ui .hud-keep .bar {
 }
 html.mobile-ui .hud-keep .bar::after { display: none; }
 html.mobile-ui .hud-keep .men-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 13px !important;
+}
+html.mobile-ui .hud-keep .men-row .ico,
+html.mobile-ui .hud-keep .men-row .men-count {
   display: none;
+}
+html.mobile-ui .hud-keep .morale-box { gap: 4px; }
+html.mobile-ui .hud-keep .morale-box .vital-lbl { width: auto; font-size: 10px; }
+html.mobile-ui .hud-keep .morale-bar { height: 5px; }
+html.mobile-ui .hud-keep .morale-val { width: auto; font-size: 10px; }
+html.mobile-ui .hud-keep .breach-chip {
+  margin-left: auto;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  line-height: 1.1;
+  border-radius: 3px;
+  animation: throb .45s infinite alternate;
 }
 html.mobile-ui .hud-keep .hud-toast {
   position: fixed;
@@ -446,29 +481,178 @@ html.mobile-ui .tomb-strip {
   border-radius: 4px;
 }
 
+/* ================================================================ TABLET BATTLE & WAR ROOM LAYOUT */
+html.mobile-ui.tablet-ui #frame {
+  --top-h: 56px;
+  --bot-h: 108px;
+}
+html.mobile-ui.tablet-ui.in-battle #frame {
+  padding: var(--top-h) 0 var(--bot-h) 0;
+}
+html.mobile-ui.tablet-ui .hud-foe {
+  left: 0;
+  top: 0;
+  width: 44%;
+  height: var(--top-h);
+  padding: 0 12px 0 10px;
+  gap: 10px;
+}
+html.mobile-ui.tablet-ui .hud-foe .foe-face {
+  width: 40px !important;
+  height: 40px !important;
+  padding: 3px !important;
+}
+html.mobile-ui.tablet-ui .hud-foe .foe-head { height: 20px !important; }
+html.mobile-ui.tablet-ui .hud-foe .warlord-label { font-size: 16px; }
+html.mobile-ui.tablet-ui .hud-foe .clock { font-size: 20px !important; }
+html.mobile-ui.tablet-ui .hud-foe .timeline-next { font-size: 12.5px; line-height: 14px !important; }
+html.mobile-ui.tablet-ui .hud-foe .timeline-track { height: 4px; margin: 3px 2px 0 0 !important; }
+html.mobile-ui.tablet-ui .hud-foe .persona-row { height: 11px !important; margin-top: 3px !important; }
+html.mobile-ui.tablet-ui .hud-foe .persona-label { font-size: 11px !important; }
+html.mobile-ui.tablet-ui .hud-foe .persona-bar { height: 6px !important; }
+
+html.mobile-ui.tablet-ui .hud-keep {
+  left: 44%;
+  right: 132px;
+  top: 0;
+  height: var(--top-h);
+  padding: 0 12px !important;
+  gap: 10px !important;
+}
+html.mobile-ui.tablet-ui .hud-keep .castle-plan {
+  width: 68px !important;
+  height: 42px !important;
+}
+html.mobile-ui.tablet-ui .hud-keep .vital-row { height: 16px !important; }
+html.mobile-ui.tablet-ui .hud-keep .vital-lbl { width: 34px; font-size: 12.5px; }
+html.mobile-ui.tablet-ui .hud-keep .vital-val { width: 36px; font-size: 13.5px; }
+html.mobile-ui.tablet-ui .hud-keep .bar { height: 8px !important; }
+html.mobile-ui.tablet-ui .hud-keep .men-row { height: 16px !important; }
+html.mobile-ui.tablet-ui .hud-keep .men-row .ico,
+html.mobile-ui.tablet-ui .hud-keep .men-row .men-count { display: inline-block; font-size: 12px; }
+html.mobile-ui.tablet-ui .hud-keep .breach-chip { font-size: 12px; padding: 1px 8px; }
+
+html.mobile-ui.tablet-ui .hud-lord {
+  width: 132px;
+  height: var(--top-h);
+  padding: 0 8px !important;
+}
+html.mobile-ui.tablet-ui .hud-lord #btnHudCodex { display: grid !important; }
+html.mobile-ui.tablet-ui .hud-lord .sys-row {
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+html.mobile-ui.tablet-ui .hud-lord .tool-btn { height: 38px !important; }
+
+/* Tablet Full-Width Bottom Command Bar */
+html.mobile-ui.tablet-ui #hud .hud-muster {
+  left: 0 !important;
+  right: 0 !important;
+  top: auto !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: var(--bot-h) !important;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px 10px !important;
+  border-left: 0;
+  border-top: 1px solid color-mix(in srgb, var(--hud-accent, var(--gold)) 35%, #262f3a);
+}
+html.mobile-ui.tablet-ui .mob-head {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  width: 104px;
+  gap: 5px;
+  padding: 6px;
+}
+html.mobile-ui.tablet-ui .mob-head .gold-val { font-size: 22px !important; }
+html.mobile-ui.tablet-ui .mob-cmdr { flex-direction: row; align-items: center; gap: 8px; }
+html.mobile-ui.tablet-ui .mob-cmdr-hp,
+html.mobile-ui.tablet-ui .mob-cmdr-aura { font-size: 13px; }
+
+html.mobile-ui.tablet-ui .recruit-grid {
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+html.mobile-ui.tablet-ui .hud-muster .recruit-card {
+  flex: 1;
+  min-width: 0;
+  height: 100% !important;
+}
+html.mobile-ui.tablet-ui .hud-muster .recruit-portrait {
+  left: 50% !important;
+  top: 44% !important;
+  transform: translate(-50%, -50%);
+  width: 42px !important;
+  height: 42px !important;
+}
+html.mobile-ui.tablet-ui .hud-muster .recruit-cost { font-size: 15px !important; }
+html.mobile-ui.tablet-ui .hud-muster .recruit-name { font-size: 12.5px !important; bottom: 5px !important; }
+
+html.mobile-ui.tablet-ui .mob-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-auto-flow: column;
+  width: 124px;
+  gap: 5px;
+}
+html.mobile-ui.tablet-ui .mob-tool { height: auto; font-size: 15px; }
+html.mobile-ui.tablet-ui .mob-tool.mob-freeze { grid-row: 1 / span 2; }
+
+html.mobile-ui.tablet-ui .hud-foe .hud-bark {
+  bottom: calc(var(--bot-h) + 10px + env(safe-area-inset-bottom));
+  left: calc(12px + env(safe-area-inset-left));
+  font-size: 13.5px !important;
+}
+html.mobile-ui.tablet-ui .hud-keep .hud-toast {
+  right: calc(12px + env(safe-area-inset-right));
+  top: calc(var(--top-h) + 10px + env(safe-area-inset-top));
+}
+html.mobile-ui.tablet-ui .hud-tooltip,
+html.mobile-ui.tablet-ui .hud-refusal {
+  left: 12px !important;
+  right: auto !important;
+  bottom: calc(var(--bot-h) + 10px) !important;
+  width: 340px;
+}
+html.mobile-ui.tablet-ui .tomb-strip {
+  right: 12px;
+  bottom: calc(var(--bot-h) + 10px) !important;
+}
+html.mobile-ui.tablet-ui .race-row { grid-template-columns: repeat(8, 1fr); }
+html.mobile-ui.tablet-ui .race-details { grid-template-columns: 1fr 1fr; }
+html.mobile-ui.tablet-ui .race-details .race-unit-card,
+html.mobile-ui.tablet-ui .race-details .race-unit-hint { grid-column: 1 / -1; }
+
 /* ================================================================ PORTRAIT BATTLE FALLBACK */
 @media (orientation: portrait) {
-  html.mobile-ui.in-battle #frame {
-    --top-h: 40px;
-    --bot-h: 176px;
+  html.mobile-ui:not(.tablet-ui).in-battle #frame {
+    --top-h: 44px;
+    --bot-h: 178px;
     padding: var(--top-h) 0 var(--bot-h) 0;
   }
-  html.mobile-ui.in-battle .hud-foe { width: 42%; }
-  html.mobile-ui.in-battle .hud-keep { left: 42%; right: 70px; gap: 4px !important; padding: 0 5px !important; }
-  html.mobile-ui.in-battle .hud-keep .castle-plan { width: 32px !important; height: 24px !important; }
-  html.mobile-ui.in-battle .hud-keep .vital-lbl { width: 22px; font-size: 10px; }
-  html.mobile-ui.in-battle .hud-keep .vital-val { width: 26px; font-size: 11px; }
-  html.mobile-ui.in-battle .hud-lord { width: 70px; }
-  html.mobile-ui.in-battle .hud-foe .hud-bark {
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-foe { width: 42%; }
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-keep { left: 42%; right: 70px; gap: 4px !important; padding: 0 5px !important; }
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-keep .castle-plan { width: 32px !important; height: 24px !important; }
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-keep .vital-lbl { width: 22px; font-size: 10px; }
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-keep .vital-val { width: 26px; font-size: 11px; }
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-lord { width: 70px; }
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-foe .hud-bark {
     bottom: calc(var(--bot-h) + 8px + env(safe-area-inset-bottom));
     max-width: calc(100vw - 16px);
   }
-  html.mobile-ui.in-battle .hud-keep .hud-toast {
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-keep .hud-toast {
     right: 8px;
     left: 8px;
     max-width: none;
   }
-  html.mobile-ui.in-battle #hud .hud-muster {
+  html.mobile-ui:not(.tablet-ui).in-battle #hud .hud-muster {
     left: 0 !important;
     right: 0 !important;
     top: auto !important;
@@ -479,21 +663,21 @@ html.mobile-ui .tomb-strip {
     border-top: 1px solid color-mix(in srgb, var(--hud-accent, var(--gold)) 35%, #262f3a);
     padding: 5px 6px 6px !important;
   }
-  html.mobile-ui.in-battle .recruit-grid {
+  html.mobile-ui:not(.tablet-ui).in-battle .recruit-grid {
     grid-template-columns: repeat(5, 1fr);
     grid-auto-rows: minmax(42px, 1fr);
   }
-  html.mobile-ui.in-battle .hud-muster[data-host] .recruit-grid {
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-muster[data-host] .recruit-grid {
     grid-template-columns: repeat(5, 1fr);
   }
-  html.mobile-ui.in-battle .hud-tooltip,
-  html.mobile-ui.in-battle .hud-refusal {
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-tooltip,
+  html.mobile-ui:not(.tablet-ui).in-battle .hud-refusal {
     right: 8px !important;
     left: 8px !important;
     width: auto;
     bottom: calc(var(--bot-h) + 8px) !important;
   }
-  html.mobile-ui.in-battle .tomb-strip {
+  html.mobile-ui:not(.tablet-ui).in-battle .tomb-strip {
     right: 8px;
     bottom: calc(var(--bot-h) + 8px) !important;
   }

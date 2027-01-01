@@ -11,7 +11,7 @@ import {
   createGame, stepGame, stepGameSeconds, tryStation, setCommanderTarget, clearCommanderRoute, buildSnapshot, devDamageSegment, spawnSiege, devDestroySiege, damageInvader,
   spawnInvader, invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, attachAudio, layer1Walkable, setBattleRule,
 } from './game.js';
-import { detectMobileMode, createMobileController } from './mobileInput.js';
+import { detectMobileMode, detectTabletMode, createMobileController } from './mobileInput.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
 import { engineOnBreach } from './sim/state.js';
 import { renderWorld, renderTitleBackdrop } from './render.js';
@@ -79,8 +79,13 @@ const VALID_PACES = [1.2, 1.15, 1.1, 1.05, 1, 0.95, 0.9, 0.85, 0.8];
 let hoverUnitType = null;
 let showRangesToggle = false;
 let isMobile = detectMobileMode();
+let isTablet = detectTabletMode();
 let portraitAllowed = false;
 let mobile = null;
+const LS_MOB_OPTS = 'kr_mobile_opts';
+let mobileOpts = { surgeSlow: true };
+let surgeSlowActive = false;
+let preSurgeSpeed = 1;
 let codexOpen = false;
 let settingsOpen = false;               // the pause menu's settings, opened from the start screen
 let codexPausedMatch = false;
@@ -104,14 +109,20 @@ let battleRules = { ...BATTLE_RULES };
 // ---------------------------------------------------------------- canvas sizing
 function syncMobileMode() {
   isMobile = detectMobileMode();
+  isTablet = detectTabletMode();
   const root = document.documentElement;
   root.classList.toggle('mobile-ui', isMobile);
+  root.classList.toggle('tablet-ui', isTablet);
   root.classList.toggle('in-battle', screen === 'playing' || screen === 'paused');
-  if (game) game.mobile = isMobile;
+  if (game) {
+    game.mobile = isMobile;
+    game.fx.maxParticles = isMobile ? 180 : 420;
+    game.fx.density = isMobile ? (resScale.scale < 0.85 ? 0.45 : 0.7) : 1;
+  }
   const inPortrait = window.innerHeight > window.innerWidth;
   if (!inPortrait) portraitAllowed = false;
   if (rotatePrompt) {
-    show(rotatePrompt, isMobile && inPortrait && screen === 'playing' && !portraitAllowed && !codexOpen);
+    show(rotatePrompt, isMobile && !isTablet && inPortrait && screen === 'playing' && !portraitAllowed && !codexOpen);
   }
 }
 
@@ -716,6 +727,27 @@ function setBattleRuleUi(key, value) {
   try { localStorage.setItem(LS_RULES, JSON.stringify({ ...battleRules, v: RULES_V })); } catch (e) { /* private mode */ }
 }
 
+function setMobileOptUi(key, value) {
+  mobileOpts[key] = value;
+  for (const b of document.querySelectorAll('.pace-btn[data-mob-opt]')) {
+    if (b.dataset.mobOpt !== key) continue;
+    b.classList.toggle('selected', JSON.parse(b.dataset.val) === value);
+  }
+  try { localStorage.setItem(LS_MOB_OPTS, JSON.stringify(mobileOpts)); } catch (e) { /* private mode */ }
+}
+
+function buildMobileOpts() {
+  for (const b of document.querySelectorAll('.pace-btn[data-mob-opt]')) {
+    b.addEventListener('click', () => {
+      b.blur();
+      setMobileOptUi(b.dataset.mobOpt, JSON.parse(b.dataset.val));
+      audio.unlock();
+      audio.uiClick();
+    });
+  }
+  for (const k of Object.keys(mobileOpts)) setMobileOptUi(k, mobileOpts[k]);
+}
+
 function buildRulesToggle() {
   for (const b of document.querySelectorAll('.pace-btn[data-rule]')) {
     b.addEventListener('click', () => {
@@ -834,6 +866,7 @@ function show(el, on) {
 
 function setGameSpeed(spd) {
   if (!SPEEDS.includes(spd)) return;
+  surgeSlowActive = false; // manual player speed change always takes precedence
   gameSpeed = spd;
   hudDirty = true;
   audio.uiClick();
@@ -889,6 +922,9 @@ function startMatch() {
   };
   game = createGame(opts);
   game.mobile = isMobile;
+  game.fx.maxParticles = isMobile ? 180 : 420;
+  game.fx.density = isMobile ? 0.7 : 1;
+  surgeSlowActive = false;
   moveBits = 0;
   showRangesToggle = false;
   if (mobile) { mobile.clearAll(); mobile.resetCamera(); mobile.acquireWakeLock(); mobile.tryLandscapeFullscreen(); }
@@ -1268,6 +1304,7 @@ function uiStateObj() {
     hoverUnitType,
     showRanges: showRangesToggle || keys.has('ShiftLeft') || keys.has('ShiftRight'),
     dragPreview: mobile ? mobile.dragPreview : null,
+    ripples: mobile ? mobile.ripples : null,
   };
 }
 
@@ -1278,10 +1315,11 @@ const drawn = { game: null, time: -1, screen: '', hover: null, ranges: false, ca
 
 function pictureChanged(ui) {
   const time = game ? game.time : -1;
-  const dragKey = ui.dragPreview ? `${ui.dragPreview.type}:${Math.round(ui.dragPreview.x)},${Math.round(ui.dragPreview.y)}` : '';
+  const hasRipples = !!(ui.ripples && ui.ripples.length);
+  const dragKey = ui.dragPreview ? `${ui.dragPreview.type}:${ui.dragPreview.cancel ? 'X' : `${Math.round(ui.dragPreview.x)},${Math.round(ui.dragPreview.y)}`}` : '';
   const stickKey = mobile && mobile.stick.active ? `${Math.round(mobile.stick.x)},${Math.round(mobile.stick.y)}` : '';
   const zoomKey = mobile ? `${mobile.cam.zoom.toFixed(2)}:${Math.round(mobile.cam.panX)},${Math.round(mobile.cam.panY)}` : '1';
-  if (!needDraw && drawn.game === game && drawn.time === time && drawn.screen === screen
+  if (!needDraw && !hasRipples && drawn.game === game && drawn.time === time && drawn.screen === screen
     && drawn.hover === ui.hoverUnitType && drawn.ranges === ui.showRanges && drawn.castle === selectedCastle
     && drawn.drag === dragKey && drawn.stick === stickKey && drawn.zoom === zoomKey) return false;
   needDraw = false;
@@ -1333,6 +1371,99 @@ function drawFloatingThumbstick() {
   ctx.restore();
 }
 
+function drawZoomOverlays(ui) {
+  if (!mobile || !game) return;
+  const r = cv.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const pxScale = cv.width / r.width;
+
+  // 1. Subtle "Release to cancel" pill when dragging a recruit card back off the battlefield
+  if (ui && ui.dragPreview && ui.dragPreview.cancel) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const lbl = 'Release to cancel';
+    ctx.font = `700 ${Math.round(13 * pxScale)}px "Barlow Condensed", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = ctx.measureText(lbl).width + 24 * pxScale;
+    const h = 28 * pxScale;
+    const cx = cv.width * 0.5, cy = cv.height - 26 * pxScale;
+    ctx.fillStyle = 'rgba(18, 23, 30, 0.92)';
+    ctx.strokeStyle = '#ef5239';
+    ctx.lineWidth = 1.6 * pxScale;
+    ctx.beginPath();
+    ctx.roundRect(cx - w * 0.5, cy - h * 0.5, w, h, 14 * pxScale);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffd5cc';
+    ctx.fillText(lbl, cx, cy);
+    ctx.restore();
+  }
+
+  // 2. Viewport-clamped off-screen threat pips when pinch-zoomed (tappable to pan straight there)
+  const cam = mobile.cam;
+  if (cam.zoom <= 1.04) { mobile.setThreatPips([]); return; }
+  const halfW = (WORLD_W * 0.5) / cam.zoom;
+  const halfH = (WORLD_H * 0.5) / cam.zoom;
+  const x0 = cam.panX - halfW, x1 = cam.panX + halfW;
+  const y0 = cam.panY - halfH, y1 = cam.panY + halfH;
+
+  const targets = [];
+  for (const id of game.breached) {
+    const seg = game.segmentById.get(id);
+    if (!seg) continue;
+    const wx = seg.x + seg.w * 0.5, wy = seg.y + seg.h * 0.5;
+    if (wx < x0 || wx > x1 || wy < y0 || wy > y1) targets.push({ wx, wy, tag: 'BREACH' });
+  }
+  if (game.surgeWarn && game.surgeWarn.sides) {
+    const SIDE_PT = { N: [640, 40], S: [640, 680], W: [40, 360], E: [1240, 360] };
+    for (const s of game.surgeWarn.sides) {
+      const pt = SIDE_PT[s];
+      if (!pt) continue;
+      if (pt[0] < x0 || pt[0] > x1 || pt[1] < y0 || pt[1] > y1) targets.push({ wx: pt[0], wy: pt[1], tag: 'SURGE' });
+    }
+  }
+  const pips = [];
+  if (targets.length) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const pad = 22 * pxScale;
+    const pulse = 0.78 + 0.22 * Math.sin(performance.now() * 0.009);
+    for (const t of targets) {
+      const dx = t.wx - cam.panX, dy = t.wy - cam.panY;
+      const ang = Math.atan2(dy, dx);
+      const sxFrac = 0.5 + (dx / (halfW * 2));
+      const syFrac = 0.5 + (dy / (halfH * 2));
+      const cx = Math.max(pad, Math.min(cv.width - pad, sxFrac * cv.width));
+      const cy = Math.max(pad, Math.min(cv.height - pad, syFrac * cv.height));
+      pips.push({ sx: r.left + (cx / cv.width) * r.width, sy: r.top + (cy / cv.height) * r.height, wx: t.wx, wy: t.wy });
+
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.translate(cx, cy);
+      ctx.fillStyle = 'rgba(180, 34, 20, 0.92)';
+      ctx.strokeStyle = '#ffd9c8';
+      ctx.lineWidth = 1.8 * pxScale;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14 * pxScale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(ang);
+      ctx.fillStyle = '#fff5ee';
+      ctx.beginPath();
+      ctx.moveTo(7 * pxScale, 0);
+      ctx.lineTo(-4 * pxScale, -5.5 * pxScale);
+      ctx.lineTo(-1.5 * pxScale, 0);
+      ctx.lineTo(-4 * pxScale, 5.5 * pxScale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  mobile.setThreatPips(pips);
+}
+
 function drawPicture(ui) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height); // (a clear, not a fill: filling the whole canvas costs the graphics card half a picture more)
@@ -1354,6 +1485,7 @@ function drawPicture(ui) {
       ctx.fillStyle = 'rgba(10, 8, 5, 0.45)';
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
     }
+    drawZoomOverlays(ui);
     drawFloatingThumbstick();
   } else {
     ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
@@ -1409,6 +1541,19 @@ function frame(now) {
   if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
 
   if (screen === 'playing' && game) {
+    // Optional touch Surge Slow-Mo: eases to 0.5x during the 4s surge telegraph, then restores previous speed.
+    if (isMobile && mobileOpts.surgeSlow) {
+      if (game.surgeWarn && !surgeSlowActive && gameSpeed >= 1) {
+        preSurgeSpeed = gameSpeed;
+        gameSpeed = 0.5;
+        surgeSlowActive = true;
+        hudDirty = true;
+      } else if (!game.surgeWarn && surgeSlowActive) {
+        gameSpeed = preSurgeSpeed;
+        surgeSlowActive = false;
+        hudDirty = true;
+      }
+    }
     syncInput();
     acc += dt * gameSpeed;
     const maxSteps = Math.max(3, Math.ceil(2.5 * gameSpeed));
@@ -1545,6 +1690,11 @@ function boot() {
     if (wp !== null) selectedWorldPace = snapWorldPace(wp);
     const br = localStorage.getItem(LS_RULES);
     if (br) battleRules = cleanRules(JSON.parse(br));
+    const mo = localStorage.getItem(LS_MOB_OPTS);
+    if (mo) {
+      const parsed = JSON.parse(mo);
+      if (typeof parsed.surgeSlow === 'boolean') mobileOpts.surgeSlow = parsed.surgeSlow;
+    }
   } catch (e) { /* private mode or bad JSON */ }
 
   mobile = createMobileController({
@@ -1596,6 +1746,25 @@ function boot() {
     onOpenCodex: () => openCodex(),
     onHoverUnit: (type) => { hoverUnitType = type; hudDirty = true; },
     onToggleRanges: () => { showRangesToggle = !showRangesToggle; hudDirty = true; needDraw = true; audio.uiClick(); },
+    onJumpBreach: () => {
+      if (!game || screen !== 'playing' || !game.breached.size) return;
+      const c = game.commander;
+      let best = null, bd = Infinity;
+      for (const id of game.breached) {
+        const seg = game.segmentById.get(id);
+        if (!seg) continue;
+        const pt = seg.entryPoint || { x: seg.x + seg.w * 0.5, y: seg.y + seg.h * 0.5 };
+        const d = Math.hypot(pt.x - c.x, pt.y - c.y);
+        if (d < bd) { bd = d; best = pt; }
+      }
+      if (best) {
+        setCommanderTarget(game, best.x, best.y, 0);
+        mobile.addRipple(best.x, best.y, '#ff6a4a');
+        mobile.panTo(best.x, best.y);
+        needDraw = true;
+        audio.uiClick();
+      }
+    },
     onBindCard: (btn, type) => mobile.bindRecruitCard(btn, type),
     onBindMiniPlan: (planEl) => mobile.bindMiniPlan(planEl),
     shouldIgnoreCardClick: () => mobile.shouldIgnoreClick(),
@@ -1604,6 +1773,7 @@ function boot() {
   buildPauseTabs();
   buildPaceToggle();
   buildRulesToggle();
+  buildMobileOpts();
   buildSoundControls();
   buildLegend(pauseLegend);
   buildCodexModal();

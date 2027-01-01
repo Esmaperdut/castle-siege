@@ -70,17 +70,25 @@ export function paintPortraitCanvas(cv, type, size = 34) {
  * canvas allows and set over its middle, so that a row of different ones lines up. What sticks out
  * thinly (a spear, a banner pole) doesn't count for his height and may be cut.
  */
+const _figCache = new Map();
 export function paintFigureCanvas(cv, type, w, h) {
-  const k = 2, R = 150, big = document.createElement('canvas');
-  big.width = big.height = R * 2;
-  const bx = big.getContext('2d', { willReadFrequently: true });
-  drawAnyUnit(bx, onCard(type), R, R * 1.72, { state: 'idle', phase: 0, facing: 1, time: 0.6, scale: 1.7, seed: 3 });
-  const p = bx.getImageData(0, 0, R * 2, R * 2).data, rows = [], solid = (x, y) => p[(y * R * 2 + x) * 4 + 3] > 200;
-  for (let y = 0; y < R * 2; y++) { let n = 0; for (let x = 0; x < R * 2; x++) if (solid(x, y)) n++; rows.push(n); }
-  const wide = Math.max(...rows) * 0.2, top = rows.findIndex((n) => n > wide), foot = R * 2 - 1 - [...rows].reverse().findIndex((n) => n > 0);
-  let sum = 0, all = 0, x0 = R * 2, x1 = 0;
-  for (let y = top; y <= foot; y++) for (let x = 0; x < R * 2; x++) if (solid(x, y)) { sum += x; all++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
-  const mid = sum / all, s = Math.min((h - 1) / (foot - top + 1), w / (2 * Math.max(mid - x0, x1 - mid)) * 1.25);
+  const k = 2, R = 150;
+  let cached = _figCache.get(type);
+  if (!cached) {
+    const big = document.createElement('canvas');
+    big.width = big.height = R * 2;
+    const bx = big.getContext('2d', { willReadFrequently: true });
+    drawAnyUnit(bx, onCard(type), R, R * 1.72, { state: 'idle', phase: 0, facing: 1, time: 0.6, scale: 1.7, seed: 3 });
+    const p = bx.getImageData(0, 0, R * 2, R * 2).data, rows = [], solid = (x, y) => p[(y * R * 2 + x) * 4 + 3] > 200;
+    for (let y = 0; y < R * 2; y++) { let n = 0; for (let x = 0; x < R * 2; x++) if (solid(x, y)) n++; rows.push(n); }
+    const wide = Math.max(...rows) * 0.2, top = rows.findIndex((n) => n > wide), foot = R * 2 - 1 - [...rows].reverse().findIndex((n) => n > 0);
+    let sum = 0, all = 0, x0 = R * 2, x1 = 0;
+    for (let y = top; y <= foot; y++) for (let x = 0; x < R * 2; x++) if (solid(x, y)) { sum += x; all++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+    cached = { big, mid: sum / (all || 1), top, foot, halfW: Math.max(sum / (all || 1) - x0, x1 - sum / (all || 1)) || 1 };
+    _figCache.set(type, cached);
+  }
+  const { big, mid, top, foot, halfW } = cached;
+  const s = Math.min((h - 1) / (foot - top + 1), w / (2 * halfW) * 1.25);
   cv.width = w * k;
   cv.height = h * k;
   const cx = cv.getContext('2d');
@@ -109,7 +117,7 @@ export function initHud(callbacks = {}) {
   const none = () => {};
   const {
     onStation = none, onSetSpeed = none, onToggleMute = none, onTogglePause = none,
-    onOpenCodex = none, onHoverUnit = none, onToggleRanges = none,
+    onOpenCodex = none, onHoverUnit = none, onToggleRanges = none, onJumpBreach = none,
     onBindCard = none, onBindMiniPlan = none, shouldIgnoreCardClick = () => false,
   } = callbacks;
 
@@ -185,7 +193,10 @@ export function initHud(callbacks = {}) {
   moraleBar.append(moraleFill, moraleSegs);
   const moraleVal = el('span', 'vital-val morale-val');
   moraleBox.append(el('span', 'vital-lbl', 'Morale'), moraleBar, moraleVal);
-  const breachChip = el('span', 'breach-chip hidden');
+  const breachChip = el('button', 'breach-chip hidden');
+  breachChip.type = 'button';
+  breachChip.title = 'Tap to send the Commander to an open breach';
+  breachChip.addEventListener('click', () => { breachChip.blur(); onJumpBreach(); });
   menRow.append(defCountVal, moraleBox, breachChip);
   const toastEl = el('div', 'hud-toast hidden');
   toastEl.id = 'hudToast';

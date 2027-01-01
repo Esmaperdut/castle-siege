@@ -39,6 +39,28 @@ let shown = null, holder = 'human'; // the fortress on the table, and who defend
 let mapTimer = 0;
 let inspectedUnit = null;
 let warlordPickerOpen = false;
+const thumbEls = {};
+const lazyFigures = [];
+
+function paintCastleThumb(c) {
+  if (!data.thumbs[c.id]) data.thumbs[c.id] = bakeAnyCastleBase(c, 0.5);
+  const thumb = thumbEls[c.id];
+  if (thumb && !thumb.dataset.painted) {
+    thumb.dataset.painted = '1';
+    const tx = thumb.getContext('2d');
+    tx.imageSmoothingQuality = 'high';
+    tx.drawImage(data.thumbs[c.id], 0, 0, thumb.width, thumb.height);
+  }
+}
+
+function flushLazyQueue(queue, batch = 1) {
+  if (!queue.length) return;
+  const run = () => {
+    for (let i = 0; i < batch && queue.length; i++) queue.shift()();
+    if (queue.length) setTimeout(run, 16);
+  };
+  setTimeout(run, 24);
+}
 
 /**
  * data: { castles, difficulties, directors, thumbs, garrisons, armies: { [army]: { ladder, ram...: its name for each engine } } }
@@ -48,6 +70,7 @@ export function initWarRoom(d, pick) {
   data = d;
   const castleRow = $('castleRow');
   castleRow.innerHTML = '';
+  const thumbJobs = [];
   for (const c of d.castles) {
     const card = el('button', 'castle-card');
     card.type = 'button';
@@ -55,16 +78,15 @@ export function initWarRoom(d, pick) {
     const thumb = el('canvas', 'thumb');
     thumb.width = 192;
     thumb.height = 108;
-    d.thumbs[c.id] = bakeAnyCastleBase(c, 0.5);
-    const tx = thumb.getContext('2d');
-    tx.imageSmoothingQuality = 'high';
-    tx.drawImage(d.thumbs[c.id], 0, 0, 192, 108);
+    thumbEls[c.id] = thumb;
+    thumbJobs.push(() => paintCastleThumb(c));
     const txt = el('span', 'card-text');
     txt.append(el('span', 'card-name', c.name), el('span', 'card-sub', c.subtitle.split('·')[0].trim()));
     card.append(thumb, txt);
     card.addEventListener('click', () => { card.blur(); pick.castle(c.id); });
     castleRow.appendChild(card);
   }
+  flushLazyQueue(thumbJobs, 1);
 
   $('raceRow').replaceChildren(...d.garrisons.map((r) => {
     const b = el('button', 'race-btn');
@@ -106,6 +128,7 @@ export function initWarRoom(d, pick) {
     tile.classList.add('any-tile');
     row.querySelector('.army-line').appendChild(tile);
   }
+  flushLazyQueue(lazyFigures, 3);
 }
 
 function warlordTile(w, pick) {
@@ -114,8 +137,12 @@ function warlordTile(w, pick) {
   b.dataset.id = w.id;
   b.title = `${w.name}: ${w.tag}`;
   b.setAttribute('aria-label', w.name);
-  if (WARLORD_FACE[w.id]) b.appendChild(figure(WARLORD_FACE[w.id], 60, 30, 'tile-figure'));
-  else b.innerHTML = emblemSvg('random', 'emblem tile-face');
+  if (WARLORD_FACE[w.id]) {
+    const cv = el('canvas', 'tile-figure');
+    cv.width = 120; cv.height = 60;
+    lazyFigures.push(() => paintFigureCanvas(cv, WARLORD_FACE[w.id], 60, 30));
+    b.appendChild(cv);
+  } else b.innerHTML = emblemSvg('random', 'emblem tile-face');
   b.appendChild(el('span', 'tile-name', w.id === 'random' ? 'Random' : shortName(w)));
   b.addEventListener('click', () => {
     b.blur();
@@ -136,6 +163,7 @@ const mark = (box, id) => { for (const b of box) { const on = b.dataset.id === i
 export function showCastle(id) {
   const c = data.castles.find((x) => x.id === id), look = lookOf(holder), key = id + (look || '');
   shown = id;
+  paintCastleThumb(c);
   mark($('castleRow').children, id);
   const cv = $('mapCanvas'), cx = cv.getContext('2d');
   cx.imageSmoothingQuality = 'high';
@@ -276,6 +304,7 @@ function syncWarlordPicker(w, id) {
   toggle.addEventListener('click', () => {
     toggle.blur();
     warlordPickerOpen = !warlordPickerOpen;
+    if (warlordPickerOpen) while (lazyFigures.length) lazyFigures.shift()();
     syncWarlordPicker(w, id);
   });
 

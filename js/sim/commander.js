@@ -1,9 +1,9 @@
 // js/sim/commander.js
 // Player-controlled Commander movement, melee combat, respawn, and passive golden aura.
 
-import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf, isOnCourtyardFloor } from '../castles.js';
+import { resolveDefenderMovement, getZoneAt, waterSpeedMul, musterPointOf, isOnCourtyardFloor, isOnRampartSurface } from '../castles.js';
 import { isReachableGroundInvader, isInBreachGap, floorOf } from './movement.js';
-import { findDefenderPath } from './nav.js';
+import { findDefenderPath, findGridPath } from './nav.js';
 import { tickHold } from './holdGap.js';
 import { UNIT_TYPES } from '../unitArt.js';
 import { bannerTowers, tickBanners } from './castleRules.js';
@@ -98,11 +98,11 @@ export function commanderStrike(g, c, target) {
 const PUSH = 0.5;  // s he pushes against the broken end of a wall before he climbs down there
 const CLIMB = 58;  // px/s down the rubble
 /** Where he lands if he climbs down the rubble straight before him; null where the wall is whole. (Down only, and only into the gap.) */
-export function rubbleBelow(g, c, mx, my) {
-  if (!g.breached.size || c.layer !== 1 || !isInBreachGap(g, c.x + mx * 16, c.y + my * 16, 0)) return null;
+export function rubbleBelow(g, c, mx, my, fromX = c.x, fromY = c.y) {
+  if (!g.breached.size || c.layer !== 1 || !isInBreachGap(g, fromX + mx * 16, fromY + my * 16, 0)) return null;
   const floor = floorOf(g, c);
   for (const r of [32, 40, 48, 56, 64, 26, 20]) for (const a of [0, 0.4, -0.4, 0.8, -0.8]) {
-    const x = c.x + (mx * Math.cos(a) - my * Math.sin(a)) * r, y = c.y + (mx * Math.sin(a) + my * Math.cos(a)) * r;
+    const x = fromX + (mx * Math.cos(a) - my * Math.sin(a)) * r, y = fromY + (mx * Math.sin(a) + my * Math.cos(a)) * r;
     if (isInBreachGap(g, x, y, 0) && isOnCourtyardFloor(floor, x, y, 8)) return { x, y };
   }
   return null;
@@ -130,6 +130,63 @@ export function clearCommanderRoute(g) {
   c._routeStuckT = 0;
 }
 
+function routeDistance(sx, sy, route) {
+  if (!route || !route.length) return Infinity;
+  let total = 0, px = sx, py = sy;
+  for (const wp of route) {
+    const tx = wp.x !== undefined ? wp.x : (wp.stair ? wp.stair.to.x : px);
+    const ty = wp.y !== undefined ? wp.y : (wp.stair ? wp.stair.to.y : py);
+    total += dist(px, py, tx, ty);
+    px = tx; py = ty;
+  }
+  return total;
+}
+
+/** Finds a shorter layer-1 -> broken-wall rubble scramble -> layer-0 route when a breach is nearby. */
+function findRubbleShortcut(g, c, tx, ty, stairLen) {
+  if (c.layer !== 1 || !g.breached || !g.breached.size) return null;
+  g.nav.ensureBuilt(g);
+  let best = null;
+  let bestCost = stairLen * 0.78;
+  for (const id of g.breached) {
+    const seg = g.segmentById.get(id);
+    if (!seg) continue;
+    const horiz = seg.w >= seg.h;
+    const mx = seg.x + seg.w * 0.5;
+    const my = seg.y + seg.h * 0.5;
+    const sides = horiz
+      ? [{ base: seg.x, sign: -1, dx: 1, dy: 0 }, { base: seg.x + seg.w, sign: 1, dx: -1, dy: 0 }]
+      : [{ base: seg.y, sign: -1, dx: 0, dy: 1 }, { base: seg.y + seg.h, sign: 1, dx: 0, dy: -1 }];
+    for (const s of sides) {
+      let picked = null;
+      for (const off of [-6, 0, 6, 12]) {
+        const ex = horiz ? s.base + s.sign * off : mx;
+        const ey = horiz ? my : s.base + s.sign * off;
+        if (!isOnRampartSurface(g.castle, ex, ey, g.breached, 5)) continue;
+        const land = rubbleBelow(g, c, s.dx, s.dy, ex, ey);
+        if (land) { picked = { x: ex, y: ey, dx: s.dx, dy: s.dy, land }; break; }
+      }
+      if (!picked) continue;
+      const { x: ex, y: ey, dx, dy, land } = picked;
+      const leg1 = findGridPath(g.nav.defL1, c.x, c.y, ex, ey);
+      if (!leg1 || !leg1.length) continue;
+      const leg2 = dist(land.x, land.y, tx, ty) <= 44 ? [{ x: tx, y: ty }] : findGridPath(g.nav.defL0, land.x, land.y, tx, ty);
+      if (!leg2 || !leg2.length) continue;
+      // Add ~70px time-equivalent penalty for the 0.5s scramble push + climb
+      const cost = routeDistance(c.x, c.y, leg1) + dist(ex, ey, land.x, land.y) + 70 + routeDistance(land.x, land.y, leg2);
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = [
+          ...leg1.map((p) => ({ x: p.x, y: p.y, layer: 1 })),
+          { x: land.x, y: land.y, layer: 0, rubble: { x0: ex, y0: ey, x1: land.x, y1: land.y, dx, dy } },
+          ...leg2.map((p) => ({ x: p.x, y: p.y, layer: 0 })),
+        ];
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * Sets a dual-layer A* walk destination for the Commander (used by mobile Tap-to-Move
  * and Drag-to-Post). Optional `queuedStation` ({ type }) auto-stations on arrival.
@@ -142,7 +199,12 @@ export function setCommanderTarget(g, x, y, layer, queuedStation = null) {
     clearCommanderRoute(g);
     return tryStation(g, queuedStation.type);
   }
-  const route = findDefenderPath(g, c.x, c.y, c.layer, x, y, layer);
+  let route = findDefenderPath(g, c.x, c.y, c.layer, x, y, layer);
+  const stairLen = (!route || !route.length || route.target) ? Infinity : routeDistance(c.x, c.y, route);
+  if (c.layer === 1 && layer === 0 && g.breached && g.breached.size) {
+    const shortcut = findRubbleShortcut(g, c, x, y, stairLen);
+    if (shortcut) route = shortcut;
+  }
   if (!route || !route.length) return false;
   // Drop hold-here degenerate single waypoint if already standing right there
   if (route.length === 1 && route[0].hold && dist(c.x, c.y, route[0].x, route[0].y) < 10) {
@@ -194,12 +256,29 @@ function stepCommanderRoute(g, c, speed, dt) {
   if (!route || !route.length) return false;
   const wp = route[0];
 
-  if (g.nav && c.routeNavVer !== g.nav.version && !wp.stair && c.moveGoal) {
+  if (g.nav && c.routeNavVer !== g.nav.version && !wp.stair && !wp.rubble && c.moveGoal) {
     const next = findDefenderPath(g, c.x, c.y, c.layer, c.moveGoal.x, c.moveGoal.y, c.moveGoal.layer);
     c.routeNavVer = g.nav.version;
     if (next && next.length) { c.moveRoute = next; return true; }
     clearCommanderRoute(g);
     return false;
+  }
+
+  if (wp.rubble) {
+    const rb = wp.rubble;
+    const land = rubbleBelow(g, c, rb.dx, rb.dy) || (isOnCourtyardFloor(floorOf(g, c), rb.x1, rb.y1, 8) ? { x: rb.x1, y: rb.y1 } : null);
+    if (!land || c.layer !== 1) { route.shift(); return true; }
+    if (rb.dx < -0.2) setFacing(g, c, -1);
+    else if (rb.dx > 0.2) setFacing(g, c, 1);
+    c.pushT = (c.pushT || 0) + dt;
+    if (c.pushT >= PUSH) {
+      c.pushT = 0;
+      c.rubble = { x0: c.x, y0: c.y, x1: land.x, y1: land.y, t: 0, dur: clamp(dist(c.x, c.y, land.x, land.y) / CLIMB, 0.6, 1.2) };
+      endAttack(c);
+      sfxAt(g, c, 'stoneCrumble');
+      route.shift();
+    }
+    return true;
   }
 
   if (wp.stair) {
@@ -335,7 +414,7 @@ export function updateCommander(g, dt) {
     if (vx < -10) setFacing(g, c, -1);
     else if (vx > 10) setFacing(g, c, 1);
   } else if (c.moveRoute && c.moveRoute.length) {
-    c.pushT = 0;
+    if (!c.moveRoute[0].rubble) c.pushT = 0;
     moved = stepCommanderRoute(g, c, speed, dt);
   } else {
     c.pushT = 0;

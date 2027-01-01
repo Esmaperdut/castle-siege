@@ -8,8 +8,9 @@ export function makeFx() {
 }
 
 function push(fx, p) {
-  if (fx.particles.length >= MAX_PARTICLES) {
-    const idx = (fx._pOver || 0) % MAX_PARTICLES;
+  const cap = fx.maxParticles || MAX_PARTICLES;
+  if (fx.particles.length >= cap) {
+    const idx = (fx._pOver || 0) % cap;
     fx.particles[idx] = p;
     fx._pOver = idx + 1;
     return;
@@ -23,7 +24,8 @@ export function emitBurst(fx, x, y, opts = {}) {
     count = 8, kind = 'spark', color = '#ffd479', speed = 90, spread = Math.PI * 2,
     dir = 0, life = 0.5, size = 2.4, gravity = 120, jitter = 0.5,
   } = opts;
-  for (let i = 0; i < count; i++) {
+  const n = fx.density !== undefined && fx.density < 1 ? Math.max(1, Math.round(count * fx.density)) : count;
+  for (let i = 0; i < n; i++) {
     const a = dir + (Math.random() - 0.5) * spread;
     const sp = speed * (1 - jitter + Math.random() * jitter * 2);
     push(fx, {
