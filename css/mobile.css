@@ -5,7 +5,7 @@
 /* Desktop neutral defaults for wrapper elements added for mobile layout */
 #cvWrap { position: relative; width: 100%; height: 100%; }
 .mob-head, .recruit-grid { display: contents; }
-.mob-cmdr, .mob-tools, .zoom-reset, .rotate-prompt, .wr-mob-tabs { display: none; }
+.mob-cmdr, .mob-tools, .zoom-reset, .rotate-prompt, .wr-mob-tabs, .race-details, .warlord-pick-bar { display: none; }
 
 /* ================================================================ MOBILE BASE */
 html.mobile-ui {
@@ -582,7 +582,8 @@ html.mobile-ui .wr-mob-tab.active {
 html.mobile-ui .wr-cols {
   flex: 1;
   min-height: 0;
-  display: block;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
@@ -590,33 +591,73 @@ html.mobile-ui .wr-cols {
 }
 html.mobile-ui .wr-cols > section {
   display: none;
+  flex: none;
 }
 /* Show the parts matching the selected mobile tab */
-html.mobile-ui .war-room[data-mob-tab='fortress'] .wr-mid,
-html.mobile-ui .war-room[data-mob-tab='fortress'] .wr-left { display: flex; }
+html.mobile-ui .war-room[data-mob-tab='fortress'] .wr-left { display: flex; order: 1; }
+html.mobile-ui .war-room[data-mob-tab='fortress'] .wr-mid { display: flex; order: 2; }
 html.mobile-ui .war-room[data-mob-tab='fortress'] .wr-left > :not(#castleRow):not(.wr-h-fort),
 html.mobile-ui .war-room[data-mob-tab='fortress'] .troops-box { display: none; }
 
 html.mobile-ui .war-room[data-mob-tab='garrison'] .wr-left { display: flex; }
-html.mobile-ui .war-room[data-mob-tab='garrison'] .wr-left > :not(.wr-h-gar):not(#raceRow):not(#raceUnits) { display: none; }
+html.mobile-ui .war-room[data-mob-tab='garrison'] .wr-left > :not(.wr-h-gar):not(#raceRow):not(#raceUnits):not(#raceDetails) { display: none; }
 
-html.mobile-ui .war-room[data-mob-tab='warlord'] .wr-right,
-html.mobile-ui .war-room[data-mob-tab='warlord'] .wr-mid { display: flex; }
+html.mobile-ui .war-room[data-mob-tab='warlord'] .wr-right { display: flex; order: 1; }
+html.mobile-ui .war-room[data-mob-tab='warlord'] .wr-mid { display: flex; order: 2; }
 html.mobile-ui .war-room[data-mob-tab='warlord'] .wr-mid > :not(.troops-box) { display: none; }
+html.mobile-ui .war-room[data-mob-tab='warlord'] .wr-h-lord { display: none; }
 
 html.mobile-ui .war-room[data-mob-tab='difficulty'] .wr-left { display: flex; }
 html.mobile-ui .war-room[data-mob-tab='difficulty'] .wr-left > :not(.wr-h-diff):not(#diffRow):not(#diffDesc):not(#diffFacts) { display: none; }
 
 html.mobile-ui .wr-h { font-size: 13px; margin: 4px 0 8px !important; }
 html.mobile-ui .castle-row {
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
   margin-bottom: 10px;
 }
-html.mobile-ui .castle-card { padding: 6px; min-height: 52px; }
-html.mobile-ui .castle-card .thumb { width: 64px; height: 36px; }
-html.mobile-ui .card-name { font-size: 15px; }
-html.mobile-ui .card-sub { font-size: 12px; }
+html.mobile-ui .castle-card {
+  padding: 6px;
+  min-height: 52px;
+  gap: 8px;
+  min-width: 0;
+}
+html.mobile-ui .castle-card .thumb { width: 58px; height: 34px; flex: none; }
+html.mobile-ui .card-text { min-width: 0; flex: 1; }
+html.mobile-ui .card-name {
+  font-size: 14px;
+  line-height: 1.15;
+  white-space: normal;
+  text-wrap: balance;
+}
+html.mobile-ui .card-sub {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 560px) {
+  html.mobile-ui .castle-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  html.mobile-ui .castle-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 6px 7px 8px;
+  }
+  html.mobile-ui .castle-card .thumb {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    max-height: 68px;
+    object-fit: cover;
+  }
+  html.mobile-ui .card-name {
+    font-size: 15px;
+  }
+}
 
 html.mobile-ui .map-box { height: auto; aspect-ratio: 16 / 9; max-height: 210px; margin: 6px auto 0; width: 100%; max-width: 380px; }
 html.mobile-ui .castle-info { padding: 8px 0; }
@@ -638,11 +679,81 @@ html.mobile-ui .race-btn {
 html.mobile-ui .race-btn .emblem { width: 26px; height: 26px; }
 html.mobile-ui .race-units {
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 6px;
+  margin-top: 10px;
 }
-html.mobile-ui .race-unit { flex: 0 0 46px; font-size: 13px; }
-html.mobile-ui .race-figure { width: 42px; height: 44px; }
+html.mobile-ui .race-unit {
+  flex: 0 0 50px;
+  font-size: 13px;
+  padding: 4px 2px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+}
+html.mobile-ui .race-unit.selected {
+  border-color: var(--gold);
+  background: rgba(238, 189, 87, 0.14);
+}
+html.mobile-ui .race-figure { width: 40px; height: 42px; margin: 0 auto; }
+html.mobile-ui .race-details {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+html.mobile-ui .race-unit-hint {
+  font-size: 12px;
+  color: var(--faint);
+}
+html.mobile-ui .race-unit-card {
+  padding: 9px 11px;
+  background: #171e27;
+  border: 1px solid var(--gold);
+  border-radius: 5px;
+}
+html.mobile-ui .race-unit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 15px;
+}
+html.mobile-ui .race-unit-cost {
+  font-weight: 700;
+  color: var(--gold);
+}
+html.mobile-ui .race-unit-stats {
+  font-size: 12px;
+  font-weight: 600;
+  color: #9cc4df;
+  margin: 2px 0 4px;
+}
+html.mobile-ui .race-unit-card p {
+  font-size: 13px;
+  color: var(--soft);
+  line-height: 1.3;
+}
+html.mobile-ui .race-info-block {
+  padding: 9px 11px;
+  background: rgba(20, 25, 32, 0.92);
+  border: 1px solid #252e39;
+  border-left: 3px solid #495768;
+  border-radius: 4px;
+}
+html.mobile-ui .race-info-block.accent {
+  border-left-color: var(--gold);
+}
+html.mobile-ui .race-info-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 3px;
+}
+html.mobile-ui .race-info-block p {
+  font-size: 13.5px;
+  color: var(--text);
+  line-height: 1.32;
+}
 
 html.mobile-ui .diff-row { gap: 4px; }
 html.mobile-ui .diff-seg {
@@ -653,7 +764,60 @@ html.mobile-ui .diff-seg {
 }
 html.mobile-ui .diff-desc { font-size: 14px; min-height: 0; margin: 10px 0; }
 
-html.mobile-ui .warlords { gap: 6px; }
+html.mobile-ui .warlord-pick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--army) 16%, var(--plate));
+  border: 1px solid color-mix(in srgb, var(--army) 55%, var(--line));
+  border-left: 3px solid var(--army);
+  border-radius: 5px;
+  margin-bottom: 8px;
+}
+html.mobile-ui .wpb-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+html.mobile-ui .wpb-face {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--raised-2);
+  color: var(--gold);
+}
+html.mobile-ui .wpb-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+html.mobile-ui .wpb-name {
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text);
+}
+html.mobile-ui .wpb-tag {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--army);
+}
+html.mobile-ui .wpb-btn {
+  flex: none;
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+html.mobile-ui .warlords.mob-collapsed {
+  display: none;
+}
+html.mobile-ui .warlords { gap: 6px; margin-bottom: 8px; }
 html.mobile-ui .army-line {
   height: auto;
   flex-wrap: wrap;
@@ -673,14 +837,15 @@ html.mobile-ui .tile-name { font-size: 12px; }
 html.mobile-ui .dossier {
   flex: none;
   overflow: visible;
-  margin: 10px 0;
+  margin: 0 0 10px;
   padding: 10px 12px;
   font-size: 14px;
+  border-radius: 4px;
 }
-html.mobile-ui .dossier-name { font-size: 17px; }
-html.mobile-ui .dossier-tag { font-size: 13px; }
-html.mobile-ui .dossier-lore { font-size: 13px; }
-html.mobile-ui .troops-box { margin-top: 8px; padding-top: 10px; }
+html.mobile-ui .dossier-head { display: none; }
+html.mobile-ui .dossier-desc { margin-top: 0; }
+html.mobile-ui .dossier-lore { font-size: 13.5px; margin-top: 7px; }
+html.mobile-ui .troops-box { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 html.mobile-ui .troops-box .troops { flex-wrap: wrap; gap: 8px 6px; }
 html.mobile-ui .troops-box .troop { flex: 0 0 62px; font-size: 11px; }
 html.mobile-ui .troops-box .troop b { font-size: 14px; }

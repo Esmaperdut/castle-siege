@@ -37,6 +37,8 @@ let data = null;
 const maps = {};   // castle id (and look) -> its picture at full size, baked when first looked at
 let shown = null, holder = 'human'; // the fortress on the table, and who defends it
 let mapTimer = 0;
+let inspectedUnit = null;
+let warlordPickerOpen = false;
 
 /**
  * data: { castles, difficulties, directors, thumbs, garrisons, armies: { [army]: { ladder, ram...: its name for each engine } } }
@@ -115,7 +117,13 @@ function warlordTile(w, pick) {
   if (WARLORD_FACE[w.id]) b.appendChild(figure(WARLORD_FACE[w.id], 60, 30, 'tile-figure'));
   else b.innerHTML = emblemSvg('random', 'emblem tile-face');
   b.appendChild(el('span', 'tile-name', w.id === 'random' ? 'Random' : shortName(w)));
-  b.addEventListener('click', () => { b.blur(); pick.director(w.id); });
+  b.addEventListener('click', () => {
+    b.blur();
+    warlordPickerOpen = false;
+    pick.director(w.id);
+    const cols = document.querySelector('.wr-cols');
+    if (cols && document.documentElement.classList.contains('mobile-ui')) cols.scrollTop = 0;
+  });
   return b;
 }
 const shortName = (w) => {
@@ -165,20 +173,72 @@ function showCastleRule(r) {
 }
 
 // ---------------------------------------------------------------- who defends it
+function renderRaceDetails(r) {
+  const box = $('raceDetails');
+  if (!box) return;
+  const parts = [];
+
+  if (inspectedUnit && DEFENDERS[inspectedUnit] && r.order.includes(inspectedUnit)) {
+    const c = DEFENDERS[inspectedUnit];
+    const card = el('div', 'race-unit-card');
+    const head = el('div', 'race-unit-head');
+    head.append(el('b', '', c.name), el('span', 'race-unit-cost', `${c.cost}g`));
+    const stats = el('div', 'race-unit-stats',
+      c.fly?.roosts
+        ? `HP ${c.hp} · One-shot swoop · Sleeps ${c.fly.sleep}s`
+        : `HP ${c.hp} · DMG ${c.dmg} · ${c.ranged ? `Range ${c.range}px` : 'Melee'} · ${c.atkDur.toFixed(2)}s`,
+    );
+    card.append(head, stats, el('p', '', c.blurb));
+    parts.push(card);
+  } else {
+    parts.push(el('p', 'race-unit-hint', 'Tap any soldier above to inspect its role and stats.'));
+  }
+
+  const block = (label, text, accent = false) => {
+    const b = el('div', `race-info-block${accent ? ' accent' : ''}`);
+    b.append(el('div', 'race-info-lbl', label), el('p', '', text));
+    return b;
+  };
+
+  parts.push(block('How they fight', r.desc));
+  parts.push(block(
+    'Commander aura',
+    r.aura || 'Soldiers inside your golden aura strike 20% faster and earn 20% more gold.',
+    true,
+  ));
+  parts.push(block(
+    'Their castle',
+    r.castle
+      ? r.castle.says
+      : 'Standard stone fortress: every wall, gate and watchtower can fall and be rebuilt by your Masons.',
+  ));
+  box.replaceChildren(...parts);
+}
+
 export function showGarrison(id) {
   const r = data.garrisons.find((x) => x.id === id);
   mark($('raceRow').children, id);
   const was = lookOf(holder);
   holder = id;
+  inspectedUnit = null;
   if (shown && lookOf(id) !== was) showCastle(shown);
   $('raceName').textContent = r.name;
   showCastleRule(r);
   $('raceUnits').replaceChildren(...r.order.map((type) => {
-    const c = DEFENDERS[type], u = el('div', 'race-unit');
+    const c = DEFENDERS[type], u = el('button', 'race-unit');
+    u.type = 'button';
+    u.dataset.type = type;
     u.title = `${c.name}, ${c.cost} gold. ${c.blurb}`;
     u.append(figure(type, 30, 32, 'race-figure'), el('span', '', String(c.cost)));
+    u.addEventListener('click', () => {
+      u.blur();
+      inspectedUnit = inspectedUnit === type ? null : type;
+      for (const elU of $('raceUnits').children) elU.classList.toggle('selected', elU.dataset.type === inspectedUnit);
+      renderRaceDetails(r);
+    });
     return u;
   }));
+  renderRaceDetails(r);
 }
 
 // ---------------------------------------------------------------- the difficulty
@@ -194,10 +254,39 @@ export function showDiff(id) {
 }
 
 // ---------------------------------------------------------------- the warlord
+function syncWarlordPicker(w, id) {
+  const bar = $('warlordPickBar');
+  const row = $('directorRow');
+  if (!bar || !row) return;
+  row.classList.toggle('mob-collapsed', !warlordPickerOpen);
+
+  const info = el('div', 'wpb-who');
+  if (WARLORD_FACE[id]) info.appendChild(face(WARLORD_FACE[id], 56, 'wpb-face'));
+  else info.insertAdjacentHTML('beforeend', emblemSvg('random', 'emblem wpb-face'));
+  const txt = el('div', 'wpb-txt');
+  txt.append(
+    el('span', 'wpb-name', w.name),
+    el('span', 'wpb-tag', id === 'random' ? 'Could be anyone' : w.tag.replace(/^.*· /, '')),
+  );
+  info.appendChild(txt);
+
+  const toggle = el('button', 'btn-ghost wpb-btn', warlordPickerOpen ? 'Done' : 'Change');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-expanded', String(warlordPickerOpen));
+  toggle.addEventListener('click', () => {
+    toggle.blur();
+    warlordPickerOpen = !warlordPickerOpen;
+    syncWarlordPicker(w, id);
+  });
+
+  bar.replaceChildren(info, toggle);
+}
+
 export function showDirector(id) {
   const w = data.directors.find((x) => x.id === id), army = armyOf(w);
   mark($('directorRow').querySelectorAll('.warlord-tile'), id);
   $('titleScreen').dataset.army = army;
+  syncWarlordPicker(w, id);
 
   const head = el('div', 'dossier-head');
   if (WARLORD_FACE[id]) head.appendChild(face(WARLORD_FACE[id], 72, 'dossier-face'));
