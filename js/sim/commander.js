@@ -251,6 +251,14 @@ function updateCommanderZone(g, c) {
   }
 }
 
+function stationQueued(g, queued) {
+  if (!queued) return;
+  const ok = tryStation(g, queued.type);
+  if (g.mobile) {
+    try { if (navigator.vibrate) navigator.vibrate(ok ? 12 : [28, 45, 38]); } catch (e) { /* ignore */ }
+  }
+}
+
 function stepCommanderRoute(g, c, speed, dt) {
   const route = c.moveRoute;
   if (!route || !route.length) return false;
@@ -316,7 +324,7 @@ function stepCommanderRoute(g, c, speed, dt) {
     if (!route.length) {
       const queued = c.queuedStation;
       clearCommanderRoute(g);
-      if (queued && (!c.dead)) tryStation(g, queued.type);
+      if (queued && (!c.dead)) stationQueued(g, queued);
       return false;
     }
     return true;
@@ -340,7 +348,7 @@ function stepCommanderRoute(g, c, speed, dt) {
       const queued = c.queuedStation;
       const nearGoal = c.moveGoal && c.layer === c.moveGoal.layer && dist(c.x, c.y, c.moveGoal.x, c.moveGoal.y) < 34;
       clearCommanderRoute(g);
-      if (queued && nearGoal) tryStation(g, queued.type);
+      if (queued && nearGoal) stationQueued(g, queued);
       return false;
     }
   } else {

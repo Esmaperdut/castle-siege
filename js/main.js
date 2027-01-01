@@ -1242,7 +1242,7 @@ function handlePress(code) {
 // every player action that changes the match goes through here or syncInput, recorded for its replay
 function station(type) {
   matchLog.act('station', { type });
-  tryStation(game, type);
+  return tryStation(game, type);
 }
 
 let moveBits = 0; // the commander's movement keys, as last recorded
@@ -1703,8 +1703,24 @@ function boot() {
     isPlaying: () => screen === 'playing' && !!game && game.phase === 'playing',
     onUnlockAudio: () => audio.unlock(),
     onTapTarget: (t) => { if (game) { setCommanderTarget(game, t.x, t.y, t.layer); needDraw = true; } },
-    onStation: (type) => { if (game && screen === 'playing') { station(type); hudDirty = true; needDraw = true; } },
-    onDragPost: (type, target) => { if (game && screen === 'playing') { setCommanderTarget(game, target.x, target.y, target.layer, { type }); hudDirty = true; needDraw = true; } },
+    onStation: (type) => {
+      if (game && screen === 'playing') {
+        const ok = station(type);
+        hudDirty = true;
+        needDraw = true;
+        return ok;
+      }
+      return false;
+    },
+    onDragPost: (type, target) => {
+      if (game && screen === 'playing') {
+        const ok = setCommanderTarget(game, target.x, target.y, target.layer, { type });
+        hudDirty = true;
+        needDraw = true;
+        return ok;
+      }
+      return false;
+    },
     onInspect: (type) => { hoverUnitType = type; hudDirty = true; needDraw = true; },
     onRedraw: () => { needDraw = true; },
     onZoomChange: (z) => { if (btnZoomReset) show(btnZoomReset, z > 1.04); },

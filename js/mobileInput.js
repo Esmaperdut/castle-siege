@@ -36,9 +36,12 @@ export function detectTabletMode() {
   return detectMobileMode() && typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) >= 600;
 }
 
-export function haptic(ms = 10) {
-  try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* ignore */ }
+export function haptic(pattern = 10) {
+  try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* ignore */ }
 }
+
+export const HAPTIC_OK = 12;
+export const HAPTIC_ERR = [28, 45, 38];
 
 /** Clamps camera pan so the 1280x720 world always fills the viewport at zoom >= 1. */
 export function clampCamera(cam) {
@@ -449,14 +452,30 @@ export function createMobileController(opts) {
       if (canceled || !isPlaying()) return;
       if (st.mode === 'drag') {
         if (preview && !preview.cancel) {
-          haptic(12);
-          addRipple(preview.x, preview.y, '#7dd3fc');
-          onDragPost?.(st.type, preview);
+          const ok = onDragPost?.(st.type, preview);
+          if (ok === false) {
+            haptic(HAPTIC_ERR);
+            st.el?.classList.remove('rejected');
+            void st.el?.offsetWidth;
+            st.el?.classList.add('rejected');
+            setTimeout(() => st.el?.classList.remove('rejected'), 260);
+          } else {
+            haptic(HAPTIC_OK);
+            addRipple(preview.x, preview.y, '#7dd3fc');
+          }
           onRedraw?.();
         }
       } else if (st.mode === 'tap') {
-        haptic(10);
-        onStation?.(st.type);
+        const ok = onStation?.(st.type);
+        if (ok) {
+          haptic(HAPTIC_OK);
+        } else {
+          haptic(HAPTIC_ERR);
+          st.el?.classList.remove('rejected');
+          void st.el?.offsetWidth;
+          st.el?.classList.add('rejected');
+          setTimeout(() => st.el?.classList.remove('rejected'), 260);
+        }
         onRedraw?.();
       }
       // st.mode === 'inspect' -> safe cancel, 0 gold spent

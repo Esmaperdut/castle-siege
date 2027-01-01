@@ -393,6 +393,16 @@ html.mobile-ui .hud-muster .recruit-card.dragging {
   border-color: var(--gold) !important;
   box-shadow: 0 0 0 1px var(--gold);
 }
+html.mobile-ui .hud-muster .recruit-card.rejected {
+  border-color: var(--bad) !important;
+  animation: mobReject 0.24s ease-out;
+}
+@keyframes mobReject {
+  0%, 100% { transform: translateX(0); }
+  22% { transform: translateX(-4px); }
+  55% { transform: translateX(4px); }
+  80% { transform: translateX(-2px); }
+}
 html.mobile-ui .hud-muster .recruit-key {
   display: none !important;
 }
