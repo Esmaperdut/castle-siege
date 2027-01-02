@@ -10,6 +10,7 @@
 //   4. the legs follow the body: walking or standing by its real pace, whatever the AI says.
 import { bodyRadius, unitMass, MOVE } from '../config.js';
 import { resolveDefenderMovement, isOnCourtyardFloor, isOnRampartSurface, isPointInZone, getZoneById } from '../castles.js';
+const hypot = (x, y) => Math.sqrt(x * x + y * y);
 import { crowdMayPlace, roomOf } from './movement.js';
 import { openFor } from './flow.js';
 import { homeOf, standsOff } from './state.js';
@@ -106,8 +107,8 @@ const defendersSide = (g) => ({
     const t = d.attacking && d._combatTargetPt;
     // at rest the line spreads out only as far as each still counts as at his post
     const h = homeOf(d);
-    if (!t && !d.zoneTarget && Math.hypot(x - h.x, y - h.y) > Math.max(HOME, Math.hypot(d._x0 - h.x, d._y0 - h.y))) return false;
-    return !t || Math.hypot(x - t.x, y - t.y) <= Math.max(t.maxR, Math.hypot(d._x0 - t.x, d._y0 - t.y));
+    if (!t && !d.zoneTarget && hypot(x - h.x, y - h.y) > Math.max(HOME, hypot(d._x0 - h.x, d._y0 - h.y))) return false;
+    return !t || hypot(x - t.x, y - t.y) <= Math.max(t.maxR, hypot(d._x0 - t.x, d._y0 - t.y));
   },
   comfort: () => 0,
   firm: (d) => !!(d.cfg.ranged || d.cfg.repair), // at his post, or at work on a wall
@@ -193,7 +194,7 @@ function settleSide(g, us, side, dt, presses) {
     const u = us[i];
     const x0 = u._x0 ?? u.x, y0 = u._y0 ?? u.y;
     let dx = u.x - x0, dy = u.y - y0;
-    let len = Math.hypot(dx, dy);
+    let len = hypot(dx, dy);
     if (len > 6) { dx = dy = len = 0; X0[i] = u.x; Y0[i] = u.y; } else { X0[i] = x0; Y0[i] = y0; }
     X[i] = u.x; Y[i] = u.y; R[i] = u.firm && u.type !== 'cannon' ? Math.max(3, bodyRadius(u) - GAP) : bodyRadius(u); M[i] = unitMass(u);
     if (R[i] > maxR) maxR = R[i];
@@ -260,7 +261,7 @@ function settleSide(g, us, side, dt, presses) {
       if (us[j].type === 'cannon' || (!stand[j] && (us[j]._prog ?? 1) >= B.stopAt)) continue; // (nobody waits for a cannon: they slide past it)
       if (shoulders(i, j) || (SQ[i] && opposed(i, j))) continue;
       const dx = X[j] - X0[i], dy = Y[j] - Y0[i];
-      const d = Math.hypot(dx, dy) || 0.01;
+      const d = hypot(dx, dy) || 0.01;
       if ((dx * HX[i] + dy * HY[i]) / d < cone) continue;
       const e = d - R[i] - R[j] - GAP;
       if (e > more) continue;
@@ -312,7 +313,7 @@ function settleSide(g, us, side, dt, presses) {
     // Walking, but is it getting anywhere? Two that meet at an angle, or one bent off its way and
     // back again, can step on the spot for ever: judged by where it has got to
     if (u._netT == null || g.time - u._netT > side.stall.t + 0.1) { u._netT = g.time; u._netX = X0[i]; u._netY = Y0[i]; } else if (g.time - u._netT >= side.stall.t) {
-      const stuck = Math.hypot(X0[i] - u._netX, Y0[i] - u._netY) < side.stall.d && !SQ[i] && near[i].some((j) => Math.hypot(X[j] - X0[i], Y[j] - Y0[i]) < touch(i, j) + 4);
+      const stuck = hypot(X0[i] - u._netX, Y0[i] - u._netY) < side.stall.d && !SQ[i] && near[i].some((j) => hypot(X[j] - X0[i], Y[j] - Y0[i]) < touch(i, j) + 4);
       u._netT = g.time; u._netX = X0[i]; u._netY = Y0[i];
       if (stuck && !side.unstick(u, side.stall.t)) {
         u._held = u._wedged = true; u._heldT = g.time; u._hdx = HX[i]; u._hdy = HY[i];
@@ -348,12 +349,12 @@ function settleSide(g, us, side, dt, presses) {
   for (let i = 0; presses && i < n; i++) {
     const u = us[i], a = u._meleeAnchor;
     if (!u.attacking || !a || a.kind !== 'unit' || u.role === 'archer') continue;
-    const p = Math.hypot(u._leanX, u._leanY);
+    const p = hypot(u._leanX, u._leanY);
     if (p < M[i] * 2) continue;
     const step = Math.min(SHOVE.max, SHOVE.speed * (p - M[i]) / M[i]) * dt / p;
     const nx = X0[i] + u._leanX * step, ny = Y0[i] + u._leanY * step;
-    const d = Math.hypot(a.x - nx, a.y - ny);
-    if ((d < u.cfg.range - 2 || d < Math.hypot(a.x - X0[i], a.y - Y0[i])) && mayStep(i, nx, ny)) { X[i] = nx; Y[i] = ny; }
+    const d = hypot(a.x - nx, a.y - ny);
+    if ((d < u.cfg.range - 2 || d < hypot(a.x - X0[i], a.y - Y0[i])) && mayStep(i, nx, ny)) { X[i] = nx; Y[i] = ny; }
   }
   const foes = presses ? shoveDefenders(g, dt, { us, X, Y, R, M, LEN, HX, HY, near, GAP }) : NO_FOES;
 
@@ -405,7 +406,7 @@ function settleSide(g, us, side, dt, presses) {
       const i = foes.I[k];
       if (!W[i]) continue;
       const dx = X[i] - foes.D[k].x, dy = Y[i] - foes.D[k].y;
-      const d = Math.hypot(dx, dy) || 0.05;
+      const d = hypot(dx, dy) || 0.05;
       if (d >= foes.S[k]) continue;
       X[i] = foes.D[k].x + (dx / d) * foes.S[k]; Y[i] = foes.D[k].y + (dy / d) * foes.S[k];
     }
@@ -418,7 +419,7 @@ function settleSide(g, us, side, dt, presses) {
     if (W[i]) {
       // give way smoothly, never in a jump
       let cx = X[i] - PX[i], cy = Y[i] - PY[i];
-      const cl = Math.hypot(cx, cy);
+      const cl = hypot(cx, cy);
       const cap = stand[i] ? B.standPush : LEN[i] * 1.5 + 0.5;
       if (cl > cap) { cx *= cap / cl; cy *= cap / cl; }
       if (cl < 0.03) cx = cy = 0;
@@ -449,7 +450,7 @@ function settleSide(g, us, side, dt, presses) {
       }
     }
     // still among them: it isn't past yet
-    if (SQ[i] && LEN[i] && !side.swaps && near[i].some((j) => Math.hypot(u.x - X[j], u.y - Y[j]) < R[i] + R[j] - 1)) u._squeezeT = Math.max(u._squeezeT, g.time + 0.15);
+    if (SQ[i] && LEN[i] && !side.swaps && near[i].some((j) => hypot(u.x - X[j], u.y - Y[j]) < R[i] + R[j] - 1)) u._squeezeT = Math.max(u._squeezeT, g.time + 0.15);
     followLegs(u, X0[i], Y0[i], side.speed(u), dt);
   }
 }
@@ -458,12 +459,12 @@ const NO_FOES = { I: [], D: [], S: [] };
 /** Walk or stand by the body's real pace, with a little memory so the pose never flickers. */
 function followLegs(u, x0, y0, speed, dt) {
   if (u.attacking) { u._pace = 0; return; }
-  const full = speed * dt, pace = Math.hypot(u.x - x0, u.y - y0) / full, slow = 46 / speed;
+  const full = speed * dt, pace = hypot(u.x - x0, u.y - y0) / full, slow = 46 / speed;
   // (where it gets to: jostled to and fro on the spot is no walking)
   const k = Math.min(1, dt / 0.3);
   u._paceX = (u._paceX || 0) * (1 - k) + (u.x - x0) / full * k;
   u._paceY = (u._paceY || 0) * (1 - k) + (u.y - y0) / full * k;
-  u._pace = Math.hypot(u._paceX, u._paceY);
+  u._pace = hypot(u._paceX, u._paceY);
   const on = u._pace > (u._legs ? 0.15 : 0.3) * slow && !(u.state === 'idle' && pace < 0.15 * slow); // (one that has arrived stops at once)
   if (u.state === 'walk' && on) u.animT -= dt * Math.min(2.1, Math.max(0.7, speed / 46)) * (1 - Math.min(1, u._pace));
   u._legs = on;
@@ -486,19 +487,19 @@ function lean(g, us, near, { X, Y, R, M, HX, HY, LEN, GAP }) {
     if (u.role === 'archer') continue;
     if (LEN[i]) { LX[i] = HX[i] * M[i]; LY[i] = HY[i] * M[i]; }
     else if (u.attacking && a && a.kind === 'unit') {
-      const d = Math.hypot(a.x - X[i], a.y - Y[i]) || 1;
+      const d = hypot(a.x - X[i], a.y - Y[i]) || 1;
       LX[i] = (a.x - X[i]) / d * M[i]; LY[i] = (a.y - Y[i]) / d * M[i];
     }
   }
   for (let j = 0; j < n; j++) {
     const px = us[j]._leanX || 0, py = us[j]._leanY || 0;
-    const p = Math.hypot(px, py);
+    const p = hypot(px, py);
     if (p < 0.2) continue;
     let sum = 0;
     const on = [];
     for (const i of near[j]) {
       const dx = X[i] - X[j], dy = Y[i] - Y[j];
-      const d = Math.hypot(dx, dy) || 0.01;
+      const d = hypot(dx, dy) || 0.01;
       if (d > R[i] + R[j] + GAP + BODY.comfort + 4) continue; // (as far as one stops behind another)
       const c = (dx * px + dy * py) / d / p;
       if (c < 0.5) continue;
@@ -525,7 +526,12 @@ function frontsOf(g, line, foes, { us, X, Y, R, M, LEN, HX, HY, near }) {
   const of = new Map();
   if (!line.size) return of;
   const F = FRONT;
-  const all = g.defenders.filter((d) => d.state !== 'death' && !d.remove && d.layer === 0 && !(d.route && d.route.length));
+  const all = DEF_US;
+  all.length = 0;
+  for (let i = 0; i < g.defenders.length; i++) {
+    const d = g.defenders[i];
+    if (d.state !== 'death' && !d.remove && d.layer === 0 && !(d.route && d.route.length)) all.push(d);
+  }
   if (g.commander && !g.commander.dead && g.commander.layer === 0) all.push(g.commander);
   for (const d of line.keys()) {
     if (of.has(d)) continue;
@@ -537,7 +543,7 @@ function frontsOf(g, line, foes, { us, X, Y, R, M, LEN, HX, HY, near }) {
       front.D += footing(a) * (pressed ? 1 : F.second);
       if (!pressed) continue;
       for (const f of all) {
-        if (of.has(f) || Math.hypot(f.x - a.x, f.y - a.y) >= bodyRadius(a) + bodyRadius(f) + 12) continue;
+        if (of.has(f) || hypot(f.x - a.x, f.y - a.y) >= bodyRadius(a) + bodyRadius(f) + 12) continue;
         of.set(f, front); row.push(f);
       }
     }
@@ -553,7 +559,7 @@ function frontsOf(g, line, foes, { us, X, Y, R, M, LEN, HX, HY, near }) {
         front.A += M[i] * w;
         for (const j of near[i]) {
           if (seen.has(j) || us[j].role === 'archer' || !(LEN[j] || us[j].attacking)) continue;
-          const dx = X[i] - X[j], dy = Y[i] - Y[j], dd = Math.hypot(dx, dy) || 0.01;
+          const dx = X[i] - X[j], dy = Y[i] - Y[j], dd = hypot(dx, dy) || 0.01;
           if (dd > R[i] + R[j] + 12 || (LEN[j] && (dx * HX[j] + dy * HY[j]) / dd < 0.2)) continue; // (not pressing this way)
           seen.add(j); behind.push(j);
         }
@@ -581,7 +587,7 @@ function shoveDefenders(g, dt, A) {
       if (d.state === 'death' || d.remove || d.dead || d.layer !== u.layer) return;
       const sep = Math.min(R[i] + bodyRadius(d) + GAP, u.cfg.range - 4);
       const dx = d.x - X[i], dy = d.y - Y[i];
-      const dd = Math.hypot(dx, dy) || 0.05;
+      const dd = hypot(dx, dy) || 0.05;
       if (dd > sep + 6) return;
       foes.I.push(i); foes.D.push(d); foes.S.push(sep);
       if (u.layer !== 0) return;
@@ -599,16 +605,16 @@ function shoveDefenders(g, dt, A) {
   }
   const fronts = frontsOf(g, line, foes, A);
   for (const [d, l] of line) { const f = fronts.get(d); f.x += l.x; f.y += l.y; }
-  for (const f of new Set(fronts.values())) { const p = Math.hypot(f.x, f.y) || 1; f.x /= p; f.y /= p; }
+  for (const f of new Set(fronts.values())) { const p = hypot(f.x, f.y) || 1; f.x /= p; f.y /= p; }
   for (const [d, l] of line) {
-    const p = Math.hypot(l.x, l.y);
+    const p = hypot(l.x, l.y);
     const front = fronts.get(d);
     // the way it is pushed, evened out: who presses on it changes from blow to blow
     const fresh = g.time - (d._shoveT ?? -9) > 0.5 || p < 0.01;
     const even = fresh ? 1 : Math.min(1, dt / 0.5);
     // (mostly the way his whole front is pushed: a line falls back together, it isn't picked apart)
     let ox = l.x / (p || 1) + front.x * FRONT.together, oy = l.y / (p || 1) + front.y * FRONT.together;
-    const ol = Math.hypot(ox, oy);
+    const ol = hypot(ox, oy);
     let nx = p < 0.01 || ol < 0.01 ? d._shoveX || 0 : ox / ol, ny = p < 0.01 || ol < 0.01 ? d._shoveY || 0 : oy / ol;
     nx = d._shoveX = (d._shoveX || 0) * (1 - even) + nx * even;
     ny = d._shoveY = (d._shoveY || 0) * (1 - even) + ny * even;
@@ -650,7 +656,7 @@ function shoveDefenders(g, dt, A) {
       g.defenderGrid.forEachInRadius(q.x, q.y, 34, (f) => {
         if (f.state === 'death' || f.remove || f.layer !== q.layer || file.includes(f)) return;
         const dx = f.x - q.x, dy = f.y - q.y;
-        if (dx * nx + dy * ny > 0 && Math.hypot(dx - mx, dy - my) < bodyRadius(q) + bodyRadius(f)) file.push(f);
+        if (dx * nx + dy * ny > 0 && hypot(dx - mx, dy - my) < bodyRadius(q) + bodyRadius(f)) file.push(f);
       });
     }
     if (Math.abs(mx) + Math.abs(my) < 0.01) continue;

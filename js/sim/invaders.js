@@ -685,18 +685,20 @@ function findHuntTarget(g, inv) {
     }
   }
   let best = null;
-  let bestScore = Infinity;
-  for (const d of g.defenders) {
+  let bestD2 = Infinity;
+  for (let i = 0; i < g.defenders.length; i++) {
+    const d = g.defenders[i];
     if (d.state === 'death' || d.remove) continue;
     if (d.layer !== inv.layer) continue;
     if (courtSide(g, d.x, d.y) !== side) continue;
-    const dd = dist(inv.x, inv.y, d.x, d.y);
-    if (dd < bestScore) { bestScore = dd; best = d; }
+    const dx = d.x - inv.x, dy = d.y - inv.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) { bestD2 = d2; best = d; }
   }
   const c = g.commander;
   if (!c.dead && c.layer === inv.layer && courtSide(g, c.x, c.y) === side) {
     const dd = dist(inv.x, inv.y, c.x, c.y) - 50;
-    if (dd < bestScore) { bestScore = dd; best = c; }
+    if (dd < Math.sqrt(bestD2)) best = c;
   }
   return best;
 }

@@ -38,6 +38,7 @@ export function createSpatialGrid(width, height, cellSize = 64) {
     },
 
     forEachInRadius(x, y, radius, fn) {
+      if (!used.length) return;
       const minX = Math.max(0, Math.floor((x - radius) / cellSize));
       const maxX = Math.min(cols - 1, Math.floor((x + radius) / cellSize));
       const minY = Math.max(0, Math.floor((y - radius) / cellSize));
@@ -51,7 +52,8 @@ export function createSpatialGrid(width, height, cellSize = 64) {
             const e = b[i];
             const dx = e.x - x;
             const dy = e.y - y;
-            if (dx * dx + dy * dy <= r2) fn(e, dx * dx + dy * dy);
+            const d2 = dx * dx + dy * dy;
+            if (d2 <= r2) fn(e, d2);
           }
         }
       }

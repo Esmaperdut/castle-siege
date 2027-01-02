@@ -160,7 +160,12 @@ export function updateProjectiles(g, dt) {
       projectileImpact(g, p);
     }
   }
-  g.projectiles = g.projectiles.filter((p) => !p.remove);
+  let w = 0;
+  for (let i = 0; i < g.projectiles.length; i++) {
+    const p = g.projectiles[i];
+    if (!p.remove) g.projectiles[w++] = p;
+  }
+  g.projectiles.length = w;
 }
 
 // share of an arrow's damage a wooden gate takes (timber, not flesh)

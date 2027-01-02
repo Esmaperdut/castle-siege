@@ -84,18 +84,47 @@ function drawFootMarkers(ctx, g, list, cull = null) {
   // (always under another army in the player's service, and on mobile small screens for instant clarity)
   const all = g.footMarkers ?? (g.mobile || FOOT_MARKERS);
   if (!all && g.defenderRace === 'human') return;
+  let hasDef = false, hasInv = false;
   ctx.save();
-  for (const u of list) {
+  ctx.lineWidth = 1.2;
+  // Pass 1: all defenders in a single batched path (1 fill + 1 stroke)
+  ctx.beginPath();
+  for (let i = 0; i < list.length; i++) {
+    const u = list[i];
     if (!u.type || u.state === 'death' || u.insideTower || u.climbing) continue;
     if (!all && !isHost(u.type)) continue;
     if (cull && (u.x < cull.x0 || u.x > cull.x1 || u.y < cull.y0 || u.y > cull.y1)) continue;
-    const defender = u.type.indexOf('defender_') === 0;
-    const r = bodyRadius(u);
-    ctx.fillStyle = defender ? 'rgba(70, 140, 230, 0.30)' : 'rgba(190, 50, 35, 0.26)';
-    ctx.strokeStyle = defender ? 'rgba(120, 190, 255, 0.85)' : 'rgba(225, 80, 55, 0.75)';
-    ctx.lineWidth = 1.2;
+    if (u.type.charCodeAt(0) === 100 && u.type.indexOf('defender_') === 0) {
+      const r = bodyRadius(u);
+      ctx.moveTo(u.x + r, u.y + 1);
+      ctx.ellipse(u.x, u.y + 1, r, r * 0.5, 0, 0, Math.PI * 2);
+      hasDef = true;
+    } else {
+      hasInv = true;
+    }
+  }
+  if (hasDef) {
+    ctx.fillStyle = 'rgba(70, 140, 230, 0.30)';
+    ctx.strokeStyle = 'rgba(120, 190, 255, 0.85)';
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Pass 2: all invaders in a single batched path (1 fill + 1 stroke)
+  if (hasInv) {
     ctx.beginPath();
-    ctx.ellipse(u.x, u.y + 1, r, r * 0.5, 0, 0, Math.PI * 2);
+    for (let i = 0; i < list.length; i++) {
+      const u = list[i];
+      if (!u.type || u.state === 'death' || u.insideTower || u.climbing) continue;
+      if (!all && !isHost(u.type)) continue;
+      if (cull && (u.x < cull.x0 || u.x > cull.x1 || u.y < cull.y0 || u.y > cull.y1)) continue;
+      if (!(u.type.charCodeAt(0) === 100 && u.type.indexOf('defender_') === 0)) {
+        const r = bodyRadius(u);
+        ctx.moveTo(u.x + r, u.y + 1);
+        ctx.ellipse(u.x, u.y + 1, r, r * 0.5, 0, 0, Math.PI * 2);
+      }
+    }
+    ctx.fillStyle = 'rgba(190, 50, 35, 0.26)';
+    ctx.strokeStyle = 'rgba(225, 80, 55, 0.75)';
     ctx.fill();
     ctx.stroke();
   }
@@ -113,7 +142,7 @@ function drawFootMarkers(ctx, g, list, cull = null) {
 
 /** The wall bands and towers that can hide ground units, with breached stretches cut out (per frame). */
 function unitOccluders(g) {
-  const key = `${g.breached ? g.breached.size : 0}`;
+  const key = g.breached ? g.breached.size : 0;
   if (g._unitOcc && g._unitOcc.key === key && g._unitOcc.castle === g.castle) return g._unitOcc.list;
   const c = g.castle;
   const list = [];
@@ -184,31 +213,48 @@ function clipUnitBehindMasonry(ctx, g, u) {
   if (b && (u.x + reach < b.minX || u.x - reach > b.maxX || u.y + below < b.minY || u.y >= b.maxY)) return false;
   const BIG = 600;
   let clipped = false;
-  const cut = (shape) => {
-    if (!clipped) { ctx.save(); clipped = true; }
-    ctx.beginPath();
-    ctx.rect(u.x - BIG, u.y - BIG, BIG * 2, BIG * 2);
-    shape();
-    ctx.clip('evenodd');
-  };
   const tall = !!(u.cfg && u.cfg.towering);
-  for (const o of occs) {
-    if (u.y >= o.frontY) continue; // in front of it
-    const top = tall ? u.y - o.height : -Infinity; // a towering unit clears the masonry above its height
+  const ux = u.x, uy = u.y;
+  for (let i = 0; i < occs.length; i++) {
+    const o = occs[i];
+    if (uy >= o.frontY) continue; // in front of it
+    const top = tall ? uy - o.height : -Infinity; // a towering unit clears the masonry above its height
     if (o.kind === 'rect') {
       const y0 = Math.max(o.y, top);
       const y1 = o.y + o.h;
-      if (y1 <= y0 || o.x > u.x + reach || o.x + o.w < u.x - reach || y0 > u.y + below) continue;
-      cut(() => ctx.rect(o.x, y0, o.w, y1 - y0));
+      if (y1 <= y0 || o.x > ux + reach || o.x + o.w < ux - reach || y0 > uy + below) continue;
+      if (!clipped) { ctx.save(); clipped = true; }
+      ctx.beginPath();
+      ctx.rect(ux - BIG, uy - BIG, BIG * 2, BIG * 2);
+      ctx.rect(o.x, y0, o.w, y1 - y0);
+      ctx.clip('evenodd');
     } else {
-      if (Math.abs(o.x - u.x) > o.r + reach || o.y - o.r > u.y + below || o.y + o.drum + o.r <= top) continue;
+      if (Math.abs(o.x - ux) > o.r + reach || o.y - o.r > uy + below || o.y + o.drum + o.r <= top) continue;
       // its round top, its drum and its round foot, each cut at `top` (each its own clip: an
       // even-odd path of overlapping parts would leave holes where they overlap)
-      if (o.y + o.r > top) cut(() => circleBelow(ctx, o.x, o.y, o.r, top));
+      if (o.y + o.r > top) {
+        if (!clipped) { ctx.save(); clipped = true; }
+        ctx.beginPath();
+        ctx.rect(ux - BIG, uy - BIG, BIG * 2, BIG * 2);
+        circleBelow(ctx, o.x, o.y, o.r, top);
+        ctx.clip('evenodd');
+      }
       if (o.drum > 0) {
         const y0 = Math.max(o.y, top);
-        if (o.y + o.drum > y0) cut(() => ctx.rect(o.x - o.r, y0, o.r * 2, o.y + o.drum - y0));
-        if (o.y + o.drum + o.r > top) cut(() => circleBelow(ctx, o.x, o.y + o.drum, o.r, top));
+        if (o.y + o.drum > y0) {
+          if (!clipped) { ctx.save(); clipped = true; }
+          ctx.beginPath();
+          ctx.rect(ux - BIG, uy - BIG, BIG * 2, BIG * 2);
+          ctx.rect(o.x - o.r, y0, o.r * 2, o.y + o.drum - y0);
+          ctx.clip('evenodd');
+        }
+        if (o.y + o.drum + o.r > top) {
+          if (!clipped) { ctx.save(); clipped = true; }
+          ctx.beginPath();
+          ctx.rect(ux - BIG, uy - BIG, BIG * 2, BIG * 2);
+          circleBelow(ctx, o.x, o.y + o.drum, o.r, top);
+          ctx.clip('evenodd');
+        }
       }
     }
   }
