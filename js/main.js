@@ -83,9 +83,11 @@ let isTablet = detectTabletMode();
 let portraitAllowed = false;
 let mobile = null;
 const LS_MOB_OPTS = 'kr_mobile_opts';
-let mobileOpts = { surgeSlow: true, dockLayout: 'auto' };
+let mobileOpts = { surgeSlow: true, dockLayout: 'auto', showFps: false };
 let surgeSlowActive = false;
+let surgeSlowPhase = '';
 let surgeSlowT = 0;
+let surgeSlowTarget = 0.5;
 let surgeWarnRef = null;
 let preSurgeSpeed = 1;
 let codexOpen = false;
@@ -757,6 +759,8 @@ function setMobileOptUi(key, value) {
     if (game) applySmartMobileCamera(true);
     hudDirty = true;
     needDraw = true;
+  } else if (key === 'showFps') {
+    hudDirty = true;
   }
 }
 
@@ -949,6 +953,7 @@ function startMatch() {
   game.fx.maxParticles = isMobile ? 180 : 420;
   game.fx.density = isMobile ? 0.7 : 1;
   surgeSlowActive = false;
+  surgeSlowPhase = '';
   surgeSlowT = 0;
   surgeWarnRef = null;
   moveBits = 0;
@@ -1331,6 +1336,7 @@ function uiStateObj() {
     paused: screen === 'paused',
     hoverUnitType,
     showRanges: showRangesToggle || keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    showFps: !!mobileOpts.showFps,
     dragPreview: mobile ? mobile.dragPreview : null,
     ripples: mobile ? mobile.ripples : null,
   };
@@ -1527,8 +1533,8 @@ function render(ui, now = performance.now()) {
     hudBehind = true;
   }
   if (!game || screen === 'title') return;
-  // (the debug panel's fps keep changing while the battle stands still)
-  if (hudDirty || ((hudBehind || game.debug) && now - lastHudSync >= 66) || game.gold !== lastHudGold || game.phase !== lastHudPhase) {
+  // (the debug panel's and FPS counter's readings keep changing while the battle stands still)
+  if (hudDirty || ((hudBehind || game.debug || mobileOpts.showFps) && now - lastHudSync >= 66) || game.gold !== lastHudGold || game.phase !== lastHudPhase) {
     updateHud(game, ui);
     lastHudSync = now;
     lastHudGold = game.gold;
@@ -1568,15 +1574,22 @@ function frame(now) {
   if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
 
   if (screen === 'playing' && game) {
-    // Optional touch Surge Slow-Mo: eases to 0.5x for 1s when each new surge warning starts, then restores previous speed.
+    // Optional touch Surge Slow-Mo ("Adaptive Tactical Beat"):
+    // At 1x -> 0.5x for 1.8s; at 2x/3x/5x -> 1x for 1.8s; war-horn haptic double-pulse;
+    // then smoothly ramps back to preSurgeSpeed over 0.4s.
+    let simSpeed = gameSpeed;
     if (isMobile && mobileOpts.surgeSlow) {
       if (game.surgeWarn && game.surgeWarn !== surgeWarnRef) {
         surgeWarnRef = game.surgeWarn;
+        if (navigator.vibrate) try { navigator.vibrate([18, 55, 28]); } catch (e) { /* unsupported */ }
         if (!surgeSlowActive && gameSpeed >= 1) {
           preSurgeSpeed = gameSpeed;
-          gameSpeed = 0.5;
+          surgeSlowTarget = gameSpeed > 1 ? 1 : 0.5;
+          gameSpeed = surgeSlowTarget;
+          simSpeed = surgeSlowTarget;
           surgeSlowActive = true;
-          surgeSlowT = 1.0;
+          surgeSlowPhase = 'hold';
+          surgeSlowT = 1.8;
           hudDirty = true;
         }
       } else if (!game.surgeWarn) {
@@ -1584,16 +1597,30 @@ function frame(now) {
       }
       if (surgeSlowActive) {
         surgeSlowT -= dt;
-        if (surgeSlowT <= 0 || !game.surgeWarn) {
-          gameSpeed = preSurgeSpeed;
-          surgeSlowActive = false;
-          hudDirty = true;
+        if (surgeSlowPhase === 'hold') {
+          simSpeed = surgeSlowTarget;
+          if (surgeSlowT <= 0 || !game.surgeWarn) {
+            surgeSlowPhase = 'ramp';
+            surgeSlowT = 0.4;
+            gameSpeed = preSurgeSpeed;
+            hudDirty = true;
+          }
+        } else if (surgeSlowPhase === 'ramp') {
+          if (surgeSlowT <= 0) {
+            surgeSlowActive = false;
+            surgeSlowPhase = '';
+            simSpeed = preSurgeSpeed;
+          } else {
+            const p = 1 - Math.max(0, surgeSlowT / 0.4);
+            const ease = p * p * (3 - 2 * p);
+            simSpeed = surgeSlowTarget + (preSurgeSpeed - surgeSlowTarget) * ease;
+          }
         }
       }
     }
     syncInput();
-    acc += dt * gameSpeed;
-    const maxSteps = Math.max(3, Math.ceil(2.5 * gameSpeed));
+    acc += dt * simSpeed;
+    const maxSteps = Math.max(3, Math.ceil(2.5 * simSpeed));
     // The world steps until it has caught up, or until this frame's share of time for it is
     // spent: on a machine that can't run a crowded field at this speed, the game runs as
     // fast as it can and the picture stays smooth, rather than frames stretching longer and
@@ -1732,6 +1759,7 @@ function boot() {
       const parsed = JSON.parse(mo);
       if (typeof parsed.surgeSlow === 'boolean') mobileOpts.surgeSlow = parsed.surgeSlow;
       if (['auto', 'right', 'bottom'].includes(parsed.dockLayout)) mobileOpts.dockLayout = parsed.dockLayout;
+      if (typeof parsed.showFps === 'boolean') mobileOpts.showFps = parsed.showFps;
     }
   } catch (e) { /* private mode or bad JSON */ }
 

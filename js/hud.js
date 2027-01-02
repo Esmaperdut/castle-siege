@@ -356,6 +356,9 @@ export function initHud(callbacks = {}) {
 
   const debugEl = el('div', 'hud-debug hidden');
   debugEl.id = 'hudDebug';
+  const fpsEl = el('div', 'hud-fps hidden');
+  fpsEl.id = 'hudFps';
+  fpsEl.setAttribute('aria-live', 'off');
 
   // Mobile temporary surge announcement bubble (only visible during surge warning)
   const mobSurgeBubble = el('div', 'mob-surge-bubble hidden');
@@ -371,7 +374,7 @@ export function initHud(callbacks = {}) {
   mobMenuBtn.id = 'btnMobMenu';
   mobFrozenPill.append(mobFrozenLbl, mobMenuBtn);
 
-  rootEl.append(foe, keep, muster, lord, tooltip, refusal, tomb, mobSurgeBubble, mobFrozenPill, debugEl);
+  rootEl.append(foe, keep, muster, lord, tooltip, refusal, tomb, mobSurgeBubble, mobFrozenPill, fpsEl, debugEl);
 
   refs = {
     panels, face, faceCv, lordCv, warlordLabel, clockVal, clockSub, timelineFill, timelineNodes, timelineNext,
@@ -382,7 +385,7 @@ export function initHud(callbacks = {}) {
     speedVal, slower, faster, showSpeed: (v) => { speed = v; }, muteBtn, pauseBtn, cards, buildCards,
     mobFace, mobFaceCv, mobClock, mobTlFill, mobTlNodes, mobPersonaRow, mobPersonaLbl, mobPersonaFill, mobDown,
     mobFreezeBtn, mobPaceBtn, mobMuteBtn, mobSurgeBubble, mobSurgeName, mobSurgeSub, mobFrozenPill,
-    tooltip, ttName, ttRole, ttStats, ttDesc, refusal, toastEl, toastTitle, toastSub, debugEl,
+    tooltip, ttName, ttRole, ttStats, ttDesc, refusal, toastEl, toastTitle, toastSub, fpsEl, debugEl,
     tomb, tombMen, tombWaitVal,
   };
 }
@@ -720,6 +723,21 @@ export function updateHud(g, uiState = {}) {
     setText('toastSub', refs.toastSub, t.sub || '');
     setStyle('toastCol', refs.toastEl, '--toast', t.color || '#f0ca72');
     setStyle('toastAlpha', refs.toastEl, 'opacity', Math.min(clamp((t.max - t.t) / 0.1, 0, 1), clamp(t.t / 0.3, 0, 1)).toFixed(2));
+  }
+
+  // Optional FPS counter (desktop & mobile)
+  const showFps = !!uiState.showFps;
+  setHidden('fpsOff', refs.fpsEl, !showFps);
+  if (showFps) {
+    const fps = g.fps || 0;
+    const drawn = g.drawnFps ?? fps;
+    const res = g.resPct ?? 100;
+    const tone = !fps || fps >= 50 ? 'good' : fps >= 35 ? 'warn' : 'bad';
+    setClass('fpsCls', refs.fpsEl, `hud-fps ${tone}`);
+    let txt = `${fps || '--'} FPS`;
+    if (fps && curSpd > 0 && playing && drawn < fps - 4) txt += ` (${drawn} draw)`;
+    if (res < 100) txt += ` · ${res}%`;
+    setText('fpsTxt', refs.fpsEl, txt);
   }
 
   // Debug overlay

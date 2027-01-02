@@ -189,11 +189,18 @@
                   <span id="ruleBodyGapVal" class="rule-slider-val">3 px</span>
                 </div>
               </div>
+              <div class="rule-row">
+                <span class="rule-name">Show FPS<small>Displays live framerate in the top-left corner so you can spot slowdowns.</small></span>
+                <div class="pace-group">
+                  <button type="button" class="pace-btn selected" data-mob-opt="showFps" data-val="false">Off</button>
+                  <button type="button" class="pace-btn" data-mob-opt="showFps" data-val="true">On</button>
+                </div>
+              </div>
               <div class="rule-row mob-only">
-                <span class="rule-name">Surge slow-mo<small>Slows the battle to 0.5× for 1s when each surge warning sounds so you can spot incoming fronts, then restores your speed.</small></span>
+                <span class="rule-name">Surge slow-mo<small>On surge warning, eases to 0.5× (or 1× when fast-forwarding) for 1.8s with a haptic pulse, then ramps smoothly back.</small></span>
                 <div class="pace-group">
                   <button type="button" class="pace-btn" data-mob-opt="surgeSlow" data-val="false">Off</button>
-                  <button type="button" class="pace-btn selected" data-mob-opt="surgeSlow" data-val="true">0.5&times;</button>
+                  <button type="button" class="pace-btn selected" data-mob-opt="surgeSlow" data-val="true">On</button>
                 </div>
               </div>
               <div class="rule-row mob-only">

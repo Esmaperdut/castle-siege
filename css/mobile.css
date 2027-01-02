@@ -1105,3 +1105,13 @@ html.mobile-ui #endStats { grid-template-columns: repeat(auto-fit, minmax(96px, 
 html.mobile-ui .end-actions { flex-wrap: wrap; margin-top: 16px; }
 html.mobile-ui .end-actions .btn-primary,
 html.mobile-ui .end-actions .btn-ghost { flex: 1; min-height: 44px; font-size: 15px; }
+
+html.mobile-ui .hud-fps {
+  position: fixed;
+  left: max(8px, env(safe-area-inset-left));
+  top: max(8px, env(safe-area-inset-top));
+  z-index: 9;
+  padding: 3px 8px;
+  font-size: 11px;
+  line-height: 1.2;
+}

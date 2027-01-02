@@ -383,6 +383,16 @@ h3 { font-size: 2rem; }
 .tt-stats b { font-weight: 700; color: var(--text); }
 .tt-desc { font-size: 1.4rem; line-height: 1.25; color: var(--soft); }
 .hud-debug { position: absolute; left: .6rem; top: 12rem; padding: .6rem 1rem; font: 1.1rem/1.4 Consolas, monospace; white-space: pre; background: rgba(8, 10, 13, .85); }
+.hud-fps {
+  position: absolute; left: .6rem; top: 9.6rem; z-index: 6;
+  padding: .25rem .65rem; border-radius: 5px;
+  font: 700 1.15rem/1.2 Consolas, ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  background: rgba(10, 13, 18, .82); border: 1px solid rgba(255, 255, 255, .14);
+  color: #7ce89a; pointer-events: none; letter-spacing: .02em;
+}
+.hud-fps.warn { color: #f5c85c; border-color: rgba(245, 200, 92, .45); }
+.hud-fps.bad { color: #ff7058; border-color: rgba(255, 112, 88, .55); }
 
 /* ---------------------------------------------------------------- Ork Horde: scrap iron, tusks and paint */
 #hud [data-race='ork'] { --hud-accent: #b6de55; --groove: #11120d; --card: #393b2d; --card-ready: #4d5236; --card-hover: #6a7440; --bark-bg: #272920; --bad: #ff5a35; }
