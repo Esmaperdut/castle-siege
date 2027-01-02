@@ -27,13 +27,16 @@ export function detectMobileMode() {
   return !!(coarse || small);
 }
 
-export function detectTabletMode() {
+export function detectTabletMode(dockLayout = 'auto') {
+  if (dockLayout === 'bottom') return true;
+  if (dockLayout === 'right') return false;
   try {
     const t = new URLSearchParams(location.search).get('tablet');
     if (t === '1' || t === 'true') return true;
     if (t === '0' || t === 'false') return false;
   } catch (e) { /* ignore */ }
-  return detectMobileMode() && typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) >= 600;
+  // 7-8" tablets (~600-720px short side) keep the right-side dock by default; 10"+ tablets use the bottom bar.
+  return detectMobileMode() && typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) >= 740;
 }
 
 export function haptic(pattern = 10) {
@@ -43,34 +46,100 @@ export function haptic(pattern = 10) {
 export const HAPTIC_OK = 12;
 export const HAPTIC_ERR = [28, 45, 38];
 
-/** Clamps camera pan so the 1280x720 world always fills the viewport at zoom >= 1. */
-export function clampCamera(cam) {
-  cam.zoom = clamp(cam.zoom || 1, 1, 1.85);
-  if (cam.zoom <= 1.03) {
+/**
+ * Computes the smart default camera framing for a castle on compact touch screens:
+ * trims empty outer plains while keeping all walls, watchtowers, and standoff siege engines
+ * (~190-220px outside the walls) visible, filling the canvas aspect ratio with zero black bars.
+ */
+export function computeCastleView(castle, viewAspect, isCompactSideDock) {
+  if (!castle || !isCompactSideDock || !(viewAspect > 0)) {
+    return { zoom: 1, panX: WORLD_W * 0.5, panY: WORLD_H * 0.5, minZoom: 1, worldAspect: WORLD_W / WORLD_H };
+  }
+  let minX = castle.outerRect.x, minY = castle.outerRect.y;
+  let maxX = castle.outerRect.x + castle.outerRect.w, maxY = castle.outerRect.y + castle.outerRect.h;
+  for (const t of castle.towers || []) {
+    minX = Math.min(minX, t.x - t.r);
+    minY = Math.min(minY, t.y - t.r);
+    maxX = Math.max(maxX, t.x + t.r);
+    maxY = Math.max(maxY, t.y + t.r);
+  }
+  const northOnly = castle.approachRoads && castle.approachRoads.every((r) => r.side === 'N');
+  const padX = northOnly ? 58 : 205;
+  const padTop = northOnly ? 165 : 74;
+  const padBot = northOnly ? 32 : 74;
+
+  const boxX0 = Math.max(0, minX - padX);
+  const boxX1 = Math.min(WORLD_W, maxX + padX);
+  const boxY0 = Math.max(0, minY - padTop);
+  const boxY1 = Math.min(WORLD_H, maxY + padBot);
+  const wantW = boxX1 - boxX0;
+  const wantH = boxY1 - boxY0;
+
+  // Base fit covers the world at 1.0x matching the canvas's actual aspect ratio (no black bars).
+  const baseScale = Math.min(WORLD_W / wantW, WORLD_H / wantH);
+  // Adjust for aspect difference between viewAspect and 16:9
+  const worldAspect = WORLD_W / WORLD_H;
+  const aspectFit = viewAspect >= worldAspect ? 1 : viewAspect / worldAspect;
+  const defaultZoom = clamp(baseScale * aspectFit, 1, 1.48);
+  const panX = (boxX0 + boxX1) * 0.5;
+  const panY = (boxY0 + boxY1) * 0.5;
+  return { zoom: defaultZoom, panX, panY, minZoom: 1, worldAspect };
+}
+
+/** Clamps camera pan so the 1280x720 world always fills the canvas viewport cleanly. */
+export function clampCamera(cam, viewAspect = WORLD_W / WORLD_H) {
+  const worldAspect = WORLD_W / WORLD_H;
+  // Minimum zoom needed so the world fills viewAspect without showing outside [0..1280, 0..720]
+  const coverMin = viewAspect > worldAspect ? viewAspect / worldAspect : worldAspect / viewAspect;
+  cam.zoom = clamp(cam.zoom || 1, 1, 2.2);
+  const effScale = Math.max(cam.zoom, 1);
+  const visW = Math.min(WORLD_W, (viewAspect >= worldAspect ? WORLD_W : WORLD_H * viewAspect) / effScale);
+  const visH = Math.min(WORLD_H, (viewAspect >= worldAspect ? WORLD_W / viewAspect : WORLD_H) / effScale);
+  // If zoomed out to 1.0 and aspect differs slightly, center cleanly
+  if (cam.zoom <= 1.02 && coverMin <= 1.02) {
     cam.zoom = 1;
     cam.panX = WORLD_W * 0.5;
     cam.panY = WORLD_H * 0.5;
     return cam;
   }
-  const halfW = (WORLD_W * 0.5) / cam.zoom;
-  const halfH = (WORLD_H * 0.5) / cam.zoom;
+  const halfW = visW * 0.5;
+  const halfH = visH * 0.5;
   cam.panX = clamp(cam.panX, halfW, WORLD_W - halfW);
   cam.panY = clamp(cam.panY, halfH, WORLD_H - halfH);
   return cam;
 }
 
-/** Maps browser client coordinates to 1280x720 world coordinates, respecting zoom/pan. */
+/** Returns visible world rect { x0, y0, x1, y1, visW, visH } for current camera & canvas aspect. */
+export function getCameraBounds(cam, viewAspect = WORLD_W / WORLD_H) {
+  const worldAspect = WORLD_W / WORLD_H;
+  const z = (cam && cam.zoom) || 1;
+  const visW = (viewAspect >= worldAspect ? WORLD_W : WORLD_H * viewAspect) / z;
+  const visH = (viewAspect >= worldAspect ? WORLD_W / viewAspect : WORLD_H) / z;
+  const px = (cam && cam.panX) ?? WORLD_W * 0.5;
+  const py = (cam && cam.panY) ?? WORLD_H * 0.5;
+  return {
+    x0: clamp(px - visW * 0.5, 0, WORLD_W),
+    y0: clamp(py - visH * 0.5, 0, WORLD_H),
+    x1: clamp(px + visW * 0.5, 0, WORLD_W),
+    y1: clamp(py + visH * 0.5, 0, WORLD_H),
+    visW,
+    visH,
+    panX: px,
+    panY: py,
+    zoom: z,
+  };
+}
+
+/** Maps browser client coordinates to 1280x720 world coordinates, respecting zoom/pan & canvas aspect. */
 export function clientToWorld(cv, clientX, clientY, cam) {
   const r = cv.getBoundingClientRect();
   if (!r.width || !r.height) return { x: WORLD_W * 0.5, y: WORLD_H * 0.5, inside: false };
   const nx = (clientX - r.left) / r.width;
   const ny = (clientY - r.top) / r.height;
   const inside = nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1;
-  const z = (cam && cam.zoom) || 1;
-  const px = (cam && cam.panX) ?? WORLD_W * 0.5;
-  const py = (cam && cam.panY) ?? WORLD_H * 0.5;
-  const vx = (nx - 0.5) * (WORLD_W / z) + px;
-  const vy = (ny - 0.5) * (WORLD_H / z) + py;
+  const b = getCameraBounds(cam, r.width / r.height);
+  const vx = (nx - 0.5) * b.visW + b.panX;
+  const vy = (ny - 0.5) * b.visH + b.panY;
   return { x: clamp(vx, 0, WORLD_W), y: clamp(vy, 0, WORLD_H), inside };
 }
 
@@ -211,7 +280,7 @@ export function createMobileController(opts) {
     onZoomChange,
   } = opts;
 
-  const cam = { zoom: 1, panX: WORLD_W * 0.5, panY: WORLD_H * 0.5 };
+  const cam = { zoom: 1, panX: WORLD_W * 0.5, panY: WORLD_H * 0.5, baseZoom: 1, basePanX: WORLD_W * 0.5, basePanY: WORLD_H * 0.5 };
   const stick = { active: false, sx: 0, sy: 0, x: 0, y: 0, ax: 0, ay: 0 };
   const ripples = []; // { x, y, t0, color } ground tap feedback ripples
   let dragPreview = null; // { type, x, y, layer, kind, clientX, clientY, cancel }
@@ -221,19 +290,26 @@ export function createMobileController(opts) {
   let pinchStart = null;
   let lastThreatPips = []; // screen-space threat pips when zoomed: { sx, sy, wx, wy, layer }
 
-  const STICK_DEADZONE = 13;
-  const STICK_MAX_R = 46;
+  // Responsive joystick: activates quickly (9px), hits 100% speed fast (22px), and leashes origin at 32px for instant reversals
+  const STICK_DEADZONE = 9;
+  const STICK_FULL_R = 22;
+  const STICK_LEASH_R = 32;
 
   function addRipple(x, y, color = '#eebd57') {
     ripples.push({ x, y, t0: performance.now(), color });
     if (ripples.length > 6) ripples.shift();
   }
 
+  function viewAspect() {
+    const r = cv.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? r.width / r.height : WORLD_W / WORLD_H;
+  }
+
   function panTo(wx, wy) {
     if (cam.zoom <= 1.03) return;
     cam.panX = wx;
     cam.panY = wy;
-    clampCamera(cam);
+    clampCamera(cam, viewAspect());
     onRedraw?.();
   }
 
@@ -243,11 +319,25 @@ export function createMobileController(opts) {
     stick.ay = 0;
   }
 
+  function setDefaultCamera(view) {
+    const v = view || { zoom: 1, panX: WORLD_W * 0.5, panY: WORLD_H * 0.5 };
+    cam.baseZoom = v.zoom;
+    cam.basePanX = v.panX;
+    cam.basePanY = v.panY;
+    cam.zoom = v.zoom;
+    cam.panX = v.panX;
+    cam.panY = v.panY;
+    clampCamera(cam, viewAspect());
+    onZoomChange?.(Math.abs(cam.zoom - cam.baseZoom) > 0.06);
+    onRedraw?.();
+  }
+
   function resetCamera() {
-    cam.zoom = 1;
-    cam.panX = WORLD_W * 0.5;
-    cam.panY = WORLD_H * 0.5;
-    onZoomChange?.(cam.zoom);
+    cam.zoom = cam.baseZoom || 1;
+    cam.panX = cam.basePanX ?? WORLD_W * 0.5;
+    cam.panY = cam.basePanY ?? WORLD_H * 0.5;
+    clampCamera(cam, viewAspect());
+    onZoomChange?.(false);
     onRedraw?.();
   }
 
@@ -294,34 +384,48 @@ export function createMobileController(opts) {
       const curMidX = (pts[0].x + pts[1].x) * 0.5;
       const curMidY = (pts[0].y + pts[1].y) * 0.5;
       const r = cv.getBoundingClientRect();
-      cam.zoom = clamp(pinchStart.zoom * (curD / pinchStart.dist), 1, 1.85);
-      const scaleX = (WORLD_W / cam.zoom) / Math.max(1, r.width);
-      const scaleY = (WORLD_H / cam.zoom) / Math.max(1, r.height);
+      const va = r.width > 0 && r.height > 0 ? r.width / r.height : WORLD_W / WORLD_H;
+      cam.zoom = clamp(pinchStart.zoom * (curD / pinchStart.dist), 1, 2.2);
+      const b = getCameraBounds(cam, va);
+      const scaleX = b.visW / Math.max(1, r.width);
+      const scaleY = b.visH / Math.max(1, r.height);
       cam.panX = pinchStart.panX - (curMidX - pinchStart.midX) * scaleX;
       cam.panY = pinchStart.panY - (curMidY - pinchStart.midY) * scaleY;
-      clampCamera(cam);
-      onZoomChange?.(cam.zoom);
+      clampCamera(cam, va);
+      onZoomChange?.(Math.abs(cam.zoom - cam.baseZoom) > 0.06);
       onRedraw?.();
       return;
     }
 
     if (e.pointerId === primaryId && primaryStart) {
-      const dx = e.clientX - primaryStart.sx;
-      const dy = e.clientY - primaryStart.sy;
-      const d = Math.hypot(dx, dy);
-      if (primaryStart.mode === 'pending' && d >= STICK_DEADZONE) {
+      const rawDx = e.clientX - primaryStart.sx;
+      const rawDy = e.clientY - primaryStart.sy;
+      const rawD = Math.hypot(rawDx, rawDy);
+      if (primaryStart.mode === 'pending' && rawD >= STICK_DEADZONE) {
         primaryStart.mode = 'stick';
         stick.active = true;
         stick.sx = primaryStart.sx;
         stick.sy = primaryStart.sy;
       }
       if (primaryStart.mode === 'stick') {
-        const clamped = Math.min(d, STICK_MAX_R);
+        let dx = e.clientX - stick.sx;
+        let dy = e.clientY - stick.sy;
+        let d = Math.hypot(dx, dy);
+        // Dynamic follow-thumb leash: keeps origin close so reversing direction feels instant!
+        if (d > STICK_LEASH_R) {
+          const pull = (d - STICK_LEASH_R) / d;
+          stick.sx += dx * pull;
+          stick.sy += dy * pull;
+          dx = e.clientX - stick.sx;
+          dy = e.clientY - stick.sy;
+          d = STICK_LEASH_R;
+        }
         const nx = d > 0 ? dx / d : 0;
         const ny = d > 0 ? dy / d : 0;
-        const norm = clamp((d - 6) / (STICK_MAX_R - 6), 0, 1);
-        stick.x = stick.sx + nx * clamped;
-        stick.y = stick.sy + ny * clamped;
+        // Snappy ramp: immediately responsive (>=55% speed) and hits 100% full speed at 22px drag
+        const norm = d < 4 ? 0 : clamp(0.55 + 0.45 * ((d - 4) / (STICK_FULL_R - 4)), 0, 1);
+        stick.x = stick.sx + nx * Math.min(d, STICK_LEASH_R);
+        stick.y = stick.sy + ny * Math.min(d, STICK_LEASH_R);
         stick.ax = nx * norm;
         stick.ay = ny * norm;
         onRedraw?.();
@@ -549,6 +653,7 @@ export function createMobileController(opts) {
     addRipple,
     panTo,
     clearAll() { clearStick(); clearCardState(); activePointers.clear(); primaryId = null; primaryStart = null; pinchStart = null; lastThreatPips = []; },
+    setDefaultCamera,
     resetCamera,
     bindRecruitCard,
     bindMiniPlan,

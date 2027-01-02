@@ -1165,11 +1165,17 @@ function drawWallBars(ctx, g) {
   }
 }
 
-/** While a surge is announced: an arrow at the very edge of the field, on every road it may come by. */
-function drawSurgeArrows(ctx, g, t) {
+/** While a surge is announced: an arrow at the very edge of the visible field, on every road it may come by. */
+function drawSurgeArrows(ctx, g, t, viewBounds = null) {
   const warn = g.surgeWarn;
   if (!warn || !warn.sides) return;
   const push = 5 * Math.abs(Math.sin(t * 5)), M = 15;
+  const bx0 = viewBounds ? viewBounds.x0 + M : M;
+  const bx1 = viewBounds ? viewBounds.x1 - M : WORLD_W - M;
+  const by0 = viewBounds ? viewBounds.y0 + M : M;
+  const by1 = viewBounds ? viewBounds.y1 - M : WORLD_H - M;
+  const midX = (bx0 + bx1) * 0.5;
+  const midY = (by0 + by1) * 0.5;
   ctx.save();
   ctx.lineJoin = 'round';
   const arrow = (x, y, ang) => {
@@ -1193,12 +1199,12 @@ function drawSurgeArrows(ctx, g, t) {
     ctx.stroke();
     ctx.restore();
   };
-  const IN = { N: [640, M, Math.PI / 2], S: [640, WORLD_H - M, -Math.PI / 2], W: [M, 360, 0], E: [WORLD_W - M, 360, Math.PI] };
+  const IN = { N: [midX, by0, Math.PI / 2], S: [midX, by1, -Math.PI / 2], W: [bx0, midY, 0], E: [bx1, midY, Math.PI] };
   for (const side of warn.sides) {
     const roads = (g.freeRoads ? g.freeRoads.filter((r) => r.deg % 15 === 0) : g.castle.approachRoads).filter((r) => r.side === side);
     if (!roads.length && IN[side]) arrow(...IN[side]);
     for (const r of roads) {
-      const [a, b] = r.waypoints, x = clamp(a.x, M, WORLD_W - M), y = clamp(a.y, M, WORLD_H - M);
+      const [a, b] = r.waypoints, x = clamp(a.x, bx0, bx1), y = clamp(a.y, by0, by1);
       arrow(x, y, Math.atan2(b.y - y, b.x - x));
     }
   }
@@ -1621,7 +1627,7 @@ export function renderWorld(ctx, g, uiState = null) {
   }
   drawParticles(ctx, g.fx);
   drawPopups(ctx, g.fx);
-  drawSurgeArrows(ctx, g, t);
+  drawSurgeArrows(ctx, g, t, uiState && uiState.viewBounds);
   drawRent(ctx, g, t);
   drawCourt(ctx, g, t);
 

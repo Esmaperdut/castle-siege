@@ -11,7 +11,7 @@ import {
   createGame, stepGame, stepGameSeconds, tryStation, setCommanderTarget, clearCommanderRoute, buildSnapshot, devDamageSegment, spawnSiege, devDestroySiege, damageInvader,
   spawnInvader, invaderSolidAt, engineSolidAt, wallStandPoint, nearestSegmentTo, attachAudio, layer1Walkable, setBattleRule,
 } from './game.js';
-import { detectMobileMode, detectTabletMode, createMobileController } from './mobileInput.js';
+import { detectMobileMode, detectTabletMode, createMobileController, computeCastleView, getCameraBounds } from './mobileInput.js';
 import { geometryViolations, createIdleTracker, createCombatTracker, createTeleportTracker } from './audit.js';
 import { engineOnBreach } from './sim/state.js';
 import { renderWorld, renderTitleBackdrop } from './render.js';
@@ -83,8 +83,10 @@ let isTablet = detectTabletMode();
 let portraitAllowed = false;
 let mobile = null;
 const LS_MOB_OPTS = 'kr_mobile_opts';
-let mobileOpts = { surgeSlow: true };
+let mobileOpts = { surgeSlow: true, dockLayout: 'auto' };
 let surgeSlowActive = false;
+let surgeSlowT = 0;
+let surgeWarnRef = null;
 let preSurgeSpeed = 1;
 let codexOpen = false;
 let settingsOpen = false;               // the pause menu's settings, opened from the start screen
@@ -109,7 +111,7 @@ let battleRules = { ...BATTLE_RULES };
 // ---------------------------------------------------------------- canvas sizing
 function syncMobileMode() {
   isMobile = detectMobileMode();
-  isTablet = detectTabletMode();
+  isTablet = detectTabletMode(mobileOpts.dockLayout);
   const root = document.documentElement;
   root.classList.toggle('mobile-ui', isMobile);
   root.classList.toggle('tablet-ui', isTablet);
@@ -126,12 +128,28 @@ function syncMobileMode() {
   }
 }
 
+function applySmartMobileCamera(forceReset = false) {
+  if (!mobile || !game || !isMobile) return;
+  const r = cv.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const sideDockLand = !isTablet && window.innerWidth > window.innerHeight;
+  const view = computeCastleView(game.castle, r.width / r.height, sideDockLand);
+  if (forceReset || Math.abs(mobile.cam.zoom - (mobile.cam.baseZoom || 1)) < 0.08) {
+    mobile.setDefaultCamera(view);
+  } else {
+    mobile.cam.baseZoom = view.zoom;
+    mobile.cam.basePanX = view.panX;
+    mobile.cam.basePanY = view.panY;
+  }
+}
+
 function resize() {
   syncMobileMode();
   if (isMobile && cvWrap) {
     const wr = cvWrap.getBoundingClientRect();
-    const fitW = Math.max(160, Math.min(wr.width, wr.height * (WORLD_W / WORLD_H)));
-    const fitH = fitW * (WORLD_H / WORLD_W);
+    const sideDockLand = !isTablet && window.innerWidth > window.innerHeight && (screen === 'playing' || screen === 'paused');
+    const fitW = sideDockLand ? Math.max(160, wr.width) : Math.max(160, Math.min(wr.width, wr.height * (WORLD_W / WORLD_H)));
+    const fitH = sideDockLand ? Math.max(160, wr.height) : fitW * (WORLD_H / WORLD_W);
     cv.style.width = `${Math.round(fitW)}px`;
     cv.style.height = `${Math.round(fitH)}px`;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.75) * resScale.scale;
@@ -144,6 +162,7 @@ function resize() {
     }
     viewScale = cv.width / WORLD_W;
     document.documentElement.style.fontSize = '10px';
+    if (game && (screen === 'playing' || screen === 'paused')) applySmartMobileCamera(false);
     return;
   }
   cv.style.width = '';
@@ -734,6 +753,12 @@ function setMobileOptUi(key, value) {
     b.classList.toggle('selected', JSON.parse(b.dataset.val) === value);
   }
   try { localStorage.setItem(LS_MOB_OPTS, JSON.stringify(mobileOpts)); } catch (e) { /* private mode */ }
+  if (key === 'dockLayout') {
+    resize();
+    if (game) applySmartMobileCamera(true);
+    hudDirty = true;
+    needDraw = true;
+  }
 }
 
 function buildMobileOpts() {
@@ -925,9 +950,11 @@ function startMatch() {
   game.fx.maxParticles = isMobile ? 180 : 420;
   game.fx.density = isMobile ? 0.7 : 1;
   surgeSlowActive = false;
+  surgeSlowT = 0;
+  surgeWarnRef = null;
   moveBits = 0;
   showRangesToggle = false;
-  if (mobile) { mobile.clearAll(); mobile.resetCamera(); mobile.acquireWakeLock(); mobile.tryLandscapeFullscreen(); }
+  if (mobile) { mobile.clearAll(); mobile.acquireWakeLock(); mobile.tryLandscapeFullscreen(); }
   matchLog.start(game, opts, FIXED_DT);
   attachAudio(game, audio);
   game.muted = audio.isMuted();
@@ -939,6 +966,7 @@ function startMatch() {
   show(endScreen, false);
   setHudVisible(true);
   resize();
+  applySmartMobileCamera(true);
   updateHud(game, { speed: gameSpeed, paused: false, hoverUnitType: null, showRanges: false });
   acc = 0;
 }
@@ -1004,9 +1032,10 @@ function togglePause(force) {
   } else if (!wantPaused && screen === 'paused') {
     screen = 'playing';
     hudDirty = true;
-    if (mobile) mobile.acquireWakeLock();
+    if (mobile) { mobile.acquireWakeLock(); mobile.tryLandscapeFullscreen(); }
     syncMobileMode();
     show(pauseScreen, false);
+    resize();
     acc = 0;
     audio.uiClick();
   }
@@ -1353,19 +1382,19 @@ function drawFloatingThumbstick() {
   const pxScale = cv.width / r.width;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = 'rgba(14, 18, 24, 0.34)';
-  ctx.strokeStyle = 'rgba(238, 189, 87, 0.62)';
+  ctx.fillStyle = 'rgba(14, 18, 24, 0.30)';
+  ctx.strokeStyle = 'rgba(238, 189, 87, 0.65)';
   ctx.lineWidth = 2 * pxScale;
   ctx.beginPath();
-  ctx.arc(sx, sy, 44 * pxScale, 0, Math.PI * 2);
+  ctx.arc(sx, sy, 32 * pxScale, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(238, 189, 87, 0.72)';
+  ctx.fillStyle = 'rgba(238, 189, 87, 0.78)';
   ctx.strokeStyle = 'rgba(20, 24, 29, 0.85)';
   ctx.lineWidth = 1.5 * pxScale;
   ctx.beginPath();
-  ctx.arc(kx, ky, 17 * pxScale, 0, Math.PI * 2);
+  ctx.arc(kx, ky, 14 * pxScale, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();
@@ -1400,13 +1429,12 @@ function drawZoomOverlays(ui) {
     ctx.restore();
   }
 
-  // 2. Viewport-clamped off-screen threat pips when pinch-zoomed (tappable to pan straight there)
+  // 2. Viewport-clamped off-screen threat pips when zoomed past default castle framing (tappable to pan straight there)
   const cam = mobile.cam;
-  if (cam.zoom <= 1.04) { mobile.setThreatPips([]); return; }
-  const halfW = (WORLD_W * 0.5) / cam.zoom;
-  const halfH = (WORLD_H * 0.5) / cam.zoom;
-  const x0 = cam.panX - halfW, x1 = cam.panX + halfW;
-  const y0 = cam.panY - halfH, y1 = cam.panY + halfH;
+  if (cam.zoom <= Math.max(1.04, (cam.baseZoom || 1) + 0.06)) { mobile.setThreatPips([]); return; }
+  const b = getCameraBounds(cam, cv.width / Math.max(1, cv.height));
+  const x0 = b.x0, x1 = b.x1, y0 = b.y0, y1 = b.y1;
+  const halfW = b.visW * 0.5, halfH = b.visH * 0.5;
 
   const targets = [];
   for (const id of game.breached) {
@@ -1470,20 +1498,20 @@ function drawPicture(ui) {
 
   if (game && screen !== 'title') {
     const cam = mobile ? mobile.cam : null;
-    if (cam && cam.zoom > 1.02) {
-      ctx.setTransform(
-        viewScale * cam.zoom, 0, 0, viewScale * cam.zoom,
-        cv.width * 0.5 - cam.panX * viewScale * cam.zoom,
-        cv.height * 0.5 - cam.panY * viewScale * cam.zoom,
-      );
+    const va = cv.width / Math.max(1, cv.height);
+    const b = cam && isMobile ? getCameraBounds(cam, va) : null;
+    if (b && (cam.zoom > 1.01 || Math.abs(va - WORLD_W / WORLD_H) > 0.01)) {
+      const sc = cv.width / b.visW;
+      ctx.setTransform(sc, 0, 0, sc, cv.width * 0.5 - b.panX * sc, cv.height * 0.5 - b.panY * sc);
+      ui = { ...ui, viewBounds: b };
     } else {
       ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
     }
     renderWorld(ctx, game, ui);
     if (screen === 'paused') {
-      ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = 'rgba(10, 8, 5, 0.45)';
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      ctx.fillRect(0, 0, cv.width, cv.height);
     }
     drawZoomOverlays(ui);
     drawFloatingThumbstick();
@@ -1541,17 +1569,27 @@ function frame(now) {
   if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;
 
   if (screen === 'playing' && game) {
-    // Optional touch Surge Slow-Mo: eases to 0.5x during the 4s surge telegraph, then restores previous speed.
+    // Optional touch Surge Slow-Mo: eases to 0.5x for 1s when each new surge warning starts, then restores previous speed.
     if (isMobile && mobileOpts.surgeSlow) {
-      if (game.surgeWarn && !surgeSlowActive && gameSpeed >= 1) {
-        preSurgeSpeed = gameSpeed;
-        gameSpeed = 0.5;
-        surgeSlowActive = true;
-        hudDirty = true;
-      } else if (!game.surgeWarn && surgeSlowActive) {
-        gameSpeed = preSurgeSpeed;
-        surgeSlowActive = false;
-        hudDirty = true;
+      if (game.surgeWarn && game.surgeWarn !== surgeWarnRef) {
+        surgeWarnRef = game.surgeWarn;
+        if (!surgeSlowActive && gameSpeed >= 1) {
+          preSurgeSpeed = gameSpeed;
+          gameSpeed = 0.5;
+          surgeSlowActive = true;
+          surgeSlowT = 1.0;
+          hudDirty = true;
+        }
+      } else if (!game.surgeWarn) {
+        surgeWarnRef = null;
+      }
+      if (surgeSlowActive) {
+        surgeSlowT -= dt;
+        if (surgeSlowT <= 0 || !game.surgeWarn) {
+          gameSpeed = preSurgeSpeed;
+          surgeSlowActive = false;
+          hudDirty = true;
+        }
       }
     }
     syncInput();
@@ -1694,6 +1732,7 @@ function boot() {
     if (mo) {
       const parsed = JSON.parse(mo);
       if (typeof parsed.surgeSlow === 'boolean') mobileOpts.surgeSlow = parsed.surgeSlow;
+      if (['auto', 'right', 'bottom'].includes(parsed.dockLayout)) mobileOpts.dockLayout = parsed.dockLayout;
     }
   } catch (e) { /* private mode or bad JSON */ }
 
@@ -1723,7 +1762,7 @@ function boot() {
     },
     onInspect: (type) => { hoverUnitType = type; hudDirty = true; needDraw = true; },
     onRedraw: () => { needDraw = true; },
-    onZoomChange: (z) => { if (btnZoomReset) show(btnZoomReset, z > 1.04); },
+    onZoomChange: (zoomed) => { if (btnZoomReset) show(btnZoomReset, !!zoomed); },
   });
 
   if (btnZoomReset) {
