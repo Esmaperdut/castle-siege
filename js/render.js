@@ -80,7 +80,7 @@ function drawBar(ctx, x, y, w, h, pct, color, alpha = 1) {
 
 // Readability add-on: a faction-tinted footprint under every unit, drawn
 // beneath all bodies so each unit's position reads even inside a dense melee.
-function drawFootMarkers(ctx, g, list) {
+function drawFootMarkers(ctx, g, list, cull = null) {
   // (always under another army in the player's service, and on mobile small screens for instant clarity)
   const all = g.footMarkers ?? (g.mobile || FOOT_MARKERS);
   if (!all && g.defenderRace === 'human') return;
@@ -88,6 +88,7 @@ function drawFootMarkers(ctx, g, list) {
   for (const u of list) {
     if (!u.type || u.state === 'death' || u.insideTower || u.climbing) continue;
     if (!all && !isHost(u.type)) continue;
+    if (cull && (u.x < cull.x0 || u.x > cull.x1 || u.y < cull.y0 || u.y > cull.y1)) continue;
     const defender = u.type.indexOf('defender_') === 0;
     const r = bodyRadius(u);
     ctx.fillStyle = defender ? 'rgba(70, 140, 230, 0.30)' : 'rgba(190, 50, 35, 0.26)';
@@ -1584,8 +1585,17 @@ export function renderWorld(ctx, g, uiState = null) {
   }
   for (const u of air) drawLandingMark(ctx, u, t);
   if (g.faction === 'grove') { drawGaze(ctx, g); drawHunt(ctx, g, t); }
-  drawFootMarkers(ctx, g, ground);
-  drawFootMarkers(ctx, g, upper);
+  // Generous viewport frustum culling (64px margin prevents any pop-in for towering units / rings)
+  const vb = uiState && uiState.viewBounds;
+  const CULL = 64;
+  const cull = {
+    x0: (vb ? vb.x0 : 0) - CULL,
+    x1: (vb ? vb.x1 : WORLD_W) + CULL,
+    y0: (vb ? vb.y0 : 0) - CULL,
+    y1: (vb ? vb.y1 : WORLD_H) + CULL,
+  };
+  drawFootMarkers(ctx, g, ground, cull);
+  drawFootMarkers(ctx, g, upper, cull);
   const all = towers;
   for (const e of ground) all.push(e);
   for (const e of upper) all.push(e);
@@ -1597,6 +1607,7 @@ export function renderWorld(ctx, g, uiState = null) {
   if (g.faction === 'grove') groveThings(g, all, smallBar);
   all.sort(byRenderY);
   for (const e of all) {
+    if (!e.paint && e.x !== undefined && (e.x < cull.x0 || e.x > cull.x1 || e.y < cull.y0 || e.y > cull.y1)) continue;
     if (e.paint) e.paint(ctx, t);
     else if (e.root) drawRootUp(ctx, g, e, t, smallBar);
     else if (e.kind === 'wood') drawWood(ctx, g, e, t, smallBar);
@@ -1605,7 +1616,10 @@ export function renderWorld(ctx, g, uiState = null) {
   }
   // those in the air pass over everything
   air.sort(byRenderY);
-  for (const e of air) drawUnitEntity(ctx, g, e, t);
+  for (const e of air) {
+    if (e.x < cull.x0 || e.x > cull.x1 || e.y < cull.y0 || e.y > cull.y1) continue;
+    drawUnitEntity(ctx, g, e, t);
+  }
   drawLaneCount(ctx, g);
   drawCourseCount(ctx, g);
   drawChainsMark(ctx, g, t);

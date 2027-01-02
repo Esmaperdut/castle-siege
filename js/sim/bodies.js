@@ -123,8 +123,12 @@ const defendersSide = (g) => ({
   },
 });
 
+const INV_US = [];
+const DEF_US = [];
+
 export function solveBodies(g, dt) {
-  const us = [];
+  const us = INV_US;
+  us.length = 0;
   for (const u of g.invaders) { if (settles(u)) us.push(u); else u._held = false; }
   // One on a ladder or a tower's bridge goes where that leads, and a cannon stands where it stands:
   // bodies nobody moves, that the others make way for (on a ladder they close up: no gap is kept; through a walking wood they walk)
@@ -133,7 +137,7 @@ export function solveBodies(g, dt) {
   for (const s of g.sieges) if (standsOff(s.kind) && s.kind !== 'wood' && s.state !== 'destroyed') us.push(firmBody(s, 'cannon'));
   // (and nobody steps where a flyer is coming down)
   for (const u of g.invaders) if (u.air && u.air.down && u.state !== 'death') us.push(firmBody(Object.assign(u.air.down, u.air.to, { id: u.id, layer: u.air.floor }), u.type));
-  if (us.length) settleSide(g, us, attackers(g), dt, true);
+  if (us.length) { settleSide(g, us, attackers(g), dt, true); us.length = 0; }
 }
 
 function firmBody(of, type) {
@@ -145,21 +149,45 @@ function firmBody(of, type) {
 
 /** The garrison among itself (the player's Commander goes where he is sent). */
 export function solveDefenders(g, dt) {
-  const us = [];
+  const us = DEF_US;
+  us.length = 0;
   for (const d of g.defenders) {
     if (d.state !== 'death' && !d.remove && d.cfg && !(d.route && d.route.length && d.route[0].stair) && !d._drive && !d.scale && d.layer !== 2 && !(d.gate && !d.route.length)) us.push(d); else d._held = false;
   }
-  if (us.length) settleSide(g, us, defendersSide(g), dt, false);
+  if (us.length) { settleSide(g, us, defendersSide(g), dt, false); us.length = 0; }
 }
 
-const CS = 48, CW = 64, FIRST = new Int32Array(CW * CW * 3); // cells to find neighbours by: px, how many across, the first body in each (by layer)
+const CS = 48, CW = 64, FIRST = new Int32Array(CW * CW * 3).fill(-1); // cells to find neighbours by: px, how many across, the first body in each (by layer)
+let SCR_CAP = 0;
+const SCR = {
+  X: null, Y: null, X0: null, Y0: null, R: null, M: null, W: null, HX: null, HY: null, LEN: null, CMF: null,
+  LX: null, LY: null, stand: null, SQ: null, LAD: null, next: null, dirty: null,
+  near: [], PA: [], PB: [],
+};
+function ensureScratch(n) {
+  if (n <= SCR_CAP) return SCR;
+  const cap = Math.max(256, SCR_CAP * 2, n);
+  SCR_CAP = cap;
+  SCR.X = new Float64Array(cap); SCR.Y = new Float64Array(cap);
+  SCR.X0 = new Float64Array(cap); SCR.Y0 = new Float64Array(cap);
+  SCR.R = new Float64Array(cap); SCR.M = new Float64Array(cap);
+  SCR.W = new Float64Array(cap); SCR.HX = new Float64Array(cap); SCR.HY = new Float64Array(cap);
+  SCR.LEN = new Float64Array(cap); SCR.CMF = new Float64Array(cap);
+  SCR.LX = new Float64Array(cap); SCR.LY = new Float64Array(cap);
+  SCR.stand = new Uint8Array(cap); SCR.SQ = new Uint8Array(cap); SCR.LAD = new Uint8Array(cap);
+  SCR.next = new Int32Array(cap);
+  SCR.dirty = new Int32Array(cap);
+  while (SCR.near.length < cap) SCR.near.push([]);
+  return SCR;
+}
+
 function settleSide(g, us, side, dt, presses) {
   const B = BODY;
   const GAP = side.gap;
   const n = us.length;
-  const F = () => new Float64Array(n);
-  const X = F(), Y = F(), X0 = F(), Y0 = F(), R = F(), M = F(), W = F(), HX = F(), HY = F(), LEN = F(), CMF = F();
-  const stand = new Uint8Array(n), SQ = new Uint8Array(n), LAD = new Uint8Array(n); // SQ: squeezing past the others; LAD: carries a ladder
+  const S = ensureScratch(n);
+  const { X, Y, X0, Y0, R, M, W, HX, HY, LEN, CMF, stand, SQ, LAD, next, dirty, near, PA, PB } = S;
+  W.fill(0, 0, n);
   let maxR = 0;
   for (let i = 0; i < n; i++) {
     const u = us[i];
@@ -170,7 +198,7 @@ function settleSide(g, us, side, dt, presses) {
     X[i] = u.x; Y[i] = u.y; R[i] = u.firm && u.type !== 'cannon' ? Math.max(3, bodyRadius(u) - GAP) : bodyRadius(u); M[i] = unitMass(u);
     if (R[i] > maxR) maxR = R[i];
     LEN[i] = len > 0.04 && !u.attacking ? len : 0;
-    if (LEN[i]) { HX[i] = dx / len; HY[i] = dy / len; }
+    if (LEN[i]) { HX[i] = dx / len; HY[i] = dy / len; } else { HX[i] = 0; HY[i] = 0; }
     CMF[i] = side.comfort(u);
     SQ[i] = g.time < (u._squeezeT || 0) ? 1 : 0;
     LAD[i] = u.carrying && u.ladderId ? 1 : 0;
@@ -180,12 +208,18 @@ function settleSide(g, us, side, dt, presses) {
 
   // neighbours, found once a tick
   // (in each cell a chain of those in it, lowest first)
-  const next = new Int32Array(n).fill(-1);
-  FIRST.fill(-1);
+  next.fill(-1, 0, n);
+  let dirtyCount = 0;
   const across = (v) => Math.max(0, Math.min(CW - 1, ((v / CS) | 0) + 8));
-  for (let i = n - 1; i >= 0; i--) { const k = across(X[i]) + (across(Y[i]) + us[i].layer * CW) * CW; next[i] = FIRST[k]; FIRST[k] = i; }
-  const near = Array.from({ length: n }, () => []);
-  const PA = [], PB = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const k = across(X[i]) + (across(Y[i]) + us[i].layer * CW) * CW;
+    if (FIRST[k] === -1) dirty[dirtyCount++] = k;
+    next[i] = FIRST[k];
+    FIRST[k] = i;
+  }
+  for (let i = 0; i < n; i++) near[i].length = 0;
+  PA.length = 0;
+  PB.length = 0;
   const reach = Math.max(0, GAP) + B.restart + B.comfort + 2;
   const touch = (i, j) => R[i] + R[j] + GAP;
   for (let i = 0; i < n; i++) {
@@ -202,6 +236,7 @@ function settleSide(g, us, side, dt, presses) {
       }
     }
   }
+  for (let i = 0; i < dirtyCount; i++) FIRST[dirty[i]] = -1;
   for (let i = 0; i < n; i++) stand[i] = us[i]._held || !LEN[i] ? 1 : 0;
   // who may shoulder j aside: a much heavier walker, even where j fights (the front is where the great ones are wanted), and one let out of a crowd (below)
   const great = (i, j) => M[i] >= M[j] * B.shoulder && !us[j].firm;
@@ -441,7 +476,10 @@ function followLegs(u, x0, y0, speed, dt) {
  */
 function lean(g, us, near, { X, Y, R, M, HX, HY, LEN, GAP }) {
   const n = us.length;
-  const LX = new Float64Array(n), LY = new Float64Array(n);
+  const S = ensureScratch(n);
+  const { LX, LY } = S;
+  LX.fill(0, 0, n);
+  LY.fill(0, 0, n);
   for (let i = 0; i < n; i++) {
     const u = us[i];
     const a = u._meleeAnchor;
