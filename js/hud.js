@@ -208,17 +208,36 @@ export function initHud(callbacks = {}) {
 
   // ---------------- bottom left: gold and recruits ----------------
   const muster = panel('muster');
+  const mobSiege = el('div', 'mob-siege');
+  const mobSiegeTop = el('div', 'mob-siege-top');
+  const mobFace = el('div', 'mob-foe-face');
+  const mobFaceCv = el('canvas');
+  mobFace.appendChild(mobFaceCv);
+  const mobClock = el('span', 'mob-clock', '5:00');
   const purse = el('div', 'purse');
   purse.innerHTML = ICONS.coin;
   const goldVal = el('span', 'gold-val', '0');
   purse.appendChild(goldVal);
-  const mobCmdr = el('div', 'mob-cmdr');
-  const mobCmdrHp = el('span', 'mob-cmdr-hp', '520');
-  const mobCmdrAura = el('span', 'mob-cmdr-aura', '0/0');
-  mobCmdr.append(mobCmdrHp, mobCmdrAura);
-  const mobHead = el('div', 'mob-head');
-  mobHead.append(purse, mobCmdr);
-  muster.appendChild(mobHead);
+  mobSiegeTop.append(mobFace, mobClock, purse);
+  const mobTlTrack = el('div', 'mob-tl-track');
+  const mobTlFill = el('div', 'mob-tl-fill');
+  mobTlTrack.appendChild(mobTlFill);
+  const mobTlNodes = [];
+  for (let i = 0; i < 4; i++) {
+    const node = el('span', 'mob-tl-node');
+    mobTlTrack.appendChild(node);
+    mobTlNodes.push(node);
+  }
+  const mobPersonaRow = el('div', 'mob-persona-row hidden');
+  const mobPersonaLbl = el('span', 'mob-persona-lbl');
+  const mobPersonaBar = el('div', 'bar mob-persona-bar');
+  const mobPersonaFill = el('div', 'persona-fill');
+  mobPersonaBar.appendChild(mobPersonaFill);
+  mobPersonaRow.append(mobPersonaLbl, mobPersonaBar);
+  const mobDown = el('div', 'mob-down hidden');
+  mobSiege.append(mobSiegeTop, mobTlTrack, mobPersonaRow, mobDown);
+  muster.appendChild(mobSiege);
+
   const recruitGrid = el('div', 'recruit-grid');
   muster.appendChild(recruitGrid);
   const cards = {};
@@ -247,18 +266,43 @@ export function initHud(callbacks = {}) {
   };
   let lastLiveSpeed = 1;
   const mobTools = el('div', 'mob-tools');
-  const mobFreezeBtn = button('mob-tool mob-freeze', ICONS.pause, 'Freeze battle (0x) to plan orders', () => {
+  // Freeze (quick tap = 0x freeze/unfreeze; long-press >= 320ms = open Pause/Settings menu directly)
+  const mobFreezeBtn = el('button', 'mob-tool mob-freeze');
+  mobFreezeBtn.type = 'button';
+  mobFreezeBtn.innerHTML = ICONS.pause;
+  mobFreezeBtn.title = 'Tap to freeze battle (0x); hold for menu';
+  mobFreezeBtn.setAttribute('aria-label', 'Freeze battle or hold for menu');
+  let freezeHoldTimer = 0;
+  let freezeHeld = false;
+  mobFreezeBtn.addEventListener('pointerdown', (e) => {
+    if (!document.documentElement.classList.contains('mobile-ui')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    freezeHeld = false;
+    clearTimeout(freezeHoldTimer);
+    freezeHoldTimer = setTimeout(() => {
+      freezeHeld = true;
+      onTogglePause();
+    }, 320);
+  });
+  const cancelFreezeHold = () => { clearTimeout(freezeHoldTimer); };
+  mobFreezeBtn.addEventListener('pointerup', cancelFreezeHold);
+  mobFreezeBtn.addEventListener('pointercancel', cancelFreezeHold);
+  mobFreezeBtn.addEventListener('pointerleave', cancelFreezeHold);
+  mobFreezeBtn.addEventListener('click', () => {
+    mobFreezeBtn.blur();
+    if (freezeHeld) { freezeHeld = false; return; }
     if (speed === 0) onSetSpeed(lastLiveSpeed || 1);
     else { lastLiveSpeed = speed; onSetSpeed(0); }
   });
+
   const mobPaceBtn = button('mob-tool mob-pace', '1&times;', 'Cycle battle speed (0.5x / 1x / 2x)', () => {
     const cycle = [0.5, 1, 2];
     const next = speed === 0 ? 1 : cycle[(cycle.indexOf(speed) + 1) % cycle.length];
     lastLiveSpeed = next;
     onSetSpeed(next);
   });
-  const mobRangeBtn = button('mob-tool mob-range', ICONS.range, 'Toggle unit ranges and zone guards', onToggleRanges);
-  mobTools.append(mobFreezeBtn, mobPaceBtn, mobRangeBtn);
+  const mobMuteBtn = button('mob-tool mob-mute', ICONS.sound, 'Sound on / off', onToggleMute);
+  mobTools.append(mobFreezeBtn, mobPaceBtn, mobMuteBtn);
   muster.appendChild(mobTools);
 
   // ---------------- bottom right: the Commander, speed, tools ----------------
@@ -313,7 +357,21 @@ export function initHud(callbacks = {}) {
   const debugEl = el('div', 'hud-debug hidden');
   debugEl.id = 'hudDebug';
 
-  rootEl.append(foe, keep, muster, lord, tooltip, refusal, tomb, debugEl);
+  // Mobile temporary surge announcement bubble (only visible during surge warning)
+  const mobSurgeBubble = el('div', 'mob-surge-bubble hidden');
+  const mobSurgeDot = el('span', 'mob-surge-dot');
+  const mobSurgeName = el('b', 'mob-surge-name');
+  const mobSurgeSub = el('span', 'mob-surge-sub');
+  mobSurgeBubble.append(mobSurgeDot, mobSurgeName, mobSurgeSub);
+
+  // Mobile contextual Menu pill (only visible while battle is frozen at 0x)
+  const mobFrozenPill = el('div', 'mob-frozen-pill hidden');
+  const mobFrozenLbl = el('span', 'mob-frozen-lbl', '0× FROZEN');
+  const mobMenuBtn = button('mob-menu-btn', '&#9881; Menu', 'Open pause and settings menu', onTogglePause);
+  mobMenuBtn.id = 'btnMobMenu';
+  mobFrozenPill.append(mobFrozenLbl, mobMenuBtn);
+
+  rootEl.append(foe, keep, muster, lord, tooltip, refusal, tomb, mobSurgeBubble, mobFrozenPill, debugEl);
 
   refs = {
     panels, face, faceCv, lordCv, warlordLabel, clockVal, clockSub, timelineFill, timelineNodes, timelineNext,
@@ -322,7 +380,8 @@ export function initHud(callbacks = {}) {
     cmdrRow, auraRow, cmdrDownVal, lordFace, lordMain,
     moraleRow: moraleBox, moraleBar, moraleFill, moraleSegs, moraleVal,
     speedVal, slower, faster, showSpeed: (v) => { speed = v; }, muteBtn, pauseBtn, cards, buildCards,
-    mobCmdrHp, mobCmdrAura, mobFreezeBtn, mobPaceBtn, mobRangeBtn,
+    mobFace, mobFaceCv, mobClock, mobTlFill, mobTlNodes, mobPersonaRow, mobPersonaLbl, mobPersonaFill, mobDown,
+    mobFreezeBtn, mobPaceBtn, mobMuteBtn, mobSurgeBubble, mobSurgeName, mobSurgeSub, mobFrozenPill,
     tooltip, ttName, ttRole, ttStats, ttDesc, refusal, toastEl, toastTitle, toastSub, debugEl,
     tomb, tombMen, tombWaitVal,
   };
@@ -362,6 +421,11 @@ function dress(g) {
   refs.faceCv.replaceWith(faceCv);
   refs.faceCv = faceCv;
   paintPortraitCanvas(refs.faceCv, WARLORD_FACE[g.directorId] || 'invader_knight', 50);
+
+  const mobFaceCv = el('canvas');
+  refs.mobFaceCv.replaceWith(mobFaceCv);
+  refs.mobFaceCv = mobFaceCv;
+  paintPortraitCanvas(refs.mobFaceCv, WARLORD_FACE[g.directorId] || 'invader_knight', 36);
 
   // the castle's plan: every wall that can be broken, where it stands
   const segs = g.castle.segments, o = g.castle.outerRect, pad = 16;
@@ -468,24 +532,39 @@ export function updateHud(g, uiState = {}) {
   const inClearPhase = g.time >= FINAL_WAVE_SECONDS;
   setClass('foeCls', refs.panels.foe.el, `hud-panel hud-foe${warn ? ' alarm' : badge ? ' surging' : ''}`);
   setText('warlord', refs.warlordLabel, warn ? warn.name.toUpperCase() : badge ? badge.name.toUpperCase() : name.toUpperCase().replace(/^(LORD|LADY) /, ''));
-  setStyle('threat', refs.face, '--threat', clamp(g.director.threat(), 0, 1).toFixed(2));
+  const threatStr = clamp(g.director.threat(), 0, 1).toFixed(2);
+  setStyle('threat', refs.face, '--threat', threatStr);
+  setStyle('mobThreat', refs.mobFace, '--threat', threatStr);
 
   // countdown to the final wave (real time at normal speed), then to the surge while one is announced
-  setText('clock', refs.clockVal, warn ? warn.t.toFixed(1) : g.routing ? 'ROUT' : inClearPhase ? `${g.remainingAttackers || 0}` : fmtClock(realSeconds(g.timeLeft)));
+  const clockStr = warn ? warn.t.toFixed(1) : g.routing ? 'ROUT' : inClearPhase ? `${g.remainingAttackers || 0}` : fmtClock(realSeconds(g.timeLeft));
+  setText('clock', refs.clockVal, clockStr);
+  setText('mobClock', refs.mobClock, clockStr);
   setText('clockSub', refs.clockSub, warn ? 'lands in' : g.routing ? 'they run' : inClearPhase ? 'left' : 'final wave');
   const urgent = !!warn || inClearPhase || realSeconds(g.timeLeft) <= 30;
-  if (prev.urgent !== urgent) { prev.urgent = urgent; refs.clockVal.classList.toggle('urgent', urgent); }
+  if (prev.urgent !== urgent) {
+    prev.urgent = urgent;
+    refs.clockVal.classList.toggle('urgent', urgent);
+    refs.mobClock.classList.toggle('urgent', urgent);
+  }
 
-  setStyle('tlFill', refs.timelineFill, 'width', `${(clamp(g.time / FINAL_WAVE_SECONDS, 0, 1) * 100).toFixed(2)}%`);
+  const tlPct = `${(clamp(g.time / FINAL_WAVE_SECONDS, 0, 1) * 100).toFixed(2)}%`;
+  setStyle('tlFill', refs.timelineFill, 'width', tlPct);
+  setStyle('mobTlFill', refs.mobTlFill, 'width', tlPct);
   let nextSurge = null;
   for (let i = 0; i < refs.timelineNodes.length; i++) {
     const node = refs.timelineNodes[i];
+    const mNode = refs.mobTlNodes[i];
     const s = g.director.surges[i];
     if (!s) continue;
-    setStyle(`tlLeft${i}`, node, 'left', `${((s.at / FINAL_WAVE_SECONDS) * 100).toFixed(1)}%`);
+    const leftPct = `${((s.at / FINAL_WAVE_SECONDS) * 100).toFixed(1)}%`;
+    setStyle(`tlLeft${i}`, node, 'left', leftPct);
+    setStyle(`mobTlLeft${i}`, mNode, 'left', leftPct);
     const title = `${s.name} (${fmtClock(realSeconds(s.at))} into the siege)`;
     if (prev[`tlTitle${i}`] !== title) { prev[`tlTitle${i}`] = title; node.title = title; }
-    setClass(`tlState${i}`, node, `timeline-node ${s.launched ? 'launched' : s.telegraphed ? 'telegraphed' : 'upcoming'}`);
+    const st = s.launched ? 'launched' : s.telegraphed ? 'telegraphed' : 'upcoming';
+    setClass(`tlState${i}`, node, `timeline-node ${st}`);
+    setClass(`mobTlState${i}`, mNode, `mob-tl-node ${st}`);
     if (!s.launched && !nextSurge) nextSurge = s;
   }
   let next = 'Hold until the final wave';
@@ -495,13 +574,29 @@ export function updateHud(g, uiState = {}) {
   else if (nextSurge) next = `Next: ${nextSurge.name} in ${fmtClock(realSeconds(Math.max(0, nextSurge.at - g.time)))}`;
   setText('tlNext', refs.timelineNext, next);
 
+  // Mobile temporary surge bubble (appears only during surge telegraph, vanishes once launched)
+  setHidden('mobSurgeOff', refs.mobSurgeBubble, !warn);
+  if (warn) {
+    setText('mobSurgeN', refs.mobSurgeName, warn.name.toUpperCase());
+    const sideTxt = warn.sides && warn.sides.length
+      ? (warn.sides.length > 3 ? 'All sides' : warn.sides.map((s) => SIDE_WORD[s] || s).join(' & '))
+      : '';
+    setText('mobSurgeS', refs.mobSurgeSub, `${sideTxt ? `${sideTxt} · ` : ''}${warn.t.toFixed(1)}s`);
+  }
+
   // his own meter (Gorgrak's RAGE, Skabnatch's NERVE...): none for the human ones
   const meter = g.director.personaMeter ? g.director.personaMeter() : null;
   setHidden('personaOff', refs.personaRow, !meter);
+  setHidden('mobPersonaOff', refs.mobPersonaRow, !meter);
   if (meter) {
+    const mpct = `${Math.round(clamp(meter.pct, 0, 1) * 100)}%`;
+    const mcls = meter.hot ? 'persona-fill hot' : 'persona-fill';
     setText('personaLbl', refs.personaLabel, meter.label);
-    setStyle('personaW', refs.personaFill, 'width', `${Math.round(clamp(meter.pct, 0, 1) * 100)}%`);
-    setClass('personaHot', refs.personaFill, meter.hot ? 'persona-fill hot' : 'persona-fill');
+    setStyle('personaW', refs.personaFill, 'width', mpct);
+    setClass('personaHot', refs.personaFill, mcls);
+    setText('mobPersonaLbl', refs.mobPersonaLbl, meter.label);
+    setStyle('mobPersonaW', refs.mobPersonaFill, 'width', mpct);
+    setClass('mobPersonaHot', refs.mobPersonaFill, mcls);
   }
 
   // what he shouts takes his panel's lower lines for a moment
@@ -558,9 +653,8 @@ export function updateHud(g, uiState = {}) {
   if (c.dead) setText('cmdrDownTxt', refs.cmdrDownVal, `${Math.ceil(c.respawnT)}`);
   setText('auraCnt', refs.auraRow.val, `${inAura}/${live}`);
   setStyle('auraW', refs.auraRow.fill, 'width', `${(live ? (inAura / live) * 100 : 0).toFixed(1)}%`);
-  setText('mobHp', refs.mobCmdrHp, c.dead ? `DOWN ${Math.ceil(c.respawnT)}s` : `♥ ${Math.ceil(c.hp)}`);
-  setClass('mobHpCls', refs.mobCmdrHp, `mob-cmdr-hp${c.dead || cmdPct <= 0.35 ? ' low' : ''}`);
-  setText('mobAura', refs.mobCmdrAura, `✦ ${inAura}/${live}`);
+  setHidden('mobDownOff', refs.mobDown, !c.dead);
+  if (c.dead) setText('mobDownTxt', refs.mobDown, `COMMANDER DOWN · ${Math.ceil(c.respawnT)}s`);
 
   // ---- speed and tools
   const curSpd = uiState.speed ?? 1;
@@ -576,16 +670,14 @@ export function updateHud(g, uiState = {}) {
     refs.mobPaceBtn.textContent = curSpd === 0 ? '0×' : `${curSpd}×`;
     refs.mobPaceBtn.classList.toggle('changed', curSpd !== 1 && curSpd !== 0);
   }
-  const showRng = !!uiState.showRanges;
-  if (prev.showRng !== showRng) {
-    prev.showRng = showRng;
-    refs.mobRangeBtn.classList.toggle('active', showRng);
-  }
+  setHidden('mobFrozenOff', refs.mobFrozenPill, curSpd !== 0 || !!uiState.paused || g.phase !== 'playing');
   const muted = !!g.muted;
   if (prev.muted !== muted) {
     prev.muted = muted;
     refs.muteBtn.classList.toggle('active', muted);
     refs.muteBtn.innerHTML = muted ? ICONS.mute : ICONS.sound;
+    refs.mobMuteBtn.classList.toggle('active', muted);
+    refs.mobMuteBtn.innerHTML = muted ? ICONS.mute : ICONS.sound;
   }
   const paused = !!uiState.paused;
   if (prev.paused !== paused) {

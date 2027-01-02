@@ -195,9 +195,8 @@ function legendItems() {
       ['Tap recruit', 'Station that defender immediately where the Commander stands'],
       ['Hold recruit', 'Inspect stats and preview range rings or melee patrol zones without spending gold'],
       ['Drag recruit', 'Drop onto a tower or wall — the Commander walks there and stations the unit on arrival'],
-      ['Tap mini-plan', 'Jump the Commander straight to any damaged wall or breach'],
-      ['Pinch', 'Zoom in up to 1.8× for precision, tap 1× Fit to return'],
-      ['⏸ 0× · ½× · ◎', 'Freeze battle to plan orders, cycle speed, or lock range & zone indicators on'],
+      ['Pinch', 'Zoom in up to 2.2× for precision, tap 1× Fit to return'],
+      ['⏸ · 1× · 🔊', 'Tap ⏸ to freeze at 0× (reveals ⚙ Menu); hold ⏸ for Menu directly; 1× cycles speed; 🔊 mutes sound'],
     ];
   }
   return [
