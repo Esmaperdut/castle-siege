@@ -295,8 +295,8 @@ export function initHud(callbacks = {}) {
     else { lastLiveSpeed = speed; onSetSpeed(0); }
   });
 
-  const mobPaceBtn = button('mob-tool mob-pace', '1&times;', 'Cycle battle speed (0.5x / 1x / 2x)', () => {
-    const cycle = [0.5, 1, 2];
+  const mobPaceBtn = button('mob-tool mob-pace', '1&times;', 'Cycle battle speed (0.5x / 1x / 2x / 3x / 5x)', () => {
+    const cycle = [0.5, 1, 2, 3, 5];
     const next = speed === 0 ? 1 : cycle[(cycle.indexOf(speed) + 1) % cycle.length];
     lastLiveSpeed = next;
     onSetSpeed(next);
